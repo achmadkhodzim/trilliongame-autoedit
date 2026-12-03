@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 import re
 from typing import Any
 
@@ -53,6 +54,22 @@ def build_ass(words: list[dict[str, Any]], edl: dict[str, Any], cfg: dict[str, A
 
     def norm(w: str) -> str:
         return re.sub(r"[^\w%]", "", w.lower())
+
+    # Whisper often misspells brand names ("Hura" for "HEURA"): snap close matches to the
+    # product name's spelling (GUESS cutoff 0.75).
+    brand = [t for t in re.findall(r"[\w-]+", product) if len(t) >= 4]
+
+    def fix_brand(w: str) -> str:
+        core = re.sub(r"[^\w-]", "", w)
+        if len(core) < 4:
+            return w
+        hit = difflib.get_close_matches(core.lower(), [b.lower() for b in brand], 1, 0.75)
+        if not hit:
+            return w
+        right = next(b for b in brand if b.lower() == hit[0])
+        return w.replace(core, right)
+
+    words = [{**w, "w": fix_brand(w["w"])} for w in words]
 
     def is_emph(w: str) -> bool:
         n = norm(w)

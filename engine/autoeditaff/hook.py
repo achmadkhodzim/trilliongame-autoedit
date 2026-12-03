@@ -14,29 +14,46 @@ from .trim import all_words
 from .vision import visibility_at
 
 _END = re.compile(r"[.!?,]$")
+_SENT = re.compile(r"[.!?]$")
+# A hook that opens on a conjunction sounds like it starts mid-thought (GUESS list).
+_WEAK_START = {"tapi", "dan", "terus", "trus", "jadi", "karena", "karna", "yang", "sama",
+               "atau", "kalau", "kalo", "soalnya", "makanya", "nah", "deh", "dari", "di", "ke",
+               "sih", "kan", "gitu"}
 
 
-def candidates(transcript: dict[str, Any], cfg: dict[str, Any]) -> list[dict[str, Any]]:
+def _norm(w: str) -> str:
+    return re.sub(r"[^\w]", "", w.lower())
+
+
+def candidates(transcript: dict[str, Any], cfg: dict[str, Any],
+               strict: bool = True) -> list[dict[str, Any]]:
+    """2-4 s windows of whole words. strict: start at a phrase start and end at a phrase end;
+    loose (fallback when strict finds nothing): any word boundaries."""
     words = [w for w in all_words(transcript) if w["s"] >= cfg["skip_start"]]
     out = []
     for i in range(len(words)):
-        # Start at a phrase start: first word, after punctuation, or after a pause.
         phrase_start = i == 0 or bool(_END.search(words[i - 1]["w"])) or (
             words[i]["s"] - words[i - 1]["e"] > 0.3)
-        if not phrase_start:
+        if strict and not phrase_start:
+            continue
+        if _norm(words[i]["w"]) in _WEAK_START:
             continue
         for j in range(i, len(words)):
             if j > i and words[j]["s"] - words[j - 1]["e"] > 0.6:
                 break  # don't bridge a long pause
+            if j > i and _SENT.search(words[j - 1]["w"]):
+                break  # don't run across a sentence end
             dur = words[j]["e"] - words[i]["s"]
             if dur > cfg["max_len"]:
                 break
             ends_well = bool(_END.search(words[j]["w"])) or j == len(words) - 1 or (
                 words[j + 1]["s"] - words[j]["e"] > 0.3)
-            if dur >= cfg["min_len"] and ends_well:
+            if dur >= cfg["min_len"] and (ends_well or not strict):
                 out.append({"start": round(max(0.0, words[i]["s"] - 0.05), 3),
                             "end": round(words[j]["e"] + 0.1, 3),
                             "text": " ".join(w["w"] for w in words[i:j + 1])})
+    if strict and not out:
+        return candidates(transcript, cfg, strict=False)
     return out
 
 
@@ -107,7 +124,8 @@ def pick_hook(transcript: dict[str, Any], products: dict[str, Any] | None, produ
     picked.sort(key=lambda c: -c["score"])
     result["candidates"] = picked[:8]
     best = picked[0]
-    if best["text_score"] >= 5 and best["score"] >= 0.4:  # GUESS thresholds
+    good_text = best["text_score"] >= cfg.get("min_text_score", 6)
+    if good_text and best["score"] >= cfg.get("min_score", 0.45):
         result["chosen"] = best
     else:
         result["note"] = (result["note"] or "") + " no candidate strong enough; no hook"

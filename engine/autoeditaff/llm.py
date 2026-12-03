@@ -52,4 +52,5 @@ def product_category(cfg: dict[str, Any], product: str) -> dict[str, Any]:
             "Give the generic physical object category (1-3 English words, e.g. 'bottle', "
             "'face serum bottle', 'phone case', 'sneaker') and 1-3 short alternative labels "
             "for what the object looks like on camera.")
-    return chat_json(cfg, system, user, schema)
+    # Unload right away: the vision models need the VRAM next (16 GB card).
+    return chat_json(cfg, system, user, schema, unload=True)

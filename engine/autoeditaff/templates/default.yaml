@@ -54,6 +54,8 @@ hook:
   weight_text: 0.6
   weight_product: 0.4
   max_candidates: 24
+  min_text_score: 6         # LLM score (0-10) a hook needs; otherwise no hook (GUESS)
+  min_score: 0.45           # combined score a hook needs (GUESS)
   flash: true               # short white flash between hook and main video
 
 llm:

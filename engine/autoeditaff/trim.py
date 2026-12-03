@@ -41,7 +41,17 @@ def subtract(a: list[Interval], b: list[Interval]) -> list[Interval]:
 
 
 def all_words(transcript: dict[str, Any]) -> list[dict[str, Any]]:
-    return [w for seg in transcript["segments"] for w in seg["words"]]
+    """Flat word list. Whisper splits Indonesian reduplication ("manis -manis");
+    a word starting with '-' is glued back onto the previous one ("manis-manis")."""
+    out: list[dict[str, Any]] = []
+    for seg in transcript["segments"]:
+        for w in seg["words"]:
+            if out and w["w"].startswith("-") and len(w["w"]) > 1:
+                prev = out[-1]
+                out[-1] = {**prev, "w": prev["w"] + w["w"], "e": w["e"]}
+            else:
+                out.append(w)
+    return out
 
 
 def plan_trim(transcript: dict[str, Any], silences: list[Interval], duration: float,
