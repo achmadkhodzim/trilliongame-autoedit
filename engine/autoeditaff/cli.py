@@ -84,10 +84,29 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--bgm", type=Path)
     b.add_argument("--template", type=Path)
 
+    rc = sub.add_parser("compare", help="compare a job's cuts with a human reference edit")
+    rc.add_argument("reference", type=Path, help="the human-edited video of the same take")
+    rc.add_argument("--job", required=True)
+
     a = ap.parse_args(argv)
     log = lambda m: print(m, file=sys.stderr, flush=True)  # noqa: E731
     tpl = load_template(getattr(a, "template", None))
 
+    if a.cmd == "compare":
+        from . import refcompare
+
+        job = open_job(a.job)
+        meta = job.read("job.json")
+        jt = load_template(meta.get("template"))
+        if not job.has("reference_transcript.json"):
+            job.write("reference_transcript.json", refcompare.transcribe_reference(
+                a.reference.resolve(), job.dir, jt["transcribe"], meta["product"]))
+        res = refcompare.compare(job.read("transcript.json"),
+                                 job.read("reference_transcript.json"),
+                                 job.read("silences.json")["keep"])
+        job.write("reference_compare.json", res)
+        _print({k: v for k, v in res.items() if k != "clauses"})
+        return 0
     if a.cmd == "product":
         _print(catalog.add_from_link(a.url, tpl["llm"], a.name, a.ref))
         return 0
