@@ -36,8 +36,11 @@ media/                default MEDIA_ROOT (gitignored)
 ## Commands (fill in as phases land)
 
 ```powershell
-# engine
+# engine (phase 1 done; Ollama must serve qwen3:8b)
 cd engine; uv sync; uv run autoeditaff --help
+uv run autoeditaff batch ..\media\input --products <shopee link> <shopee link>
+uv run autoeditaff run <video> --product "<shopee link or name>"; uv run autoeditaff run --job <id> --from edl
+uv run pytest -q; uv run ruff check autoeditaff tests
 # backend
 cd backend; uv sync; uv run uvicorn app.main:app --reload
 # web

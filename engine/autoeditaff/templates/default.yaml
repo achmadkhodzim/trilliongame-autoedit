@@ -8,8 +8,8 @@ output:
   fps: source              # 'source' keeps the camera rate (25/30/60); or a number
   video_codec: h264_nvenc
   nvenc_preset: p6          # p1 fastest .. p7 best
-  cq: 19                    # NVENC constant quality, lower = better
-  max_bitrate: 16M
+  cq: 21                    # NVENC constant quality, lower = better
+  max_bitrate: 10M          # ~10 Mbps is plenty for 1080x1920 uploads
   audio_bitrate: 192k
   loudnorm: true            # EBU R128 to -14 LUFS (TikTok/Reels-ish loudness, GUESS)
 
@@ -42,12 +42,15 @@ detect:
   analysis_width: 640
   similarity_model: google/siglip2-base-patch16-224
   min_visibility: 0.20      # frames below this never become hook/thumbnail/zoom targets (GUESS)
+  sim_low: 0.50             # photo-vs-crop cosine that counts as 'not our product' (GUESS, HEURA tests: wrong ~0.52)
+  sim_high: 0.66            # cosine that counts as a clear match (HEURA tests: right ~0.65)
+  size_full: 0.08           # box area share of frame that earns full size score (bottles are small)
 
 hook:
   enabled: true
   min_len: 2.0
   max_len: 4.0
-  skip_start: 4.0           # don't pick a hook from the first N seconds (it's already the opening)
+  skip_start: 8.0           # don't pick a hook from the first N seconds (it's already the opening)
   weight_text: 0.6
   weight_product: 0.4
   max_candidates: 24

@@ -1,0 +1,56 @@
+from autoeditaff.captions import ass_color, group_words
+from autoeditaff.edl import base_crop, zoom_crop
+from autoeditaff.shopee import parse_link
+from autoeditaff.trim import merge, plan_trim, subtract
+
+TRIM = {"enabled": True, "min_silence": 0.45, "pad": 0.1, "min_segment": 0.3,
+        "remove_fillers": True, "fillers": ["eee"], "filler_regex": r"^i{2,}$", "head_keep": 0.0}
+
+
+def _tr(words):
+    return {"segments": [{"words": [{"w": w, "s": s, "e": e} for w, s, e in words]}]}
+
+
+def test_merge_subtract():
+    assert merge([(2, 3), (0, 1), (0.5, 1.5)]) == [(0, 1.5), (2, 3)]
+    assert subtract([(0, 10)], [(2, 3), (5, 6)]) == [(0, 2), (3, 5), (6, 10)]
+
+
+def test_trim_cuts_silence_and_fillers_but_not_words():
+    t = _tr([("halo", 1.0, 1.5), ("iii", 2.0, 2.6), ("ini", 3.0, 3.4), ("bagus", 5.0, 5.5)])
+    # silence 3.4-5.0, and a "silence" over 1.0-1.5 where a word was heard (must be kept)
+    plan = plan_trim(t, [(1.0, 1.5), (3.4, 5.0)], 6.0, TRIM)
+    keep = plan["keep"]
+    assert plan["n_fillers_cut"] == 1
+    assert any(s <= 1.0 and e >= 1.5 for s, e in keep)          # "halo" kept
+    assert not any(s < 2.3 < e for s, e in keep)                 # filler cut
+    assert not any(s < 4.2 < e for s, e in keep)                 # silence cut
+    assert keep == sorted(keep)                                   # never reordered
+
+
+def test_crops_are_9x16_and_inside_frame():
+    info = {"width": 1920, "height": 1080}
+    b = base_crop(info, 1080, 1920, cx=0.9)
+    assert b["x"] + b["w"] <= 1920 and abs(b["w"] / b["h"] - 9 / 16) < 0.01
+    z = zoom_crop(b, info, 1.2, (0.99, 0.99))
+    assert z["x"] >= b["x"] and z["x"] + z["w"] <= b["x"] + b["w"] + 1
+    assert z["y"] + z["h"] <= b["y"] + b["h"] + 1
+
+
+def test_group_words_breaks_on_punctuation_and_role():
+    ws = [{"w": "ini", "s": 0, "e": 0.2, "role": "hook"}, {"w": "bagus,", "s": 0.2, "e": 0.5,
+          "role": "hook"}, {"w": "banget", "s": 0.6, "e": 0.9, "role": "main"}]
+    assert [len(g) for g in group_words(ws, 3, 18)] == [2, 1]
+
+
+def test_ass_color():
+    assert ass_color("#FFE600") == "&H0000E6FF"
+
+
+def test_shopee_formats():
+    a = parse_link("https://shopee.co.id/HEURA-Her-Extrait-de-Parfum-i.676595853.28863593119"
+                   "?extraParams=x&amp;image_ids=id-11134207-abc")
+    assert a["format"] == "slug" and a["item_id"] == "28863593119"
+    assert a["slug_name"] == "HEURA Her Extrait de Parfum" and a["image_ids"] == ["id-11134207-abc"]
+    b = parse_link("https://shopee.co.id/product/676595853/28863593119?x=1")
+    assert b["format"] == "product" and b["shop_id"] == "676595853" and b["slug_name"] is None

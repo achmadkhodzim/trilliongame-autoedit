@@ -160,14 +160,15 @@ def score_frames(raw: list[dict[str, Any]], fw: int, fh: int, has_ref: bool,
             area = max(0.0, (x1 - x0) * (y1 - y0)) / (fw * fh)
             cx, cy = (x0 + x1) / 2 / fw, (y0 + y1) / 2 / fh
             center = max(0.0, 1 - ((cx - 0.5) ** 2 + (cy - 0.5) ** 2) ** 0.5 / 0.7071)
-            size = min(1.0, area / 0.15)  # GUESS: 15% of frame = fully "big enough"
+            size = min(1.0, area / cfg.get("size_full", 0.08))
             # Boxes covering almost the whole frame are usually false positives.
             if area > 0.85:
                 size *= 0.3
             sharp = min(1.0, c["sharp"] / sharp_ref) if sharp_ref > 0 else 0.0
             det_n = min(1.0, c["conf"] / 0.5)
-            if has_ref:  # image-image cosine: ~0.5 unrelated .. ~0.9 same product (GUESS)
-                sim_n = float(np.clip((c["sim"] - 0.5) / 0.4, 0, 1))
+            if has_ref:  # image-image cosine, calibrated by sim_low/sim_high
+                lo, hi = cfg.get("sim_low", 0.5), cfg.get("sim_high", 0.66)
+                sim_n = float(np.clip((c["sim"] - lo) / (hi - lo), 0, 1))
                 v = det_n * sim_n * (0.4 * size + 0.3 * center + 0.3 * sharp)
             else:
                 sim_n = c["sim"] / sim_max
