@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from .edl import base_crop, zoom_crop
-from .media import probe, run_ffmpeg
+from .media import probe, run_ffmpeg, sdr_prefix
 
 
 def _rel(path: str | Path, start: Path) -> str:
@@ -21,9 +21,10 @@ def _rel(path: str | Path, start: Path) -> str:
 def build_command(edl: dict[str, Any], tpl: dict[str, Any], workdir: Path,
                   out_path: Path) -> tuple[list[str], str]:
     out = tpl["output"]
-    W, H, fps = out["width"], out["height"], out["fps"]
+    W, H, fps = out["width"], out["height"], edl["output"]["fps"]
     src = edl["source"]
     has_audio = edl["source_info"]["has_audio"]
+    hdr = sdr_prefix(edl["source_info"])
     args: list[str] = []
     f: list[str] = []
     concat_in: list[str] = []
@@ -33,7 +34,7 @@ def build_command(edl: dict[str, Any], tpl: dict[str, Any], workdir: Path,
         d = round(e - s, 3)
         args += ["-ss", f"{s:.3f}", "-t", f"{d:.3f}", "-i", src]
         c = seg["crop"]
-        f.append(f"[{i}:v]crop={c['w']}:{c['h']}:{c['x']}:{c['y']},"
+        f.append(f"[{i}:v]{hdr}crop={c['w']}:{c['h']}:{c['x']}:{c['y']},"
                  f"scale={W}:{H}:flags=lanczos,setsar=1,fps={fps},format=yuv420p,"
                  f"trim=duration={d},setpts=PTS-STARTPTS[v{n}]")
         fo = max(0.0, d - 0.015)
@@ -148,7 +149,7 @@ def thumbnails(source: Path, info: dict[str, Any], products: dict[str, Any] | No
             bw = (box[2] - box[0]) * info["width"]
             z = min(1.35, max(1.0, 0.55 * base["w"] / max(bw, 1)))
             crop = zoom_crop(base, info, z, (cx, (box[1] + box[3]) / 2))
-        vf = (f"crop={crop['w']}:{crop['h']}:{crop['x']}:{crop['y']},"
+        vf = (f"{sdr_prefix(info)}crop={crop['w']}:{crop['h']}:{crop['x']}:{crop['y']},"
               f"scale={out['width']}:{out['height']}:flags=lanczos")
         if cfg.get("title"):
             title = str(cfg["title"]).replace("'", "").replace(":", " ")

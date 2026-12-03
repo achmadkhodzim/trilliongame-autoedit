@@ -58,10 +58,23 @@ def probe(path: Path) -> dict[str, Any]:
         "height": h,
         "fps": round(fps, 3),
         "vcodec": v.get("codec_name"),
+        "pix_fmt": v.get("pix_fmt"),
+        "color_transfer": v.get("color_transfer"),
+        # iPhone HDR is HLG (arib-std-b67); PQ is smpte2084. Both need tone-mapping to SDR.
+        "hdr": v.get("color_transfer") in ("arib-std-b67", "smpte2084"),
         "has_audio": a is not None,
         "acodec": a.get("codec_name") if a else None,
         "sample_rate": int(a["sample_rate"]) if a else None,
     }
+
+
+TONEMAP = ("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,"
+           "zscale=t=bt709:m=bt709:r=tv,format=yuv420p")
+
+
+def sdr_prefix(info: dict[str, Any]) -> str:
+    """Filter prefix that tone-maps HDR sources to SDR bt709 ('' for SDR)."""
+    return TONEMAP + "," if info.get("hdr") else ""
 
 
 def extract_audio(video: Path, out_wav: Path, sr: int = 16000) -> Path:
@@ -97,7 +110,8 @@ def iter_frames(video: Path, fps: float, width: int) -> Iterator[tuple[float, np
     w = width
     h = int(round(info["height"] * width / info["width"] / 2) * 2)
     cmd = [FFMPEG, "-v", "error", "-nostdin", "-i", str(video), "-an",
-           "-vf", f"fps={fps},scale={w}:{h}:flags=area", "-f", "rawvideo", "-pix_fmt", "rgb24",
+           "-vf", f"fps={fps},{sdr_prefix(info)}scale={w}:{h}:flags=area",
+           "-f", "rawvideo", "-pix_fmt", "rgb24",
            "pipe:1"]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     assert proc.stdout is not None

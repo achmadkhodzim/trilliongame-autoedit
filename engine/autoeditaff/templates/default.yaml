@@ -5,7 +5,7 @@
 output:
   width: 1080
   height: 1920
-  fps: 30
+  fps: source              # 'source' keeps the camera rate (25/30/60); or a number
   video_codec: h264_nvenc
   nvenc_preset: p6          # p1 fastest .. p7 best
   cq: 19                    # NVENC constant quality, lower = better

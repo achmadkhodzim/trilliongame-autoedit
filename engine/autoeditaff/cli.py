@@ -13,12 +13,35 @@ import json
 import sys
 from pathlib import Path
 
-from . import pipeline
+from . import catalog, pipeline, shopee
+from .config import load_template
 from .job import open_job
+
+VIDEO_EXT = {".mp4", ".mov", ".mkv", ".m4v", ".webm"}
 
 
 def _print(obj: object) -> None:
     print(json.dumps(obj, ensure_ascii=False, indent=1))
+
+
+def _videos(inputs: list[Path]) -> list[Path]:
+    out: list[Path] = []
+    for p in inputs:
+        if p.is_dir():
+            out += sorted(f for f in p.iterdir() if f.suffix.lower() in VIDEO_EXT)
+        elif p.suffix.lower() in VIDEO_EXT:
+            out.append(p)
+    return out
+
+
+def _prompt_for(name: str, tpl: dict) -> str:
+    from . import llm
+
+    try:
+        cat = llm.product_category(tpl["llm"], name)
+        return f"{cat['category'].strip().lower().rstrip('.')}."
+    except llm.LLMError:
+        return "product."
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -46,8 +69,60 @@ def main(argv: list[str] | None = None) -> int:
     sh = sub.add_parser("show", help="print a job's summary.json")
     sh.add_argument("job")
 
+    pa = sub.add_parser("product", help="add a product to the catalog from a Shopee link")
+    pa.add_argument("url")
+    pa.add_argument("--name", help="override the product name")
+    pa.add_argument("--ref", type=Path, help="use this photo instead of the link's image")
+
+    m = sub.add_parser("match", help="sort videos by product (compares with catalog photos)")
+    m.add_argument("inputs", nargs="+", type=Path, help="video files or folders")
+    m.add_argument("--products", nargs="+", required=True, help="catalog ids or Shopee links")
+
+    b = sub.add_parser("batch", help="match a folder of takes to products, then edit each")
+    b.add_argument("inputs", nargs="+", type=Path)
+    b.add_argument("--products", nargs="+", required=True)
+    b.add_argument("--bgm", type=Path)
+    b.add_argument("--template", type=Path)
+
     a = ap.parse_args(argv)
     log = lambda m: print(m, file=sys.stderr, flush=True)  # noqa: E731
+    tpl = load_template(getattr(a, "template", None))
+
+    if a.cmd == "product":
+        _print(catalog.add_from_link(a.url, tpl["llm"], a.name, a.ref))
+        return 0
+    if a.cmd in ("match", "batch"):
+        prods = [catalog.get(p, tpl["llm"]) for p in a.products]
+        missing = [p["id"] for p in prods if not p.get("ref_photo")]
+        if missing:
+            ap.error(f"products without a reference photo: {missing} (use `product --ref`)")
+        videos = _videos(a.inputs)
+        prompt = tpl["detect"].get("prompt") or _prompt_for(prods[0]["name"], tpl)
+        matches = catalog.match_videos(videos, prods, prompt, tpl["detect"])
+        (catalog.catalog_dir() / "last_match.json").write_text(
+            json.dumps(matches, ensure_ascii=False, indent=1), encoding="utf-8")
+        if a.cmd == "match":
+            _print(matches)
+            return 0
+        byid = {p["id"]: p for p in prods}
+        results = []
+        for mt in matches:
+            if not mt["product"]:
+                results.append({"video": mt["video"], "error": "no product seen"})
+                continue
+            p = byid[mt["product"]]
+            log(f"== {Path(mt['video']).name} -> {p['name']}")
+            job = pipeline.create_job(Path(mt["video"]), p["name"], Path(p["ref_photo"]),
+                                      a.bgm, a.template)
+            try:
+                res = pipeline.run(job, log=log)
+                results.append({"video": mt["video"], "product": p["name"],
+                                "confident_match": mt["confident"], "job": job.job_id,
+                                "output": res.get("output")})
+            except Exception as e:  # keep going; report per video
+                results.append({"video": mt["video"], "job": job.job_id, "error": str(e)[:300]})
+        _print(results)
+        return 0
 
     if a.cmd == "run":
         if a.job:
@@ -56,8 +131,13 @@ def main(argv: list[str] | None = None) -> int:
                 ap.error(f"job {a.job} not found")
         else:
             if not a.video or not a.product:
-                ap.error("a new job needs VIDEO and --product")
-            job = pipeline.create_job(a.video, a.product, a.ref, a.bgm, a.template, a.job_id)
+                ap.error("a new job needs VIDEO and --product (a name, catalog id or Shopee link)")
+            name, ref = a.product, a.ref
+            if shopee.is_shopee(a.product) or catalog.has(a.product):
+                p = catalog.get(a.product, tpl["llm"])
+                name = p["name"] or ap.error("link has no product name; use `product --name`")
+                ref = ref or (Path(p["ref_photo"]) if p.get("ref_photo") else None)
+            job = pipeline.create_job(a.video, name, ref, a.bgm, a.template, a.job_id)
         steps = a.steps.split(",") if a.steps else list(pipeline.STEPS)
         if a.from_step:
             idx = pipeline.STEPS.index(a.from_step)

@@ -46,7 +46,8 @@ class Detector:
                  text_thr: float) -> list[list[tuple[list[float], float, str]]]:
         pil = [Image.fromarray(im) for im in images]
         inputs = self.proc(images=pil, text=[prompt] * len(pil), return_tensors="pt").to(self.dev)
-        with self.torch.inference_mode():
+        with self.torch.inference_mode(), self.torch.autocast(
+                "cuda", dtype=self.torch.float16, enabled=self.dev == "cuda"):
             out = self.model(**inputs)
         sizes = [(im.shape[0], im.shape[1]) for im in images]
         pp = self.proc.post_process_grounded_object_detection
