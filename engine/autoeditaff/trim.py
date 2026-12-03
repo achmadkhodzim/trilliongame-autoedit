@@ -51,6 +51,12 @@ def all_words(transcript: dict[str, Any]) -> list[dict[str, Any]]:
                 out[-1] = {**prev, "w": prev["w"] + w["w"], "e": w["e"]}
             else:
                 out.append(w)
+    # Whisper stretches a word over the pause after it ("bisa" lasting 1.9 s). Clip to a
+    # plausible spoken length so pauses can be cut and highlights don't linger.
+    for i, w in enumerate(out):
+        limit = w["s"] + max(0.6, 0.09 * len(w["w"]) + 0.25)
+        if w["e"] > limit:
+            out[i] = {**w, "e": round(limit, 3)}
     return out
 
 
@@ -73,6 +79,12 @@ def plan_trim(transcript: dict[str, Any], silences: list[Interval], duration: fl
     # Never cut where whisper heard a real word, even if the level is low.
     sil = subtract(merge(silences), speech_iv)
     sil = [(s, e) for s, e in sil if e - s >= cfg["min_silence"]]
+    # Long stretches with sound but no transcribed words are usually mumbling, handling
+    # the product off-mic, or bloopers whisper skipped (CapCut reference cut a 6.7 s one).
+    gap_max = cfg.get("max_wordless_gap")
+    if gap_max:
+        sil = merge(sil + [(a[1], b[0]) for a, b in zip(speech_iv, speech_iv[1:], strict=False)
+                           if b[0] - a[1] > gap_max])
     fill = subtract(merge(filler_iv), speech_iv)
     cuts = merge(sil + fill + drops)
 
@@ -94,6 +106,8 @@ def plan_trim(transcript: dict[str, Any], silences: list[Interval], duration: fl
         lead = max(0.0, first - pad - cfg["head_keep"])
         if keep[0][0] < lead:
             keep[0] = (lead, keep[0][1])
+        tail = min(duration, speech_iv[-1][1] + pad)
+        keep = [(s, min(e, tail)) for s, e in keep if s < tail]
     keep = [(round(s, 3), round(e, 3)) for s, e in keep if e - s > 0.05]
     kept = sum(e - s for s, e in keep)
     return {

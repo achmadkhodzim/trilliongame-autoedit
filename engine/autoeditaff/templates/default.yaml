@@ -31,12 +31,14 @@ trim:
   # Also filler: any lone stretched vowel / hum like "eeee", "iii", "mmm", "ehm" (GUESS)
   filler_regex: "^(e{2,}h?|i{2,}|m{2,}|h+m+|e+h*m+|a{3,}|u{3,}|o{3,})$"
   head_keep: 0.0            # extra seconds kept before the first word
+  max_wordless_gap: 1.2     # cut any no-word stretch longer than this, even if not silent (GUESS)
 
 retakes:                    # remove retakes, false starts, stutters, bloopers
   enabled: true
   use_llm: true
   think: true               # let qwen3 reason before answering (slower, better)
   stutters: true            # rule-based: 'aku aku', 'pa parfum'
+  restarts: true            # rule-based: 'kalian bisa sniff.. kalian bisa cium' drops the first try
   pause: 0.35               # clause split on pauses longer than this
   max_words: 14
   max_drop_share: 0.30      # safety: LLM may not drop more than this share of speech

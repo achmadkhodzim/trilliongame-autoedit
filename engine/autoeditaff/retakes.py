@@ -19,8 +19,10 @@ from .llm import LLMError, chat_json
 from .trim import all_words
 
 _PUNCT = re.compile(r"[.,!?]$")
+_SENT_END = re.compile(r"[.!?]$")
 _BLOOPER = re.compile(r"\b(eh|eeh|ehh|salah|bentar|sebentar|ulang|ulangi|maaf|sorry|"
-                      r"wkwk\w*|haha\w*|hehe\w*|astaga|aduh|lupa)\b", re.I)
+                      r"wkwk\w*|haha\w*|hehe\w*|astaga|aduh|lupa|mana sih|kok gak|"
+                      r"gak keliatan|nggak keliatan|gimana ya|apa ya)\b", re.I)
 _STOP = {"yang", "ini", "itu", "aku", "kalian", "tuh", "nih", "dan", "di", "ke", "dari", "ya",
          "jadi", "terus", "tapi", "kan", "sih", "deh", "gitu", "juga", "banget", "untuk", "buat"}
 
@@ -63,6 +65,29 @@ def stutters(words: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return drops
 
 
+def restarts(words: list[dict[str, Any]], window: int = 10) -> list[dict[str, Any]]:
+    """Mid-sentence restarts: "kalian bisa sniff aja dari part kalian bisa cium aja ..."
+    The speaker repeats a 2-word opening within `window` words; drop the abandoned span."""
+    out = []
+    norm = [_n(w["w"]) for w in words]
+    taken: set[int] = set()
+    for j in range(2, len(words) - 1):
+        big = norm[j:j + 2]
+        if not all(big) or all(t in _STOP for t in big) or big[0] == big[1]:
+            continue
+        for i in range(max(0, j - window), j - 1):
+            if norm[i:i + 2] == big and words[j]["s"] - words[i]["s"] < 6.0:
+                span = list(range(i, j))
+                if any(_SENT_END.search(words[k]["w"]) for k in span):
+                    break  # a finished sentence in between: new sentence, not a restart
+                if not taken.intersection(span):
+                    taken.update(span)
+                    out.append({"i0": i, "i1": j - 1, "kind": "restart",
+                                "text": " ".join(words[k]["w"] for k in span)})
+                break
+    return out
+
+
 def _content(text: str) -> list[str]:
     return [t for t in (_n(x) for x in text.split()) if t and t not in _STOP]
 
@@ -80,7 +105,14 @@ def retake_hints(cl: list[dict[str, Any]], look: int = 4) -> list[dict[str, Any]
             ratio = difflib.SequenceMatcher(None, ca, cb).ratio()
             head = len(ca) >= 1 and ca[:2] == cb[:2]
             if ratio >= 0.5 or head:
-                hints.append({"earlier": a["id"], "later": b["id"], "ratio": round(ratio, 2)})
+                ra = [_n(x) for x in a["text"].split()][:2]
+                rb = [_n(x) for x in b["text"].split()][:2]
+                # Strong: restarts with the same two opening words right after (CapCut ref:
+                # "Mumpung harganya lagi promo nih. / Mumpung harganya lagi turun ...").
+                strong = (len(ra) == 2 and ra == rb and b["start"] - a["end"] < 4.0
+                          and any(t not in _STOP for t in ra))
+                hints.append({"earlier": a["id"], "later": b["id"], "ratio": round(ratio, 2),
+                              "strong": strong})
                 break
     return hints
 
@@ -137,7 +169,9 @@ def plan_retakes(transcript: dict[str, Any], product: str, llm_cfg: dict[str, An
         except LLMError as e:
             result["note"] = f"LLM unavailable, only rule-based cuts: {e}"[:200]
     byid = {c["id"]: c for c in cl}
-    hinted = {h["earlier"] for h in hints}
+    # A weak hint (only loosely similar wording) is not enough evidence on its own.
+    min_ratio = cfg.get("hint_ratio", 0.6)
+    hinted = {h["earlier"] for h in hints if h["strong"] or h["ratio"] >= min_ratio}
     seen = set()
     drops = []
     rejected = []
@@ -163,8 +197,32 @@ def plan_retakes(transcript: dict[str, Any], product: str, llm_cfg: dict[str, An
         result["note"] = (f"LLM wanted to drop {dropped / total:.0%} of speech; kept only "
                           "drops backed by a retake hint")
         drops = [d for d in drops if d["id"] in hinted]
+    have = {d["id"] for d in drops}
+    for h in hints:
+        if h["strong"] and h["earlier"] not in have:
+            c = byid[h["earlier"]]
+            drops.append({**{k: c[k] for k in ("id", "start", "end", "text")},
+                          "kind": "retake", "reason": f"rule: restarted in clause {h['later']}"})
+        have.add(h["earlier"])
+    for k, c in enumerate(cl):
+        if c["id"] in have:
+            continue
+        nwords = len(c["text"].split())
+        nxt = cl[k + 1] if k + 1 < len(cl) else None
+        gap_after = (nxt["start"] - c["end"]) if nxt else 99.0
+        kind = None
+        if nwords <= 6 and _BLOOPER.search(c["text"]):
+            kind, why = "blooper", "rule: blooper words"
+        elif (nwords <= 2 and gap_after >= cfg.get("dangling_gap", 2.0)
+              and not _SENT_END.search(c["text"]) and nxt is not None):
+            kind, why = "false_start", "rule: dangling words before a long pause"
+        if kind:
+            have.add(c["id"])
+            drops.append({**{x: c[x] for x in ("id", "start", "end", "text")},
+                          "kind": kind, "reason": why})
     result["drops"] = sorted(drops, key=lambda d: d["start"])
     result["rejected"] = rejected
+    result["restarts"] = restarts(words) if cfg.get("restarts", True) else []
     return result
 
 
@@ -172,6 +230,8 @@ def cut_intervals(plan: dict[str, Any], transcript: dict[str, Any]) -> list[tupl
     """Source time ranges to remove. Edges sit halfway into the neighbouring gaps."""
     words = all_words(transcript)
     idx: set[int] = {s["i"] for s in plan["stutters"]}
+    for r in plan.get("restarts", []):
+        idx |= set(range(r["i0"], r["i1"] + 1))
     for d in plan["drops"]:
         idx |= {i for i, w in enumerate(words) if w["s"] >= d["start"] - 1e-3
                 and w["e"] <= d["end"] + 1e-3}
