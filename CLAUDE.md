@@ -1,0 +1,52 @@
+# autoeditaff
+
+Local auto-editor for Indonesian ONE-TAKE affiliate videos. Never reorder scenes. Heavy work runs locally (faster-whisper, Ollama, YOLO-World/Grounding DINO, SigLIP, FFmpeg NVENC) so Claude spends tokens on decisions, not on media.
+
+## Golden rule: never read raw media
+
+- Never open, cat, or Read video, audio, or image files, and never dump ffprobe/ffmpeg logs in full.
+- Run a script that writes a compact JSON summary, then read the JSON (or a slice of it with `jq`/Python).
+- Keep tool output small: use `-v error`, `-hide_banner`, `| Select-Object -Last 20`.
+- To check a frame visually, export ONE downscaled JPEG (<=512px) and only when truly needed.
+
+## Stack
+
+- Platform: Windows 11, native (PowerShell). NVIDIA GPU.
+- engine/: Python 3.12, uv, faster-whisper, Ollama HTTP API, ultralytics YOLO-World / Grounding DINO, SigLIP (transformers), FFmpeg (h264_nvenc), .ass captions.
+- backend/: FastAPI, SQLite, Huey worker; Telegram bot (phase 3).
+- web/: React + Vite PWA (phase 4).
+- Models: OLLAMA_MODELS=C:\AIModels\ollama, HF_HOME=C:\AIModels\hf. Never download models into the repo.
+- Media: everything under `MEDIA_ROOT` from `.env` (default `./media`; will move to a second SSD). Always resolve paths via MEDIA_ROOT, never hardcode.
+
+## Layout
+
+```
+engine/autoeditaff/   pipeline package (CLI entry point)
+backend/app/          FastAPI app, queue tasks, telegram
+web/                  PWA dashboard
+scripts/              helper scripts
+media/                default MEDIA_ROOT (gitignored)
+.claude/skills/       task skills (transcribe-id, auto-caption, analyze-video, ffmpeg-edit, affiliate-edit)
+```
+
+## Per-job work dir
+
+`$MEDIA_ROOT/work/<job_id>/` holds `transcript.json`, `silences.json`, `hook.json`, `products.json`, `edl.json`, `captions.ass`, `summary.json`. The EDL is the single source of truth for the render.
+
+## Commands (fill in as phases land)
+
+```powershell
+# engine
+cd engine; uv sync; uv run autoeditaff --help
+# backend
+cd backend; uv sync; uv run uvicorn app.main:app --reload
+# web
+cd web; npm install; npm run dev
+```
+
+## Conventions
+
+- Phases: 1 engine CLI, 2 backend+queue, 3 telegram, 4 PWA, 5 more styles. Don't build ahead of the current phase.
+- Python: ruff + type hints; pure functions that take paths and return dataclasses / JSON-serializable dicts.
+- Every pipeline step writes JSON to the job work dir and is re-runnable on its own.
+- Transcripts and captions are Indonesian; code and docs are English.

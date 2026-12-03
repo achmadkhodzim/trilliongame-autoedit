@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git add:*)", "Bash(git commit:*)", "Bash(git branch:*)", "Bash(git switch:*)", "Bash(git checkout:*)", "Bash(git fetch:*)", "Bash(git pull:*)", "Bash(git push:*)",
+      "Bash(gh pr:*)", "Bash(gh issue:*)", "Bash(gh repo view:*)",
+      "Bash(uv sync:*)", "Bash(uv run:*)", "Bash(uv add:*)", "Bash(uv lock:*)", "Bash(uv pip list:*)",
+      "Bash(python --version)", "Bash(ruff:*)", "Bash(pytest:*)",
+      "Bash(npm install:*)", "Bash(npm run:*)", "Bash(npm ci:*)", "Bash(npx vite:*)", "Bash(node --version)",
+      "Bash(ffprobe:*)", "Bash(ffmpeg:*)", "Bash(nvidia-smi:*)",
+      "Bash(ollama list)", "Bash(ollama ps)", "Bash(ollama show:*)",
+      "Bash(jq:*)", "Bash(ls:*)", "Bash(cat:*)", "Bash(head:*)", "Bash(tail:*)", "Bash(wc:*)", "Bash(mkdir:*)",
+      "PowerShell(git status:*)", "PowerShell(git diff:*)", "PowerShell(git log:*)", "PowerShell(git add:*)", "PowerShell(git commit:*)", "PowerShell(git push:*)",
+      "PowerShell(uv sync:*)", "PowerShell(uv run:*)", "PowerShell(uv add:*)",
+      "PowerShell(npm install:*)", "PowerShell(npm run:*)",
+      "PowerShell(ffprobe:*)", "PowerShell(ffmpeg:*)", "PowerShell(nvidia-smi:*)",
+      "PowerShell(ollama list)", "PowerShell(ollama ps)", "PowerShell(Get-ChildItem:*)"
+    ],
+    "deny": [
+      "Read(./.env)", "Read(./.env.*)",
+      "Read(./media/**/*.mp4)", "Read(./media/**/*.mov)", "Read(./media/**/*.mkv)", "Read(./media/**/*.wav)", "Read(./media/**/*.mp3)", "Read(./media/**/*.m4a)",
+      "Bash(git push --force:*)", "Bash(git push -f:*)", "Bash(rm -rf:*)"
+    ]
+  }
+}
