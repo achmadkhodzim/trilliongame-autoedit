@@ -1,0 +1,95 @@
+import { CheckCircle2, CircleDashed, Loader2, XCircle, Ban, ImageOff } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { Badge } from '@/components/ui/badge'
+import { STEP_LABEL, type Job } from '@/lib/api'
+import { cn } from '@/lib/utils'
+
+export function PageHeader({ title, sub, children }: { title: string; sub?: ReactNode; children?: ReactNode }) {
+  return (
+    <header className="sticky top-0 z-30 border-b bg-background/90 backdrop-blur pt-[env(safe-area-inset-top)]">
+      <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3 md:px-6">
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-lg font-semibold tracking-tight">{title}</h1>
+          {sub && <p className="truncate text-xs text-muted-foreground">{sub}</p>}
+        </div>
+        {children}
+      </div>
+    </header>
+  )
+}
+
+export function Page({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn('mx-auto max-w-5xl px-4 py-4 md:px-6 md:py-6', className)}>{children}</div>
+}
+
+export function StatusBadge({ job }: { job: Job }) {
+  const s = job.status
+  if (s === 'running')
+    return (
+      <Badge className="gap-1 bg-run/15 text-run border-run/30">
+        <Loader2 className="size-3 animate-spin" />
+        {STEP_LABEL[job.step || ''] || 'Running'}
+      </Badge>
+    )
+  if (s === 'queued')
+    return (
+      <Badge variant="outline" className="gap-1">
+        <CircleDashed className="size-3" /> Queued
+      </Badge>
+    )
+  if (s === 'done')
+    return (
+      <Badge className="gap-1 bg-ok/15 text-ok border-ok/30">
+        <CheckCircle2 className="size-3" /> Done
+      </Badge>
+    )
+  if (s === 'failed')
+    return (
+      <Badge className="gap-1 bg-bad/15 text-bad border-bad/30">
+        <XCircle className="size-3" /> Failed
+      </Badge>
+    )
+  return (
+    <Badge variant="outline" className="gap-1 text-muted-foreground">
+      <Ban className="size-3" /> Canceled
+    </Badge>
+  )
+}
+
+export function Thumb({ src, className, alt = '' }: { src?: string | null; className?: string; alt?: string }) {
+  if (!src)
+    return (
+      <div className={cn('flex items-center justify-center bg-muted text-muted-foreground', className)}>
+        <ImageOff className="size-5" />
+      </div>
+    )
+  return <img src={src} alt={alt} loading="lazy" className={cn('object-cover bg-muted', className)} />
+}
+
+export function Empty({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed p-10 text-center">
+      <div className="text-muted-foreground">{icon}</div>
+      <p className="font-medium">{title}</p>
+      {children}
+    </div>
+  )
+}
+
+export function Field({ label, hint, children, className }: { label: string; hint?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <div className={cn('grid gap-1.5', className)}>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-sm font-medium">{label}</span>
+        {hint && <span className="text-xs text-muted-foreground tabular-nums">{hint}</span>}
+      </div>
+      {children}
+    </div>
+  )
+}
+
+export function jobThumbUrl(job: Job): string | null {
+  if (!job.n_thumbs) return null
+  const n = job.chosen_thumb ?? 0
+  return `/api/jobs/${job.id}/thumb/${n}?v=${Math.floor(job.updated)}`
+}

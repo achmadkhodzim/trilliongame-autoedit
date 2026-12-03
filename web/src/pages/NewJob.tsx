@@ -1,0 +1,229 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Check, Film, Loader2, Package, Sparkles, Upload } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { toast } from 'sonner'
+import { Page, PageHeader, Thumb } from '@/components/common'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Progress } from '@/components/ui/progress'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { api, timeAgo, upload, type InputVideo, type Job, type Product, type Template } from '@/lib/api'
+import { cn } from '@/lib/utils'
+
+export default function NewJob() {
+  const qc = useQueryClient()
+  const nav = useNavigate()
+  const inputs = useQuery({ queryKey: ['inputs'], queryFn: () => api.get<InputVideo[]>('/api/inputs') })
+  const products = useQuery({ queryKey: ['products'], queryFn: () => api.get<Product[]>('/api/products') })
+  const templates = useQuery({ queryKey: ['templates'], queryFn: () => api.get<Template[]>('/api/templates') })
+
+  const [videos, setVideos] = useState<string[]>([])
+  const [prods, setProds] = useState<string[]>([])
+  const [link, setLink] = useState('')
+  const [template, setTemplate] = useState('default')
+  const [up, setUp] = useState<number | null>(null)
+  const [showUsed, setShowUsed] = useState(false)
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  const onFiles = async (files: FileList | null) => {
+    if (!files?.length) return
+    setUp(0)
+    try {
+      const names = await upload('/api/inputs', Array.from(files), 'files', setUp)
+      await qc.invalidateQueries({ queryKey: ['inputs'] })
+      setVideos((v) => [...new Set([...v, ...names])])
+      toast.success(`Uploaded ${names.length} video${names.length > 1 ? 's' : ''}`)
+    } catch (e) {
+      toast.error(`Upload failed: ${(e as Error).message}`)
+    } finally {
+      setUp(null)
+      if (fileRef.current) fileRef.current.value = ''
+    }
+  }
+
+  const start = useMutation({
+    mutationFn: () =>
+      api.post<Job[]>('/api/jobs', {
+        videos,
+        product: link.trim() || (prods.length === 1 ? prods[0] : null),
+        products: link.trim() ? null : prods,
+        template,
+      }),
+    onSuccess: (jobs) => {
+      qc.invalidateQueries({ queryKey: ['jobs'] })
+      qc.invalidateQueries({ queryKey: ['products'] })
+      toast.success(`${jobs.length} edit${jobs.length > 1 ? 's' : ''} queued`)
+      nav(jobs.length === 1 ? `/jobs/${jobs[0].id}` : '/')
+    },
+    onError: (e) => toast.error((e as Error).message),
+  })
+
+  const list = (inputs.data || []).filter((v) => showUsed || v.jobs === 0 || videos.includes(v.name))
+  const hiddenUsed = (inputs.data || []).filter((v) => v.jobs > 0).length
+  const autoMatch = !link.trim() && prods.length > 1
+  const ready = videos.length > 0 && (link.trim() || prods.length > 0)
+
+  return (
+    <>
+      <PageHeader title="New edit" sub="Pick videos, the product, and a style" />
+      <Page className="grid gap-4 lg:grid-cols-[1fr_380px] lg:items-start">
+        <Card>
+          <CardHeader className="flex-row items-center justify-between">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Film className="size-4" /> 1. Videos
+              {videos.length > 0 && <span className="text-primary">({videos.length})</span>}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-3">
+            <input
+              ref={fileRef}
+              type="file"
+              accept="video/*,.mov,.mp4,.mkv"
+              multiple
+              hidden
+              onChange={(e) => onFiles(e.target.files)}
+            />
+            <button
+              disabled={up !== null}
+              onClick={() => fileRef.current?.click()}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault()
+                onFiles(e.dataTransfer.files)
+              }}
+              className="flex flex-col items-center gap-2 rounded-xl border border-dashed p-6 text-sm text-muted-foreground hover:border-primary hover:text-foreground"
+            >
+              {up === null ? (
+                <>
+                  <Upload className="size-6" />
+                  <span>
+                    <b className="text-foreground">Upload videos</b> from this device (or drop here)
+                  </span>
+                </>
+              ) : (
+                <div className="w-full max-w-xs">
+                  <p className="mb-2">Uploading… {Math.round(up * 100)}%</p>
+                  <Progress value={up * 100} />
+                </div>
+              )}
+            </button>
+
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Or pick from the input folder</span>
+              {hiddenUsed > 0 && (
+                <button className="underline" onClick={() => setShowUsed(!showUsed)}>
+                  {showUsed ? 'Hide already edited' : `Show ${hiddenUsed} already edited`}
+                </button>
+              )}
+            </div>
+            <div className="grid max-h-80 gap-1.5 overflow-y-auto">
+              {list.length === 0 && <p className="py-4 text-center text-sm text-muted-foreground">No new videos</p>}
+              {list.map((v) => {
+                const on = videos.includes(v.name)
+                return (
+                  <button
+                    key={v.name}
+                    onClick={() => setVideos(on ? videos.filter((x) => x !== v.name) : [...videos, v.name])}
+                    className={cn(
+                      'flex items-center gap-3 rounded-lg border px-3 py-2 text-left text-sm',
+                      on ? 'border-primary bg-primary/10' : 'hover:bg-accent',
+                    )}
+                  >
+                    <span className={cn('flex size-5 shrink-0 items-center justify-center rounded border', on && 'border-primary bg-primary text-primary-foreground')}>
+                      {on && <Check className="size-3.5" />}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">{v.name}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">
+                      {v.size_mb} MB, {timeAgo(v.modified)}
+                      {v.jobs > 0 && `, edited ${v.jobs}×`}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </CardContent>
+        </Card>
+
+        <div className="grid gap-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Package className="size-4" /> 2. Product
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-3">
+              <Input
+                placeholder="Paste a Shopee link…"
+                value={link}
+                onChange={(e) => setLink(e.target.value)}
+                inputMode="url"
+              />
+              <p className="text-xs text-muted-foreground">
+                {link.trim()
+                  ? 'The product is added to your library automatically.'
+                  : 'Or pick from your library. Pick several and each video is matched to its product by photo.'}
+              </p>
+              {!link.trim() && (
+                <div className="grid grid-cols-2 gap-2">
+                  {(products.data || []).map((p) => {
+                    const on = prods.includes(p.id)
+                    return (
+                      <button
+                        key={p.id}
+                        onClick={() => setProds(on ? prods.filter((x) => x !== p.id) : [...prods, p.id])}
+                        className={cn(
+                          'relative overflow-hidden rounded-lg border text-left',
+                          on ? 'border-primary ring-2 ring-primary' : 'hover:border-foreground/40',
+                        )}
+                      >
+                        <Thumb src={p.has_photo ? `/api/products/${p.id}/photo` : null} className="aspect-square w-full" />
+                        <p className="line-clamp-2 p-2 text-xs font-medium">{p.name}</p>
+                        {on && (
+                          <span className="absolute right-1.5 top-1.5 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                            <Check className="size-3.5" />
+                          </span>
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+              {autoMatch && (
+                <p className="flex items-center gap-1.5 rounded-md bg-primary/10 px-2.5 py-1.5 text-xs text-primary">
+                  <Sparkles className="size-3.5" /> Auto-match: each video gets the product it shows
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">3. Style template</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <Select value={template} onValueChange={setTemplate}>
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(templates.data || []).map((t) => (
+                    <SelectItem key={t.name} value={t.name}>
+                      {t.name === 'default' ? 'Default' : t.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </CardContent>
+          </Card>
+
+          <Button size="lg" disabled={!ready || start.isPending} onClick={() => start.mutate()} className="h-12 text-base">
+            {start.isPending ? <Loader2 className="animate-spin" /> : <Sparkles />}
+            {start.isPending && link.trim() ? 'Reading link…' : `Start ${videos.length > 1 ? `${videos.length} edits` : 'edit'}`}
+          </Button>
+        </div>
+      </Page>
+    </>
+  )
+}

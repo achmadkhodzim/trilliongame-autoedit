@@ -41,10 +41,12 @@ cd engine; uv sync; uv run autoeditaff --help
 uv run autoeditaff batch ..\media\input --products <shopee link> <shopee link>
 uv run autoeditaff run <video> --product "<shopee link or name>"; uv run autoeditaff run --job <id> --from edl
 uv run pytest -q; uv run ruff check autoeditaff tests
+# dashboard (API + PWA on :8000, LAN too)
+powershell -ExecutionPolicy Bypass -File scripts\dashboard.ps1 [-Rebuild]
 # backend
-cd backend; uv sync; uv run uvicorn app.main:app --reload
+cd backend; uv sync; uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
 # web
-cd web; npm install; npm run dev
+cd web; npm install; npm run dev   # :5173, proxies /api to :8000; npm run build for dist
 ```
 
 ## Conventions

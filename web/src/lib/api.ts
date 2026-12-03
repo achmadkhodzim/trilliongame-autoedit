@@ -1,0 +1,134 @@
+export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'canceled'
+
+export interface Job {
+  id: string
+  video: string
+  video_name: string
+  product_id: string | null
+  product_name: string | null
+  candidates: string[] | null
+  template: string
+  status: JobStatus
+  step: string | null
+  progress: number
+  from_step: string | null
+  error: string | null
+  output: string | null
+  thumbnails: string[] | null
+  chosen_thumb: number | null
+  match_info: { confident?: boolean; margin?: number } | null
+  created: number
+  updated: number
+  has_output: boolean
+  n_thumbs: number
+  details?: {
+    probe?: { duration: number; size: string; fps: number }
+    trim?: { duration_in: number; duration_kept: number; removed: number; n_silences_cut: number; n_fillers_cut: number }
+    hook?: { hook: { start: number; end: number; text: string; score: number; reason?: string } | null; note?: string }
+    edl?: { segments: number; duration: number; zoomed: number; hook: boolean }
+    render?: { size_mb: number; duration: number; seconds: number }
+    transcript?: string
+  }
+}
+
+export interface InputVideo { name: string; size_mb: number; modified: number; jobs: number }
+
+export interface Product {
+  id: string
+  name: string
+  title?: string
+  url?: string
+  note?: string | null
+  has_photo: boolean
+}
+
+export type Dict = { [k: string]: any } // eslint-disable-line @typescript-eslint/no-explicit-any
+
+export interface Template { name: string; overlay: Dict; builtin: boolean }
+export interface FileItem { name: string; size_mb: number }
+
+export interface Settings {
+  paths: Record<string, string>
+  models: { llm: string; whisper: string; detector: string; similarity: string }
+  engine_overrides: Dict
+  ollama: { url: string; ok: boolean; models: string[] }
+  gpu: string | null
+  lan_ips: string[]
+  telegram: { enabled: boolean; chat_id: string; has_token: boolean }
+}
+
+async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const r = await fetch(url, {
+    method,
+    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+  if (!r.ok) {
+    let msg = `${r.status} ${r.statusText}`
+    try {
+      const j = await r.json()
+      if (j.detail) msg = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail)
+    } catch { /* not json */ }
+    throw new Error(msg)
+  }
+  const ct = r.headers.get('content-type') || ''
+  return (ct.includes('json') ? r.json() : r.text()) as Promise<T>
+}
+
+export const api = {
+  get: <T>(u: string) => req<T>('GET', u),
+  post: <T>(u: string, b?: unknown) => req<T>('POST', u, b ?? {}),
+  put: <T>(u: string, b: unknown) => req<T>('PUT', u, b),
+  patch: <T>(u: string, b: unknown) => req<T>('PATCH', u, b),
+  del: <T>(u: string) => req<T>('DELETE', u),
+}
+
+/** Multipart upload with progress (fetch has no upload progress). */
+export function upload(url: string, files: File[], field: string, onProgress?: (p: number) => void): Promise<string[]> {
+  return new Promise((resolve, reject) => {
+    const fd = new FormData()
+    files.forEach((f) => fd.append(field, f))
+    const x = new XMLHttpRequest()
+    x.open('POST', url)
+    x.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total)
+    x.onload = () => {
+      if (x.status >= 200 && x.status < 300) resolve(JSON.parse(x.responseText))
+      else {
+        let m = `${x.status}`
+        try { m = JSON.parse(x.responseText).detail } catch { /* */ }
+        reject(new Error(m))
+      }
+    }
+    x.onerror = () => reject(new Error('network error'))
+    x.send(fd)
+  })
+}
+
+export const STEPS = ['probe', 'transcribe', 'trim', 'detect', 'hook', 'edl', 'captions', 'render', 'thumbnails']
+export const STEP_LABEL: Record<string, string> = {
+  match: 'Matching product',
+  probe: 'Reading video',
+  transcribe: 'Transcribing',
+  trim: 'Cutting silences',
+  detect: 'Finding product',
+  hook: 'Picking hook',
+  edl: 'Planning edit',
+  captions: 'Captions',
+  render: 'Rendering',
+  thumbnails: 'Thumbnails',
+}
+
+export function timeAgo(ts: number): string {
+  const s = Math.max(0, Date.now() / 1000 - ts)
+  if (s < 60) return 'just now'
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`
+  return new Date(ts * 1000).toLocaleDateString()
+}
+
+export function fmtSec(s?: number | null): string {
+  if (s == null) return '–'
+  const m = Math.floor(s / 60)
+  const r = Math.round(s % 60)
+  return m ? `${m}:${String(r).padStart(2, '0')}` : `${r}s`
+}

@@ -1,0 +1,430 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Copy, Eye, EyeOff, Loader2, Music, Plus, Save, Trash2, Upload } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { toast } from 'sonner'
+import { Field, Page, PageHeader } from '@/components/common'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Slider } from '@/components/ui/slider'
+import { Switch } from '@/components/ui/switch'
+import { api, upload, type Dict, type FileItem, type Job, type Template } from '@/lib/api'
+import { cn } from '@/lib/utils'
+
+const SYSTEM_FONTS = ['Arial Black', 'Impact', 'Arial', 'Segoe UI Black', 'Segoe UI', 'Verdana', 'Tahoma', 'Trebuchet MS', 'Georgia']
+
+function merge(a: Dict, b: Dict): Dict {
+  const out: Dict = structuredClone(a)
+  for (const [k, v] of Object.entries(b || {})) {
+    out[k] = v && typeof v === 'object' && !Array.isArray(v) && typeof out[k] === 'object' ? merge(out[k], v) : v
+  }
+  return out
+}
+
+/** Keys of `cur` that differ from `base` (the overlay we store). */
+function diff(cur: Dict, base: Dict): Dict {
+  const out: Dict = {}
+  for (const [k, v] of Object.entries(cur)) {
+    const b = base?.[k]
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      const d = diff(v, b || {})
+      if (Object.keys(d).length) out[k] = d
+    } else if (JSON.stringify(v) !== JSON.stringify(b)) out[k] = v
+  }
+  return out
+}
+
+export default function Templates() {
+  const qc = useQueryClient()
+  const base = useQuery({ queryKey: ['tpl-base'], queryFn: () => api.get<Dict>('/api/templates/base') })
+  const list = useQuery({ queryKey: ['templates'], queryFn: () => api.get<Template[]>('/api/templates') })
+  const bgm = useQuery({ queryKey: ['bgm'], queryFn: () => api.get<FileItem[]>('/api/bgm') })
+  const fonts = useQuery({ queryKey: ['fonts'], queryFn: () => api.get<FileItem[]>('/api/fonts') })
+  const jobs = useQuery({ queryKey: ['jobs'], queryFn: () => api.get<Job[]>('/api/jobs') })
+  const sample = jobs.data?.find((j) => j.n_thumbs > 0)
+
+  const [name, setName] = useState('default')
+  const [t, setT] = useState<Dict | null>(null)
+  const [dirty, setDirty] = useState(false)
+
+  const current = list.data?.find((x) => x.name === name)
+  useEffect(() => {
+    if (base.data && current) {
+      setT(merge(base.data, current.overlay))
+      setDirty(false)
+    }
+  }, [base.data, current])
+
+  const set = (path: string, value: unknown) => {
+    setT((prev) => {
+      const next = structuredClone(prev!) as Dict
+      const keys = path.split('.')
+      let o = next
+      keys.slice(0, -1).forEach((k) => (o = o[k] ??= {}))
+      o[keys[keys.length - 1]] = value
+      return next
+    })
+    setDirty(true)
+  }
+  const get = (path: string) => path.split('.').reduce<Dict | undefined>((o, k) => o?.[k], t ?? undefined) as any // eslint-disable-line @typescript-eslint/no-explicit-any
+
+  const save = useMutation({
+    mutationFn: (as: string) => api.put(`/api/templates/${encodeURIComponent(as)}`, diff(t!, base.data!)),
+    onSuccess: async (_, as) => {
+      await qc.invalidateQueries({ queryKey: ['templates'] })
+      setName(as)
+      setDirty(false)
+      toast.success(`Saved “${as}”`)
+    },
+    onError: (e) => toast.error((e as Error).message),
+  })
+  const remove = useMutation({
+    mutationFn: () => api.del(`/api/templates/${encodeURIComponent(name)}`),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['templates'] })
+      setName('default')
+    },
+  })
+  const saveAs = () => {
+    const n = prompt('Template name', name === 'default' ? 'My style' : `${name} copy`)?.trim()
+    if (n) save.mutate(n)
+  }
+
+  if (!t || !base.data) return <PageHeader title="Templates" sub="Loading…" />
+  const builtin = name === 'default'
+
+  return (
+    <>
+      <PageHeader title="Templates" sub="Caption look, zoom, hook, call-to-action and music">
+        {dirty && !builtin && (
+          <Button size="sm" disabled={save.isPending} onClick={() => save.mutate(name)}>
+            {save.isPending ? <Loader2 className="animate-spin" /> : <Save />} Save
+          </Button>
+        )}
+        <Button size="sm" variant={builtin && dirty ? 'default' : 'outline'} onClick={saveAs}>
+          {builtin ? <Plus /> : <Copy />} {builtin ? 'Save as new' : 'Duplicate'}
+        </Button>
+      </PageHeader>
+      <Page className="grid gap-4 lg:grid-cols-[1fr_300px] lg:items-start">
+        <div className="grid gap-4 order-2 lg:order-1">
+          <div className="flex flex-wrap items-center gap-2">
+            {(list.data || []).map((x) => (
+              <button
+                key={x.name}
+                onClick={() => {
+                  if (dirty && !confirm('Discard unsaved changes?')) return
+                  setName(x.name)
+                }}
+                className={cn('rounded-full border px-3 py-1 text-sm', x.name === name ? 'border-primary bg-primary text-primary-foreground' : 'text-muted-foreground')}
+              >
+                {x.name === 'default' ? 'Default' : x.name}
+              </button>
+            ))}
+            {!builtin && (
+              <Button variant="ghost" size="sm" className="ml-auto text-bad" onClick={() => confirm(`Delete “${name}”?`) && remove.mutate()}>
+                <Trash2 /> Delete
+              </Button>
+            )}
+          </div>
+          {builtin && (
+            <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+              Default is built in. Change anything, then “Save as new” to make your own style.
+            </p>
+          )}
+
+          <Section title="Captions" desc="Word-by-word captions burned into the video" on={get('captions.enabled')} onToggle={(v) => set('captions.enabled', v)}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Font" hint="must be installed or uploaded">
+                <FontSelect value={get('captions.font')} fonts={fonts.data || []} onChange={(v) => set('captions.font', v)} onUploaded={() => qc.invalidateQueries({ queryKey: ['fonts'] })} />
+              </Field>
+              <Num label="Size" path="captions.size" min={40} max={140} step={2} get={get} set={set} />
+              <Num label="Position (height)" path="captions.y" min={0.3} max={0.85} step={0.01} get={get} set={set} fmt={(v) => `${Math.round(v * 100)}%`} />
+              <Num label="Side margin" path="captions.side_margin" min={0} max={250} step={5} get={get} set={set} fmt={(v) => `${v}px`} />
+              <Num label="Words per line" path="captions.max_words" min={1} max={6} step={1} get={get} set={set} />
+              <Num label="Outline" path="captions.outline" min={0} max={12} step={1} get={get} set={set} />
+              <Color label="Text" path="captions.primary_color" get={get} set={set} />
+              <Color label="Current word" path="captions.highlight_color" get={get} set={set} />
+              <Color label="Keywords (price, promo)" path="captions.emphasis_color" get={get} set={set} />
+              <Color label="Outline color" path="captions.outline_color" get={get} set={set} />
+              <Toggle label="UPPERCASE" path="captions.uppercase" get={get} set={set} />
+              <Toggle label="Pop current word" path="captions.pop" get={get} set={set} />
+            </div>
+          </Section>
+
+          <Section title="Zoom punch-ins" desc="Light zoom on alternate cuts, centered on the product" on={get('zoom.enabled')} onToggle={(v) => set('zoom.enabled', v)}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Num label="Strength" path="zoom.amount" min={1} max={1.35} step={0.01} get={get} set={set} fmt={(v) => `${Math.round((v - 1) * 100)}%`} />
+              <Num label="Zoom every Nth cut" path="zoom.every" min={1} max={4} step={1} get={get} set={set} />
+              <Toggle label="Follow product" path="zoom.follow_product" get={get} set={set} />
+            </div>
+          </Section>
+
+          <Section title="Hook" desc="A 2–4 s highlight moved to the very start" on={get('hook.enabled')} onToggle={(v) => set('hook.enabled', v)}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Pick hook by" hint={`${Math.round(get('hook.weight_text') * 100)}% words, ${Math.round(get('hook.weight_product') * 100)}% product`}>
+                <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                  <span>Visual</span>
+                  <Slider
+                    value={[get('hook.weight_text')]}
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    onValueChange={([v]) => {
+                      set('hook.weight_text', Math.round(v * 100) / 100)
+                      set('hook.weight_product', Math.round((1 - v) * 100) / 100)
+                    }}
+                  />
+                  <span>Audio</span>
+                </div>
+              </Field>
+              <Num label="Max length" path="hook.max_len" min={2} max={6} step={0.5} get={get} set={set} fmt={(v) => `${v}s`} />
+              <Toggle label="White flash after hook" path="hook.flash" get={get} set={set} />
+            </div>
+          </Section>
+
+          <Section title="Call to action" desc="End card on the frozen last frame" on={get('cta.enabled')} onToggle={(v) => set('cta.enabled', v)}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Text">
+                <Input value={get('cta.text') || ''} onChange={(e) => set('cta.text', e.target.value)} />
+              </Field>
+              <Field label="Small text">
+                <Input value={get('cta.subtext') || ''} onChange={(e) => set('cta.subtext', e.target.value)} />
+              </Field>
+              <Color label="Color" path="cta.color" get={get} set={set} />
+              <Num label="Duration" path="cta.duration" min={1} max={5} step={0.5} get={get} set={set} fmt={(v) => `${v}s`} />
+            </div>
+          </Section>
+
+          <Section title="Background music" desc="Quiet music that ducks under your voice" on={get('bgm.enabled')} onToggle={(v) => set('bgm.enabled', v)}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Track">
+                <BgmSelect value={get('bgm.file') || ''} files={bgm.data || []} onChange={(v) => set('bgm.file', v || null)} onUploaded={() => qc.invalidateQueries({ queryKey: ['bgm'] })} />
+              </Field>
+              <Num label="Volume" path="bgm.volume_db" min={-35} max={-6} step={1} get={get} set={set} fmt={(v) => `${v} dB`} />
+            </div>
+          </Section>
+
+          <Section title="Silence & filler cutting" on={get('trim.enabled')} onToggle={(v) => set('trim.enabled', v)}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Num label="Cut pauses longer than" path="trim.min_silence" min={0.2} max={1.5} step={0.05} get={get} set={set} fmt={(v) => `${v.toFixed(2)}s`} />
+              <Toggle label="Remove fillers (eee, hmm)" path="trim.remove_fillers" get={get} set={set} />
+            </div>
+          </Section>
+        </div>
+
+        <div className="order-1 lg:order-2 lg:sticky lg:top-20">
+          <Preview t={t} bg={sample ? `/api/jobs/${sample.id}/thumb/${sample.chosen_thumb ?? 0}` : null} />
+        </div>
+      </Page>
+    </>
+  )
+}
+
+type GetSet = { get: (p: string) => any; set: (p: string, v: unknown) => void } // eslint-disable-line @typescript-eslint/no-explicit-any
+
+function Section({ title, desc, on, onToggle, children }: { title: string; desc?: string; on?: boolean; onToggle?: (v: boolean) => void; children: ReactNode }) {
+  return (
+    <Card>
+      <CardHeader className="flex-row items-start justify-between gap-3">
+        <div>
+          <CardTitle className="text-base">{title}</CardTitle>
+          {desc && <CardDescription>{desc}</CardDescription>}
+        </div>
+        {onToggle && <Switch checked={!!on} onCheckedChange={onToggle} />}
+      </CardHeader>
+      {on !== false && <CardContent>{children}</CardContent>}
+    </Card>
+  )
+}
+
+function Num({ label, path, min, max, step, fmt, get, set }: GetSet & { label: string; path: string; min: number; max: number; step: number; fmt?: (v: number) => string }) {
+  const v = Number(get(path))
+  return (
+    <Field label={label} hint={fmt ? fmt(v) : String(v)}>
+      <Slider value={[v]} min={min} max={max} step={step} onValueChange={([x]) => set(path, Math.round(x * 1000) / 1000)} />
+    </Field>
+  )
+}
+
+function Color({ label, path, get, set }: GetSet & { label: string; path: string }) {
+  const v = get(path) || '#FFFFFF'
+  return (
+    <Field label={label}>
+      <div className="flex items-center gap-2">
+        <input type="color" value={v} onChange={(e) => set(path, e.target.value.toUpperCase())} className="h-9 w-12 cursor-pointer rounded border bg-transparent" />
+        <Input value={v} onChange={(e) => set(path, e.target.value)} className="font-mono uppercase" />
+      </div>
+    </Field>
+  )
+}
+
+function Toggle({ label, path, get, set }: GetSet & { label: string; path: string }) {
+  return (
+    <label className="flex items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm">
+      {label}
+      <Switch checked={!!get(path)} onCheckedChange={(v) => set(path, v)} />
+    </label>
+  )
+}
+
+function FontSelect({ value, fonts, onChange, onUploaded }: { value: string; fonts: FileItem[]; onChange: (v: string) => void; onUploaded: () => void }) {
+  const ref = useRef<HTMLInputElement>(null)
+  // GUESS: an uploaded font's family name matches its file name (e.g. Montserrat-Black.ttf -> "Montserrat Black").
+  const uploaded = fonts.map((f) => f.name.replace(/\.(ttf|otf)$/i, '').replace(/[-_]+/g, ' '))
+  const all = [...new Set([...SYSTEM_FONTS, ...uploaded, value])]
+  return (
+    <div className="flex gap-2">
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger className="flex-1">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {all.map((f) => (
+            <SelectItem key={f} value={f}>
+              <span style={{ fontFamily: f }}>{f}</span>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <input
+        ref={ref}
+        type="file"
+        accept=".ttf,.otf"
+        hidden
+        onChange={async (e) => {
+          const f = e.target.files?.[0]
+          if (!f) return
+          try {
+            await upload('/api/fonts', [f], 'files')
+            onUploaded()
+            onChange(f.name.replace(/\.(ttf|otf)$/i, '').replace(/[-_]+/g, ' '))
+            toast.success('Font uploaded')
+          } catch (err) {
+            toast.error((err as Error).message)
+          }
+        }}
+      />
+      <Button variant="outline" size="icon" onClick={() => ref.current?.click()} aria-label="Upload font">
+        <Upload />
+      </Button>
+    </div>
+  )
+}
+
+function BgmSelect({ value, files, onChange, onUploaded }: { value: string; files: FileItem[]; onChange: (v: string) => void; onUploaded: () => void }) {
+  const ref = useRef<HTMLInputElement>(null)
+  return (
+    <div className="grid gap-2">
+      <div className="flex gap-2">
+        <Select value={value || '__none'} onValueChange={(v) => onChange(v === '__none' ? '' : v)}>
+          <SelectTrigger className="flex-1">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__none">No music</SelectItem>
+            {files.map((f) => (
+              <SelectItem key={f.name} value={f.name}>{f.name}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <input
+          ref={ref}
+          type="file"
+          accept="audio/*"
+          hidden
+          onChange={async (e) => {
+            const f = e.target.files?.[0]
+            if (!f) return
+            try {
+              const [n] = await upload('/api/bgm', [f], 'files')
+              onUploaded()
+              onChange(n)
+              toast.success('Music uploaded')
+            } catch (err) {
+              toast.error((err as Error).message)
+            }
+          }}
+        />
+        <Button variant="outline" size="icon" onClick={() => ref.current?.click()} aria-label="Upload music">
+          <Music />
+        </Button>
+      </div>
+      {value && <audio src={`/api/bgm/${encodeURIComponent(value)}`} controls className="h-8 w-full" />}
+    </div>
+  )
+}
+
+/** 9:16 phone preview with TikTok/Reels UI safe zones. Sizes are in 1080x1920 output pixels. */
+function Preview({ t, bg }: { t: Dict; bg: string | null }) {
+  const [zones, setZones] = useState(true)
+  const [cta, setCta] = useState(false)
+  const W = 270
+  const s = W / 1080
+  const c = t.captions
+  const words = useMemo(() => {
+    const w = ['ini', 'parfum', 'wangi', 'banget', 'diskon', '50%']
+    return w.slice(0, Math.max(1, Math.min(c.max_words, 3)))
+  }, [c.max_words])
+  const stroke = Math.max(0, c.outline * s * 1.4)
+  const textStyle = {
+    fontFamily: `"${c.font}", Arial Black, sans-serif`,
+    fontSize: c.size * s,
+    fontWeight: 900,
+    lineHeight: 1.1,
+    textTransform: c.uppercase ? 'uppercase' : 'none',
+    WebkitTextStroke: `${stroke}px ${c.outline_color}`,
+    paintOrder: 'stroke fill',
+    textShadow: c.shadow ? `0 ${c.shadow * s * 2}px ${c.shadow * s * 2}px rgba(0,0,0,.6)` : undefined,
+  } as const
+
+  return (
+    <div className="grid gap-2">
+      <div className="relative mx-auto overflow-hidden rounded-2xl border bg-gradient-to-b from-zinc-700 to-zinc-900" style={{ width: W, height: W * (16 / 9) }}>
+        {bg && <img src={bg} className="absolute inset-0 size-full object-cover" alt="" />}
+        {zones && !cta && (
+          <>
+            <div className="absolute inset-x-0 top-0 flex items-start justify-center bg-red-500/25 pt-1 text-[9px] text-white/80" style={{ height: '9%' }}>top bar</div>
+            <div className="absolute inset-x-0 bottom-0 flex items-end justify-center bg-red-500/25 pb-1 text-[9px] text-white/80" style={{ height: '20%' }}>username · caption · music</div>
+            <div className="absolute right-0 flex items-center justify-center bg-red-500/25 text-[9px] text-white/80 [writing-mode:vertical-rl]" style={{ top: '40%', height: '40%', width: '12%' }}>buttons</div>
+          </>
+        )}
+        {cta ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-center" style={{ background: `rgba(0,0,0,${t.cta.dim})` }}>
+            <span style={{ ...textStyle, fontSize: t.cta.size * s, color: t.cta.color }}>{t.cta.text}</span>
+            <span style={{ ...textStyle, fontSize: t.cta.size * s * 0.55, color: '#fff' }}>{t.cta.subtext}</span>
+          </div>
+        ) : (
+          c.enabled && (
+            <div
+              className="absolute flex flex-wrap justify-center gap-x-[0.25em] text-center"
+              style={{ top: `${c.y * 100}%`, left: c.side_margin * s, right: c.side_margin * s, transform: 'translateY(-50%)', ...textStyle }}
+            >
+              {words.map((w, i) => (
+                <span
+                  key={i}
+                  style={{
+                    color: i === 1 ? c.highlight_color : /\d|diskon/.test(w) ? c.emphasis_color : c.primary_color,
+                    transform: c.pop && i === 1 ? 'scale(1.1)' : undefined,
+                    display: 'inline-block',
+                  }}
+                >
+                  {w}
+                </span>
+              ))}
+            </div>
+          )
+        )}
+      </div>
+      <div className="flex justify-center gap-2">
+        <Button variant="ghost" size="sm" onClick={() => setZones(!zones)}>
+          {zones ? <EyeOff /> : <Eye />} Safe zones
+        </Button>
+        <Button variant={cta ? 'secondary' : 'ghost'} size="sm" onClick={() => setCta(!cta)}>
+          CTA card
+        </Button>
+      </div>
+      <p className="text-center text-[11px] text-muted-foreground">Preview is approximate. Keep captions out of the red areas.</p>
+    </div>
+  )
+}
