@@ -1,0 +1,107 @@
+# autoeditaff edit template (v1). The phase 4 dashboard edits files like this one.
+# Every key is optional in a custom template: missing keys fall back to this file.
+# Values marked GUESS are first guesses to tune on real videos.
+
+output:
+  width: 1080
+  height: 1920
+  fps: 30
+  video_codec: h264_nvenc
+  nvenc_preset: p6          # p1 fastest .. p7 best
+  cq: 19                    # NVENC constant quality, lower = better
+  max_bitrate: 16M
+  audio_bitrate: 192k
+  loudnorm: true            # EBU R128 to -14 LUFS (TikTok/Reels-ish loudness, GUESS)
+
+transcribe:
+  model: large-v3
+  language: id
+  compute_type: float16
+  beam_size: 5
+  vad_filter: true
+
+trim:
+  enabled: true
+  silence_db: -35           # GUESS: below this counts as silence
+  min_silence: 0.45         # seconds of silence before we cut it (GUESS)
+  pad: 0.12                 # seconds of air kept around speech
+  min_segment: 0.30         # drop kept pieces shorter than this
+  remove_fillers: true
+  fillers: ["eee", "ee", "eh", "emm", "em", "hmm", "hm", "anu", "eeh", "mmm"]
+  # Also filler: any lone stretched vowel / hum like "eeee", "iii", "mmm", "ehm" (GUESS)
+  filler_regex: "^(e{2,}h?|i{2,}|m{2,}|h+m+|e+h*m+|a{3,}|u{3,}|o{3,})$"
+  head_keep: 0.0            # extra seconds kept before the first word
+
+detect:
+  backend: grounding-dino
+  model: IDEA-Research/grounding-dino-tiny
+  prompt: null              # English detector prompt; null = ask the LLM for a category
+  box_threshold: 0.30
+  text_threshold: 0.25
+  sample_fps: 2
+  analysis_width: 640
+  similarity_model: google/siglip2-base-patch16-224
+  min_visibility: 0.20      # frames below this never become hook/thumbnail/zoom targets (GUESS)
+
+hook:
+  enabled: true
+  min_len: 2.0
+  max_len: 4.0
+  skip_start: 4.0           # don't pick a hook from the first N seconds (it's already the opening)
+  weight_text: 0.6
+  weight_product: 0.4
+  max_candidates: 24
+  flash: true               # short white flash between hook and main video
+
+llm:
+  model: qwen3:8b
+  url: http://127.0.0.1:11434
+  temperature: 0.2
+
+zoom:
+  enabled: true
+  amount: 1.12              # punch-in scale (GUESS: "light")
+  every: 2                  # zoom every Nth kept segment (alternating jump-cut style)
+  min_segment: 1.2          # only zoom segments at least this long
+  follow_product: true      # center the punch-in on the product box when visible
+  split_long: 5.0           # split kept pieces longer than this at a word gap, to add a punch-in
+
+captions:
+  enabled: true
+  font: Arial Black          # any installed font; put custom fonts in fonts_dir
+  fonts_dir: null
+  size: 78
+  uppercase: true
+  max_words: 3
+  max_chars: 18
+  primary_color: "#FFFFFF"
+  highlight_color: "#FFE600"  # current word
+  emphasis_color: "#00E5FF"   # product words, prices, numbers
+  outline_color: "#000000"
+  outline: 5
+  shadow: 2
+  y: 0.66                   # vertical center as a share of height; TikTok UI covers ~bottom 20%
+  side_margin: 110          # keep clear of the right-side action buttons
+  pop: true                 # current word scales up slightly
+  emphasis_words: ["diskon", "promo", "gratis", "murah", "rp", "ribu", "juta", "persen", "%", "cod", "ongkir"]
+
+cta:
+  enabled: true
+  text: "KLIK KERANJANG KUNING"
+  subtext: "Stok terbatas!"
+  duration: 2.5             # seconds appended at the end (frozen last frame)
+  dim: 0.45
+  color: "#FFE600"
+  size: 92
+
+bgm:
+  enabled: true             # only used when a BGM file is given
+  volume_db: -18
+  duck_ratio: 8             # sidechain compression ratio while speaking (GUESS)
+  fade_out: 1.5
+
+thumbnails:
+  count: 3
+  min_gap: 2.0              # seconds between chosen frames
+  title: null               # optional text drawn on thumbnails, e.g. product name
+  quality: 2                # ffmpeg -q:v for JPEG

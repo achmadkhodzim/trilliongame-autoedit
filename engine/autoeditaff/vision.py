@@ -1,0 +1,207 @@
+"""Product visibility per sampled frame.
+
+Grounding DINO finds candidate boxes for an English prompt; SigLIP 2 re-scores each crop
+against the reference photo (or the product name as text). Visibility combines detector
+confidence, similarity, box size, centering and sharpness.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from PIL import Image
+
+from . import gpu
+from .media import iter_frames
+
+
+def _sharpness(gray: np.ndarray) -> float:
+    g = gray.astype(np.float32)
+    lap = (-4 * g[1:-1, 1:-1] + g[:-2, 1:-1] + g[2:, 1:-1] + g[1:-1, :-2] + g[1:-1, 2:])
+    return float(lap.var()) if lap.size else 0.0
+
+
+def _crop(img: np.ndarray, box: list[float], margin: float = 0.1) -> np.ndarray:
+    h, w = img.shape[:2]
+    x0, y0, x1, y1 = box
+    mx, my = (x1 - x0) * margin, (y1 - y0) * margin
+    xa, ya = int(max(0, x0 - mx)), int(max(0, y0 - my))
+    xb, yb = int(min(w, x1 + mx)), int(min(h, y1 + my))
+    return img[ya:max(ya + 2, yb), xa:max(xa + 2, xb)]
+
+
+class Detector:
+    def __init__(self, model_id: str, dev: str):
+        import torch
+        from transformers import AutoModelForZeroShotObjectDetection, AutoProcessor
+
+        self.torch = torch
+        self.dev = dev
+        self.proc = AutoProcessor.from_pretrained(model_id)
+        self.model = AutoModelForZeroShotObjectDetection.from_pretrained(model_id).to(dev).eval()
+
+    def __call__(self, images: list[np.ndarray], prompt: str, box_thr: float,
+                 text_thr: float) -> list[list[tuple[list[float], float, str]]]:
+        pil = [Image.fromarray(im) for im in images]
+        inputs = self.proc(images=pil, text=[prompt] * len(pil), return_tensors="pt").to(self.dev)
+        with self.torch.inference_mode():
+            out = self.model(**inputs)
+        sizes = [(im.shape[0], im.shape[1]) for im in images]
+        pp = self.proc.post_process_grounded_object_detection
+        try:
+            res = pp(out, inputs.input_ids, threshold=box_thr, text_threshold=text_thr,
+                     target_sizes=sizes)
+        except TypeError:  # older transformers
+            res = pp(out, inputs.input_ids, box_threshold=box_thr, text_threshold=text_thr,
+                     target_sizes=sizes)
+        batch = []
+        for r in res:
+            labels = r.get("text_labels", r.get("labels", []))
+            dets = [(b.tolist(), float(s), str(lbl))
+                    for b, s, lbl in zip(r["boxes"], r["scores"], labels, strict=False)]
+            dets.sort(key=lambda d: -d[1])
+            batch.append(dets[:3])
+        return batch
+
+
+class Similarity:
+    def __init__(self, model_id: str, dev: str):
+        import torch
+        from transformers import AutoModel, AutoProcessor
+
+        self.torch = torch
+        self.dev = dev
+        self.proc = AutoProcessor.from_pretrained(model_id)
+        self.model = AutoModel.from_pretrained(model_id).to(dev).eval()
+
+    def image_emb(self, images: list[np.ndarray | Image.Image]) -> Any:
+        pil = [im if isinstance(im, Image.Image) else Image.fromarray(im) for im in images]
+        inputs = self.proc(images=pil, return_tensors="pt").to(self.dev)
+        with self.torch.inference_mode():
+            f = self.model.get_image_features(**inputs)
+        f = getattr(f, "pooler_output", f)
+        return f / f.norm(dim=-1, keepdim=True)
+
+    def text_emb(self, text: str) -> Any:
+        inputs = self.proc(text=[text], padding="max_length", max_length=64,
+                           return_tensors="pt").to(self.dev)
+        with self.torch.inference_mode():
+            f = self.model.get_text_features(**inputs)
+        f = getattr(f, "pooler_output", f)
+        return f / f.norm(dim=-1, keepdim=True)
+
+    def text_prob(self, img_emb: Any, txt_emb: Any) -> list[float]:
+        m = self.model
+        logits = (img_emb @ txt_emb.T) * m.logit_scale.exp() + m.logit_bias
+        return self.torch.sigmoid(logits).squeeze(-1).float().cpu().tolist()
+
+
+def analyze_products(video: Path, product: str, prompt: str, ref_photo: Path | None,
+                     cfg: dict[str, Any]) -> dict[str, Any]:
+    gpu.prepare_cuda_dlls()
+    dev = gpu.device()
+    det = Detector(cfg["model"], dev)
+    sim = Similarity(cfg["similarity_model"], dev)
+    ref = sim.image_emb([Image.open(ref_photo).convert("RGB")]) if ref_photo else None
+    txt = sim.text_emb(f"a photo of {product}")
+
+    raw: list[dict[str, Any]] = []
+    batch: list[tuple[float, np.ndarray]] = []
+    fh = fw = 0
+
+    def flush() -> None:
+        nonlocal fh, fw
+        imgs = [im for _, im in batch]
+        fh, fw = imgs[0].shape[:2]
+        dets = det(imgs, prompt, cfg["box_threshold"], cfg["text_threshold"])
+        crops, owners = [], []
+        for (t, im), ds in zip(batch, dets, strict=True):
+            entry = {"t": round(t, 2), "cands": []}
+            for box, conf, label in ds:
+                c = _crop(im, box)
+                crops.append(c)
+                owners.append((entry, box, conf, label, c))
+            raw.append(entry)
+        if crops:
+            emb = sim.image_emb(crops)
+            if ref is not None:
+                sims = (emb @ ref.T).squeeze(-1).float().cpu().tolist()
+            else:
+                sims = sim.text_prob(emb, txt)
+            for (entry, box, conf, label, c), s in zip(owners, sims, strict=True):
+                gray = c.mean(axis=2)
+                entry["cands"].append({"box": box, "conf": conf, "label": label,
+                                       "sim": float(s), "sharp": _sharpness(gray)})
+        batch.clear()
+
+    for t, frame in iter_frames(video, cfg["sample_fps"], cfg["analysis_width"]):
+        batch.append((t, frame))
+        if len(batch) == 8:
+            flush()
+    if batch:
+        flush()
+    return score_frames(raw, fw, fh, ref is not None, cfg, product, prompt, ref_photo)
+
+
+def score_frames(raw: list[dict[str, Any]], fw: int, fh: int, has_ref: bool,
+                 cfg: dict[str, Any], product: str, prompt: str,
+                 ref_photo: Path | None) -> dict[str, Any]:
+    cands = [c for e in raw for c in e["cands"]]
+    sharp_ref = float(np.percentile([c["sharp"] for c in cands], 90)) if cands else 1.0
+    sim_max = max((c["sim"] for c in cands), default=1.0) or 1.0
+    frames = []
+    for e in raw:
+        best = None
+        for c in e["cands"]:
+            x0, y0, x1, y1 = c["box"]
+            area = max(0.0, (x1 - x0) * (y1 - y0)) / (fw * fh)
+            cx, cy = (x0 + x1) / 2 / fw, (y0 + y1) / 2 / fh
+            center = max(0.0, 1 - ((cx - 0.5) ** 2 + (cy - 0.5) ** 2) ** 0.5 / 0.7071)
+            size = min(1.0, area / 0.15)  # GUESS: 15% of frame = fully "big enough"
+            # Boxes covering almost the whole frame are usually false positives.
+            if area > 0.85:
+                size *= 0.3
+            sharp = min(1.0, c["sharp"] / sharp_ref) if sharp_ref > 0 else 0.0
+            det_n = min(1.0, c["conf"] / 0.5)
+            if has_ref:  # image-image cosine: ~0.5 unrelated .. ~0.9 same product (GUESS)
+                sim_n = float(np.clip((c["sim"] - 0.5) / 0.4, 0, 1))
+                v = det_n * sim_n * (0.4 * size + 0.3 * center + 0.3 * sharp)
+            else:
+                sim_n = c["sim"] / sim_max
+                v = det_n * (0.5 + 0.5 * sim_n) * (0.4 * size + 0.3 * center + 0.3 * sharp)
+            if best is None or v > best["vis"]:
+                best = {"vis": round(v, 3), "box": [round(x0 / fw, 3), round(y0 / fh, 3),
+                        round(x1 / fw, 3), round(y1 / fh, 3)], "conf": round(c["conf"], 3),
+                        "sim": round(c["sim"], 3), "size": round(size, 3),
+                        "center": round(center, 3), "sharp": round(sharp, 3)}
+        frames.append({"t": e["t"], **(best or {"vis": 0.0})})
+    thr = cfg["min_visibility"]
+    vis = [f["vis"] for f in frames]
+    top = sorted(frames, key=lambda f: -f["vis"])[:10]
+    return {
+        "product": product,
+        "prompt": prompt,
+        "ref_photo": str(ref_photo) if ref_photo else None,
+        "sample_fps": cfg["sample_fps"],
+        "n_frames": len(frames),
+        "visible_ratio": round(sum(v >= thr for v in vis) / max(1, len(vis)), 3),
+        "mean_vis": round(float(np.mean(vis)) if vis else 0.0, 3),
+        "top": [{"t": f["t"], "vis": f["vis"]} for f in top],
+        "frames": frames,
+    }
+
+
+def visibility_at(products: dict[str, Any], s: float, e: float) -> float:
+    vals = [f["vis"] for f in products["frames"] if s <= f["t"] <= e]
+    return float(np.mean(vals)) if vals else 0.0
+
+
+def box_near(products: dict[str, Any], s: float, e: float,
+             thr: float) -> list[float] | None:
+    """Best visible box within [s, e], normalized [x0, y0, x1, y1]."""
+    fs = [f for f in products["frames"] if s <= f["t"] <= e and f["vis"] >= thr and "box" in f]
+    if not fs:
+        return None
+    return max(fs, key=lambda f: f["vis"])["box"]

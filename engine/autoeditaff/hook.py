@@ -1,0 +1,114 @@
+"""Pick an optional 2-4 s hook: a copy of a strong moment, prepended to the start.
+
+The original moment stays in place (scenes are never reordered); the hook is a preview.
+Score = weight_text * LLM hook strength + weight_product * product visibility.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from .llm import LLMError, chat_json
+from .trim import all_words
+from .vision import visibility_at
+
+_END = re.compile(r"[.!?,]$")
+
+
+def candidates(transcript: dict[str, Any], cfg: dict[str, Any]) -> list[dict[str, Any]]:
+    words = [w for w in all_words(transcript) if w["s"] >= cfg["skip_start"]]
+    out = []
+    for i in range(len(words)):
+        # Start at a phrase start: first word, after punctuation, or after a pause.
+        phrase_start = i == 0 or bool(_END.search(words[i - 1]["w"])) or (
+            words[i]["s"] - words[i - 1]["e"] > 0.3)
+        if not phrase_start:
+            continue
+        for j in range(i, len(words)):
+            if j > i and words[j]["s"] - words[j - 1]["e"] > 0.6:
+                break  # don't bridge a long pause
+            dur = words[j]["e"] - words[i]["s"]
+            if dur > cfg["max_len"]:
+                break
+            ends_well = bool(_END.search(words[j]["w"])) or j == len(words) - 1 or (
+                words[j + 1]["s"] - words[j]["e"] > 0.3)
+            if dur >= cfg["min_len"] and ends_well:
+                out.append({"start": round(max(0.0, words[i]["s"] - 0.05), 3),
+                            "end": round(words[j]["e"] + 0.1, 3),
+                            "text": " ".join(w["w"] for w in words[i:j + 1])})
+    return out
+
+
+def _llm_scores(cands: list[dict[str, Any]], product: str,
+                llm_cfg: dict[str, Any]) -> list[dict[str, Any]]:
+    schema = {
+        "type": "object",
+        "properties": {"scores": {"type": "array", "items": {
+            "type": "object",
+            "properties": {"id": {"type": "integer"}, "score": {"type": "number"},
+                           "reason": {"type": "string"}},
+            "required": ["id", "score", "reason"]}}},
+        "required": ["scores"],
+    }
+    system = ("Kamu editor video TikTok/Shopee affiliate berbahasa Indonesia. "
+              "Jawab hanya dalam JSON.")
+    lines = "\n".join(f"{i}. {c['text']}" for i, c in enumerate(cands))
+    user = (f"Produk: {product}\n"
+            "Berikut potongan kalimat (2-4 detik) dari video review satu take. Nilai tiap "
+            "potongan 0-10 sebagai HOOK pembuka video: langsung menarik perhatian, menyebut "
+            "manfaat / masalah / hasil / harga / promo, dan bisa dipahami tanpa konteks. "
+            "Kalimat yang menggantung atau hanya salam pembuka nilainya rendah. "
+            "Alasan singkat (maks 8 kata).\n\n" + lines)
+    data = chat_json(llm_cfg, system, user, schema)
+    return data.get("scores", [])
+
+
+def _heuristic(text: str) -> float:
+    t = text.lower()
+    kw = ["murah", "diskon", "promo", "gratis", "wajib", "rekomendasi", "bagus", "ampuh",
+          "hasil", "cuma", "rp", "ribu", "langsung", "beda", "jujur", "akhirnya"]
+    return min(10.0, 3 + 2 * sum(k in t for k in kw))
+
+
+def pick_hook(transcript: dict[str, Any], products: dict[str, Any] | None, product: str,
+              cfg: dict[str, Any], llm_cfg: dict[str, Any]) -> dict[str, Any]:
+    result: dict[str, Any] = {"enabled": cfg["enabled"], "chosen": None, "candidates": [],
+                              "llm": llm_cfg["model"], "note": None}
+    if not cfg["enabled"]:
+        return result
+    cands = candidates(transcript, cfg)
+    if not cands:
+        result["note"] = "no 2-4 s phrase candidates"
+        return result
+    for c in cands:
+        c["vis"] = round(visibility_at(products, c["start"], c["end"]), 3) if products else 0.0
+    # Keep a manageable, non-redundant set for the LLM: best visibility first, then spread.
+    cands.sort(key=lambda c: -c["vis"])
+    picked: list[dict[str, Any]] = []
+    for c in cands:
+        if all(c["end"] <= p["start"] or c["start"] >= p["end"] for p in picked):
+            picked.append(c)
+        if len(picked) >= cfg["max_candidates"]:
+            break
+    picked.sort(key=lambda c: c["start"])
+    try:
+        scores = {s["id"]: s for s in _llm_scores(picked, product, llm_cfg)}
+    except LLMError as e:
+        result["note"] = f"LLM unavailable, keyword heuristic used: {e}"[:200]
+        scores = {}
+    vmax = max([c["vis"] for c in picked] + [0.3])
+    for i, c in enumerate(picked):
+        s = scores.get(i)
+        c["text_score"] = float(s["score"]) if s else _heuristic(c["text"])
+        c["reason"] = s["reason"] if s else "heuristic"
+        c["score"] = round(cfg["weight_text"] * c["text_score"] / 10
+                           + cfg["weight_product"] * c["vis"] / vmax, 3)
+    picked.sort(key=lambda c: -c["score"])
+    result["candidates"] = picked[:8]
+    best = picked[0]
+    if best["text_score"] >= 5 and best["score"] >= 0.4:  # GUESS thresholds
+        result["chosen"] = best
+    else:
+        result["note"] = (result["note"] or "") + " no candidate strong enough; no hook"
+    return result

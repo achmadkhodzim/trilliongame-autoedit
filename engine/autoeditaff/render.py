@@ -1,0 +1,162 @@
+"""Render edl.json with FFmpeg (NVENC) and extract thumbnails."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any
+
+from .edl import base_crop, zoom_crop
+from .media import probe, run_ffmpeg
+
+
+def _rel(path: str | Path, start: Path) -> str:
+    """Relative, forward-slash path: avoids drive-colon escaping inside filtergraphs."""
+    try:
+        return os.path.relpath(Path(path).resolve(), start).replace("\\", "/")
+    except ValueError:  # different drive
+        return str(Path(path).resolve()).replace("\\", "/").replace(":", "\\:")
+
+
+def build_command(edl: dict[str, Any], tpl: dict[str, Any], workdir: Path,
+                  out_path: Path) -> tuple[list[str], str]:
+    out = tpl["output"]
+    W, H, fps = out["width"], out["height"], out["fps"]
+    src = edl["source"]
+    has_audio = edl["source_info"]["has_audio"]
+    args: list[str] = []
+    f: list[str] = []
+    concat_in: list[str] = []
+    n = 0
+    for i, seg in enumerate(edl["segments"]):
+        s, e = seg["src"]
+        d = round(e - s, 3)
+        args += ["-ss", f"{s:.3f}", "-t", f"{d:.3f}", "-i", src]
+        c = seg["crop"]
+        f.append(f"[{i}:v]crop={c['w']}:{c['h']}:{c['x']}:{c['y']},"
+                 f"scale={W}:{H}:flags=lanczos,setsar=1,fps={fps},format=yuv420p,"
+                 f"trim=duration={d},setpts=PTS-STARTPTS[v{n}]")
+        fo = max(0.0, d - 0.015)
+        if has_audio:
+            f.append(f"[{i}:a]aformat=sample_rates=48000:channel_layouts=stereo,"
+                     f"atrim=duration={d},asetpts=PTS-STARTPTS,"
+                     f"afade=t=in:d=0.01,afade=t=out:st={fo:.3f}:d=0.015[a{n}]")
+        else:
+            f.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={d}[a{n}]")
+        concat_in.append(f"[v{n}][a{n}]")
+        n += 1
+        if seg["role"] == "hook" and edl.get("flash"):
+            fl = edl["flash"]
+            f.append(f"color=c=white:s={W}x{H}:r={fps}:d={fl},format=yuv420p,"
+                     f"fade=t=out:st=0:d={fl}[v{n}]")
+            f.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={fl}[a{n}]")
+            concat_in.append(f"[v{n}][a{n}]")
+            n += 1
+    f.append(f"{''.join(concat_in)}concat=n={n}:v=1:a=1[vc][ac]")
+
+    total = edl["duration"]
+    cta = edl["cta"]
+    vchain = "[vc]"
+    if cta["enabled"] and cta["duration"] > 0:
+        dim = tpl["cta"]["dim"]
+        vchain += (f"tpad=stop_mode=clone:stop_duration={cta['duration']},"
+                   f"drawbox=x=0:y=0:w=iw:h=ih:color=black@{dim}:t=fill:"
+                   f"enable='gte(t,{cta['start']})',")
+    if edl.get("captions"):
+        fonts = tpl["captions"].get("fonts_dir")
+        fd = f":fontsdir='{_rel(fonts, workdir)}'" if fonts else ""
+        vchain += f"ass=filename='{edl['captions']}'{fd},"
+    f.append(vchain + "format=yuv420p[vout]")
+
+    achain = f"[ac]apad=whole_dur={total}"
+    if out.get("loudnorm"):
+        achain += ",loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000"
+    if edl.get("bgm"):
+        b = tpl["bgm"]
+        bi = len(edl["segments"])
+        args += ["-stream_loop", "-1", "-i", edl["bgm"]]
+        fade_st = max(0.0, total - b["fade_out"])
+        f.append(achain + ",asplit=2[voice][sc]")
+        f.append(f"[{bi}:a]aformat=sample_rates=48000:channel_layouts=stereo,"
+                 f"atrim=duration={total},volume={b['volume_db']}dB,"
+                 f"afade=t=out:st={fade_st:.3f}:d={b['fade_out']}[bg]")
+        f.append(f"[bg][sc]sidechaincompress=threshold=0.02:ratio={b['duck_ratio']}:"
+                 f"attack=20:release=350[bgd]")
+        f.append("[voice][bgd]amix=inputs=2:duration=first:normalize=0,"
+                 "alimiter=limit=0.95[aout]")
+    else:
+        f.append(achain + "[aout]")
+
+    graph = ";\n".join(f)
+    args += [
+        "-/filter_complex", "filter_graph.txt",
+        "-map", "[vout]", "-map", "[aout]",
+        "-c:v", out["video_codec"], "-preset", out["nvenc_preset"], "-tune", "hq",
+        "-rc", "vbr", "-cq", str(out["cq"]), "-b:v", "0", "-maxrate", out["max_bitrate"],
+        "-bufsize", "32M", "-profile:v", "high", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", out["audio_bitrate"], "-movflags", "+faststart",
+        "-t", f"{total:.3f}", str(out_path),
+    ]
+    return args, graph
+
+
+def render(edl: dict[str, Any], tpl: dict[str, Any], workdir: Path,
+           out_path: Path) -> dict[str, Any]:
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    args, graph = build_command(edl, tpl, workdir, out_path)
+    (workdir / "filter_graph.txt").write_text(graph, encoding="utf-8")
+    (workdir / "ffmpeg_args.txt").write_text(" ".join(args), encoding="utf-8")
+    run_ffmpeg(["-v", "error", *args], cwd=workdir)
+    info = probe(out_path)
+    return {"path": str(out_path), "duration": round(info["duration"], 3),
+            "width": info["width"], "height": info["height"],
+            "size_mb": round(out_path.stat().st_size / 1e6, 2)}
+
+
+def pick_thumbnail_times(products: dict[str, Any] | None, duration: float,
+                         cfg: dict[str, Any], thr: float) -> list[dict[str, Any]]:
+    n = cfg["count"]
+    chosen: list[dict[str, Any]] = []
+    if products:
+        for fr in sorted(products["frames"], key=lambda x: -x["vis"]):
+            if fr["vis"] < thr:
+                break
+            if all(abs(fr["t"] - c["t"]) >= cfg["min_gap"] for c in chosen):
+                chosen.append(fr)
+            if len(chosen) == n:
+                break
+    if len(chosen) < n:  # fallback: spread evenly, marked as product-not-confirmed
+        for k in range(n - len(chosen)):
+            t = duration * (k + 1) / (n - len(chosen) + 1)
+            chosen.append({"t": round(t, 2), "vis": 0.0, "fallback": True})
+    return sorted(chosen, key=lambda c: c["t"])
+
+
+def thumbnails(source: Path, info: dict[str, Any], products: dict[str, Any] | None,
+               tpl: dict[str, Any], out_dir: Path, stem: str) -> list[dict[str, Any]]:
+    cfg = tpl["thumbnails"]
+    out = tpl["output"]
+    thr = tpl["detect"]["min_visibility"]
+    out_dir.mkdir(parents=True, exist_ok=True)
+    res = []
+    for k, fr in enumerate(pick_thumbnail_times(products, info["duration"], cfg, thr), 1):
+        box = fr.get("box")
+        cx = (box[0] + box[2]) / 2 if box else 0.5
+        base = base_crop(info, out["width"], out["height"], cx)
+        crop = base
+        if box:  # punch in so the product reads clearly, centered on it
+            bw = (box[2] - box[0]) * info["width"]
+            z = min(1.35, max(1.0, 0.55 * base["w"] / max(bw, 1)))
+            crop = zoom_crop(base, info, z, (cx, (box[1] + box[3]) / 2))
+        vf = (f"crop={crop['w']}:{crop['h']}:{crop['x']}:{crop['y']},"
+              f"scale={out['width']}:{out['height']}:flags=lanczos")
+        if cfg.get("title"):
+            title = str(cfg["title"]).replace("'", "").replace(":", " ")
+            vf += (f",drawtext=text='{title}':font='{tpl['captions']['font']}':fontsize=96:"
+                   "fontcolor=white:borderw=8:bordercolor=black:x=(w-tw)/2:y=h*0.12")
+        p = out_dir / f"{stem}_thumb{k}.jpg"
+        run_ffmpeg(["-v", "error", "-ss", f"{fr['t']:.2f}", "-i", str(source), "-frames:v", "1",
+                    "-vf", vf, "-q:v", str(cfg["quality"]), str(p)])
+        res.append({"path": str(p), "t": fr["t"], "vis": fr["vis"],
+                    "product_confirmed": not fr.get("fallback", False)})
+    return res
