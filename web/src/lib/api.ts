@@ -104,12 +104,13 @@ export function upload(url: string, files: File[], field: string, onProgress?: (
   })
 }
 
-export const STEPS = ['probe', 'transcribe', 'trim', 'detect', 'hook', 'edl', 'captions', 'render', 'thumbnails']
+export const STEPS = ['probe', 'transcribe', 'retakes', 'trim', 'detect', 'hook', 'edl', 'captions', 'render', 'thumbnails']
 export const STEP_LABEL: Record<string, string> = {
   match: 'Matching product',
   probe: 'Reading video',
   transcribe: 'Transcribing',
   trim: 'Cutting silences',
+  retakes: 'Removing retakes',
   detect: 'Finding product',
   hook: 'Picking hook',
   edl: 'Planning edit',

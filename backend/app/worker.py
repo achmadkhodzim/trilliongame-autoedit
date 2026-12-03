@@ -21,8 +21,20 @@ from . import products as prod
 from . import templates as tpl
 from .config import REPO_ROOT, engine_cmd, work_dir
 
-STEPS = ["probe", "transcribe", "trim", "detect", "hook", "edl", "captions", "render",
-         "thumbnails"]
+
+def _engine_steps() -> list[str]:
+    """Read STEPS from the engine source, so new engine steps need no backend change."""
+    import ast
+
+    src = (REPO_ROOT / "engine" / "autoeditaff" / "pipeline.py").read_text(encoding="utf-8")
+    for node in ast.parse(src).body:
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == "STEPS":
+            return list(ast.literal_eval(node.value))
+    return ["probe", "transcribe", "trim", "detect", "hook", "edl", "captions", "render",
+            "thumbnails"]
+
+
+STEPS = _engine_steps()
 STEP_RE = re.compile(r"^\[(\w+)\] (\.\.\.|done in .*|exists, skipped)")
 
 _wake = threading.Event()
