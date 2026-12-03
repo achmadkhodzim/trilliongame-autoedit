@@ -1,0 +1,240 @@
+"""In-process job runner: one engine subprocess at a time (the GPU is the bottleneck).
+
+Jobs live in SQLite; the engine CLI does the work and writes JSON in the job work dir.
+Progress comes from the engine's `[step] ...` log lines on stderr.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import threading
+import time
+import traceback
+from pathlib import Path
+from typing import Any
+
+from . import db, notify
+from . import products as prod
+from . import templates as tpl
+from .config import REPO_ROOT, engine_cmd, work_dir
+
+STEPS = ["probe", "transcribe", "trim", "detect", "hook", "edl", "captions", "render",
+         "thumbnails"]
+STEP_RE = re.compile(r"^\[(\w+)\] (\.\.\.|done in .*|exists, skipped)")
+
+_wake = threading.Event()
+_current: dict[str, Any] = {"job": None, "proc": None}
+_cancel: set[str] = set()
+
+
+def wake() -> None:
+    _wake.set()
+
+
+def _env() -> dict[str, str]:
+    env = os.environ.copy()
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["PYTHONUNBUFFERED"] = "1"
+    env.pop("VIRTUAL_ENV", None)  # don't leak the backend venv into `uv run`
+    return env
+
+
+def _popen(args: list[str], stdout_file: Path) -> subprocess.Popen[str]:
+    flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+    return subprocess.Popen(
+        [*engine_cmd(), *args], cwd=REPO_ROOT / "engine", env=_env(), text=True,
+        encoding="utf-8", errors="replace", stdout=stdout_file.open("w", encoding="utf-8"),
+        stderr=subprocess.PIPE, creationflags=flags)
+
+
+def run_engine_sync(args: list[str], timeout: float = 180) -> Any:
+    """Short engine calls (add product). Returns parsed stdout JSON."""
+    flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+    r = subprocess.run([*engine_cmd(), *args], cwd=REPO_ROOT / "engine", env=_env(), text=True,
+                       encoding="utf-8", errors="replace", capture_output=True, timeout=timeout,
+                       creationflags=flags)
+    if r.returncode != 0:
+        tail = "\n".join(r.stderr.strip().splitlines()[-6:])
+        raise RuntimeError(tail or f"engine exited {r.returncode}")
+    return json.loads(r.stdout)
+
+
+def kill(job_id: str) -> bool:
+    _cancel.add(job_id)
+    p = _current.get("proc")
+    if _current.get("job") == job_id and p and p.poll() is None:
+        if os.name == "nt":  # kill ffmpeg children too
+            subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True)
+        else:
+            p.kill()
+        return True
+    return False
+
+
+def _stream(job_id: str, proc: subprocess.Popen[str], log: Path) -> list[str]:
+    done: set[str] = set()
+    tail: list[str] = []
+    with log.open("a", encoding="utf-8") as lf:
+        assert proc.stderr
+        for line in proc.stderr:
+            line = line.rstrip()
+            lf.write(line + "\n")
+            lf.flush()
+            tail = (tail + [line])[-25:]
+            m = STEP_RE.match(line)
+            if not m:
+                continue
+            step, what = m.group(1), m.group(2)
+            if what != "...":
+                done.add(step)
+            n = len(done & set(STEPS))
+            db.update_job(job_id, step=step if what == "..." else None,
+                          progress=round(n / len(STEPS), 3))
+    proc.wait()
+    return tail
+
+
+def _patch_job_json(jdir: Path, template: Path, bgm: Path | None) -> None:
+    p = jdir / "job.json"
+    meta = json.loads(p.read_text(encoding="utf-8"))
+    meta["template"] = str(template)
+    meta["bgm"] = str(bgm) if bgm else None
+    p.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def run_job(job: dict[str, Any]) -> None:
+    jid = job["id"]
+    jdir = work_dir() / jid
+    template, bgm = tpl.write_job_template(jdir, job["template"])
+    if (jdir / "job.json").exists():
+        _patch_job_json(jdir, template, bgm)
+        args = ["run", "--job", jid]
+        if job.get("from_step"):
+            args += ["--from", job["from_step"]]
+    else:
+        product = job["product_id"] or job["product_name"]
+        args = ["run", job["video"], "--product", product, "--template", str(template),
+                "--job-id", jid]
+        if bgm:
+            args += ["--bgm", str(bgm)]
+    db.update_job(jid, status="running", progress=0, step="probe", error=None)
+    log = jdir / "dashboard.log"
+    log.write_text(f"$ autoeditaff {' '.join(args)}\n", encoding="utf-8")
+    proc = _popen(args, jdir / "dashboard.out.json")
+    _current.update(job=jid, proc=proc)
+    try:
+        tail = _stream(jid, proc, log)
+    finally:
+        _current.update(job=None, proc=None)
+    if jid in _cancel:
+        _cancel.discard(jid)
+        db.update_job(jid, status="canceled", step=None)
+        return
+    if proc.returncode != 0:
+        err = "\n".join(t for t in tail if t.strip())[-1500:]
+        db.update_job(jid, status="failed", step=None, error=err or f"exit {proc.returncode}")
+        notify.job_finished(db.get_job(jid))
+        return
+    sync_from_summary(jid, status="done")
+    notify.job_finished(db.get_job(jid))
+
+
+def sync_from_summary(jid: str, status: str | None = None) -> None:
+    s = work_dir() / jid / "summary.json"
+    f: dict[str, Any] = {"step": None, "from_step": None}
+    if s.exists():
+        summ = json.loads(s.read_text(encoding="utf-8"))
+        f["output"] = summ.get("output")
+        f["thumbnails"] = summ.get("thumbnails") or []
+    if status:
+        f["status"] = status
+        f["progress"] = 1.0 if status == "done" else 0
+    db.update_job(jid, **f)
+
+
+def run_match(jobs: list[dict[str, Any]]) -> None:
+    """Assign products to jobs created with several candidate products."""
+    groups: dict[tuple[str, ...], list[dict[str, Any]]] = {}
+    for j in jobs:
+        groups.setdefault(tuple(j["candidates"]), []).append(j)
+    for cands, js in groups.items():
+        for j in js:
+            db.update_job(j["id"], status="running", step="match", progress=0)
+        out = work_dir() / f"_match_{int(time.time())}.json"
+        try:
+            proc = _popen(["match", *[j["video"] for j in js], "--products", *cands], out)
+            _current.update(job=js[0]["id"], proc=proc)
+            assert proc.stderr
+            err = proc.stderr.read()
+            proc.wait()
+            if proc.returncode != 0:
+                raise RuntimeError("\n".join(err.strip().splitlines()[-6:]))
+            res = {str(Path(m["video"]).resolve()): m for m in
+                   json.loads(out.read_text(encoding="utf-8"))}
+        except Exception as e:  # noqa: BLE001
+            for j in js:
+                db.update_job(j["id"], status="failed", step=None, error=f"match: {e}"[:1500])
+            continue
+        finally:
+            _current.update(job=None, proc=None)
+            out.unlink(missing_ok=True)
+        for j in js:
+            m = res.get(str(Path(j["video"]).resolve()))
+            if not m or not m.get("product"):
+                db.update_job(j["id"], status="failed", step=None, match_info=m,
+                              error="auto-match: no product seen in this video")
+                continue
+            p = prod.get(m["product"])
+            db.update_job(j["id"], status="queued", step=None, product_id=m["product"],
+                          product_name=p["name"] if p else m.get("name"), match_info=m)
+
+
+def _loop() -> None:
+    while True:
+        _wake.wait(timeout=3)
+        _wake.clear()
+        try:
+            jobs = db.queued_jobs()
+            unmatched = [j for j in jobs if not j["product_id"] and j.get("candidates")]
+            if unmatched:
+                run_match(unmatched)
+                continue
+            if jobs:
+                run_job(jobs[0])
+                _wake.set()
+        except Exception:  # noqa: BLE001 - keep the worker alive
+            traceback.print_exc()
+            time.sleep(2)
+
+
+def start() -> None:
+    # A backend restart mid-job: queue it again (finished steps are skipped).
+    for j in db.list_jobs(1000):
+        if j["status"] == "running":
+            db.update_job(j["id"], status="queued", step=None)
+    threading.Thread(target=_loop, name="job-worker", daemon=True).start()
+    _wake.set()
+
+
+def import_existing() -> int:
+    """Add CLI-made jobs from the work dir so they show up in the dashboard."""
+    n = 0
+    for d in sorted(work_dir().iterdir()):
+        jf = d / "job.json"
+        if not d.is_dir() or not jf.exists() or db.get_job(d.name):
+            continue
+        meta = json.loads(jf.read_text(encoding="utf-8"))
+        p = prod.find_by_name(meta.get("product") or "")
+        done = (d / "summary.json").exists() and (d / "render.json").exists()
+        created = time.mktime(time.strptime(meta["created"], "%Y-%m-%dT%H:%M:%S")) \
+            if meta.get("created") else d.stat().st_mtime
+        db.insert_job(id=d.name, video=meta["video"], product_id=p["id"] if p else None,
+                      product_name=meta.get("product"), template="default",
+                      status="done" if done else "failed", progress=1.0 if done else 0,
+                      error=None if done else "incomplete (made by the CLI)", created=created)
+        sync_from_summary(d.name)
+        n += 1
+    return n

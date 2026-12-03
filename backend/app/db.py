@@ -1,0 +1,124 @@
+"""SQLite store for dashboard state (jobs + settings). Engine data stays in the work dirs."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Any
+
+from .config import db_path
+
+_lock = threading.Lock()
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS jobs (
+  id TEXT PRIMARY KEY,
+  video TEXT NOT NULL,
+  product_id TEXT,
+  product_name TEXT,
+  candidates TEXT,          -- JSON list of product ids when auto-matching
+  template TEXT NOT NULL DEFAULT 'default',
+  status TEXT NOT NULL,     -- queued | running | done | failed | canceled
+  step TEXT,
+  progress REAL NOT NULL DEFAULT 0,
+  from_step TEXT,           -- re-run from this step (forced)
+  error TEXT,
+  output TEXT,
+  thumbnails TEXT,          -- JSON list of paths
+  chosen_thumb INTEGER,
+  match_info TEXT,          -- JSON from engine `match`
+  created REAL NOT NULL,
+  updated REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+"""
+
+JSON_COLS = ("candidates", "thumbnails", "match_info")
+
+
+@contextmanager
+def conn() -> Iterator[sqlite3.Connection]:
+    c = sqlite3.connect(db_path(), timeout=30)
+    c.row_factory = sqlite3.Row
+    try:
+        with _lock:
+            yield c
+            c.commit()
+    finally:
+        c.close()
+
+
+def init() -> None:
+    with conn() as c:
+        c.executescript(SCHEMA)
+
+
+def _row(r: sqlite3.Row | None) -> dict[str, Any] | None:
+    if r is None:
+        return None
+    d = dict(r)
+    for k in JSON_COLS:
+        if d.get(k):
+            d[k] = json.loads(d[k])
+    return d
+
+
+def _enc(v: Any) -> Any:
+    return json.dumps(v, ensure_ascii=False) if isinstance(v, list | dict) else v
+
+
+def insert_job(**f: Any) -> dict[str, Any]:
+    now = time.time()
+    f.setdefault("created", now)
+    f["updated"] = now
+    cols = ",".join(f)
+    with conn() as c:
+        c.execute(f"INSERT INTO jobs ({cols}) VALUES ({','.join('?' * len(f))})",
+                  [_enc(v) for v in f.values()])
+    return get_job(f["id"])  # type: ignore[return-value]
+
+
+def update_job(job_id: str, **f: Any) -> None:
+    f["updated"] = time.time()
+    sets = ",".join(f"{k}=?" for k in f)
+    with conn() as c:
+        c.execute(f"UPDATE jobs SET {sets} WHERE id=?", [*(_enc(v) for v in f.values()), job_id])
+
+
+def get_job(job_id: str) -> dict[str, Any] | None:
+    with conn() as c:
+        return _row(c.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone())
+
+
+def list_jobs(limit: int = 200) -> list[dict[str, Any]]:
+    with conn() as c:
+        rows = c.execute("SELECT * FROM jobs ORDER BY created DESC LIMIT ?", (limit,)).fetchall()
+    return [_row(r) for r in rows]  # type: ignore[misc]
+
+
+def queued_jobs() -> list[dict[str, Any]]:
+    with conn() as c:
+        rows = c.execute("SELECT * FROM jobs WHERE status='queued' ORDER BY created").fetchall()
+    return [_row(r) for r in rows]  # type: ignore[misc]
+
+
+def delete_job(job_id: str) -> None:
+    with conn() as c:
+        c.execute("DELETE FROM jobs WHERE id=?", (job_id,))
+
+
+def get_setting(key: str, default: Any = None) -> Any:
+    with conn() as c:
+        r = c.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+    return json.loads(r["value"]) if r else default
+
+
+def set_setting(key: str, value: Any) -> None:
+    with conn() as c:
+        c.execute("INSERT INTO settings (key, value) VALUES (?, ?) "
+                  "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                  (key, json.dumps(value, ensure_ascii=False)))

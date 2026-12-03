@@ -1,0 +1,526 @@
+"""autoeditaff dashboard API + static PWA.
+
+  cd backend; uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import socket
+import subprocess
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+import httpx
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from . import db, notify, worker
+from . import products as prod
+from . import templates as tpl
+from .config import (
+    AUDIO_EXT,
+    FONT_EXT,
+    VIDEO_EXT,
+    WEB_DIST,
+    bgm_dir,
+    fonts_dir,
+    input_dir,
+    media_root,
+    output_dir,
+    products_dir,
+    work_dir,
+)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    db.init()
+    worker.import_existing()
+    worker.start()
+    yield
+
+
+app = FastAPI(title="autoeditaff", lifespan=lifespan)
+
+
+# ---------- helpers ----------
+
+def _slug(text: str) -> str:
+    return (re.sub(r"[^a-zA-Z0-9]+", "-", text).strip("-").lower())[:40] or "job"
+
+
+def _new_job_id(video: Path) -> str:
+    base = f"{time.strftime('%Y%m%d-%H%M%S')}-{_slug(video.stem)}"
+    jid, n = base, 1
+    while db.get_job(jid) or (work_dir() / jid).exists():
+        n += 1
+        jid = f"{base}-{n}"
+    return jid
+
+
+def _safe_name(name: str) -> str:
+    stem, ext = Path(Path(name).name).stem, Path(name).suffix.lower()
+    return f"{re.sub(r'[^A-Za-z0-9 ._()-]+', '_', stem).strip() or 'file'}{ext}"
+
+
+def _unique(d: Path, name: str) -> Path:
+    p = d / name
+    n = 1
+    while p.exists():
+        n += 1
+        p = d / f"{Path(name).stem}-{n}{Path(name).suffix}"
+    return p
+
+
+def _save_upload(f: UploadFile, d: Path, exts: set[str]) -> Path:
+    name = _safe_name(f.filename or "upload")
+    if Path(name).suffix.lower() not in exts:
+        raise HTTPException(400, f"{name}: unsupported file type")
+    p = _unique(d, name)
+    with p.open("wb") as out:
+        shutil.copyfileobj(f.file, out, length=4 * 1024 * 1024)
+    return p
+
+
+def _is_link(s: str) -> bool:
+    return bool(re.match(r"^https?://", s.strip())) or "shopee" in s.lower()
+
+
+def _job_or_404(jid: str) -> dict[str, Any]:
+    j = db.get_job(jid)
+    if not j:
+        raise HTTPException(404, "job not found")
+    return j
+
+
+def _in_media(p: str | Path) -> Path:
+    path = Path(p).resolve()
+    if not path.is_relative_to(media_root()) or not path.exists():
+        raise HTTPException(404, "file not found")
+    return path
+
+
+def _job_public(j: dict[str, Any]) -> dict[str, Any]:
+    out = dict(j)
+    out["video_name"] = Path(j["video"]).name
+    out["has_output"] = bool(j.get("output") and Path(j["output"]).exists())
+    out["n_thumbs"] = len(j.get("thumbnails") or [])
+    return out
+
+
+# ---------- jobs ----------
+
+class JobCreate(BaseModel):
+    videos: list[str]                 # file names in MEDIA_ROOT/input
+    product: str | None = None        # catalog id, Shopee link, or free-text name
+    products: list[str] | None = None # several catalog ids/links -> auto-match per video
+    template: str = "default"
+
+
+class JobRerun(BaseModel):
+    from_step: str | None = "edl"
+    template: str | None = None
+
+
+class JobPatch(BaseModel):
+    chosen_thumb: int | None = None
+
+
+def _resolve_product(s: str) -> tuple[str | None, str]:
+    s = s.strip()
+    if p := prod.get(s):
+        return p["id"], p["name"]
+    if _is_link(s):
+        try:
+            p = worker.run_engine_sync(["product", s])
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(400, f"could not read product link: {e}") from e
+        if not p.get("name"):
+            raise HTTPException(400, "link has no product name; add it on the Products page")
+        return p["id"], p["name"]
+    return None, s  # plain product name
+
+
+@app.get("/api/jobs")
+def list_jobs() -> list[dict[str, Any]]:
+    return [_job_public(j) for j in db.list_jobs()]
+
+
+@app.post("/api/jobs")
+def create_jobs(body: JobCreate) -> list[dict[str, Any]]:
+    if not body.videos:
+        raise HTTPException(400, "pick at least one video")
+    try:
+        tpl.get_overlay(body.template)
+    except (KeyError, ValueError) as e:
+        raise HTTPException(400, f"unknown template {body.template}") from e
+    vids = []
+    for v in body.videos:
+        p = (input_dir() / Path(v).name).resolve()
+        if not p.exists() or p.suffix.lower() not in VIDEO_EXT:
+            raise HTTPException(400, f"video not found in input: {v}")
+        vids.append(p)
+    cands = [x for x in (body.products or []) if x.strip()]
+    if body.product and body.product.strip():
+        cands = [body.product]
+    if not cands:
+        raise HTTPException(400, "pick a product or paste a Shopee link")
+    resolved = [_resolve_product(c) for c in cands]
+    created = []
+    if len(resolved) == 1 or len(vids) == 0:
+        pid, name = resolved[0]
+        for v in vids:
+            created.append(db.insert_job(id=_new_job_id(v), video=str(v), product_id=pid,
+                                         product_name=name, template=body.template,
+                                         status="queued"))
+    else:
+        ids = [pid for pid, _ in resolved]
+        if None in ids:
+            raise HTTPException(400, "auto-match needs library products (with photos)")
+        for v in vids:
+            created.append(db.insert_job(id=_new_job_id(v), video=str(v), candidates=ids,
+                                         template=body.template, status="queued"))
+    worker.wake()
+    return [_job_public(j) for j in created]
+
+
+@app.get("/api/jobs/{jid}")
+def job_detail(jid: str) -> dict[str, Any]:
+    j = _job_public(_job_or_404(jid))
+    d = work_dir() / jid
+    s = d / "summary.json"
+    if s.exists():
+        summ = json.loads(s.read_text(encoding="utf-8"))
+        st = summ.get("steps", {})
+        j["details"] = {
+            "probe": st.get("probe"), "trim": st.get("trim"), "hook": st.get("hook"),
+            "edl": st.get("edl"), "render": st.get("render"),
+            "transcript": (st.get("transcribe") or {}).get("preview"),
+        }
+    return j
+
+
+@app.patch("/api/jobs/{jid}")
+def patch_job(jid: str, body: JobPatch) -> dict[str, Any]:
+    _job_or_404(jid)
+    db.update_job(jid, chosen_thumb=body.chosen_thumb)
+    return _job_public(db.get_job(jid))  # type: ignore[arg-type]
+
+
+@app.post("/api/jobs/{jid}/rerun")
+def rerun_job(jid: str, body: JobRerun) -> dict[str, Any]:
+    j = _job_or_404(jid)
+    if j["status"] == "running":
+        raise HTTPException(409, "job is running")
+    if body.from_step and body.from_step not in worker.STEPS:
+        raise HTTPException(400, "unknown step")
+    f: dict[str, Any] = {"status": "queued", "from_step": body.from_step, "error": None,
+                         "progress": 0}
+    if body.template:
+        f["template"] = body.template
+    if not (work_dir() / jid / "job.json").exists():
+        f["from_step"] = None
+    db.update_job(jid, **f)
+    worker.wake()
+    return _job_public(db.get_job(jid))  # type: ignore[arg-type]
+
+
+@app.post("/api/jobs/{jid}/cancel")
+def cancel_job(jid: str) -> dict[str, Any]:
+    j = _job_or_404(jid)
+    if j["status"] == "queued":
+        db.update_job(jid, status="canceled")
+    elif j["status"] == "running":
+        worker.kill(jid)
+    return _job_public(db.get_job(jid))  # type: ignore[arg-type]
+
+
+@app.delete("/api/jobs/{jid}")
+def delete_job(jid: str, files: bool = False) -> dict[str, str]:
+    j = _job_or_404(jid)
+    if j["status"] == "running":
+        raise HTTPException(409, "cancel it first")
+    db.delete_job(jid)
+    if files:
+        shutil.rmtree(work_dir() / jid, ignore_errors=True)
+        for p in [j.get("output"), *(j.get("thumbnails") or [])]:
+            if p:
+                Path(p).unlink(missing_ok=True)
+    return {"deleted": jid}
+
+
+@app.get("/api/jobs/{jid}/video")
+def job_video(jid: str, download: bool = False) -> FileResponse:
+    j = _job_or_404(jid)
+    if not j.get("output"):
+        raise HTTPException(404, "no output yet")
+    p = _in_media(j["output"])
+    return FileResponse(p, media_type="video/mp4",
+                        filename=p.name if download else None)
+
+
+@app.get("/api/jobs/{jid}/thumb/{n}")
+def job_thumb(jid: str, n: int, download: bool = False) -> FileResponse:
+    th = _job_or_404(jid).get("thumbnails") or []
+    if not 0 <= n < len(th):
+        raise HTTPException(404, "no such thumbnail")
+    p = _in_media(th[n])
+    return FileResponse(p, media_type="image/jpeg", filename=p.name if download else None)
+
+
+@app.get("/api/jobs/{jid}/log", response_class=PlainTextResponse)
+def job_log(jid: str) -> str:
+    _job_or_404(jid)
+    p = work_dir() / jid / "dashboard.log"
+    if not p.exists():
+        return ""
+    return "\n".join(p.read_text(encoding="utf-8", errors="replace").splitlines()[-60:])
+
+
+# ---------- input videos ----------
+
+@app.get("/api/inputs")
+def list_inputs() -> list[dict[str, Any]]:
+    used: dict[str, int] = {}
+    for j in db.list_jobs(1000):
+        used[Path(j["video"]).name] = used.get(Path(j["video"]).name, 0) + 1
+    out = []
+    for p in sorted(input_dir().iterdir(), key=lambda x: x.stat().st_mtime, reverse=True):
+        if p.is_file() and p.suffix.lower() in VIDEO_EXT:
+            st = p.stat()
+            out.append({"name": p.name, "size_mb": round(st.st_size / 1e6, 1),
+                        "modified": st.st_mtime, "jobs": used.get(p.name, 0)})
+    return out
+
+
+@app.post("/api/inputs")
+def upload_inputs(files: list[UploadFile] = File(...)) -> list[str]:
+    return [_save_upload(f, input_dir(), VIDEO_EXT).name for f in files]
+
+
+@app.delete("/api/inputs/{name}")
+def delete_input(name: str) -> dict[str, str]:
+    p = input_dir() / Path(name).name
+    p.unlink(missing_ok=True)
+    return {"deleted": p.name}
+
+
+# ---------- products ----------
+
+class ProductCreate(BaseModel):
+    url: str
+    name: str | None = None
+
+
+class ProductPatch(BaseModel):
+    name: str | None = None
+
+
+@app.get("/api/products")
+def list_products() -> list[dict[str, Any]]:
+    out = []
+    for p in prod.list_products():
+        p = dict(p)
+        p["has_photo"] = bool(p.get("ref_photo") and Path(p["ref_photo"]).exists())
+        p.pop("ref_photo", None)
+        out.append(p)
+    return out
+
+
+@app.post("/api/products")
+def add_product(body: ProductCreate) -> dict[str, Any]:
+    args = ["product", body.url.strip()]
+    if body.name and body.name.strip():
+        args += ["--name", body.name.strip()]
+    try:
+        return worker.run_engine_sync(args)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, f"could not add product: {e}") from e
+
+
+@app.patch("/api/products/{pid}")
+def patch_product(pid: str, body: ProductPatch) -> dict[str, Any]:
+    p = prod.get(pid) or {}
+    if not p:
+        raise HTTPException(404, "product not found")
+    if body.name is not None:
+        p["name"] = body.name.strip()
+    prod.save(p)
+    return p
+
+
+@app.delete("/api/products/{pid}")
+def delete_product(pid: str) -> dict[str, str]:
+    prod.delete(pid)
+    return {"deleted": pid}
+
+
+@app.get("/api/products/{pid}/photo")
+def product_photo(pid: str) -> FileResponse:
+    p = prod.get(pid)
+    if not p or not p.get("ref_photo"):
+        raise HTTPException(404, "no photo")
+    return FileResponse(_in_media(p["ref_photo"]))
+
+
+@app.post("/api/products/{pid}/photo")
+def upload_product_photo(pid: str, file: UploadFile = File(...)) -> dict[str, Any]:
+    p = prod.get(pid)
+    if not p:
+        raise HTTPException(404, "product not found")
+    ext = Path(file.filename or "x.jpg").suffix.lower()
+    if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
+        raise HTTPException(400, "photo must be jpg, png or webp")
+    dest = products_dir() / f"ref_{pid}_{int(time.time())}{ext}"
+    with dest.open("wb") as out:
+        shutil.copyfileobj(file.file, out)
+    p["ref_photo"] = str(dest)
+    prod.save(p)
+    return p
+
+
+# ---------- templates, bgm, fonts ----------
+
+@app.get("/api/templates")
+def list_templates() -> list[dict[str, Any]]:
+    return tpl.list_templates()
+
+
+@app.get("/api/templates/base")
+def template_base() -> dict[str, Any]:
+    return tpl.deep_merge(tpl.base(), tpl.global_overlay())
+
+
+@app.put("/api/templates/{name}")
+def save_template(name: str, overlay: dict[str, Any]) -> dict[str, str]:
+    try:
+        tpl.save(name, overlay)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    return {"saved": name}
+
+
+@app.delete("/api/templates/{name}")
+def delete_template(name: str) -> dict[str, str]:
+    tpl.delete(name)
+    return {"deleted": name}
+
+
+def _list_files(d: Path, exts: set[str]) -> list[dict[str, Any]]:
+    return [{"name": p.name, "size_mb": round(p.stat().st_size / 1e6, 2)}
+            for p in sorted(d.iterdir()) if p.suffix.lower() in exts]
+
+
+@app.get("/api/bgm")
+def list_bgm() -> list[dict[str, Any]]:
+    return _list_files(bgm_dir(), AUDIO_EXT)
+
+
+@app.post("/api/bgm")
+def upload_bgm(files: list[UploadFile] = File(...)) -> list[str]:
+    return [_save_upload(f, bgm_dir(), AUDIO_EXT).name for f in files]
+
+
+@app.get("/api/bgm/{name}")
+def get_bgm(name: str) -> FileResponse:
+    return FileResponse(_in_media(bgm_dir() / Path(name).name))
+
+
+@app.get("/api/fonts")
+def list_fonts() -> list[dict[str, Any]]:
+    return _list_files(fonts_dir(), FONT_EXT)
+
+
+@app.post("/api/fonts")
+def upload_fonts(files: list[UploadFile] = File(...)) -> list[str]:
+    return [_save_upload(f, fonts_dir(), FONT_EXT).name for f in files]
+
+
+# ---------- settings ----------
+
+class SettingsBody(BaseModel):
+    engine_overrides: dict[str, Any] | None = None
+    telegram: dict[str, Any] | None = None
+
+
+def _lan_ips() -> list[str]:
+    ips = set()
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if not ip.startswith("127."):
+                ips.add(ip)
+    except OSError:
+        pass
+    return sorted(ips)
+
+
+def _gpu() -> str | None:
+    try:
+        r = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.used,memory.total",
+                            "--format=csv,noheader"], capture_output=True, text=True, timeout=5)
+        return r.stdout.strip().splitlines()[0] if r.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired, IndexError):
+        return None
+
+
+@app.get("/api/settings")
+def get_settings() -> dict[str, Any]:
+    eff = tpl.deep_merge(tpl.base(), tpl.global_overlay())
+    ollama: dict[str, Any] = {"url": eff["llm"]["url"], "ok": False, "models": []}
+    try:
+        r = httpx.get(f"{eff['llm']['url'].rstrip('/')}/api/tags", timeout=2)
+        ollama["ok"] = r.status_code == 200
+        ollama["models"] = [m["name"] for m in r.json().get("models", [])]
+    except (httpx.HTTPError, ValueError):
+        pass
+    tg = notify.telegram_settings()
+    return {
+        "paths": {"media_root": str(media_root()), "input": str(input_dir()),
+                  "output": str(output_dir()), "work": str(work_dir())},
+        "models": {"llm": eff["llm"]["model"], "whisper": eff["transcribe"]["model"],
+                   "detector": eff["detect"]["model"],
+                   "similarity": eff["detect"]["similarity_model"]},
+        "engine_overrides": tpl.global_overlay(),
+        "ollama": ollama, "gpu": _gpu(), "lan_ips": _lan_ips(),
+        "telegram": {"enabled": bool(tg.get("enabled")), "chat_id": tg.get("chat_id", ""),
+                     "has_token": bool(tg.get("token"))},
+    }
+
+
+@app.put("/api/settings")
+def put_settings(body: SettingsBody) -> dict[str, Any]:
+    if body.engine_overrides is not None:
+        db.set_setting("engine_overrides", body.engine_overrides)
+    if body.telegram is not None:
+        cur = notify.telegram_settings()
+        new = {**cur, **{k: v for k, v in body.telegram.items() if k != "token" or v}}
+        db.set_setting("telegram", new)
+    return get_settings()
+
+
+@app.get("/api/health")
+def health() -> dict[str, Any]:
+    return {"ok": True}
+
+
+# ---------- PWA ----------
+
+if WEB_DIST.exists():
+    app.mount("/assets", StaticFiles(directory=WEB_DIST / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str) -> FileResponse:
+        if path.startswith("api/"):
+            raise HTTPException(404)
+        f = (WEB_DIST / path).resolve()
+        if path and f.is_file() and f.is_relative_to(WEB_DIST):
+            return FileResponse(f)
+        return FileResponse(WEB_DIST / "index.html", headers={"Cache-Control": "no-cache"})
