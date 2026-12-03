@@ -55,7 +55,9 @@ def all_words(transcript: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def plan_trim(transcript: dict[str, Any], silences: list[Interval], duration: float,
-              cfg: dict[str, Any]) -> dict[str, Any]:
+              cfg: dict[str, Any], drops: list[Interval] | None = None) -> dict[str, Any]:
+    """drops: extra ranges to remove (retakes, stutters), cut even where words were heard."""
+    drops = merge(list(drops or []))
     words = all_words(transcript)
     fillers = {_norm(f) for f in cfg["fillers"]}
     filler_re = re.compile(cfg.get("filler_regex") or r"^$")
@@ -65,14 +67,14 @@ def plan_trim(transcript: dict[str, Any], silences: list[Interval], duration: fl
         n = _norm(w["w"])
         if cfg["remove_fillers"] and n and (n in fillers or filler_re.match(n)):
             filler_iv.append((w["s"], w["e"]))
-        else:
+        elif not any(ds <= (w["s"] + w["e"]) / 2 <= de for ds, de in drops):
             speech_iv.append((w["s"], w["e"]))
     speech_iv = merge(speech_iv)
     # Never cut where whisper heard a real word, even if the level is low.
     sil = subtract(merge(silences), speech_iv)
     sil = [(s, e) for s, e in sil if e - s >= cfg["min_silence"]]
     fill = subtract(merge(filler_iv), speech_iv)
-    cuts = merge(sil + fill)
+    cuts = merge(sil + fill + drops)
 
     keep = subtract([(0.0, duration)], cuts) if cfg["enabled"] else [(0.0, duration)]
     pad = cfg["pad"]
@@ -81,7 +83,7 @@ def plan_trim(transcript: dict[str, Any], silences: list[Interval], duration: fl
         s2 = max(0.0, s - pad) if s > 0 else s
         e2 = min(duration, e + pad) if e < duration else e
         padded.append((s2, e2))
-    keep = merge(padded, gap=0.05)
+    keep = subtract(merge(padded, gap=0.05), drops)  # padding must not reopen a drop
     # Drop tiny islands that hold no real speech.
     def has_speech(s: float, e: float) -> bool:
         return any(ws < e and we > s for ws, we in speech_iv)
@@ -100,6 +102,8 @@ def plan_trim(transcript: dict[str, Any], silences: list[Interval], duration: fl
         "removed": round(duration - kept, 3),
         "n_silences_cut": len(sil),
         "n_fillers_cut": len(fill),
+        "n_retake_cuts": len(drops),
+        "retake_sec": round(sum(e - s for s, e in drops), 3),
         "silences": [(round(s, 3), round(e, 3)) for s, e in sil],
         "fillers": [(round(s, 3), round(e, 3)) for s, e in fill],
         "keep": keep,

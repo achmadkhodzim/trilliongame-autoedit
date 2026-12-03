@@ -9,12 +9,12 @@ from typing import Any
 
 from . import captions as cap
 from . import edl as edl_mod
-from . import gpu, llm, media, render, transcribe, trim, vision
+from . import gpu, llm, media, render, retakes, transcribe, trim, vision
 from . import hook as hook_mod
 from .config import get_settings, load_template
 from .job import Job, open_job
 
-STEPS = ["probe", "transcribe", "trim", "detect", "hook", "edl", "captions", "render",
+STEPS = ["probe", "transcribe", "retakes", "trim", "detect", "hook", "edl", "captions", "render",
          "thumbnails"]
 
 
@@ -69,10 +69,23 @@ def step_trim(job: Job) -> dict[str, Any]:
     wav = job.path("audio16k.wav")
     sil = media.detect_silences(wav, c["silence_db"], c["min_silence"], info["duration"]) \
         if info["has_audio"] else []
-    plan = trim.plan_trim(job.read("transcript.json"), sil, info["duration"], c)
+    tr = job.read("transcript.json")
+    drops = retakes.cut_intervals(job.read("retakes.json"), tr) if job.has("retakes.json") else []
+    plan = trim.plan_trim(tr, sil, info["duration"], c, drops)
     job.write("silences.json", plan)
     return {k: plan[k] for k in ("duration_in", "duration_kept", "removed", "n_silences_cut",
-                                 "n_fillers_cut")} | {"pieces": len(plan["keep"])}
+                                 "n_fillers_cut", "n_retake_cuts", "retake_sec")} | {
+        "pieces": len(plan["keep"])}
+
+
+def step_retakes(job: Job) -> dict[str, Any]:
+    meta, tpl = _ctx(job)
+    plan = retakes.plan_retakes(job.read("transcript.json"), meta["product"], tpl["llm"],
+                                tpl["retakes"])
+    job.write("retakes.json", plan)
+    return {"clauses": plan["n_clauses"], "stutters": len(plan["stutters"]),
+            "drops": [{k: d[k] for k in ("start", "kind", "text")} for d in plan["drops"]],
+            "note": plan["note"]}
 
 
 def step_detect(job: Job) -> dict[str, Any]:
@@ -104,8 +117,9 @@ def step_detect(job: Job) -> dict[str, Any]:
 def step_hook(job: Job) -> dict[str, Any]:
     meta, tpl = _ctx(job)
     products = job.read("products.json") if job.has("products.json") else None
-    h = hook_mod.pick_hook(job.read("transcript.json"), products, meta["product"],
-                           tpl["hook"], tpl["llm"])
+    tr = job.read("transcript.json")
+    ex = retakes.cut_intervals(job.read("retakes.json"), tr) if job.has("retakes.json") else []
+    h = hook_mod.pick_hook(tr, products, meta["product"], tpl["hook"], tpl["llm"], exclude=ex)
     job.write("hook.json", h)
     c = h["chosen"]
     return {"hook": None if not c else {k: c[k] for k in ("start", "end", "text", "text_score",
@@ -159,11 +173,13 @@ def step_thumbnails(job: Job) -> dict[str, Any]:
 
 
 RUNNERS: dict[str, Callable[[Job], dict[str, Any]]] = {
-    "probe": step_probe, "transcribe": step_transcribe, "trim": step_trim,
+    "probe": step_probe, "transcribe": step_transcribe, "retakes": step_retakes,
+    "trim": step_trim,
     "detect": step_detect, "hook": step_hook, "edl": step_edl, "captions": step_captions,
     "render": step_render, "thumbnails": step_thumbnails,
 }
-OUTPUTS = {"probe": "probe.json", "transcribe": "transcript.json", "trim": "silences.json",
+OUTPUTS = {"probe": "probe.json", "transcribe": "transcript.json", "retakes": "retakes.json",
+           "trim": "silences.json",
            "detect": "products.json", "hook": "hook.json", "edl": "edl.json",
            "captions": "captions.ass", "render": "render.json", "thumbnails": "thumbnails.json"}
 

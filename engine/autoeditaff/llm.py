@@ -19,7 +19,7 @@ def chat_json(cfg: dict[str, Any], system: str, user: str, schema: dict[str, Any
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         "format": schema,
         "stream": False,
-        "think": False,
+        "think": bool(cfg.get("think", False)),
         "options": {"temperature": cfg.get("temperature", 0.2)},
     }
     if unload:

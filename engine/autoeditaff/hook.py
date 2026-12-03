@@ -89,12 +89,14 @@ def _heuristic(text: str) -> float:
 
 
 def pick_hook(transcript: dict[str, Any], products: dict[str, Any] | None, product: str,
-              cfg: dict[str, Any], llm_cfg: dict[str, Any]) -> dict[str, Any]:
+              cfg: dict[str, Any], llm_cfg: dict[str, Any],
+              exclude: list[tuple[float, float]] | None = None) -> dict[str, Any]:
     result: dict[str, Any] = {"enabled": cfg["enabled"], "chosen": None, "candidates": [],
                               "llm": llm_cfg["model"], "note": None}
     if not cfg["enabled"]:
         return result
-    cands = candidates(transcript, cfg)
+    cands = [c for c in candidates(transcript, cfg)  # never use a retake/blooper as the hook
+             if not any(s < c["end"] and e > c["start"] for s, e in (exclude or []))]
     if not cands:
         result["note"] = "no 2-4 s phrase candidates"
         return result

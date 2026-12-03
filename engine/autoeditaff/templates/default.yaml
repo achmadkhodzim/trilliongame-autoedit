@@ -32,6 +32,15 @@ trim:
   filler_regex: "^(e{2,}h?|i{2,}|m{2,}|h+m+|e+h*m+|a{3,}|u{3,}|o{3,})$"
   head_keep: 0.0            # extra seconds kept before the first word
 
+retakes:                    # remove retakes, false starts, stutters, bloopers
+  enabled: true
+  use_llm: true
+  think: true               # let qwen3 reason before answering (slower, better)
+  stutters: true            # rule-based: 'aku aku', 'pa parfum'
+  pause: 0.35               # clause split on pauses longer than this
+  max_words: 14
+  max_drop_share: 0.30      # safety: LLM may not drop more than this share of speech
+
 detect:
   backend: grounding-dino
   model: IDEA-Research/grounding-dino-tiny
