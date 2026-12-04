@@ -8,8 +8,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from . import align, catalog, gpu, llm, media, render, retakes, transcribe, trim, vision
 from . import captions as cap
-from . import catalog, gpu, llm, media, render, retakes, transcribe, trim, vision
 from . import cover as cover_mod
 from . import edl as edl_mod
 from . import hook as hook_mod
@@ -61,6 +61,8 @@ def step_transcribe(job: Job) -> dict[str, Any]:
     if not wav.exists():
         media.extract_audio(Path(meta["video"]), wav)
     t = transcribe.transcribe(wav, tpl["transcribe"], meta["product"])
+    if tpl["transcribe"].get("align", True):
+        t = align.align_transcript(t, wav)
     job.write("transcript.json", t)
     job.path("transcript.srt").write_text(transcribe.to_srt(t), encoding="utf-8")
     text = " ".join(s["text"] for s in t["segments"])
@@ -95,8 +97,18 @@ def step_trim(job: Job) -> dict[str, Any]:
         "pieces": len(plan["keep"])}
 
 
+def ensure_aligned(job: Job, tpl: dict[str, Any]) -> None:
+    """Jobs transcribed before word alignment existed get aligned on their next re-plan."""
+    if not tpl["transcribe"].get("align", True) or not job.has("transcript.json"):
+        return
+    tr = job.read("transcript.json")
+    if not tr.get("aligned"):
+        job.write("transcript.json", align.align_transcript(tr, job.path("audio16k.wav")))
+
+
 def step_retakes(job: Job) -> dict[str, Any]:
     meta, tpl = _ctx(job)
+    ensure_aligned(job, tpl)
     plan = retakes.plan_retakes(job.read("transcript.json"), meta["product"], tpl["llm"],
                                 tpl["retakes"])
     job.write("retakes.json", plan)
@@ -208,6 +220,11 @@ def step_review(job: Job) -> dict[str, Any]:
         review_mod.write_preview(job.path("audio16k.wav"), ranges, wav)
         model = transcribe.load_model(tpl["transcribe"])
         heard = transcribe.transcribe(wav, tpl["transcribe"], meta["product"], model=model)
+        if tpl["transcribe"].get("align", True):
+            del model  # VRAM for the aligner
+            model = None
+            gpu.free()
+            heard = align.align_transcript(heard, wav)
         hook = job.read("hook.json").get("chosen") if job.has("hook.json") else None
         llm_cfg = {**tpl["llm"], "think": cfg.get("think", True)}
 

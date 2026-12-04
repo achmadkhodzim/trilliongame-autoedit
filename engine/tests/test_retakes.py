@@ -123,3 +123,21 @@ def test_phrase_said_again_is_not_a_restart():
     words = _w(_spec("mending beli dari sekarang mumpung lagi ada harga promo aku amankan "
                      "dari sekarang", 132.9))
     assert restarts(words) == []
+
+
+def test_repeat_across_a_pause_is_a_stutter():
+    from autoeditaff.retakes import stutters
+
+    words = _w([("sekali", 104.48, 104.88, 0.9), ("jadi", 104.98, 105.16, 0.9),
+                ("jadi", 107.26, 107.4, 0.9), ("kesannya", 107.46, 107.76, 0.9)])
+    assert [s["i"] for s in stutters(words)] == [1]
+    words = _w([("lain.", 30.4, 30.6, 0.9), ("lain", 32.0, 32.3, 0.9)])
+    assert stutters(words) == []                      # a finished sentence, then a new one
+
+
+def test_split_reduplication_with_nya_is_not_a_stutter():
+    from autoeditaff.retakes import stutters
+
+    words = _w([("rasa", 93.0, 93.3, 0.9), ("creamy", 93.37, 93.73, 0.9),
+                ("creamy", 93.73, 94.07, 0.9), ("nya", 94.07, 94.33, 0.9)])
+    assert stutters(words) == []

@@ -102,8 +102,12 @@ def pick_hook(transcript: dict[str, Any], products: dict[str, Any] | None, produ
     if not cfg["enabled"]:
         return result
     # never use a retake/blooper as the hook
-    cands = [c for c in candidates(transcript, cfg, levels=levels, silence_db=silence_db)
-             if not any(s < c["end"] and e > c["start"] for s, e in (exclude or []))]
+    def usable(strict: bool) -> list[dict[str, Any]]:
+        return [c for c in candidates(transcript, cfg, strict, levels, silence_db)
+                if not any(s < c["end"] and e > c["start"] for s, e in (exclude or []))]
+
+    # strict phrases can all sit inside retakes: then any word boundaries will do
+    cands = usable(True) or usable(False)
     if not cands:
         result["note"] = "no 2-4 s phrase candidates"
         return result

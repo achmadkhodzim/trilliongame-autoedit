@@ -229,8 +229,9 @@ def plan_trim(transcript: dict[str, Any], silences: list[Interval], duration: fl
                               cfg["min_silence"])
         # a drop ends just before the next kept word's whisper start: let it give way to the
         # word's real onset heard in the audio
-        words, moved = split_at_dips(words, dropped, levels, hop)
-        drops = merge(drops + moved)
+        if not transcript.get("aligned"):  # aligned edges are already exact
+            words, moved = split_at_dips(words, dropped, levels, hop)
+            drops = merge(drops + moved)
         drops = subtract(drops, merge([(w["s"], w["e"])
                                        for w, d in zip(words, dropped, strict=True) if not d]))
     fillers = {_norm(f) for f in cfg["fillers"]}

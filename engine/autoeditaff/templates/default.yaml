@@ -19,6 +19,7 @@ transcribe:
   compute_type: float16
   beam_size: 5
   vad_filter: true
+  align: true               # exact word edges via CTC forced alignment (MMS aligner, HF_HOME)
 
 trim:
   enabled: true

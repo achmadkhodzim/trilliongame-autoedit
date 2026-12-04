@@ -134,3 +134,28 @@ def test_word_gap_adds_spacing_only_when_set():
     assert word_gap(0) == " "
     assert word_gap(12) == r"{\fsp12} {\fsp0}"
     assert word_gap(-5) == " "  # never squeeze words together
+
+
+def test_spell_number_indonesian():
+    from autoeditaff.align import letters, spell_number
+
+    assert spell_number(3) == "tiga"
+    assert spell_number(12) == "dua belas"
+    assert spell_number(150) == "seratus lima puluh"
+    assert spell_number(2025) == "dua ribu dua puluh lima"
+    vocab = {c: i for i, c in enumerate("abcdefghijklmnopqrstuvwxyz")}
+    assert letters("8-12", vocab) == "delapanduabelas"
+
+
+def test_viterbi_finds_letters_in_order():
+    import numpy as np
+
+    from autoeditaff.align import viterbi
+
+    # blank=0, a=1, b=2; frames: blank a a blank blank b blank
+    seq = [0, 1, 1, 0, 0, 2, 0]
+    logp = np.full((len(seq), 3), np.log(0.05))
+    for t, k in enumerate(seq):
+        logp[t, k] = np.log(0.9)
+    assert viterbi(logp, [1, 2]) == [(1, 2), (5, 5)]
+    assert viterbi(logp[:1], [1, 2]) == []                 # too short for the letters

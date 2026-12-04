@@ -58,7 +58,11 @@ def stutters(words: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if not a or "-" in words[i + 1]["w"]:
             continue
         gap = words[i + 1]["s"] - words[i]["e"]
-        if a == b and gap < 1.0:
+        if i + 2 < len(words) and _n(words[i + 2]["w"]) in ("nya", "-nya"):
+            continue  # reduplication whisper split up: "creamy creamy nya" = creamy-creamy-nya
+        # a repeat across a pause is a restart too ("sekali jadi ... jadi kesannya"), unless
+        # the first one ends a sentence
+        if a == b and (gap < 1.0 or (gap < 3.0 and not _SENT_END.search(words[i]["w"]))):
             drops.append({"i": i, "kind": "repeat", "text": words[i]["w"]})
         elif 1 <= len(a) <= 4 and len(b) > len(a) + 1 and b.startswith(a) and gap < 0.6:
             drops.append({"i": i, "kind": "fragment", "text": words[i]["w"]})
