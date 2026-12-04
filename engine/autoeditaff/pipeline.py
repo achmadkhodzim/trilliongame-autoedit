@@ -126,7 +126,10 @@ def step_hook(job: Job) -> dict[str, Any]:
     products = job.read("products.json") if job.has("products.json") else None
     tr = job.read("transcript.json")
     ex = retakes.cut_intervals(job.read("retakes.json"), tr) if job.has("retakes.json") else []
-    h = hook_mod.pick_hook(tr, products, meta["product"], tpl["hook"], tpl["llm"], exclude=ex)
+    info = job.read("probe.json")
+    levels = media.audio_levels(job.path("audio16k.wav")) if info["has_audio"] else None
+    h = hook_mod.pick_hook(tr, products, meta["product"], tpl["hook"], tpl["llm"], exclude=ex,
+                           levels=levels, silence_db=tpl["trim"]["silence_db"])
     job.write("hook.json", h)
     c = h["chosen"]
     return {"hook": None if not c else {k: c[k] for k in ("start", "end", "text", "text_score",

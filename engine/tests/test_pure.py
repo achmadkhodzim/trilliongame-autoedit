@@ -107,3 +107,14 @@ def test_trim_long_whisper_word_does_not_protect_silence():
     keep = plan_trim(t, [(33.55, 35.1)], 37.0, cfg, levels=lv)["keep"]
     assert not any(s < 34.3 < e for s, e in keep)
     assert any(s <= 35.1 and e >= 35.73 for s, e in keep)        # "cium" kept from its onset
+
+
+def test_hook_candidate_keeps_drawn_out_last_word():
+    from autoeditaff.hook import candidates
+
+    t = _tr([("padahal", 18.4, 18.9), ("harganya", 18.9, 19.6), ("cuma", 19.6, 20.0),
+             ("segini", 20.0, 21.0), ("aja.", 21.04, 21.24), ("Terus", 24.39, 24.7)])
+    cfg = {"min_len": 2.0, "max_len": 4.0, "skip_start": 0.0}
+    lv = _levels([(18.4, 21.6), (24.39, 24.7)], 26.0)
+    ends = [c["end"] for c in candidates(t, cfg, levels=lv) if c["text"].endswith("aja.")]
+    assert ends and min(ends) >= 21.6

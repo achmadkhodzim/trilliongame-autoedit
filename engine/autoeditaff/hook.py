@@ -10,7 +10,7 @@ import re
 from typing import Any
 
 from .llm import LLMError, chat_json
-from .trim import all_words
+from .trim import all_words, snap_to_audio
 from .vision import visibility_at
 
 _END = re.compile(r"[.!?,]$")
@@ -25,11 +25,16 @@ def _norm(w: str) -> str:
     return re.sub(r"[^\w]", "", w.lower())
 
 
-def candidates(transcript: dict[str, Any], cfg: dict[str, Any],
-               strict: bool = True) -> list[dict[str, Any]]:
+def candidates(transcript: dict[str, Any], cfg: dict[str, Any], strict: bool = True,
+               levels: list[float] | None = None,
+               silence_db: float = -35.0) -> list[dict[str, Any]]:
     """2-4 s windows of whole words. strict: start at a phrase start and end at a phrase end;
-    loose (fallback when strict finds nothing): any word boundaries."""
-    words = [w for w in all_words(transcript) if w["s"] >= cfg["skip_start"]]
+    loose (fallback when strict finds nothing): any word boundaries. levels (dB per 50 ms):
+    word edges follow the audio, so a dragged-out last word is not cut off."""
+    words = all_words(transcript)
+    if levels:
+        words = snap_to_audio(words, levels, 0.05, silence_db)
+    words = [w for w in words if w["s"] >= cfg["skip_start"]]
     out = []
     for i in range(len(words)):
         phrase_start = i == 0 or bool(_END.search(words[i - 1]["w"])) or (
@@ -53,7 +58,7 @@ def candidates(transcript: dict[str, Any], cfg: dict[str, Any],
                             "end": round(words[j]["e"] + 0.1, 3),
                             "text": " ".join(w["w"] for w in words[i:j + 1])})
     if strict and not out:
-        return candidates(transcript, cfg, strict=False)
+        return candidates(transcript, cfg, strict=False, levels=levels, silence_db=silence_db)
     return out
 
 
@@ -90,12 +95,14 @@ def _heuristic(text: str) -> float:
 
 def pick_hook(transcript: dict[str, Any], products: dict[str, Any] | None, product: str,
               cfg: dict[str, Any], llm_cfg: dict[str, Any],
-              exclude: list[tuple[float, float]] | None = None) -> dict[str, Any]:
+              exclude: list[tuple[float, float]] | None = None,
+              levels: list[float] | None = None, silence_db: float = -35.0) -> dict[str, Any]:
     result: dict[str, Any] = {"enabled": cfg["enabled"], "chosen": None, "candidates": [],
                               "llm": llm_cfg["model"], "note": None}
     if not cfg["enabled"]:
         return result
-    cands = [c for c in candidates(transcript, cfg)  # never use a retake/blooper as the hook
+    # never use a retake/blooper as the hook
+    cands = [c for c in candidates(transcript, cfg, levels=levels, silence_db=silence_db)
              if not any(s < c["end"] and e > c["start"] for s, e in (exclude or []))]
     if not cands:
         result["note"] = "no 2-4 s phrase candidates"
