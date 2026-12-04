@@ -26,8 +26,9 @@ export default function JobDetail() {
   const nav = useNavigate()
   const loc = useLocation()
   // Back to where the job was opened from (a filtered list, the dashboard...); a job page
-  // opened directly (bookmark, new tab) has no in-app history: go to Jobs.
-  const goBack = () => (loc.key !== 'default' ? nav(-1) : nav('/jobs'))
+  // opened directly (bookmark, new tab) has no in-app history: go to Jobs. The router's history
+  // index says so (a replace, e.g. switching tabs, keeps it; loc.key would change).
+  const goBack = () => (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0 ? nav(-1) : nav('/jobs'))
   const { data: job, isLoading, error } = useQuery({
     queryKey: ['job', id],
     queryFn: () => api.get<Job>(`/api/jobs/${id}`),
@@ -51,9 +52,11 @@ export default function JobDetail() {
   useEffect(() => {
     if (urlTab) openUrlTab(urlTab)
   }, [urlTab, loc.key])
+  // the tab is kept in the URL too: a reload, or coming back from the timeline page, opens it again
   const switchTab = (k: string) => {
     if (k === tab) return
     setTab(k)
+    nav({ search: k === 'overview' ? '' : `?tab=${k}` }, { replace: true })
   }
 
   const refresh = () => {

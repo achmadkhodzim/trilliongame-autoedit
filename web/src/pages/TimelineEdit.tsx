@@ -20,12 +20,12 @@ export default function TimelineEdit() {
     queryFn: () => api.get<Job>(`/api/jobs/${id}`),
     refetchInterval: (q) => (['running', 'queued'].includes(q.state.data?.status || '') ? 1500 : false),
   })
-  // back where it was opened from (the job page), else to the job page itself
-  const back = () => (fromJob ? nav(-1) : nav(`/jobs/${id}`, { replace: true }))
-  // a render was queued: the edits are saved, go and watch it on the job page
+  // back to the job's Redo tab, where the timeline was opened from
+  const back = () => (fromJob ? nav(-1) : nav(`/jobs/${id}?tab=redo`, { replace: true }))
+  // a render was queued: the edits are saved, go and watch its progress on the job's Overview
   const leave = () => {
     allowLeave()
-    back()
+    nav(`/jobs/${id}`, { replace: true })
   }
 
   if (isLoading) {
