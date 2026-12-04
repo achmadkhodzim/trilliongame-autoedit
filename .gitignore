@@ -52,3 +52,6 @@ Thumbs.db
 .vscode/
 .idea/
 *.log
+
+# graphify output (regenerate with /graphify .)
+graphify-out/

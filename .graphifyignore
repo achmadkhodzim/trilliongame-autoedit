@@ -1,0 +1,38 @@
+# graphify: keep the knowledge graph to code and docs.
+# Golden rule (CLAUDE.md): never send raw media to Claude, including graphify's vision pass.
+# .gitignore is also honored; this file only adds exclusions.
+
+# Media root and generated graph output
+media/
+graphify-out/
+
+# Video / audio
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.avi
+*.m4a
+*.wav
+*.mp3
+*.aac
+*.flac
+
+# Images (thumbnails, frames, reference photos, web assets)
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.gif
+*.bmp
+*.svg
+*.ico
+
+# Captions and PDFs
+*.ass
+*.srt
+*.pdf
+
+# Lockfiles (noise)
+uv.lock
+package-lock.json
