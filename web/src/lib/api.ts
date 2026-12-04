@@ -21,7 +21,7 @@ export interface Job {
   updated: number
   has_output: boolean
   n_thumbs: number
-  cover?: { title: string; tagline: string; source: 'transcript' | 'generated' | 'none'; needs_review: boolean; edited: boolean } | null
+  cover?: { title: string; tagline: string | null; source: 'transcript' | 'generated' | 'none'; needs_review: boolean; edited: boolean } | null
   details?: {
     probe?: { duration: number; size: string; fps: number }
     trim?: { duration_in: number; duration_kept: number; removed: number; n_silences_cut: number; n_fillers_cut: number }
