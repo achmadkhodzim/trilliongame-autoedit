@@ -19,6 +19,10 @@ async function refresh() {
   $('pause').disabled = s.paused
   $('show').style.display = s.current ? '' : 'none'
   const a = s.appStatus
+  $('watch').style.display = s.watch ? 'none' : ''
+  $('stopwatch').style.display = s.watch ? '' : 'none'
+  $('watch').disabled = !a || !a.left
+  $('watch').textContent = a?.left ? `Open all now (${a.left})` : 'Open all now'
   $('counts').textContent = a
     ? `${a.left} product(s) to fill` + (a.gave_up ? `, ${a.gave_up} gave up after 3 tries` : '') +
       (a.missing_shop ? `, ${a.missing_shop} need re-adding in the app` : '')
@@ -48,6 +52,8 @@ async function checkThisPage() {
   }
 }
 
+$('watch').onclick = async () => { await send({ type: 'watch' }); refresh() }
+$('stopwatch').onclick = async () => { await send({ type: 'stopWatch' }); refresh() }
 $('resume').onclick = async () => { await send({ type: 'resume' }); refresh() }
 $('pause').onclick = async () => { await send({ type: 'pause' }); refresh() }
 $('show').onclick = () => send({ type: 'showTab' })

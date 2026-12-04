@@ -24,6 +24,8 @@ After editing these files, press the reload icon on the extension's card.
   shows `!`. Finish it in that tab (the popup's **Show waiting tab**); if the product page then
   loads, it carries on by itself, otherwise press **Resume**.
 - A product whose page gives no data 3 times is skipped (**Try again** on the Products page).
+- **Open all now** in the popup goes through the whole list right away in one visible tab,
+  a few seconds apart, so you can watch; **Stop** (or closing that tab) ends it.
 - **Add this product** in the popup adds the Shopee product page you are looking at.
 
 It never solves captchas and never clicks anything on Shopee.
