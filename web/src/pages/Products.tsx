@@ -70,6 +70,20 @@ function ProductCard({ p }: { p: Product }) {
       refresh()
     },
   })
+  const [coverTitle, setCoverTitle] = useState(p.cover_title ?? '')
+  const saveCover = useMutation({
+    mutationFn: () => api.patch(`/api/products/${p.id}`, { cover_title: coverTitle.trim() }),
+    onSuccess: () => {
+      toast.success('Judul cover disimpan')
+      refresh()
+    },
+    onError: (e) => toast.error((e as Error).message),
+  })
+  const rerender = useMutation({
+    mutationFn: () => api.post<{ queued: number }>(`/api/products/${p.id}/rerender-covers`),
+    onSuccess: (r) => toast.success(`${r.queued} video diantrikan`),
+    onError: (e) => toast.error((e as Error).message),
+  })
   const del = useMutation({ mutationFn: () => api.del(`/api/products/${p.id}`), onSuccess: refresh })
 
   const onPhoto = async (f?: File) => {
@@ -111,6 +125,29 @@ function ProductCard({ p }: { p: Product }) {
             <Pencil className="mt-0.5 size-3 shrink-0 text-muted-foreground" />
           </button>
         )}
+        <div className="grid gap-1.5">
+          <div className="flex gap-1">
+            <Input
+              value={coverTitle}
+              onChange={(e) => setCoverTitle(e.target.value)}
+              placeholder={p.name}
+              maxLength={60}
+              className="h-8"
+              aria-label="Judul cover"
+            />
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={!coverTitle.trim() || coverTitle.trim() === (p.cover_title ?? '') || saveCover.isPending}
+              onClick={() => saveCover.mutate()}
+            >
+              Simpan
+            </Button>
+          </div>
+          <Button size="sm" variant="outline" disabled={rerender.isPending} onClick={() => rerender.mutate()}>
+            Render ulang cover
+          </Button>
+        </div>
         {p.note && <p className="text-xs text-amber-300">{p.note}</p>}
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           {p.url ? (

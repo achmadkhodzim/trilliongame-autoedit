@@ -21,6 +21,7 @@ export interface Job {
   updated: number
   has_output: boolean
   n_thumbs: number
+  cover?: { title: string; tagline: string; source: 'transcript' | 'generated' | 'none'; needs_review: boolean; edited: boolean } | null
   details?: {
     probe?: { duration: number; size: string; fps: number }
     trim?: { duration_in: number; duration_kept: number; removed: number; n_silences_cut: number; n_fillers_cut: number }
@@ -37,6 +38,7 @@ export interface Product {
   id: string
   name: string
   title?: string
+  cover_title?: string | null
   url?: string
   note?: string | null
   has_photo: boolean
@@ -104,7 +106,7 @@ export function upload(url: string, files: File[], field: string, onProgress?: (
   })
 }
 
-export const STEPS = ['probe', 'transcribe', 'retakes', 'trim', 'detect', 'hook', 'edl', 'captions', 'render', 'thumbnails']
+export const STEPS = ['probe', 'transcribe', 'retakes', 'trim', 'detect', 'hook', 'edl', 'captions', 'render', 'thumbnails', 'cover']
 export const STEP_LABEL: Record<string, string> = {
   match: 'Matching product',
   probe: 'Reading video',
@@ -117,6 +119,7 @@ export const STEP_LABEL: Record<string, string> = {
   captions: 'Captions',
   render: 'Rendering',
   thumbnails: 'Thumbnails',
+  cover: 'Cover',
 }
 
 export function timeAgo(ts: number): string {

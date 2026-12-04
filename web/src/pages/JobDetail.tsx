@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, CheckCircle2, Circle, Download, Loader2, RotateCcw, Square, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Page, PageHeader, StatusBadge } from '@/components/common'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api, fmtSec, STEP_LABEL, STEPS, timeAgo, type Job, type Template } from '@/lib/api'
@@ -42,6 +44,19 @@ export default function JobDetail() {
     mutationFn: (from: string) => api.post<Job>(`/api/jobs/${id}/rerun`, { from_step: from, template: tpl ?? job?.template }),
     onSuccess: () => {
       toast.success('Queued again')
+      refresh()
+    },
+    onError: (e) => toast.error((e as Error).message),
+  })
+  const [tagline, setTagline] = useState('')
+  const coverTagline = job?.cover?.tagline
+  useEffect(() => {
+    if (coverTagline != null) setTagline(coverTagline)
+  }, [coverTagline])
+  const saveCover = useMutation({
+    mutationFn: (b: { tagline: string | null; reset?: boolean }) => api.put<Job>(`/api/jobs/${id}/cover`, b),
+    onSuccess: () => {
+      toast.success('Cover diantrikan')
       refresh()
     },
     onError: (e) => toast.error((e as Error).message),
@@ -187,6 +202,47 @@ export default function JobDetail() {
                       )}
                     </button>
                   ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {job.cover && (
+            <Card>
+              <CardHeader className="flex-row items-center justify-between gap-2">
+                <CardTitle className="text-base">Cover</CardTitle>
+                <div className="flex gap-1.5">
+                  {job.cover.source === 'generated' && <Badge variant="outline">generated</Badge>}
+                  {job.cover.needs_review && <Badge className="bg-amber-500/15 text-amber-300 border-amber-500/30">Perlu dicek</Badge>}
+                </div>
+              </CardHeader>
+              <CardContent className="grid gap-3">
+                <div className="flex items-baseline justify-between gap-2 text-sm">
+                  <p>
+                    <span className="text-xs text-muted-foreground">Judul: </span>
+                    <span className="font-medium">{job.cover.title || '–'}</span>
+                  </p>
+                  {job.product_id && (
+                    <Link to="/products" className="shrink-0 text-xs underline">Edit di Products</Link>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Input
+                    value={tagline}
+                    onChange={(e) => setTagline(e.target.value)}
+                    placeholder="Tagline"
+                    maxLength={120}
+                    className="min-w-0 flex-1 basis-48"
+                  />
+                  <Button
+                    disabled={!!active || saveCover.isPending || !tagline.trim() || tagline.trim() === job.cover.tagline}
+                    onClick={() => saveCover.mutate({ tagline: tagline.trim() })}
+                  >
+                    Simpan
+                  </Button>
+                  <Button variant="outline" disabled={!!active || saveCover.isPending} onClick={() => saveCover.mutate({ tagline: null, reset: true })}>
+                    <RotateCcw /> Generate ulang
+                  </Button>
                 </div>
               </CardContent>
             </Card>
