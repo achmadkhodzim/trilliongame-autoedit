@@ -13,12 +13,13 @@ from . import catalog, gpu, llm, media, render, retakes, transcribe, trim, visio
 from . import cover as cover_mod
 from . import edl as edl_mod
 from . import hook as hook_mod
+from . import review as review_mod
 from . import tagline as tagline_mod
 from .config import get_settings, load_template
 from .job import Job, open_job
 
-STEPS = ["probe", "transcribe", "retakes", "trim", "detect", "hook", "edl", "captions", "render",
-         "thumbnails", "cover"]
+STEPS = ["probe", "transcribe", "retakes", "trim", "detect", "hook", "edl", "review", "captions",
+         "render", "thumbnails", "cover"]
 
 
 def create_job(video: Path, product: str, ref: Path | None = None, bgm: Path | None = None,
@@ -67,8 +68,7 @@ def step_transcribe(job: Job) -> dict[str, Any]:
             "preview": text[:160]}
 
 
-def step_trim(job: Job) -> dict[str, Any]:
-    _, tpl = _ctx(job)
+def _trim_inputs(job: Job, tpl: dict[str, Any]) -> dict[str, Any]:
     info = job.read("probe.json")
     c = tpl["trim"]
     wav = job.path("audio16k.wav")
@@ -78,8 +78,18 @@ def step_trim(job: Job) -> dict[str, Any]:
     drops = retakes.cut_intervals(job.read("retakes.json"), tr) if job.has("retakes.json") else []
     # word edges follow the audio level (same threshold as the silence detection)
     levels = media.audio_levels(wav) if info["has_audio"] else None
-    plan = trim.plan_trim(tr, sil, info["duration"], c, drops, levels=levels)
+    return {"transcript": tr, "silences": sil, "duration": info["duration"], "cfg": c,
+            "drops": drops, "levels": levels}
+
+
+def step_trim(job: Job) -> dict[str, Any]:
+    _, tpl = _ctx(job)
+    a = _trim_inputs(job, tpl)
+    plan = trim.plan_trim(a["transcript"], a["silences"], a["duration"], a["cfg"], a["drops"],
+                          levels=a["levels"])
     job.write("silences.json", plan)
+    if job.has("silences.base.json"):  # a fresh trim: the next review starts from this plan
+        job.path("silences.base.json").unlink()
     return {k: plan[k] for k in ("duration_in", "duration_kept", "removed", "n_silences_cut",
                                  "n_fillers_cut", "n_retake_cuts", "retake_sec")} | {
         "pieces": len(plan["keep"])}
@@ -137,17 +147,123 @@ def step_hook(job: Job) -> dict[str, Any]:
             "note": h["note"]}
 
 
-def step_edl(job: Job) -> dict[str, Any]:
-    meta, tpl = _ctx(job)
-    e = edl_mod.build_edl(
-        job.read("probe.json"), job.read("transcript.json"), job.read("silences.json"),
+def _build_edl(job: Job, meta: dict[str, Any], tpl: dict[str, Any],
+               plan: dict[str, Any]) -> dict[str, Any]:
+    return edl_mod.build_edl(
+        job.read("probe.json"), job.read("transcript.json"), plan,
         job.read("hook.json") if job.has("hook.json") else None,
         job.read("products.json") if job.has("products.json") else None,
         tpl, meta.get("bgm"))
+
+
+def step_edl(job: Job) -> dict[str, Any]:
+    meta, tpl = _ctx(job)
+    e = _build_edl(job, meta, tpl, job.read("silences.json"))
     job.write("edl.json", e)
     return {"segments": len(e["segments"]), "duration": e["duration"],
             "zoomed": sum(s["zoom"] > 1 for s in e["segments"]),
             "hook": e["segments"][0]["role"] == "hook" if e["segments"] else False}
+
+
+def _review_summary(r: dict[str, Any]) -> dict[str, Any]:
+    return {k: r.get(k) for k in ("status", "note", "n_issues", "n_applied", "removed_sec",
+                                  "added_sec", "kept_before", "kept_after")}
+
+
+def step_review(job: Job) -> dict[str, Any]:
+    """Listen back to the cut, re-transcribe it, let the LLM judge what is heard, and apply
+    the fixes once (extra drops, edge moves) by re-planning trim + EDL. Never fails the job:
+    on any problem the pre-review plan is kept and the reason is logged in review.json."""
+    meta, tpl = _ctx(job)
+    cfg = tpl.get("review") or {}
+    # Always review the plain trim plan, so re-running this step alone does not stack fixes.
+    cur = job.read("silences.json")
+    if cur.get("reviewed") and job.has("silences.base.json"):
+        base = job.read("silences.base.json")
+    else:
+        base = cur
+        job.write("silences.base.json", base)
+    e0 = _build_edl(job, meta, tpl, base)
+    job.write("silences.json", base)
+    job.write("edl.json", e0)
+    out: dict[str, Any] = {"enabled": bool(cfg.get("enabled", True)), "status": "ok",
+                           "note": None, "n_issues": 0, "n_applied": 0, "removed_sec": 0.0,
+                           "added_sec": 0.0, "kept_before": base["duration_kept"],
+                           "kept_after": base["duration_kept"], "applied": [],
+                           "issues": [], "rejected": [], "edges": []}
+    info = job.read("probe.json")
+    if not out["enabled"]:
+        out["status"] = "disabled"
+    elif not info["has_audio"]:
+        out["status"] = "skipped"
+        out["note"] = "no audio"
+    if out["status"] != "ok":
+        job.write("review.json", out)
+        return _review_summary(out)
+    model = None
+    try:
+        a = _trim_inputs(job, tpl)
+        ranges = review_mod.kept_ranges(e0)
+        wav = job.path("review_preview.wav")
+        review_mod.write_preview(job.path("audio16k.wav"), ranges, wav)
+        model = transcribe.load_model(tpl["transcribe"])
+        heard = transcribe.transcribe(wav, tpl["transcribe"], meta["product"], model=model)
+        hook = job.read("hook.json").get("chosen") if job.has("hook.json") else None
+        llm_cfg = {**tpl["llm"], "think": cfg.get("think", True)}
+
+        def llm_fn(system: str, user: str, schema: dict[str, Any]) -> Any:
+            return llm.chat_json(llm_cfg, system, user, schema, unload=True)
+
+        r = review_mod.review_cut(
+            heard, e0, a["transcript"], meta["product"], cfg,
+            llm_fn if cfg.get("use_llm", True) else None, a["levels"], 0.05,
+            a["cfg"]["silence_db"], (hook["start"], hook["end"]) if hook else None)
+        out.update(note=r["note"], heard_before=r["heard"], edges=r["edges"],
+                   issues=r["llm_issues"], rejected=r["rejected"],
+                   n_issues=len(r["edges"]) + len(r["llm_issues"]) + len(r["rejected"]))
+        out["applied"] = (
+            [{"kind": i["kind"], "action": "removed", "text": i["heard"], "reason": i["reason"],
+              "sec": i["sec"]} for i in r["llm_issues"]]
+            + [{"kind": i["kind"], "action": "edge moved", "text": i["word"],
+                "reason": i["fix"], "sec": round(i["keep"][1] - i["keep"][0], 3)}
+               for i in r["edges"] if i.get("applied")])
+        out["n_applied"] = len(out["applied"])
+        if r["drops"] or r["keeps"]:
+            plan = trim.plan_trim(a["transcript"], a["silences"], a["duration"], a["cfg"],
+                                  a["drops"] + [tuple(d) for d in r["drops"]],
+                                  levels=a["levels"], keeps=[tuple(k) for k in r["keeps"]])
+            plan.update(reviewed=True, review_drops=r["drops"], review_keeps=r["keeps"])
+            e1 = _build_edl(job, meta, tpl, plan)
+            job.write("silences.json", plan)
+            job.write("edl.json", e1)
+            k0 = sum(e - s for s, e in base["keep"])
+            k1 = sum(e - s for s, e in plan["keep"])
+            removed = sum(e - s for s, e in trim.subtract(
+                trim.merge([tuple(k) for k in base["keep"]]),
+                trim.merge([tuple(k) for k in plan["keep"]])))
+            out.update(kept_after=plan["duration_kept"], removed_sec=round(removed, 3),
+                       added_sec=round(k1 - k0 + removed, 3))
+            if cfg.get("verify", True):
+                review_mod.write_preview(job.path("audio16k.wav"),
+                                         review_mod.kept_ranges(e1), wav)
+                after = transcribe.transcribe(wav, tpl["transcribe"], meta["product"],
+                                              model=model)
+                out["heard_after"] = " ".join(w["w"] for w in trim.all_words(after))
+    except Exception as exc:  # never fail the job on review problems
+        print(f"[review] skipped: {exc!r}")
+        job.write("silences.json", base)
+        job.write("edl.json", e0)
+        out.update(status="skipped", note=f"review failed, cut kept as planned: {exc!r}"[:300],
+                   applied=[], n_applied=0, kept_after=base["duration_kept"],
+                   removed_sec=0.0, added_sec=0.0)
+    finally:
+        if model is not None:
+            del model
+            gpu.free()
+        if job.has("review_preview.wav"):
+            job.path("review_preview.wav").unlink()
+    job.write("review.json", out)
+    return _review_summary(out)
 
 
 def step_captions(job: Job) -> dict[str, Any]:
@@ -264,12 +380,14 @@ def step_cover(job: Job) -> dict[str, Any]:
 RUNNERS: dict[str, Callable[[Job], dict[str, Any]]] = {
     "probe": step_probe, "transcribe": step_transcribe, "retakes": step_retakes,
     "trim": step_trim,
-    "detect": step_detect, "hook": step_hook, "edl": step_edl, "captions": step_captions,
+    "detect": step_detect, "hook": step_hook, "edl": step_edl, "review": step_review,
+    "captions": step_captions,
     "render": step_render, "thumbnails": step_thumbnails, "cover": step_cover,
 }
 OUTPUTS = {"probe": "probe.json", "transcribe": "transcript.json", "retakes": "retakes.json",
            "trim": "silences.json",
            "detect": "products.json", "hook": "hook.json", "edl": "edl.json",
+           "review": "review.json",
            "captions": "captions.ass", "render": "render.json", "thumbnails": "thumbnails.json",
            "cover": "cover.json"}
 

@@ -36,13 +36,23 @@ def _load_wav(path: Path) -> np.ndarray:
     return np.frombuffer(data, np.int16).astype(np.float32) / 32768.0
 
 
-def transcribe(audio: Path, cfg: dict[str, Any], product: str | None = None) -> dict[str, Any]:
+def load_model(cfg: dict[str, Any]) -> Any:
+    """faster-whisper model with the project settings (HF_HOME comes from config/.env)."""
     gpu.prepare_cuda_dlls()
     from faster_whisper import WhisperModel
 
     dev = gpu.device()
-    model = WhisperModel(cfg["model"], device=dev,
-                         compute_type=cfg["compute_type"] if dev == "cuda" else "int8")
+    return WhisperModel(cfg["model"], device=dev,
+                        compute_type=cfg["compute_type"] if dev == "cuda" else "int8")
+
+
+def transcribe(audio: Path, cfg: dict[str, Any], product: str | None = None,
+               model: Any = None) -> dict[str, Any]:
+    """model: an already loaded model (load_model) to reuse; it is then not freed here."""
+    own = model is None
+    if own:
+        model = load_model(cfg)
+    dev = gpu.device()
     prompt = f"Review produk {product}." if product else None
     segments, info = model.transcribe(
         _load_wav(audio),
@@ -62,8 +72,9 @@ def transcribe(audio: Path, cfg: dict[str, Any], product: str | None = None) -> 
         ]
         segs.append({"start": round(s.start, 3), "end": round(s.end, 3),
                      "text": s.text.strip(), "words": words})
-    del model
-    gpu.free()
+    if own:
+        del model
+        gpu.free()
     n_words = sum(len(s["words"]) for s in segs)
     return {
         "language": info.language,

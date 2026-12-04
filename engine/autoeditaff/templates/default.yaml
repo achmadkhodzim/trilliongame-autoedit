@@ -43,6 +43,15 @@ retakes:                    # remove retakes, false starts, stutters, bloopers
   max_words: 14
   max_drop_share: 0.30      # safety: LLM may not drop more than this share of speech
 
+review:                     # listen back to the cut before rendering (re-transcribe + LLM)
+  enabled: true
+  use_llm: true
+  think: true
+  near_words: 2             # the LLM may only remove heard words this close to a cut
+  max_remove_sec: 6.0       # at most this much extra speech removed per video
+  max_extend: 0.3           # a clipped edge may move this far to reach a quiet point
+  verify: true              # re-transcribe the fixed cut for the log (review.json heard_after)
+
 detect:
   backend: grounding-dino
   model: IDEA-Research/grounding-dino-tiny
