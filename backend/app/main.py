@@ -154,9 +154,16 @@ class FixPick(BaseModel):
     ids: list[str]
 
 
+class CaptionEdit(BaseModel):
+    s: float
+    e: float
+    text: str
+
+
 class TimelineSave(BaseModel):
     keep: list[list[float]]  # checked by _kept_ranges (a 422 body cannot hold NaN/inf)
     hook_off: bool = False
+    captions: list[CaptionEdit] = []  # checked by _caption_edits
 
 
 def _kept_ranges(keep: list[list[float]]) -> list[list[float]]:
@@ -165,6 +172,17 @@ def _kept_ranges(keep: list[list[float]]) -> list[list[float]]:
         if len(r) != 2 or not all(math.isfinite(x) for x in r) or not r[0] < r[1]:
             raise HTTPException(422, "each kept range must be [start, end] with start < end")
     return keep
+
+
+def _caption_edits(caps: list[CaptionEdit]) -> list[dict[str, Any]]:
+    """Caption edits on one word each: finite times, 1-40 characters of text, else 422."""
+    out = []
+    for c in caps:
+        text = " ".join(c.text.split())
+        if not (math.isfinite(c.s) and math.isfinite(c.e)) or not 1 <= len(text) <= 40:
+            raise HTTPException(422, "each caption edit needs a word's times and 1-40 characters")
+        out.append({"s": c.s, "e": c.e, "text": text})
+    return out
 
 
 class ReadyBody(BaseModel):
@@ -542,8 +560,8 @@ def remove_fix(jid: str, fid: str) -> dict[str, Any]:
     cur["items"] = items
     _write_json(path, cur)
     if removed.get("by") == "timeline":  # the user already saw this cut: no review
-        _queue_job(jid, "hook" if removed.get("kind") == "hook_off" else "edl",
-                   skip_review=True)
+        step = {"hook_off": "hook", "caption": "captions"}.get(removed.get("kind"), "edl")
+        _queue_job(jid, step, skip_review=step != "captions")
     else:
         _queue_job(jid, "trim")
     worker.wake()
@@ -592,7 +610,9 @@ def _timeline_run(jid: str, args: list[str]) -> dict[str, Any]:
         except HTTPException:
             _put_back(fx, before)  # nothing gets queued: leave the edit as it was
             raise
-        _queue_job(jid, "hook" if res.get("hook_changed") else "edl", skip_review=True)
+        step = res.get("from_step") or ("hook" if res.get("hook_changed") else "edl")
+        # from captions on, the cut and its review are not redone: no marker to leave behind
+        _queue_job(jid, step, skip_review=step != "captions")
         worker.wake()
     return {"changed": changed, "job": _job_public(db.get_job(jid))}  # type: ignore[arg-type]
 
@@ -626,9 +646,10 @@ def get_preview(jid: str) -> FileResponse:
 @app.post("/api/jobs/{jid}/timeline")
 def save_timeline(jid: str, body: TimelineSave) -> dict[str, Any]:
     keep = _kept_ranges(body.keep)
+    caps = _caption_edits(body.captions)
     _timeline_idle(jid)
     kf = work_dir() / jid / "timeline_target.json"
-    _write_json(kf, {"keep": keep})
+    _write_json(kf, {"keep": keep, "captions": caps})
     args = ["timeline-save", "--job", jid, "--keep-file", str(kf)]
     if body.hook_off:
         args.append("--hook-off")

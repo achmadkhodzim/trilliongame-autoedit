@@ -82,3 +82,18 @@ test('playStep: a frame time just below a keep start counts as inside it (no end
   assert.deepEqual(T.playStep(k, 7.99, false, 12), { seek: 8, inCutMode: false })
   assert.deepEqual(T.playStep(k, 7.9995, true, 12), { inCutMode: false })
 })
+
+test('history works on any edit state', () => {
+  const h = new T.History<{ n: number }>({ n: 0 }); h.push({ n: 1 })
+  assert.deepEqual(h.undo(), { n: 0 }); assert.deepEqual(h.redo(), { n: 1 })
+})
+test('fix all finds the same kept word elsewhere, ignoring case and punctuation', () => {
+  const ws = [w(0, 'Melisil,', 1, 1.4), w(1, 'bagus', 2, 2.3), { ...w(2, 'melisil', 3, 3.4), kept: false }, w(3, 'Melisil.', 4, 4.4)]
+  assert.deepEqual(T.sameWordAt(ws, 0), [3])
+  assert.deepEqual(T.sameWordAt(ws, 1), [])
+})
+test('a fixed word keeps the punctuation of the place it goes to', () => {
+  assert.equal(T.keepTail('Melisil.', 'Melasyl,'), 'Melasyl.')
+  assert.equal(T.keepTail('Melisil', 'Melasyl'), 'Melasyl')
+  assert.equal(T.keepTail('dibawa,', 'di bawah'), 'di bawah,')
+})

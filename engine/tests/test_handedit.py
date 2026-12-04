@@ -97,3 +97,58 @@ def test_timeline_data_uses_effective_keep_when_edl_is_stale():
     d = he.timeline_data(INFO, TR, EDL, fx, None, None, True)
     assert d["keep"] == [[0.0, 0.5], [1.8, 5.0], [8.5, 10.0]]
     assert [w["kept"] for w in d["words"]] == [False, True, True]
+
+
+# --- caption edits from the timeline -------------------------------------------------------
+import pytest  # noqa: E402
+
+from autoeditaff.trim import all_words  # noqa: E402
+
+
+def _cap_words(fx):
+    from autoeditaff import notefix
+    return all_words(notefix.caption_transcript(TR, fx))
+
+
+def test_caption_edit_is_stored_and_shown():
+    fx, changed = he.merge_captions(None, [{"s": 1.0, "e": 1.4, "text": " Octarine "}],
+                                    _cap_words(None))
+    assert changed is True
+    [it] = he.hand_items(fx)
+    assert {k: it[k] for k in ("kind", "src", "text", "new_text", "by")} == {
+        "kind": "caption", "src": [1.0, 1.4], "text": "Ocarin", "new_text": "Octarine",
+        "by": "timeline"}
+    assert it["label"] == "Caption “Ocarin” → “Octarine” (take 0:01.0)"
+    d = he.timeline_data(INFO, TR, EDL, fx, None, None, True)
+    assert d["words"][0]["w"] == "Octarine" and d["edits"] == [it]
+
+
+def test_caption_edit_again_replaces_and_back_to_original_removes():
+    fx, _ = he.merge_captions(None, [{"s": 1.0, "e": 1.4, "text": "Octarine"}], _cap_words(None))
+    fx, changed = he.merge_captions(fx, [{"s": 1.0, "e": 1.4, "text": "Octarina"}], _cap_words(fx))
+    [it] = he.hand_items(fx)
+    assert changed and it["text"] == "Ocarin" and it["new_text"] == "Octarina"
+    fx, changed = he.merge_captions(fx, [{"s": 1.0, "e": 1.4, "text": "Ocarin"}], _cap_words(fx))
+    assert changed and he.hand_items(fx) == []
+
+
+def test_caption_edit_to_the_shown_text_is_no_change():
+    fx, changed = he.merge_captions(None, [{"s": 2.0, "e": 2.4, "text": "bagus"}],
+                                    _cap_words(None))
+    assert changed is False and he.hand_items(fx) == []
+
+
+@pytest.mark.parametrize("edit", [{"s": 2.0, "e": 2.4, "text": "   "},
+                                  {"s": 2.0, "e": 2.4, "text": "x" * 41},
+                                  {"s": 5.0, "e": 5.4, "text": "nowhere"}])
+def test_bad_caption_edits_are_refused(edit):
+    with pytest.raises(ValueError):
+        he.merge_captions(None, [edit], _cap_words(None))
+
+
+def test_cut_edits_and_reset_keep_caption_edits():
+    fx, _ = he.merge_captions(None, [{"s": 1.0, "e": 1.4, "text": "Octarine"}], _cap_words(None))
+    fx = he.merge(fx, [(2.0, 2.4)], [], W, hook_off=True)
+    assert [i["kind"] for i in he.hand_items(fx)] == ["caption", "cut", "hook_off"]
+    assert [i["kind"] for i in he.hand_items(he.reset(fx))] == ["caption"]
+    assert he.cut_items(fx) and not he.cut_items(he.reset(fx))

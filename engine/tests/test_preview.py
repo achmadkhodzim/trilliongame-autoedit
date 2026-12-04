@@ -43,3 +43,23 @@ def test_timeline_save_stale_edl_reports_changed(tmp_path):
     os.utime(job.path("fixes.json"), (t + 10, t + 10))
     assert timeline_save(job, [[0.0, 5.0]], False)["changed"] is False
     json.dumps(r)
+
+
+def test_timeline_save_says_where_to_rerun_from(tmp_path):
+    from autoeditaff.cli import timeline_save
+    from autoeditaff.job import Job
+
+    job = Job("t", tmp_path)
+    job.write("probe.json", {"duration": 14.0, "fps": 30.0})
+    job.write("transcript.json", {"segments": [{"words": [{"w": "Ocarin", "s": 1.0, "e": 1.4}]}]})
+    job.write("edl.json", {"segments": [{"role": "main", "src": [0.0, 5.0], "out": [0.0, 5.0]}]})
+    cap = [{"s": 1.0, "e": 1.4, "text": "Octarine"}]
+    r = timeline_save(job, [[0.0, 5.0]], False, cap)  # words only: captions onward
+    assert r["changed"] is True and r["from_step"] == "captions"
+    assert [i["new_text"] for i in r["edits"]] == ["Octarine"]
+    r = timeline_save(job, [[0.0, 5.0]], False, cap)
+    assert r["changed"] is False and r["from_step"] is None
+    r = timeline_save(job, [[0.0, 3.0]], False, [])  # a cut too: from the cut
+    assert r["from_step"] == "edl" and len(r["edits"]) == 2
+    r = timeline_save(job, [[0.0, 3.0]], True, [])
+    assert r["from_step"] == "hook"

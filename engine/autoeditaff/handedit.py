@@ -1,7 +1,9 @@
 """Hand edits from the timeline editor, stored as ``fixes.json`` items with ``"by": "timeline"``.
 
 A hand edit is a hard range of the original take: a cut removes it, a put-back keeps it, whatever
-the automatic steps decided. Newest edit wins over older timeline edits. Pure stdlib, no numpy.
+the automatic steps decided. Newest edit wins over older timeline edits. A caption edit replaces
+the text of one word in the captions (kind ``caption``, matched on the word's times like the Redo
+note's caption fixes). Pure stdlib, no numpy.
 """
 
 from __future__ import annotations
@@ -12,6 +14,8 @@ Interval = tuple[float, float]
 
 BY = "timeline"
 MIN_SLIVER = 0.02
+MAX_CAPTION = 40
+CUT_KINDS = ("cut", "restore", "hook_off")
 
 
 def normalize(ranges, duration: float | None = None) -> list[Interval]:
@@ -52,6 +56,11 @@ def union(a, b) -> list[Interval]:
 
 def hand_items(fixes: dict | None) -> list[dict]:
     return [i for i in (fixes or {}).get("items", []) if i.get("by") == BY]
+
+
+def cut_items(fixes: dict | None) -> list[dict]:
+    """Timeline items that change the cut (not caption edits)."""
+    return [i for i in hand_items(fixes) if i.get("kind") in CUT_KINDS]
 
 
 def _ranges(fixes: dict | None, kind: str) -> list[Interval]:
@@ -124,7 +133,7 @@ def merge(fixes, new_cuts, new_restores, words, hook_off: bool = False) -> dict:
     cuts = normalize(union(subtract(c0, rn), cn))
     restores = normalize(union(subtract(r0, cn), rn))
     old = base.get("items", [])
-    items = [i for i in old if i.get("by") != BY]
+    items = [i for i in old if i.get("by") != BY or i.get("kind") not in CUT_KINDS]
     items += [_item("cut", r, words) for r in cuts]
     items += [_item("restore", r, words) for r in restores]
     if hook_off or any(i.get("by") == BY and i.get("kind") == "hook_off" for i in old):
@@ -134,9 +143,55 @@ def merge(fixes, new_cuts, new_restores, words, hook_off: bool = False) -> dict:
 
 
 def reset(fixes: dict | None) -> dict:
+    """Back to the automatic cut: drop the timeline's cut edits (caption edits stay)."""
     base = dict(fixes or {})
-    base["items"] = [i for i in base.get("items", []) if i.get("by") != BY]
+    base["items"] = [i for i in base.get("items", []) if i not in cut_items(fixes)]
     return base
+
+
+def _same_word(src, s: float, e: float) -> bool:
+    return abs(float(src[0]) - s) < 0.03 and abs(float(src[1]) - e) < 0.3
+
+
+def merge_captions(fixes: dict | None, edits: list[dict], words: list[dict]) -> tuple[dict, bool]:
+    """Fold caption edits ``{s, e, text}`` into ``fixes``; ``words`` are the words as now shown.
+
+    One timeline item per word: editing it again replaces it, editing it back to the text it
+    had before any timeline edit removes it. Raises ``ValueError`` for empty or too long text, or
+    when no word is at ``s``-``e``. Returns ``(fixes, changed)``.
+    """
+    base = dict(fixes or {})
+    items = list(base.get("items", []))
+    changed = False
+    for ed in edits:
+        s, e = float(ed["s"]), float(ed["e"])
+        new = " ".join(str(ed.get("text") or "").split())
+        if not new or len(new) > MAX_CAPTION:
+            raise ValueError(f"caption text must be 1-{MAX_CAPTION} characters")
+        word = next((w for w in words if _same_word((w["s"], w["e"]), s, e)), None)
+        if word is None:
+            raise ValueError(f"no word at take {_t(s)}")
+        if new == word["w"]:
+            continue
+        mine = [i for i in items if i.get("by") == BY and i.get("kind") == "caption"
+                and _same_word(i["src"], s, e)]
+        orig = mine[0]["text"] if mine else word["w"]
+        items = [i for i in items if i not in mine]
+        changed = True
+        if new == orig:
+            continue
+        src = [round(float(word["s"]), 3), round(float(word["e"]), 3)]
+        items.append({
+            "id": hashlib.sha1(f"{BY}:caption:{src[0]:.3f}:{src[1]:.3f}".encode()).hexdigest()[:10],
+            "kind": "caption",
+            "src": src,
+            "text": orig,
+            "new_text": new,
+            "label": f"Caption “{orig}” → “{new}” (take {_t(src[0])})",
+            "by": BY,
+        })
+    base["items"] = items
+    return base, changed
 
 
 def effective_keep(edl: dict, fixes: dict | None, duration: float) -> list[Interval]:
@@ -172,6 +227,6 @@ def timeline_data(info: dict, transcript: dict, edl: dict, fixes: dict | None,
         "keep": [[round(a, 3), round(b, 3)] for a, b in keep],
         "hook": {"src": hook["src"], "text": hook["text"]} if hook else None,
         "out_offset": round(out_offset, 3),
-        "hook_off": any(i.get("kind") == "hook_off" for i in hand_items(fixes)),
+        "hook_off": any(i.get("kind") == "hook_off" for i in cut_items(fixes)),
         "edits": hand_items(fixes),
     }

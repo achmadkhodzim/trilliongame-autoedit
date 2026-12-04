@@ -31,12 +31,13 @@ interface Props {
   onSeek: (t: number) => void
   onSelect: (sel: Sel) => void
   onEdit: (keep: Range[]) => void
+  onEditWord: () => void // double-click: fix the selected word's caption
 }
 
 /** Lanes on the source take's time axis: finished-video time labels, clips (kept solid, cut
  * faded, kept edges draggable), loudness, words (click / shift-click / drag to select) and the
  * playhead. Horizontally zoomable and scrollable. */
-export function TimelineTrack({ data, keep, words, time, playing, sel, editable, outOffset, hookSrc, onSeek, onSelect, onEdit }: Props) {
+export function TimelineTrack({ data, keep, words, time, playing, sel, editable, outOffset, hookSrc, onSeek, onSelect, onEdit, onEditWord }: Props) {
   const { duration, fps } = data
   const scroller = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
@@ -268,7 +269,7 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
         return (
           <span
             key={w.i}
-            title={`${w.w} (take ${fmtT(w.s)})${w.kept ? '' : ', cut'}`}
+            title={`${w.w} (take ${fmtT(w.s)})${w.kept ? '' : ', cut'}${w.edited ? ', caption fixed' : ''}`}
             style={{ left: w.s * pps, width: px }}
             className={cn(
               'absolute top-1.5 bottom-1.5 rounded-sm',
@@ -285,6 +286,9 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
                   'absolute inset-y-0 left-0 overflow-hidden px-0.5 text-xs leading-5 text-ellipsis whitespace-nowrap',
                   w.kept || selected ? 'text-foreground' : 'text-muted-foreground',
                   !w.kept && 'line-through decoration-bad/80',
+                  // a fixed caption: dotted underline, yellow until saved
+                  w.kept && w.edited && 'underline decoration-dotted decoration-2 underline-offset-[3px]',
+                  w.kept && (w.edited === 'new' ? 'decoration-primary' : w.edited === 'saved' && 'decoration-clip-edge'),
                 )}
               >
                 {w.w}
@@ -389,6 +393,7 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
             onPointerMove={wordMove}
             onPointerUp={wordUp}
             onPointerCancel={wordUp}
+            onDoubleClick={editable ? onEditWord : undefined}
           >
             {/* a faint band under kept words ties them to the clips above */}
             {shown.map(([s, e]) => (

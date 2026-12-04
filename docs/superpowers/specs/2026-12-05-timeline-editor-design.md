@@ -28,8 +28,12 @@ timeline preview showed.
   made for a job (not even the preview copy) until the user opens its timeline.
 - No reordering, no splitting into new scenes, no multi-track, no transitions. One take, in
   filmed order (project rule: never reorder scenes).
-- No editing of captions styling, zooms, music, cover or hook position in this tab. (Caption
-  word corrections and hook removal stay in Redo.)
+- No editing of captions styling, zooms, music, cover or hook position in this tab.
+- Added later (user's request): caption word text can be fixed here too. Double-click a kept
+  word (or Enter, or "Fix text"), type the right text (1-40 characters); "Fix all N" applies it
+  to the other kept places that read the same. Stored as `caption` items with
+  `"by": "timeline"`, one per word; a words-only save re-renders from `captions`. "Reset to
+  automatic cut" leaves caption fixes alone.
 - Not a phone editor. Desktop browser first; on a tablet it should still work with touch
   drag, on a phone it may be view-only.
 

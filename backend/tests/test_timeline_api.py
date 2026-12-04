@@ -215,3 +215,29 @@ def test_a_note_cut_keeps_the_rest_of_a_timeline_put_back(env):
         ("restore", [10.0, 11.0], "timeline"), ("restore", [11.5, 13.0], "timeline"),
         ("cut", [11.0, 11.5], None)]
     assert not _marker(env).exists() and env["updates"][0]["from_step"] == "trim"
+
+
+def test_words_only_save_queues_from_captions(env):
+    env["engine"] = {"changed": True, "hook_changed": False, "from_step": "captions"}
+    cap = [{"s": 1.0, "e": 1.4, "text": "Octarine"}]
+    r = env["client"].post("/api/jobs/j1/timeline", json={"keep": [[0, 1]], "captions": cap})
+    assert r.status_code == 200
+    assert json.loads((env["dir"] / "timeline_target.json").read_text())["captions"] == cap
+    assert env["updates"][0]["from_step"] == "captions"
+
+
+@pytest.mark.parametrize("cap", [{"s": 1.0, "e": 1.4, "text": "  "},
+                                 {"s": 1.0, "e": 1.4, "text": "x" * 41},
+                                 {"s": 1.0, "e": float("nan"), "text": "a"}])
+def test_bad_caption_edits_are_refused(env, cap):
+    body = json.dumps({"keep": [[0, 1]], "captions": [cap]})  # NaN as JSON allows it
+    r = env["client"].post("/api/jobs/j1/timeline", content=body,
+                           headers={"content-type": "application/json"})
+    assert r.status_code == 422 and env["calls"] == []
+
+
+def test_removing_a_timeline_caption_edit_rerenders_from_captions(env):
+    fx = {"notes": [], "items": [{"id": "c1", "kind": "caption", "by": "timeline"}]}
+    (env["dir"] / "fixes.json").write_text(json.dumps(fx), encoding="utf-8")
+    assert env["client"].delete("/api/jobs/j1/fixes/c1").status_code == 200
+    assert env["updates"][0]["from_step"] == "captions"

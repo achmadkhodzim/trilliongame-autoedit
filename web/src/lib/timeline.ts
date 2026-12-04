@@ -1,8 +1,22 @@
 // Pure timeline model for the hand-edit editor. All times are source seconds.
 export type Range = [number, number]
 
-export interface TLWord { i: number; w: string; s: number; e: number; kept: boolean }
-export interface Edit { id: string; kind: 'cut' | 'restore' | 'hook_off'; src: Range | null; text: string; label: string }
+export interface TLWord {
+  i: number
+  w: string
+  s: number
+  e: number
+  kept: boolean
+  edited?: 'new' | 'saved' // caption text fixed on the timeline: not saved yet / saved
+}
+export interface Edit {
+  id: string
+  kind: 'cut' | 'restore' | 'hook_off' | 'caption'
+  src: Range | null
+  text: string
+  new_text?: string | null // caption edits: the word as the captions now show it
+  label: string
+}
 export interface TimelineData {
   duration: number
   fps: number
@@ -137,33 +151,33 @@ export function playStep(keep: Range[], t: number, inCutMode: boolean, duration:
   return { seek: next[0], inCutMode: false }
 }
 
-export class History {
-  private stack: Range[][]
+export class History<T = Range[]> {
+  private stack: T[]
   private at = 0
 
-  constructor(initial: Range[]) {
+  constructor(initial: T) {
     this.stack = [initial]
   }
 
-  push(k: Range[]): void {
+  push(k: T): void {
     this.stack = this.stack.slice(0, this.at + 1)
     this.stack.push(k)
     this.at = this.stack.length - 1
   }
 
-  undo(): Range[] | null {
+  undo(): T | null {
     if (!this.canUndo()) return null
     this.at -= 1
     return this.stack[this.at]
   }
 
-  redo(): Range[] | null {
+  redo(): T | null {
     if (!this.canRedo()) return null
     this.at += 1
     return this.stack[this.at]
   }
 
-  current(): Range[] {
+  current(): T {
     return this.stack[this.at]
   }
 
@@ -174,4 +188,22 @@ export class History {
   canRedo(): boolean {
     return this.at < this.stack.length - 1
   }
+}
+
+// ---- caption words ----
+
+const PUNCT = /[.,!?;:]+$/
+const normWord = (t: string) => t.toLowerCase().replace(/[.,!?;:"“”'()]/g, '')
+
+/** Positions of the other kept words that read the same as word `k` (for "Fix all"). */
+export function sameWordAt(words: TLWord[], k: number): number[] {
+  const key = normWord(words[k].w)
+  if (key.length < 3) return []
+  return words.flatMap((w, j) => (j !== k && w.kept && normWord(w.w) === key ? [j] : []))
+}
+
+/** `t` with the sentence punctuation of `orig` ("Melisil." + "Melasyl," -> "Melasyl."). */
+export function keepTail(orig: string, t: string): string {
+  const tail = orig.match(PUNCT)?.[0] ?? ''
+  return t.replace(PUNCT, '') + tail
 }

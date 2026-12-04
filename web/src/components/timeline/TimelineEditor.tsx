@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Loader2, Pause, Play, Redo2, RotateCcw, Scissors, Undo2, Undo, X } from 'lucide-react'
+import { AlertTriangle, Loader2, Pause, PenLine, Play, Redo2, RotateCcw, Scissors, Undo2, Undo, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -7,13 +7,16 @@ import { api, type Job } from '@/lib/api'
 import {
   cutWords,
   History,
+  keepTail,
   normalize,
   outDuration,
   restoreWords,
   sameKeep,
+  sameWordAt,
   toOut,
   type Range,
   type TimelineData,
+  type TLWord,
 } from '@/lib/timeline'
 import { cn } from '@/lib/utils'
 import { EPS, fmtT } from './fmt'
@@ -21,6 +24,8 @@ import { TimelineTrack, type Sel } from './TimelineTrack'
 import { usePreviewPlayer } from './usePreviewPlayer'
 
 type Saved = { changed: boolean; job: Job }
+type Caps = Record<number, string> // word id -> caption text, only words changed since the last save
+type EditState = { keep: Range[]; caps: Caps }
 
 /** Redo tab > Fix on the timeline: the whole take with kept and cut parts, edited by words and
  * by dragging clip edges, played instantly from the preview copy. Save renders exactly that. */
@@ -59,72 +64,131 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
     wasActive.current = jobActive
   }, [jobActive, qc, key])
 
-  // ---- edit state: the kept list (with undo history) and the hook switch ----
-  const hist = useRef<History | null>(null)
-  const base = useRef<{ keep: Range[]; hookOff: boolean } | null>(null)
-  const [keep, setKeepState] = useState<Range[]>([])
+  // ---- edit state: the kept list and caption words (with undo history), and the hook switch ----
+  const hist = useRef<History<EditState> | null>(null)
+  const base = useRef<{ keep: Range[]; hookOff: boolean; text: string } | null>(null)
+  const [st, setStState] = useState<EditState>({ keep: [], caps: {} })
+  const { keep, caps } = st
   const [can, setCan] = useState({ undo: false, redo: false })
-  const setKeep = (k: Range[]) => {
-    setKeepState(k)
+  const setSt = (s: EditState) => {
+    setStState(s)
     setCan({ undo: !!hist.current?.canUndo(), redo: !!hist.current?.canRedo() })
   }
   const [hookOff, setHookOff] = useState(false)
   const [sel, setSel] = useState<Sel>(null)
   useEffect(() => {
     if (!data) return
+    const text = data.words.map((w) => w.w).join('\u0001')
     const b = base.current
-    if (b && sameKeep(data.keep, b.keep) && data.hook_off === b.hookOff) return
-    // first load, or the saved cut changed: follow it unless there are other unsaved edits
+    if (b && sameKeep(data.keep, b.keep) && data.hook_off === b.hookOff && text === b.text) return
+    // first load, or the saved edit changed: follow it unless there are other unsaved edits
     const h = hist.current
     const cur = h?.current()
-    if (!h || !b || !cur || sameKeep(cur, b.keep) || sameKeep(cur, data.keep)) {
-      hist.current = new History(data.keep)
-      setKeep(data.keep)
+    const noCaps = (c: Caps) => Object.keys(c).length === 0
+    const capsSaved = (c: Caps) => Object.entries(c).every(([i, t]) => data.words.find((w) => w.i === +i)?.w === t)
+    if (!h || !b || !cur || (sameKeep(cur.keep, b.keep) && noCaps(cur.caps)) || (sameKeep(cur.keep, data.keep) && capsSaved(cur.caps))) {
+      const fresh = { keep: data.keep, caps: {} }
+      hist.current = new History<EditState>(fresh)
+      setSt(fresh)
       setSel(null)
     }
     setHookOff((v) => (!b || v === b.hookOff ? data.hook_off : v))
-    base.current = { keep: data.keep, hookOff: data.hook_off }
+    base.current = { keep: data.keep, hookOff: data.hook_off, text }
   }, [data])
 
   const duration = data?.duration ?? 0
   const player = usePreviewPlayer(keep, duration)
   const editable = !!data && !data.source_missing && data.preview.state !== 'no_source'
-  const dirty = !!data && (!sameKeep(keep, data.keep) || hookOff !== data.hook_off)
+  const capCount = Object.keys(caps).length
+  const cutDirty = !!data && (!sameKeep(keep, data.keep) || hookOff !== data.hook_off)
+  const dirty = cutDirty || capCount > 0
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange])
   useEffect(() => () => onDirtyChange(false), [onDirtyChange])
 
-  const words = useMemo(
-    () =>
-      (data?.words || []).map((w) => {
-        const m = (w.s + w.e) / 2
-        return { ...w, kept: keep.some(([a, b]) => a <= m && m < b) }
-      }),
-    [data?.words, keep],
-  )
+  const words = useMemo(() => {
+    // words with a saved caption fix from the timeline
+    const saved = (data?.edits || []).filter((x) => x.kind === 'caption' && x.src)
+    return (data?.words || []).map((w): TLWord => {
+      const m = (w.s + w.e) / 2
+      const t = caps[w.i]
+      const edited = t != null ? 'new' : saved.some((x) => Math.abs(x.src![0] - w.s) < 0.03) ? 'saved' : undefined
+      return { ...w, w: t ?? w.w, kept: keep.some(([a, b]) => a <= m && m < b), edited }
+    })
+  }, [data?.words, data?.edits, keep, caps])
 
-  const apply = useCallback(
-    (k: Range[]) => {
+  const push = useCallback(
+    (next: EditState) => {
       const h = hist.current
       if (!h || !editable) return
-      const n = normalize(k, duration)
-      if (sameKeep(n, h.current())) return
-      h.push(n)
-      setKeep(n)
+      h.push(next)
+      setSt(next)
     },
-    [editable, duration],
+    [editable],
+  )
+  const apply = useCallback(
+    (k: Range[]) => {
+      const cur = hist.current?.current()
+      const n = normalize(k, duration)
+      if (!cur || sameKeep(n, cur.keep)) return
+      push({ keep: n, caps: cur.caps })
+    },
+    [duration, push],
+  )
+  /** Set caption text by word id; text equal to the saved caption drops the pending edit. */
+  const setCaptions = useCallback(
+    (byWord: Record<number, string>) => {
+      const cur = hist.current?.current()
+      if (!cur || !data) return
+      const next: Caps = { ...cur.caps }
+      for (const [i, t] of Object.entries(byWord)) {
+        if (data.words.find((w) => w.i === +i)?.w === t) delete next[+i]
+        else next[+i] = t
+      }
+      if (JSON.stringify(next) === JSON.stringify(cur.caps)) return
+      push({ keep: cur.keep, caps: next })
+    },
+    [data, push],
   )
   const undo = useCallback(() => {
-    const k = hist.current?.undo()
-    if (k) setKeep(k)
+    const s = hist.current?.undo()
+    if (s) setSt(s)
   }, [])
   const redo = useCallback(() => {
-    const k = hist.current?.redo()
-    if (k) setKeep(k)
+    const s = hist.current?.redo()
+    if (s) setSt(s)
   }, [])
 
   const selWords = sel ? words.slice(sel.a, sel.b + 1) : []
   const canCut = editable && selWords.some((w) => w.kept)
   const canPutBack = editable && selWords.some((w) => !w.kept)
+
+  // ---- caption text of one word ----
+  const one = sel && sel.a === sel.b ? sel.a : null
+  const canEditText = editable && one != null && words[one]?.kept
+  // both belong to the selection they were made for: a new selection hides them
+  const selKey = sel ? `${sel.a}-${sel.b}` : ''
+  const [draft, setDraft] = useState<{ key: string; text: string } | null>(null)
+  const draftText = draft?.key === selKey ? draft.text : null
+  const setDraftText = (text: string | null) => setDraft(text == null ? null : { key: selKey, text })
+  const [moreSt, setMoreSt] = useState<{ key: string; from: string; to: string; at: number[] } | null>(null)
+  const more = moreSt?.key === selKey ? moreSt : null
+  const setMore = (m: { from: string; to: string; at: number[] } | null) => setMoreSt(m && { ...m, key: selKey })
+  const startEdit = () => {
+    if (canEditText && one != null) setDraftText(words[one].w)
+  }
+  const commitEdit = () => {
+    const t = (draftText ?? '').split(/\s+/).filter(Boolean).join(' ')
+    setDraftText(null)
+    if (one == null || !t || t === words[one].w) return
+    const at = sameWordAt(words, one).map((j) => words[j].i)
+    setCaptions({ [words[one].i]: t })
+    setMore(at.length ? { from: words[one].w, to: t, at } : null)
+  }
+  const fixAll = () => {
+    if (!more) return
+    setCaptions(Object.fromEntries(more.at.map((i) => [i, keepTail(words.find((w) => w.i === i)?.w ?? '', more.to)])))
+    setMore(null)
+  }
   const cut = useCallback(() => {
     if (!sel || !data) return
     apply(cutWords(keep, words, sel.a, sel.b, duration))
@@ -143,7 +207,8 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
     player.seek(keep[0][0])
   }, [player, keep, noVideo])
 
-  // keys: Space play/pause, Delete cut, Ctrl+Z undo, Ctrl+Shift+Z / Ctrl+Y redo, Esc clear selection
+  // keys: Space play/pause, Delete cut, Enter fix the caption, Ctrl+Z undo, Ctrl+Shift+Z / Ctrl+Y redo,
+  // Esc clear selection
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {})
   useEffect(() => {
     keyHandler.current = (e: KeyboardEvent) => {
@@ -165,6 +230,10 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
         if (!canCut) return
         e.preventDefault()
         cut()
+      } else if (e.key === 'Enter' && !mod && !el?.closest('button, a')) {
+        if (!canEditText) return
+        e.preventDefault()
+        startEdit()
       } else if (e.key === 'Escape') setSel(null)
     }
   })
@@ -183,10 +252,18 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
     qc.invalidateQueries({ queryKey: ['job-fixes', job.id] })
   }
   const save = useMutation({
-    mutationFn: () => api.post<Saved>(`/api/jobs/${job.id}/timeline`, { keep: normalize(keep, duration), hook_off: hookOff }),
+    mutationFn: () =>
+      api.post<Saved>(`/api/jobs/${job.id}/timeline`, {
+        keep: normalize(keep, duration),
+        hook_off: hookOff,
+        captions: Object.entries(caps).flatMap(([i, text]) => {
+          const w = data?.words.find((x) => x.i === +i)
+          return w ? [{ s: w.s, e: w.e, text }] : []
+        }),
+      }),
     onSuccess: (r) => {
       if (!r.changed) toast('Nothing changed')
-      else toast.success('Saved. Rendering your edit…')
+      else toast.success(cutDirty ? 'Saved. Rendering your edit…' : 'Saved. Rendering the captions…')
       refresh(r)
     },
     onError: (e) => toast.error((e as Error).message),
@@ -210,7 +287,7 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
   })
   const discard = () => {
     if (!data) return
-    apply(data.keep)
+    if (dirty && (capCount || !sameKeep(keep, data.keep))) push({ keep: data.keep, caps: {} })
     setHookOff(data.hook_off)
     setSel(null)
   }
@@ -342,7 +419,42 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
           )}
           {editable && (
             <div className="grid gap-1.5 rounded-md border p-2 text-sm">
-              {sel ? (
+              {sel && draftText != null ? (
+                <form
+                  className="grid gap-1.5"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    commitEdit()
+                  }}
+                >
+                  <label htmlFor="tl-caption" className="text-xs text-muted-foreground">
+                    Caption text for “{words[sel.a]?.w}”
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      id="tl-caption"
+                      autoFocus
+                      maxLength={40}
+                      value={draftText}
+                      onChange={(e) => setDraftText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          e.stopPropagation()
+                          setDraftText(null)
+                        }
+                      }}
+                      className="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                    />
+                    <Button size="xs" type="submit">
+                      Fix
+                    </Button>
+                    <Button size="xs" type="button" variant="ghost" onClick={() => setDraftText(null)}>
+                      Cancel
+                    </Button>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">Enter to fix, Esc to cancel. Only the captions change, not the sound.</p>
+                </form>
+              ) : sel ? (
                 <>
                   <p className="line-clamp-2 text-xs text-muted-foreground">
                     Selected: <span className="text-foreground">“{selWords.map((w) => w.w).join(' ')}”</span>
@@ -354,15 +466,36 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
                     <Button size="xs" variant="outline" disabled={!canPutBack} onClick={putBack}>
                       <Undo /> Put back
                     </Button>
+                    {one != null && (
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        disabled={!canEditText}
+                        onClick={startEdit}
+                        title={canEditText ? 'Fix the caption text (Enter or double-click)' : 'Put the word back first: cut words are not in the captions'}
+                      >
+                        <PenLine /> Fix text
+                      </Button>
+                    )}
                     <Button size="xs" variant="ghost" onClick={() => setSel(null)}>
                       Clear
                     </Button>
                   </div>
+                  {more && (
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="text-muted-foreground">
+                        “{more.from}” is in {more.at.length} more {more.at.length === 1 ? 'place' : 'places'}.
+                      </span>
+                      <Button size="xs" variant="secondary" onClick={fixAll}>
+                        Fix all {more.at.length}
+                      </Button>
+                    </div>
+                  )}
                 </>
               ) : (
                 <p className="text-xs text-muted-foreground">
-                  Click a word to select it, shift-click or drag for more, then Cut (Delete) or Put back. Drag the ends of a kept part to fine-tune; hold Alt
-                  to move freely. Space plays the edit.
+                  Click a word to select it, shift-click or drag for more, then Cut (Delete) or Put back. Double-click a word to fix its caption. Drag the
+                  ends of a kept part to fine-tune; hold Alt to move freely. Space plays the edit.
                 </p>
               )}
             </div>
@@ -404,6 +537,7 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
         onSeek={player.seek}
         onSelect={setSel}
         onEdit={apply}
+        onEditWord={startEdit}
       />
 
       {/* changes */}
@@ -426,13 +560,13 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
         ))}
         {dirty && <p className="text-sm text-primary">Unsaved changes</p>}
         {!timelineEdits.length && !dirty && <p className="text-sm text-muted-foreground">None yet.</p>}
-        {editable && timelineEdits.length > 0 && (
+        {editable && timelineEdits.some((x) => x.kind !== 'caption') && (
           <Button
             size="sm"
             variant="ghost"
             className="justify-self-start text-bad"
             disabled={busy || pending}
-            onClick={() => confirm('Remove all your timeline changes and render the automatic cut again?') && reset.mutate()}
+            onClick={() => confirm('Remove your cut changes from the timeline and render the automatic cut again? Caption fixes stay.') && reset.mutate()}
           >
             {reset.isPending ? <Loader2 className="animate-spin" /> : <RotateCcw />} Reset to automatic cut
           </Button>
