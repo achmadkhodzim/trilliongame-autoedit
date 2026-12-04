@@ -32,6 +32,7 @@ export default function JobDetail() {
   })
   const templates = useQuery({ queryKey: ['templates'], queryFn: () => api.get<Template[]>('/api/templates') })
   const [tpl, setTpl] = useState<string | null>(null)
+  const [tab, setTab] = useState('overview')
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['job', id] })
@@ -86,6 +87,14 @@ export default function JobDetail() {
   const v = Math.floor(job.updated)
   const chosen = job.chosen_thumb ?? 0
   const stepIdx = STEPS.indexOf(job.step || '')
+  const tabs = [
+    { key: 'overview', label: 'Overview', show: true, dot: job.status === 'failed' },
+    { key: 'review', label: 'Edit review', show: !!job.review, dot: false },
+    { key: 'thumbnail', label: 'Thumbnail', show: job.n_thumbs > 0, dot: false },
+    { key: 'cover', label: 'Cover', show: !!job.cover, dot: !!job.cover?.needs_review },
+    { key: 'redo', label: 'Redo', show: true, dot: false },
+  ].filter((t) => t.show)
+  const cur = tabs.some((t) => t.key === tab) ? tab : 'overview'
 
   return (
     <>
@@ -96,7 +105,7 @@ export default function JobDetail() {
       </PageHeader>
       <Page className="grid gap-4 md:grid-cols-[minmax(0,360px)_1fr] md:items-start">
         {/* video */}
-        <div className="grid gap-3">
+        <div className="grid gap-3 md:sticky md:top-20">
           <div className="relative mx-auto aspect-[9/16] w-full max-w-[360px] overflow-hidden rounded-xl border bg-black">
             {job.has_output ? (
               <video
@@ -131,61 +140,91 @@ export default function JobDetail() {
           )}
         </div>
 
-        <div className="grid gap-4">
-          <Card>
-            <CardHeader className="flex-row items-center justify-between gap-2">
-              <CardTitle className="text-base">Status</CardTitle>
-              <StatusBadge job={job} />
-            </CardHeader>
-            <CardContent className="grid gap-3">
-              {active && <Progress value={job.progress * 100} />}
-              {active && (
-                <ol className="grid grid-cols-3 gap-x-3 gap-y-1.5 text-xs sm:grid-cols-5">
-                  {STEPS.map((s, i) => {
-                    const done = i < Math.round(job.progress * STEPS.length) && s !== job.step
-                    const cur = s === job.step
-                    return (
-                      <li key={s} className={cn('flex items-center gap-1', done ? 'text-foreground' : 'text-muted-foreground', cur && 'text-primary')}>
-                        {cur ? <Loader2 className="size-3 animate-spin" /> : done ? <CheckCircle2 className="size-3" /> : <Circle className="size-3" />}
-                        {STEP_LABEL[s]}
-                      </li>
-                    )
-                  })}
-                </ol>
-              )}
-              {job.status === 'running' && <ResourceMonitor compact />}
-              {job.status === 'queued' && stepIdx < 0 && (
-                <p className="text-sm text-muted-foreground">Waiting for the GPU (one edit at a time).</p>
-              )}
-              {job.error && (
-                <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-md bg-bad/10 p-3 text-xs text-bad">{job.error}</pre>
-              )}
-              {d && (
-                <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
-                  <Stat k="Length" v={`${fmtSec(d.trim?.duration_in)} → ${fmtSec(d.edl?.duration ?? d.render?.duration)}`} />
-                  <Stat k="Cut out" v={d.trim ? `${fmtSec(d.trim.removed)}, ${d.trim.n_fillers_cut} fillers` : '–'} />
-                  <Stat k="Zooms" v={d.edl ? `${d.edl.zoomed} of ${d.edl.segments}` : '–'} />
-                  <Stat k="File" v={d.render ? `${d.render.size_mb} MB` : '–'} />
-                </dl>
-              )}
-              {d?.hook && (
-                <div className="rounded-md border p-3 text-sm">
-                  <p className="mb-1 text-xs font-medium text-muted-foreground">Opening hook</p>
-                  {d.hook.hook ? (
-                    <p>
-                      “{d.hook.hook.text}” <span className="text-xs text-muted-foreground">({fmtSec(d.hook.hook.start)}–{fmtSec(d.hook.hook.end)}, score {d.hook.hook.score?.toFixed(2)})</span>
-                    </p>
-                  ) : (
-                    <p className="text-muted-foreground">No hook used. {d.hook.note}</p>
+        <div className="grid min-w-0 gap-4">
+          <div className="-mx-1 flex flex-wrap gap-1 bg-background/95 px-1 py-1 backdrop-blur md:sticky md:top-16 md:z-20">
+            {tabs.map((t) => (
+              <button
+                key={t.key}
+                onClick={() => setTab(t.key)}
+                className={cn(
+                  'flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-sm',
+                  t.key === cur ? 'bg-accent font-medium text-foreground' : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {t.label}
+                {t.dot && <span className="size-1.5 rounded-full bg-amber-400" />}
+              </button>
+            ))}
+          </div>
+
+          {cur === 'overview' && (
+            <>
+              <Card>
+                <CardHeader className="flex-row items-center justify-between gap-2">
+                  <CardTitle className="text-base">Status</CardTitle>
+                  <StatusBadge job={job} />
+                </CardHeader>
+                <CardContent className="grid gap-3">
+                  {active && <Progress value={job.progress * 100} />}
+                  {active && (
+                    <ol className="grid grid-cols-3 gap-x-3 gap-y-1.5 text-xs sm:grid-cols-5">
+                      {STEPS.map((s, i) => {
+                        const done = i < Math.round(job.progress * STEPS.length) && s !== job.step
+                        const cur = s === job.step
+                        return (
+                          <li key={s} className={cn('flex items-center gap-1', done ? 'text-foreground' : 'text-muted-foreground', cur && 'text-primary')}>
+                            {cur ? <Loader2 className="size-3 animate-spin" /> : done ? <CheckCircle2 className="size-3" /> : <Circle className="size-3" />}
+                            {STEP_LABEL[s]}
+                          </li>
+                        )
+                      })}
+                    </ol>
                   )}
-                </div>
+                  {job.status === 'running' && <ResourceMonitor compact />}
+                  {job.status === 'queued' && stepIdx < 0 && (
+                    <p className="text-sm text-muted-foreground">Waiting for the GPU (one edit at a time).</p>
+                  )}
+                  {job.error && (
+                    <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-md bg-bad/10 p-3 text-xs text-bad">{job.error}</pre>
+                  )}
+                  {d && (
+                    <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
+                      <Stat k="Length" v={`${fmtSec(d.trim?.duration_in)} → ${fmtSec(d.edl?.duration ?? d.render?.duration)}`} />
+                      <Stat k="Cut out" v={d.trim ? `${fmtSec(d.trim.removed)}, ${d.trim.n_fillers_cut} fillers` : '–'} />
+                      <Stat k="Zooms" v={d.edl ? `${d.edl.zoomed} of ${d.edl.segments}` : '–'} />
+                      <Stat k="File" v={d.render ? `${d.render.size_mb} MB` : '–'} />
+                    </dl>
+                  )}
+                  {d?.hook && (
+                    <div className="rounded-md border p-3 text-sm">
+                      <p className="mb-1 text-xs font-medium text-muted-foreground">Opening hook</p>
+                      {d.hook.hook ? (
+                        <p>
+                          “{d.hook.hook.text}” <span className="text-xs text-muted-foreground">({fmtSec(d.hook.hook.start)}–{fmtSec(d.hook.hook.end)}, score {d.hook.hook.score?.toFixed(2)})</span>
+                        </p>
+                      ) : (
+                        <p className="text-muted-foreground">No hook used. {d.hook.note}</p>
+                      )}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+              {job.status !== 'done' && log.data && (
+                <details className="rounded-xl border p-3 text-xs" open={job.status === 'failed'}>
+                  <summary className="cursor-pointer text-muted-foreground">Engine log</summary>
+                  <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap text-muted-foreground">{log.data}</pre>
+                </details>
               )}
-            </CardContent>
-          </Card>
-
-          {job.review && <ReviewCard r={job.review} />}
-
-          {job.n_thumbs > 0 && (
+              {d?.transcript && (
+                <p className="text-xs text-muted-foreground">
+                  <span className="font-medium">Transcript: </span>
+                  {d.transcript}…
+                </p>
+              )}
+            </>
+          )}
+          {cur === 'review' && job.review && <ReviewCard r={job.review} />}
+          {cur === 'thumbnail' && job.n_thumbs > 0 && (
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">Thumbnail</CardTitle>
@@ -210,8 +249,7 @@ export default function JobDetail() {
               </CardContent>
             </Card>
           )}
-
-          {job.cover && (
+          {cur === 'cover' && job.cover && (
             <Card>
               <CardHeader className="flex-row items-center justify-between gap-2">
                 <CardTitle className="text-base">Cover</CardTitle>
@@ -251,63 +289,51 @@ export default function JobDetail() {
               </CardContent>
             </Card>
           )}
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Redo</CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <Select value={tpl ?? job.template} onValueChange={setTpl}>
-                  <SelectTrigger className="w-44">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(templates.data || []).map((t) => (
-                      <SelectItem key={t.name} value={t.name}>{t.name === 'default' ? 'Default' : t.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Button disabled={!!active || rerun.isPending} onClick={() => rerun.mutate('edl')}>
-                  <RotateCcw /> Re-render with style
-                </Button>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Re-render keeps the transcript and product detection and only redoes cuts, captions and export (fast).
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button variant="outline" size="sm" disabled={!!active} onClick={() => rerun.mutate('transcribe')}>
-                  Redo everything
-                </Button>
-                {active && (
-                  <Button variant="outline" size="sm" onClick={() => cancel.mutate()}>
-                    <Square /> Stop
+          {cur === 'redo' && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Redo</CardTitle>
+              </CardHeader>
+              <CardContent className="grid gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Select value={tpl ?? job.template} onValueChange={setTpl}>
+                    <SelectTrigger className="w-44">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(templates.data || []).map((t) => (
+                        <SelectItem key={t.name} value={t.name}>{t.name === 'default' ? 'Default' : t.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button disabled={!!active || rerun.isPending} onClick={() => rerun.mutate('edl')}>
+                    <RotateCcw /> Re-render with style
                   </Button>
-                )}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-bad"
-                  disabled={!!active}
-                  onClick={() => confirm('Delete this edit and its output files?') && del.mutate(true)}
-                >
-                  <Trash2 /> Delete
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-
-          {job.status !== 'done' && log.data && (
-            <details className="rounded-xl border p-3 text-xs" open={job.status === 'failed'}>
-              <summary className="cursor-pointer text-muted-foreground">Engine log</summary>
-              <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap text-muted-foreground">{log.data}</pre>
-            </details>
-          )}
-          {d?.transcript && (
-            <p className="text-xs text-muted-foreground">
-              <span className="font-medium">Transcript: </span>
-              {d.transcript}…
-            </p>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Re-render keeps the transcript and product detection and only redoes cuts, captions and export (fast).
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" size="sm" disabled={!!active} onClick={() => rerun.mutate('transcribe')}>
+                    Redo everything
+                  </Button>
+                  {active && (
+                    <Button variant="outline" size="sm" onClick={() => cancel.mutate()}>
+                      <Square /> Stop
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-bad"
+                    disabled={!!active}
+                    onClick={() => confirm('Delete this edit and its output files?') && del.mutate(true)}
+                  >
+                    <Trash2 /> Delete
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
           )}
         </div>
       </Page>
