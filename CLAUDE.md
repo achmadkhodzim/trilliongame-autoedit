@@ -48,6 +48,7 @@ powershell -ExecutionPolicy Bypass -File scripts\dashboard.ps1 [-Rebuild]
 cd backend; uv sync; uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
 # web
 cd web; npm install; npm run dev   # :5173, proxies /api to :8000; npm run build for dist
+# Chrome helper for product name/photo: chrome://extensions > Developer mode > Load unpacked > extension (see extensionREADME.md)
 ```
 
 ## Conventions

@@ -83,6 +83,18 @@ export interface Product {
 
 export interface ProductImport { url: string; state: 'waiting' | 'adding' | 'added' | 'failed'; id: string | null; name: string | null; incomplete: boolean; error: string | null; queued: number }
 
+export interface ShopeeHelper {
+  connected: boolean
+  state: 'idle' | 'working' | 'paused' | 'needs_check' | 'app_offline' | null
+  message: string | null
+  seen: number | null
+  left: number
+  missing_shop: number
+  gave_up: number
+  recent: { item_id: string; name: string | null; ok: boolean; error: string | null; at: number }[]
+  ext_dir: string
+}
+
 export type Dict = { [k: string]: any } // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export interface Template { name: string; overlay: Dict; builtin: boolean; customized?: boolean }

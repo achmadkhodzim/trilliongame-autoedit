@@ -22,13 +22,14 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import db, imports, notify, worker
+from . import db, imports, notify, shopee_ext, worker
 from . import products as prod
 from . import templates as tpl
 from .config import (
     AUDIO_EXT,
     ENGINE_DIR,
     FONT_EXT,
+    REPO_ROOT,
     VIDEO_EXT,
     WEB_DIST,
     bgm_dir,
@@ -598,6 +599,77 @@ def add_product_imports(body: ProductImport) -> list[dict[str, Any]]:
 @app.delete("/api/product-imports")
 def clear_product_imports() -> list[dict[str, Any]]:
     return imports.clear()
+
+
+class ShopeePage(BaseModel):
+    item_id: str
+    shop_id: str | None = None
+    title: str | None = None
+    image: str | None = None
+
+
+class ShopeeFail(BaseModel):
+    item_id: str
+    reason: str | None = None
+
+
+class ShopeeStatus(BaseModel):
+    state: str
+    message: str | None = None
+    version: str | None = None
+
+
+@app.get("/api/shopee/pending")
+def shopee_pending() -> dict[str, Any]:
+    """For the Chrome extension: the next product page to read (name/photo missing)."""
+    return shopee_ext.pending()
+
+
+@app.post("/api/shopee/product")
+def shopee_product(body: ShopeePage) -> dict[str, Any]:
+    """For the Chrome extension: name and photo read from a Shopee product page."""
+    if not re.fullmatch(r"\d{3,20}", body.item_id.strip()):
+        raise HTTPException(400, "not a Shopee item id")
+    args = ["product-page", body.item_id.strip()]
+    for flag, v in (("--shop", body.shop_id), ("--title", body.title), ("--image", body.image)):
+        if v and str(v).strip():
+            args += [flag, str(v).strip()]
+    try:
+        entry = worker.run_engine_sync(args, timeout=240)
+    except Exception as e:  # noqa: BLE001
+        msg = str(e).strip().splitlines()[-1] if str(e).strip() else "failed"
+        msg = re.sub(r"^\w+(Error|Exception): ", "", msg)[:300]
+        shopee_ext.done(body.item_id, None, msg)
+        raise HTTPException(400, msg) from e
+    shopee_ext.done(body.item_id, entry)
+    return {"id": entry.get("id"), "name": entry.get("name"),
+            "incomplete": bool(entry.get("incomplete")), "note": entry.get("note")}
+
+
+@app.post("/api/shopee/fail")
+def shopee_fail(body: ShopeeFail) -> dict[str, Any]:
+    """For the Chrome extension: a product page gave no data."""
+    if not re.fullmatch(r"\d{3,20}", body.item_id.strip()):
+        raise HTTPException(400, "not a Shopee item id")
+    shopee_ext.done(body.item_id, None, (body.reason or "no data on the page")[:300])
+    return shopee_ext.status()
+
+
+@app.post("/api/shopee/status")
+def shopee_heartbeat(body: ShopeeStatus) -> dict[str, Any]:
+    shopee_ext.heartbeat(body.state, body.message, body.version)
+    return {"ok": True}
+
+
+@app.get("/api/shopee/status")
+def shopee_status() -> dict[str, Any]:
+    return {**shopee_ext.status(), "ext_dir": str(REPO_ROOT / "extension")}
+
+
+@app.post("/api/shopee/retry")
+def shopee_retry() -> dict[str, Any]:
+    shopee_ext.retry_all()
+    return shopee_ext.status()
 
 
 @app.post("/api/products")

@@ -7,6 +7,7 @@ product's reference photo (SigLIP 2), so a folder of takes can be sorted automat
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,7 @@ def add_from_link(url: str, llm_cfg: dict[str, Any], name: str | None = None,
     key = info["item_id"]
     entry = {
         "id": key,
+        "shop_id": info.get("shop_id"),
         "name": name or info["name"],
         "title": info["title"],
         "url": url.strip() if shopee.is_affiliate_short(url) else info["url"],
@@ -60,6 +62,69 @@ def add_from_link(url: str, llm_cfg: dict[str, Any], name: str | None = None,
         entry["cover_title"] = sug["title"]
         entry["cover_title_source"] = "suggested"
     path.write_text(json.dumps(entry, ensure_ascii=False, indent=1), encoding="utf-8")
+    return entry
+
+
+def image_id_of(image: str) -> str | None:
+    """Shopee image id from a bare id or a susercontent URL (thumbnail suffix dropped)."""
+    image = (image or "").strip()
+    if m := re.search(r"susercontent\.com/file/([A-Za-z0-9_-]+)", image):
+        image = m[1]
+    elif "/" in image or ":" in image:
+        return None
+    image = re.sub(r"_tn$", "", image)
+    return image if re.fullmatch(r"[A-Za-z0-9_-]{8,}", image) else None
+
+
+def fill_from_page(item_id: str, shop_id: str | None, title: str | None,
+                   image: str | None, llm_cfg: dict[str, Any]) -> dict[str, Any]:
+    """Fill a product's name and photo from its Shopee page (sent by the browser extension).
+
+    A name or photo the entry already has is kept (user edits win); the entry is created
+    when missing. `image` is a Shopee image id or a susercontent URL."""
+    if not re.fullmatch(r"\d{3,20}", str(item_id or "")):
+        raise ValueError(f"unexpected item id: {item_id!r}")
+    if shop_id and not re.fullmatch(r"\d{1,20}", str(shop_id)):
+        raise ValueError(f"unexpected shop id: {shop_id!r}")
+    path = catalog_dir() / f"{item_id}.json"
+    entry: dict[str, Any] = {}
+    if path.exists():
+        try:
+            entry = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            entry = {}
+    entry["id"] = str(item_id)
+    if shop_id:
+        entry["shop_id"] = str(shop_id)
+    if not entry.get("url") and entry.get("shop_id"):
+        entry["url"] = f"https://shopee.co.id/product/{entry['shop_id']}/{item_id}"
+    title = re.sub(r"\s+", " ", title or "").strip()[:300] or None
+    if title and not entry.get("title"):
+        entry["title"] = title
+    if title and not entry.get("name"):
+        entry["name"] = shopee.short_name(llm_cfg, title)
+    notes = []
+    has_photo = entry.get("ref_photo") and Path(entry["ref_photo"]).exists()
+    if not has_photo and image:
+        iid = image_id_of(image)
+        if not iid:
+            notes.append(f"unexpected image: {image[:80]!r}")
+        else:
+            try:
+                p = shopee.download_image(iid, catalog_dir() / f"shopee_{item_id}.jpg")
+                entry["ref_photo"] = str(p)
+            except Exception as e:  # noqa: BLE001 - kept as a note on the entry
+                notes.append(f"photo download failed: {e}"[:200])
+    entry["incomplete"] = not entry.get("name") or not entry.get("ref_photo")
+    entry["note"] = "; ".join(notes) or (None if not entry["incomplete"] else entry.get("note"))
+    entry["filled_from"] = "page"
+    if not entry.get("cover_title") and entry.get("name"):
+        from . import titles
+
+        sug = titles.suggest(entry["name"], entry.get("title") or "", llm_cfg)
+        entry["cover_title"] = sug["title"]
+        entry["cover_title_source"] = "suggested"
+    save(entry)
     return entry
 
 

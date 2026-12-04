@@ -1,0 +1,29 @@
+# autoeditaff Shopee helper (Chrome extension)
+
+Fills product names and photos in the local app for products added from links that carry
+neither (e.g. `s.shopee.co.id` affiliate short links). Shopee product pages only load in a
+logged-in browser, so this runs in your own Chrome.
+
+## Install (once)
+
+1. Open `chrome://extensions`, turn on **Developer mode**.
+2. **Load unpacked** → pick this `extension/` folder.
+3. Keep Chrome open and logged in to Shopee. The app must be running (default
+   `http://localhost:8000`; change it in the popup, e.g. for a LAN address).
+
+After editing these files, press the reload icon on the extension's card.
+
+## What it does
+
+- Every 30 s it asks the app (`GET /api/shopee/pending`) for one product that needs a name or
+  photo, opens `https://shopee.co.id/product/<shop>/<item>` in a background tab (never your
+  affiliate link), reads the name and main photo from the product data the page loads anyway
+  (`page-hook.js`; falls back to the page title and `og:image`), posts them to
+  `POST /api/shopee/product`, and closes the tab. One page at a time, about 2 a minute.
+- A login or check page (`/verify/…`, `/buyer/login`) stops it: the tab stays open, the icon
+  shows `!`. Finish it in that tab (the popup's **Show waiting tab**); if the product page then
+  loads, it carries on by itself, otherwise press **Resume**.
+- A product whose page gives no data 3 times is skipped (**Try again** on the Products page).
+- **Add this product** in the popup adds the Shopee product page you are looking at.
+
+It never solves captchas and never clicks anything on Shopee.

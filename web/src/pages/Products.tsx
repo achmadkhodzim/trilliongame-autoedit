@@ -8,7 +8,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Progress } from '@/components/ui/progress'
-import { api, upload, type Product, type ProductImport } from '@/lib/api'
+import { api, upload, type Product, type ProductImport, type ShopeeHelper } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 /** Every http(s) link in pasted text, in order, without duplicates. */
@@ -59,6 +59,7 @@ export default function Products() {
     <>
       <PageHeader title="Products" sub="Your Shopee products: name + photo used to find the product in videos" />
       <Page className="grid gap-4">
+        <ChromeHelper incomplete={products.filter((p) => p.incomplete).length} />
         <Card>
           <CardContent className="grid gap-2">
             <Textarea
@@ -162,6 +163,62 @@ export default function Products() {
         )}
       </Page>
     </>
+  )
+}
+
+/** Status of the Chrome extension that fills names and photos from Shopee pages. */
+function ChromeHelper({ incomplete }: { incomplete: number }) {
+  const qc = useQueryClient()
+  const { data: s } = useQuery({
+    queryKey: ['shopee-helper'],
+    queryFn: () => api.get<ShopeeHelper>('/api/shopee/status'),
+    refetchInterval: incomplete ? 5000 : 30000,
+  })
+  const last = s?.recent[0]?.at
+  useEffect(() => {
+    if (last) qc.invalidateQueries({ queryKey: ['products'] })
+  }, [last, qc])
+  const retry = useMutation({
+    mutationFn: () => api.post<ShopeeHelper>('/api/shopee/retry'),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['shopee-helper'] }),
+  })
+  if (!s || (!incomplete && !s.connected)) return null
+  const check = s.connected && s.state === 'needs_check'
+  return (
+    <Card className={cn(check && 'border-amber-500/60')}>
+      <CardContent className="grid gap-1.5 text-sm">
+        <div className="flex items-center gap-2">
+          {check ? <CircleAlert className="size-4 shrink-0 text-amber-400" />
+            : s.connected ? (s.state === 'working' ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <CheckCircle2 className="size-4 shrink-0 text-ok" />)
+              : <CircleDashed className="size-4 shrink-0 text-muted-foreground" />}
+          <span className="font-medium">
+            {check ? 'Shopee wants a login or a check in Chrome'
+              : s.connected ? (s.state === 'paused' ? 'Chrome helper is paused' : s.left ? `Chrome helper is filling ${s.left} product(s)` : 'Chrome helper is connected')
+                : `${incomplete} product(s) need a name and a photo`}
+          </span>
+        </div>
+        {check && <p className="text-muted-foreground">Click the autoeditaff icon in Chrome, press <b>Show waiting tab</b>, finish the login or check there, then press <b>Resume</b>.</p>}
+        {s.connected && !check && s.message && <p className="text-muted-foreground">{s.message}</p>}
+        {!s.connected && (
+          <div className="text-muted-foreground">
+            <p>The Chrome helper reads them from the Shopee page in your own logged-in Chrome, one product about every 30 seconds. To install it once:</p>
+            <ol className="ml-5 list-decimal">
+              <li>Open <code className="text-foreground">chrome://extensions</code> and turn on <b>Developer mode</b>.</li>
+              <li>Click <b>Load unpacked</b> and pick <code className="break-all text-foreground">{s.ext_dir}</code>.</li>
+              <li>Keep Chrome open and logged in to Shopee.</li>
+            </ol>
+            <p>Or add a name and a photo by hand on each product below.</p>
+          </div>
+        )}
+        {s.missing_shop > 0 && <p className="text-amber-300">{s.missing_shop} product(s) were added before the helper existed: paste their links again so it can find their pages.</p>}
+        {s.gave_up > 0 && (
+          <p className="text-muted-foreground">
+            {s.gave_up} product(s) gave no data after 3 tries.{' '}
+            <button className="underline" onClick={() => retry.mutate()}>Try again</button>
+          </p>
+        )}
+      </CardContent>
+    </Card>
   )
 }
 

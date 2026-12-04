@@ -241,3 +241,48 @@ def test_link_without_name_is_saved_under_its_item_id(monkeypatch, tmp_path):
     assert e["id"] == "28240256107" and not e["name"] and e["incomplete"] is True
     assert e["url"] == "https://s.shopee.co.id/8VB0yFSaMC"  # the affiliate link is kept
     assert "name" in e["note"] and "photo" in e["note"]
+
+
+def test_image_id_of_accepts_ids_and_cdn_urls_only():
+    from autoeditaff.catalog import image_id_of
+    assert image_id_of("id-11134207-7r98o-lxyz12ab") == "id-11134207-7r98o-lxyz12ab"
+    assert image_id_of("https://down-id.img.susercontent.com/file/abcd1234ef_tn") == "abcd1234ef"
+    assert image_id_of("https://evil.example.com/file/abcd1234ef") is None
+    assert image_id_of("../../etc") is None and image_id_of("") is None
+
+
+def test_fill_from_page_fills_name_and_photo_but_keeps_user_edits(monkeypatch, tmp_path):
+    from autoeditaff import catalog, shopee, titles
+    monkeypatch.setenv("MEDIA_ROOT", str(tmp_path))
+    monkeypatch.setattr(shopee, "short_name", lambda cfg, t: "ACME Serum")
+    monkeypatch.setattr(titles, "suggest", lambda *a, **k: {"title": "ACME"})
+    got = []
+
+    def fake_download(iid, dest):
+        got.append(iid)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(b"jpg")
+        return dest
+    monkeypatch.setattr(shopee, "download_image", fake_download)
+    catalog.save({"id": "28240256107", "name": None, "url": "https://s.shopee.co.id/x",
+                  "ref_photo": None, "incomplete": True})
+    e = catalog.fill_from_page("28240256107", "123", "ACME Serum Glowing 30ml  Original",
+                               "https://down-id.img.susercontent.com/file/abcdef12_tn", {})
+    assert e["name"] == "ACME Serum" and e["title"] == "ACME Serum Glowing 30ml Original"
+    assert got == ["abcdef12"] and e["incomplete"] is False and e["shop_id"] == "123"
+    assert e["url"] == "https://s.shopee.co.id/x"  # the affiliate link is kept
+    e["name"] = "My name"
+    catalog.save(e)
+    e2 = catalog.fill_from_page("28240256107", "123", "Other", "abcdef99", {})
+    assert e2["name"] == "My name" and got == ["abcdef12"]  # nothing re-downloaded
+
+
+def test_fill_from_page_rejects_bad_ids(monkeypatch, tmp_path):
+    import pytest
+
+    from autoeditaff import catalog
+    monkeypatch.setenv("MEDIA_ROOT", str(tmp_path))
+    with pytest.raises(ValueError):
+        catalog.fill_from_page("../x", None, "t", None, {})
+    with pytest.raises(ValueError):
+        catalog.fill_from_page("123456", "1/2", "t", None, {})

@@ -86,6 +86,13 @@ def main(argv: list[str] | None = None) -> int:
     pa.add_argument("--name", help="override the product name")
     pa.add_argument("--ref", type=Path, help="use this photo instead of the link's image")
 
+    pp = sub.add_parser("product-page",
+                        help="fill name/photo from Shopee page data")
+    pp.add_argument("item_id")
+    pp.add_argument("--shop")
+    pp.add_argument("--title")
+    pp.add_argument("--image", help="Shopee image id or susercontent URL")
+
     ti = sub.add_parser("title", help="suggest a short cover title for a catalog product")
     ti.add_argument("product", help="catalog id")
 
@@ -134,6 +141,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if a.cmd == "product":
         _print(catalog.add_from_link(a.url, tpl["llm"], a.name, a.ref))
+        return 0
+    if a.cmd == "product-page":
+        _print(catalog.fill_from_page(a.item_id, a.shop, a.title, a.image, tpl["llm"]))
         return 0
     if a.cmd in ("match", "batch"):
         prods = [catalog.get(p, tpl["llm"]) for p in a.products]

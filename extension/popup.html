@@ -1,0 +1,40 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { font: 13px/1.4 system-ui, sans-serif; width: 300px; margin: 0; padding: 12px; color: #111; }
+  h1 { font-size: 14px; margin: 0 0 8px; }
+  .state { padding: 8px; border-radius: 6px; background: #f3f4f6; margin-bottom: 8px; }
+  .state.warn { background: #fef3c7; }
+  .state.bad { background: #fee2e2; }
+  .muted { color: #6b7280; font-size: 12px; }
+  button { font: inherit; padding: 5px 10px; border: 1px solid #d1d5db; border-radius: 6px; background: #fff; cursor: pointer; }
+  button.primary { background: #111; color: #fff; border-color: #111; }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+  input { font: inherit; flex: 1; padding: 4px 6px; border: 1px solid #d1d5db; border-radius: 6px; }
+  hr { border: 0; border-top: 1px solid #e5e7eb; margin: 10px 0; }
+  ul { margin: 4px 0 0; padding-left: 16px; }
+</style>
+</head>
+<body>
+  <h1>autoeditaff Shopee helper</h1>
+  <div id="state" class="state">…</div>
+  <div id="counts" class="muted"></div>
+  <div class="row">
+    <button id="resume" class="primary">Resume</button>
+    <button id="pause">Pause</button>
+    <button id="show">Show waiting tab</button>
+  </div>
+  <ul id="recent" class="muted"></ul>
+  <hr>
+  <div id="here" class="muted">Open a Shopee product page to add it.</div>
+  <div class="row"><button id="add" disabled>Add this product</button></div>
+  <hr>
+  <div class="muted">App address</div>
+  <div class="row"><input id="app"><button id="save">Save</button></div>
+  <div class="row"><button id="open">Open app</button></div>
+  <script src="popup.js"></script>
+</body>
+</html>
