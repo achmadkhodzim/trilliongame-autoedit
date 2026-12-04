@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from typing import Any
 
 import httpx
@@ -14,6 +15,10 @@ class LLMError(RuntimeError):
 
 def chat_json(cfg: dict[str, Any], system: str, user: str, schema: dict[str, Any],
               unload: bool = False) -> Any:
+    """JSON answer from the configured provider: 'ollama' (local, default) or 'openai'
+    (any OpenAI-compatible API: base_url, model, key from the env var api_key_env)."""
+    if cfg.get("provider", "ollama") == "openai":
+        return _openai_json(cfg, system, user, schema)
     body = {
         "model": cfg["model"],
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
@@ -30,6 +35,36 @@ def chat_json(cfg: dict[str, Any], system: str, user: str, schema: dict[str, Any
     except httpx.HTTPError as e:
         raise LLMError(f"Ollama request failed ({cfg['url']}, {cfg['model']}): {e}") from e
     content = r.json()["message"]["content"]
+    try:
+        return json.loads(content)
+    except json.JSONDecodeError as e:
+        raise LLMError(f"LLM returned non-JSON: {content[:200]}") from e
+
+
+def _openai_json(cfg: dict[str, Any], system: str, user: str, schema: dict[str, Any]) -> Any:
+    key = os.environ.get(cfg.get("api_key_env", "OPENAI_API_KEY"), "")
+    if not key:
+        raise LLMError(f"no API key: set {cfg.get('api_key_env', 'OPENAI_API_KEY')} in .env")
+    model = cfg["model"]
+    body: dict[str, Any] = {
+        "model": model,
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        "response_format": {"type": "json_schema",
+                            "json_schema": {"name": "answer", "schema": schema}},
+    }
+    # reasoning models (o-series, gpt-5) only take the default temperature
+    if not model.startswith(("o1", "o3", "o4", "gpt-5")):
+        body["temperature"] = cfg.get("temperature", 0.2)
+    url = cfg.get("base_url", "https://api.openai.com/v1").rstrip("/") + "/chat/completions"
+    try:
+        r = httpx.post(url, json=body, headers={"Authorization": f"Bearer {key}"}, timeout=300)
+        r.raise_for_status()
+    except httpx.HTTPStatusError as e:
+        raise LLMError(f"OpenAI request failed ({model}): {e.response.status_code} "
+                       f"{e.response.text[:200]}") from e
+    except httpx.HTTPError as e:
+        raise LLMError(f"OpenAI request failed ({model}): {e}") from e
+    content = r.json()["choices"][0]["message"]["content"] or ""
     try:
         return json.loads(content)
     except json.JSONDecodeError as e:

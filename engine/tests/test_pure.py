@@ -159,3 +159,29 @@ def test_viterbi_finds_letters_in_order():
         logp[t, k] = np.log(0.9)
     assert viterbi(logp, [1, 2]) == [(1, 2), (5, 5)]
     assert viterbi(logp[:1], [1, 2]) == []                 # too short for the letters
+
+
+def test_openai_provider_sends_schema_and_reads_json(monkeypatch):
+    import httpx
+
+    from autoeditaff import llm
+
+    seen = {}
+
+    def fake_post(url, json=None, headers=None, timeout=None):
+        seen.update(url=url, body=json, auth=headers["Authorization"])
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"a": 1}'}}]},
+                              request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(llm.httpx, "post", fake_post)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    cfg = {"provider": "openai", "model": "gpt-4.1", "temperature": 0.3}
+    assert llm.chat_json(cfg, "sys", "user", {"type": "object"}) == {"a": 1}
+    assert seen["url"] == "https://api.openai.com/v1/chat/completions"
+    assert seen["auth"] == "Bearer sk-test" and seen["body"]["temperature"] == 0.3
+    assert seen["body"]["response_format"]["type"] == "json_schema"
+    monkeypatch.delenv("OPENAI_API_KEY")
+    import pytest
+
+    with pytest.raises(llm.LLMError, match="no API key"):
+        llm.chat_json(cfg, "sys", "user", {"type": "object"})
