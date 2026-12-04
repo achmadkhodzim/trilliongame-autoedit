@@ -1,7 +1,8 @@
-import { useQuery } from '@tanstack/react-query'
-import { Clapperboard, LayoutGrid, List, Plus } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Clapperboard, LayoutGrid, List, Loader2, Plus, Square, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { toast } from 'sonner'
 import { Empty, jobThumbUrl, Page, PageHeader, StatusBadge, Thumb } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { api, fmtSec, jobTitle, timeAgo, type Job } from '@/lib/api'
@@ -95,7 +96,7 @@ export default function Jobs() {
         ) : (
           shown.length > 0 && (
             <div className="overflow-hidden rounded-xl border bg-card">
-              <div className="hidden grid-cols-[48px_minmax(0,1fr)_120px_110px_70px_70px_80px] gap-3 border-b px-3 py-2 text-xs text-muted-foreground lg:grid">
+              <div className="hidden grid-cols-[48px_minmax(0,1fr)_120px_110px_70px_70px_80px_36px] gap-3 border-b px-3 py-2 text-xs text-muted-foreground lg:grid">
                 <span />
                 <span>Video</span>
                 <span>Status</span>
@@ -129,6 +130,9 @@ function JobCard({ job }: { job: Job }) {
         <div className="absolute left-2 top-2">
           <StatusBadge job={job} />
         </div>
+        <div className="absolute right-1.5 top-1.5">
+          <JobActions job={job} overlay />
+        </div>
         {(running || job.status === 'queued') && (
           // The edit "fills up" the frame as it progresses.
           <div
@@ -153,6 +157,7 @@ function JobCard({ job }: { job: Job }) {
 }
 
 function productLabel(job: Job) {
+  if (job.status === 'needs_product') return job.match_info?.guess?.name ? `Needs link: ${job.match_info.guess.name}` : 'Product link needed'
   return job.product_name || (job.candidates ? 'Matching product…' : 'Unknown product')
 }
 
@@ -170,7 +175,7 @@ function JobRow({ job }: { job: Job }) {
     <li>
       <Link
         to={`/jobs/${job.id}`}
-        className="grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 hover:bg-accent/40 lg:grid-cols-[48px_minmax(0,1fr)_120px_110px_70px_70px_80px]"
+        className="grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 hover:bg-accent/40 lg:grid-cols-[48px_minmax(0,1fr)_120px_110px_70px_70px_80px_36px]"
       >
         <Thumb src={jobThumbUrl(job)} className="aspect-[9/16] w-12 rounded-md" />
         <div className="min-w-0">
@@ -188,14 +193,67 @@ function JobRow({ job }: { job: Job }) {
             </div>
           )}
         </div>
-        <div className="justify-self-end lg:justify-self-start">
+        <div className="flex items-center gap-1 justify-self-end lg:justify-self-start">
           <StatusBadge job={job} />
+          <span className="lg:hidden">
+            <JobActions job={job} />
+          </span>
         </div>
         <span className="hidden font-mono text-xs tabular-nums lg:block">{length}</span>
         <span className="hidden font-mono text-xs tabular-nums text-muted-foreground lg:block">{st?.removed ? `-${fmtSec(st.removed)}` : '–'}</span>
         <span className="hidden font-mono text-xs tabular-nums text-muted-foreground lg:block">{st?.size_mb ? `${Math.round(st.size_mb)} MB` : '–'}</span>
         <span className="hidden text-right text-xs text-muted-foreground lg:block">{timeAgo(job.created)}</span>
+        <span className="hidden justify-self-end lg:block">
+          <JobActions job={job} />
+        </span>
       </Link>
     </li>
+  )
+}
+
+/** Stop a running/queued job, or delete a finished one (with its output files). */
+function JobActions({ job, overlay }: { job: Job; overlay?: boolean }) {
+  const qc = useQueryClient()
+  const active = job.status === 'running' || job.status === 'queued'
+  const done = () => qc.invalidateQueries({ queryKey: ['jobs'] })
+  const stop = useMutation({
+    mutationFn: () => api.post(`/api/jobs/${job.id}/cancel`),
+    onSuccess: () => {
+      toast.success(`Stopped ${jobTitle(job)}`)
+      done()
+    },
+    onError: (e) => toast.error((e as Error).message),
+  })
+  const del = useMutation({
+    mutationFn: () => api.del(`/api/jobs/${job.id}?files=true`),
+    onSuccess: () => {
+      toast.success(`Deleted ${jobTitle(job)}`)
+      qc.removeQueries({ queryKey: ['job', job.id] })
+      done()
+    },
+    onError: (e) => toast.error((e as Error).message),
+  })
+  const busy = stop.isPending || del.isPending || (job.status === 'running' && stop.isSuccess)
+  const label = active ? 'Stop this edit' : 'Delete this edit'
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      disabled={busy}
+      onClick={(e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        if (active) stop.mutate()
+        else if (confirm(`Delete ${jobTitle(job)} and its edited video and thumbnails? The original video stays in input.`)) del.mutate()
+      }}
+      className={cn(
+        'flex size-7 items-center justify-center rounded-md transition disabled:opacity-50',
+        overlay ? 'bg-black/55 text-white backdrop-blur hover:bg-black/75' : 'text-muted-foreground hover:bg-accent',
+        active ? 'hover:text-amber-300' : 'hover:text-bad',
+      )}
+    >
+      {busy ? <Loader2 className="size-4 animate-spin" /> : active ? <Square className="size-3.5 fill-current" /> : <Trash2 className="size-4" />}
+    </button>
   )
 }
