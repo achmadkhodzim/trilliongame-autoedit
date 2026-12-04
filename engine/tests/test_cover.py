@@ -75,6 +75,8 @@ def test_is_spoken():
 
 def test_mentions_offer():
     assert tagline.mentions_offer("diskon 50%")
+    assert tagline.mentions_offer("Rp99")
+    assert tagline.mentions_offer("Rp 99.000")
     assert tagline.mentions_offer("cuma Rp99 ribu")
     assert not tagline.mentions_offer("wangi mewah seharian")
     assert not tagline.mentions_offer("parfum terbaik")

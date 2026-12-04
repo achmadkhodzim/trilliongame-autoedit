@@ -12,6 +12,7 @@ from typing import Any
 from .llm import LLMError, chat_json
 
 _OFFER = re.compile(
+    r"\brp ?\d|"
     r"\b(?:rp|ribu|rb|diskon|promo|gratis|harga|murah|voucher|cashback|flash ?sale|potongan)\b"
     r"|\d+ ?%", re.IGNORECASE)
 _PUNCT = re.compile(r"[^\w\s]")
@@ -64,7 +65,7 @@ def _ask_transcript(spoken: str, product: str, llm_cfg: dict[str, Any]) -> dict[
             "susunan kata sedekat mungkin dengan ucapannya. Soroti hal yang ditonjolkan video "
             "(promo, fitur, manfaat, atau cara pakai). Beri juga detik mulai (start) dan "
             "selesai (end) kalimat itu diucapkan.\n\n" + spoken)
-    return chat_json(llm_cfg, _SYSTEM, user, schema, unload=False)
+    return chat_json(llm_cfg, _SYSTEM, user, schema, unload=True)
 
 
 def _ask_generated(product: str, llm_cfg: dict[str, Any]) -> dict[str, Any]:
@@ -74,7 +75,7 @@ def _ask_generated(product: str, llm_cfg: dict[str, Any]) -> dict[str, Any]:
             "Buat SATU tagline pendek (3-7 kata) berbahasa Indonesia untuk sampul video "
             "affiliate produk ini, menonjolkan manfaat atau fitur. Jangan menyebut harga, "
             "diskon, atau promo.")
-    return chat_json(llm_cfg, _SYSTEM, user, schema, unload=False)
+    return chat_json(llm_cfg, _SYSTEM, user, schema, unload=True)
 
 
 def _result(text: str | None, source: str, start: float | None = None,
