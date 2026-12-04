@@ -83,6 +83,8 @@ export interface Product {
 
 export interface ProductImport { url: string; state: 'waiting' | 'adding' | 'added' | 'failed'; id: string | null; name: string | null; incomplete: boolean; error: string | null; queued: number }
 
+export interface TitleSuggestion { id: string; state: 'waiting' | 'working' | 'ready' | 'failed'; title: string | null; options: string[]; error: string | null; queued: number }
+
 export interface ShopeeHelper {
   connected: boolean
   state: 'idle' | 'working' | 'paused' | 'needs_check' | 'app_offline' | null

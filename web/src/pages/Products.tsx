@@ -9,7 +9,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Progress } from '@/components/ui/progress'
-import { api, upload, type Product, type ProductImport, type ShopeeHelper } from '@/lib/api'
+import { api, upload, type Product, type ProductImport, type ShopeeHelper, type TitleSuggestion } from '@/lib/api'
 import { COMFORT_PX, coverFitPx } from '@/lib/coverFit'
 import { cn } from '@/lib/utils'
 
@@ -38,6 +38,22 @@ export default function Products() {
   useEffect(() => {
     if (nAdded) qc.invalidateQueries({ queryKey: ['products'] })
   }, [nAdded, qc])
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const toggle = (id: string) =>
+    setSelected((s) => {
+      const n = new Set(s)
+      if (n.has(id)) n.delete(id)
+      else n.add(id)
+      return n
+    })
+  const queueTitles = useMutation({
+    mutationFn: (ids: string[]) => api.post<TitleSuggestion[]>('/api/title-suggestions', { ids }),
+    onSuccess: (r) => {
+      qc.setQueryData(['title-suggestions'], r)
+      setSelected(new Set())
+    },
+    onError: (e) => toast.error((e as Error).message),
+  })
   const [text, setText] = useState('')
   const [view, setViewState] = useState<'grid' | 'list'>(() => (localStorage.getItem('products.view') === 'list' ? 'list' : 'grid'))
   const setView = (v: 'grid' | 'list') => {
@@ -137,8 +153,32 @@ export default function Products() {
           </Empty>
         )}
         {products.length > 0 && (
-          <div className="flex items-center justify-between">
-            <span className="text-xs text-muted-foreground">{products.length} products</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <label className="flex cursor-pointer items-center gap-2 px-3">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-primary"
+                  checked={selected.size > 0 && selected.size === products.length}
+                  ref={(el) => {
+                    if (el) el.indeterminate = selected.size > 0 && selected.size < products.length
+                  }}
+                  onChange={() => setSelected(selected.size === products.length ? new Set() : new Set(products.map((x) => x.id)))}
+                  aria-label="Select all"
+                />
+                {selected.size ? `${selected.size} of ${products.length} selected` : `${products.length} products`}
+              </label>
+              {selected.size > 0 && (
+                <>
+                  <Button size="sm" variant="secondary" disabled={queueTitles.isPending} onClick={() => queueTitles.mutate([...selected])}>
+                    <Sparkles /> Regenerate cover titles ({selected.size})
+                  </Button>
+                  <button className="hover:text-foreground" onClick={() => setSelected(new Set())}>
+                    Clear selection
+                  </button>
+                </>
+              )}
+            </div>
             <div className="flex rounded-md border p-0.5">
               {([['grid', LayoutGrid, 'Grid view'], ['list', List, 'List view']] as const).map(([v, Icon, label]) => (
                 <button key={v} onClick={() => setView(v)} title={label} aria-label={label} className={cn('rounded px-2 py-1 text-muted-foreground', view === v && 'bg-accent text-foreground')}>
@@ -148,17 +188,18 @@ export default function Products() {
             </div>
           </div>
         )}
+        <TitleReview products={products} />
         {view === 'grid' ? (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {products.map((p) => (
-              <ProductCard key={p.id} p={p} />
+              <ProductCard key={p.id} p={p} selected={selected.has(p.id)} onSelect={() => toggle(p.id)} />
             ))}
           </div>
         ) : (
           products.length > 0 && (
             <ul className="divide-y overflow-hidden rounded-xl border bg-card">
               {products.map((p) => (
-                <ProductRow key={p.id} p={p} />
+                <ProductRow key={p.id} p={p} selected={selected.has(p.id)} onSelect={() => toggle(p.id)} />
               ))}
             </ul>
           )
@@ -198,21 +239,105 @@ function PhotoPreview({ p, ver, open, onClose, onReplace }: { p: Product; ver: n
   )
 }
 
-/** Other suggested cover titles; clicking one puts it in the field (still needs Save). */
-function TitleOptions({ options, value, onPick }: { options: string[]; value: string; onPick: (t: string) => void }) {
-  if (options.length < 2) return null
+/** Suggested cover titles, one product at a time: pick an option (saved right away), type
+ * your own, keep the current title, or ask for new options. Shown above the product list. */
+function TitleReview({ products }: { products: Product[] }) {
+  const qc = useQueryClient()
+  const { data: items = [] } = useQuery({
+    queryKey: ['title-suggestions'],
+    queryFn: () => api.get<TitleSuggestion[]>('/api/title-suggestions'),
+    refetchInterval: (q) => ((q.state.data || []).some((x) => x.state === 'waiting' || x.state === 'working') ? 1500 : false),
+  })
+  const [own, setOwn] = useState('')
+  const byId = new Map(products.map((p) => [p.id, p]))
+  const list = items.filter((i) => byId.has(i.id))
+  const busy = list.filter((i) => i.state === 'waiting' || i.state === 'working')
+  const ready = list.filter((i) => i.state === 'ready')
+  const failed = list.filter((i) => i.state === 'failed')
+  const cur = ready[0]
+  const p = cur ? byId.get(cur.id) : undefined
+  useEffect(() => setOwn(''), [cur?.id])
+  const set = (r: TitleSuggestion[]) => qc.setQueryData(['title-suggestions'], r)
+  const done = useMutation({
+    mutationFn: async ({ id, title }: { id: string; title?: string }) => {
+      if (title) await api.patch(`/api/products/${id}`, { cover_title: title })
+      return api.del<TitleSuggestion[]>(`/api/title-suggestions/${id}`)
+    },
+    onSuccess: (r) => {
+      set(r)
+      qc.invalidateQueries({ queryKey: ['products'] })
+    },
+    onError: (e) => toast.error((e as Error).message),
+  })
+  const again = useMutation({ mutationFn: (id: string) => api.post<TitleSuggestion[]>('/api/title-suggestions', { ids: [id] }), onSuccess: set })
+  const stop = useMutation({ mutationFn: () => api.del<TitleSuggestion[]>('/api/title-suggestions'), onSuccess: set })
+  if (!list.length) return null
+  const fitLabel = (t: string) => {
+    const px = coverFitPx(t)
+    return px === null ? 'too long' : px >= COMFORT_PX ? 'fits' : 'smaller'
+  }
+  const status = [ready.length ? `${ready.length} to choose` : '', busy.length ? `suggesting ${list.length - busy.length + 1} of ${list.length}…` : ''].filter(Boolean).join(' · ')
   return (
-    <div className="flex flex-wrap gap-1">
-      {options.map((o) => (
-        <button
-          key={o}
-          className={cn('rounded-md border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground', o === value.trim() && 'border-primary text-foreground')}
-          onClick={() => onPick(o)}
-        >
-          {o}
-        </button>
-      ))}
-    </div>
+    <Card className="border-primary/40">
+      <CardContent className="grid gap-3">
+        <div className="flex items-center gap-2 text-sm">
+          <Sparkles className="size-4 text-primary" />
+          <span className="font-medium">Cover titles</span>
+          <span className="text-muted-foreground">{status}</span>
+          {busy.length > 0 && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
+          <button className="ml-auto text-xs text-muted-foreground hover:text-foreground" onClick={() => stop.mutate()}>
+            {busy.length ? 'Stop' : 'Close'}
+          </button>
+        </div>
+        {cur && p ? (
+          <div className="flex gap-3">
+            <Thumb src={p.has_photo ? `/api/products/${p.id}/photo` : null} className="aspect-square size-16 shrink-0 self-start rounded-md" />
+            <div className="grid min-w-0 flex-1 gap-2">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium">{label(p)}</p>
+                <p className="truncate text-xs text-muted-foreground">Now: {p.cover_title || '–'}</p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {cur.options.map((o) => (
+                  <Button key={o} size="sm" variant="outline" className="h-auto py-1" disabled={done.isPending} onClick={() => done.mutate({ id: cur.id, title: o })}>
+                    {o}
+                    <span className={cn('text-[10px] font-normal text-muted-foreground', fitLabel(o) === 'too long' && 'text-amber-300')}>{fitLabel(o)}</span>
+                  </Button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Input
+                  value={own}
+                  onChange={(e) => setOwn(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && own.trim() && done.mutate({ id: cur.id, title: own.trim() })}
+                  placeholder="Or type your own"
+                  maxLength={60}
+                  className="h-8 w-56"
+                />
+                <Button size="sm" variant="secondary" disabled={!own.trim() || done.isPending} onClick={() => done.mutate({ id: cur.id, title: own.trim() })}>
+                  Use
+                </Button>
+                <Button size="sm" variant="ghost" disabled={done.isPending} onClick={() => done.mutate({ id: cur.id })}>
+                  Keep current
+                </Button>
+                <Button size="sm" variant="ghost" disabled={again.isPending} onClick={() => again.mutate(cur.id)}>
+                  <RotateCcw /> New options
+                </Button>
+              </div>
+            </div>
+          </div>
+        ) : (
+          busy.length > 0 && <p className="text-xs text-muted-foreground">The first options show here in a few seconds. You can leave this page; they keep coming.</p>
+        )}
+        {failed.map((f) => (
+          <p key={f.id} className="flex items-center gap-2 text-xs text-amber-300">
+            {label(byId.get(f.id)!)}: {f.error || 'failed'}
+            <button className="text-muted-foreground hover:text-foreground" onClick={() => again.mutate(f.id)}>Retry</button>
+            <button className="text-muted-foreground hover:text-foreground" onClick={() => done.mutate({ id: f.id })}>Dismiss</button>
+          </p>
+        ))}
+      </CardContent>
+    </Card>
   )
 }
 
@@ -295,14 +420,14 @@ function useProduct(p: Product) {
     },
     onError: (e) => toast.error((e as Error).message),
   })
-  const [options, setOptions] = useState<string[]>([])
+  useEffect(() => setCoverTitle(p.cover_title ?? ''), [p.cover_title])
+  const qc2 = useQueryClient()
+  const { data: tq = [] } = useQuery({ queryKey: ['title-suggestions'], queryFn: () => api.get<TitleSuggestion[]>('/api/title-suggestions') })
+  const mine = tq.find((t) => t.id === p.id)
+  const suggesting = !!mine && (mine.state === 'waiting' || mine.state === 'working')
   const suggest = useMutation({
-    mutationFn: () => api.post<{ title: string; source: 'llm' | 'rules'; options?: string[] }>(`/api/products/${p.id}/suggest-title`),
-    onSuccess: (r) => {
-      setCoverTitle(r.title)
-      setOptions(r.options || [])
-      toast.success(`Suggested “${r.title}”. Pick another below or Save to use it.`)
-    },
+    mutationFn: () => api.post<TitleSuggestion[]>('/api/title-suggestions', { ids: [p.id] }),
+    onSuccess: (r) => qc2.setQueryData(['title-suggestions'], r),
     onError: (e) => toast.error((e as Error).message),
   })
   const fitPx = coverFitPx(coverTitle.trim() || p.name || '')
@@ -325,11 +450,11 @@ function useProduct(p: Product) {
       toast.error((e as Error).message)
     }
   }
-  return { edit, setEdit, name, setName, ver, fileRef, save, coverTitle, setCoverTitle, saveCover, suggest, options, fit, rerender, del, onPhoto }
+  return { edit, setEdit, name, setName, ver, fileRef, save, coverTitle, setCoverTitle, saveCover, suggest, suggesting, fit, rerender, del, onPhoto }
 }
 
-function ProductCard({ p }: { p: Product }) {
-  const { edit, setEdit, name, setName, ver, fileRef, save, coverTitle, setCoverTitle, saveCover, suggest, options, fit, rerender, del, onPhoto } = useProduct(p)
+function ProductCard({ p, selected, onSelect }: { p: Product; selected: boolean; onSelect: () => void }) {
+  const { edit, setEdit, name, setName, ver, fileRef, save, coverTitle, setCoverTitle, saveCover, suggest, suggesting, fit, rerender, del, onPhoto } = useProduct(p)
   const [showPhoto, setShowPhoto] = useState(false)
   return (
     <div className="overflow-hidden rounded-xl border bg-card">
@@ -338,6 +463,9 @@ function ProductCard({ p }: { p: Product }) {
           <Thumb src={p.has_photo ? `/api/products/${p.id}/photo?v=${ver}` : null} className="aspect-square w-full" />
         </button>
         <PhotoPreview p={p} ver={ver} open={showPhoto} onClose={() => setShowPhoto(false)} onReplace={() => fileRef.current?.click()} />
+        <label className="absolute left-2 top-2 flex size-8 cursor-pointer items-center justify-center rounded-md bg-background/80" title="Select">
+          <input type="checkbox" checked={selected} onChange={onSelect} className="size-4 accent-primary" aria-label={`Select ${label(p)}`} />
+        </label>
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => onPhoto(e.target.files?.[0])} />
         <Button
           size="icon"
@@ -377,17 +505,16 @@ function ProductCard({ p }: { p: Product }) {
             aria-label="Cover title"
           />
           {fit === 'long' && <p className="text-[11px] text-amber-300">It won't fit the cover frame in 2 lines. Shorten it, e.g. brand + product type.</p>}
-          <TitleOptions options={options} value={coverTitle} onPick={setCoverTitle} />
           <div className="flex gap-1">
             <Button
               size="sm"
               variant="ghost"
               className="flex-1"
-              title="Suggest a short title"
-              disabled={suggest.isPending}
+              title="Suggest cover titles (pick one in the bar above the list)"
+              disabled={suggesting || suggest.isPending}
               onClick={() => suggest.mutate()}
             >
-              {suggest.isPending ? <Loader2 className="animate-spin" /> : <Sparkles />} Suggest
+              {suggesting ? <Loader2 className="animate-spin" /> : <Sparkles />} Suggest
             </Button>
             <Button
               size="sm"
@@ -425,16 +552,19 @@ function ProductCard({ p }: { p: Product }) {
   )
 }
 
-function ProductRow({ p }: { p: Product }) {
-  const { edit, setEdit, name, setName, ver, fileRef, save, coverTitle, setCoverTitle, saveCover, suggest, options, fit, rerender, del, onPhoto } = useProduct(p)
+function ProductRow({ p, selected, onSelect }: { p: Product; selected: boolean; onSelect: () => void }) {
+  const { edit, setEdit, name, setName, ver, fileRef, save, coverTitle, setCoverTitle, saveCover, suggest, suggesting, fit, rerender, del, onPhoto } = useProduct(p)
   const [showPhoto, setShowPhoto] = useState(false)
   return (
-    <li className="grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 lg:grid-cols-[48px_minmax(0,1fr)_minmax(0,1.3fr)_auto]">
+    <li className="grid grid-cols-[76px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 lg:grid-cols-[76px_minmax(0,1fr)_minmax(0,1.3fr)_auto]">
       <PhotoPreview p={p} ver={ver} open={showPhoto} onClose={() => setShowPhoto(false)} onReplace={() => fileRef.current?.click()} />
-      <button onClick={() => (p.has_photo ? setShowPhoto(true) : fileRef.current?.click())} title={p.has_photo ? 'View photo' : 'Add a photo'} className="relative cursor-zoom-in overflow-hidden rounded-md ring-primary hover:ring-2">
-        <Thumb src={p.has_photo ? `/api/products/${p.id}/photo?v=${ver}` : null} className="aspect-square w-12" />
-        <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => onPhoto(e.target.files?.[0])} />
-      </button>
+      <div className="flex items-center gap-2">
+        <input type="checkbox" checked={selected} onChange={onSelect} className="size-4 shrink-0 cursor-pointer accent-primary" aria-label={`Select ${label(p)}`} />
+        <button onClick={() => (p.has_photo ? setShowPhoto(true) : fileRef.current?.click())} title={p.has_photo ? 'View photo' : 'Add a photo'} className="relative cursor-zoom-in overflow-hidden rounded-md ring-primary hover:ring-2">
+          <Thumb src={p.has_photo ? `/api/products/${p.id}/photo?v=${ver}` : null} className="aspect-square w-12" />
+          <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => onPhoto(e.target.files?.[0])} />
+        </button>
+      </div>
       <div className="min-w-0">
         {edit ? (
           <div className="flex gap-1">
@@ -453,18 +583,13 @@ function ProductRow({ p }: { p: Product }) {
       <div className="col-span-3 row-start-2 flex items-center gap-1 lg:col-span-1 lg:row-start-1 lg:col-start-3">
         <Input value={coverTitle} onChange={(e) => setCoverTitle(e.target.value)} placeholder={p.name || 'Cover title'} maxLength={60} className="h-8" aria-label="Cover title" title="Cover title" />
         <span className={cn('w-14 shrink-0 text-right text-[11px] text-muted-foreground', fit === 'long' && 'text-amber-300')} title="Fits the cover frame in 2 lines?">{fit === 'long' ? 'Too long' : fit === 'small' ? 'Smaller' : 'Fits'}</span>
-        <Button size="icon" variant="ghost" className="size-8 shrink-0" title="Suggest a short title" disabled={suggest.isPending} onClick={() => suggest.mutate()}>
-          {suggest.isPending ? <Loader2 className="animate-spin" /> : <Sparkles />}
+        <Button size="icon" variant="ghost" className="size-8 shrink-0" title="Suggest cover titles (pick one in the bar above the list)" disabled={suggesting || suggest.isPending} onClick={() => suggest.mutate()}>
+          {suggesting ? <Loader2 className="animate-spin" /> : <Sparkles />}
         </Button>
         <Button size="sm" variant="secondary" className="h-8 shrink-0" disabled={!coverTitle.trim() || coverTitle.trim() === (p.cover_title ?? '') || saveCover.isPending} onClick={() => saveCover.mutate()}>
           Save
         </Button>
       </div>
-      {options.length > 1 && (
-        <div className="col-span-3 lg:col-span-2 lg:col-start-3">
-          <TitleOptions options={options} value={coverTitle} onPick={setCoverTitle} />
-        </div>
-      )}
       <div className="col-start-3 row-start-1 flex items-center gap-0.5 lg:col-start-4">
         <Button size="icon" variant="ghost" className="size-8" title="Re-render covers of this product's videos" disabled={rerender.isPending} onClick={() => rerender.mutate()}>
           <RotateCcw />

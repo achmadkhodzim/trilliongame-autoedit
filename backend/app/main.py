@@ -22,7 +22,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import db, imports, notify, shopee_ext, worker
+from . import db, imports, notify, shopee_ext, title_queue, worker
 from . import products as prod
 from . import templates as tpl
 from .config import (
@@ -698,6 +698,32 @@ def patch_product(pid: str, body: ProductPatch) -> dict[str, Any]:
         p["cover_title_source"] = "user"
     prod.save(p)
     return p
+
+
+class TitleQueue(BaseModel):
+    ids: list[str]
+
+
+@app.get("/api/title-suggestions")
+def title_suggestions() -> list[dict[str, Any]]:
+    return title_queue.items()
+
+
+@app.post("/api/title-suggestions")
+def add_title_suggestions(body: TitleQueue) -> list[dict[str, Any]]:
+    """Suggest cover titles for these products in the background, one at a time."""
+    known = {p["id"] for p in prod.list_products()}
+    return title_queue.add([i for i in body.ids if i in known])
+
+
+@app.delete("/api/title-suggestions/{pid}")
+def done_title_suggestion(pid: str) -> list[dict[str, Any]]:
+    return title_queue.remove(pid)
+
+
+@app.delete("/api/title-suggestions")
+def clear_title_suggestions() -> list[dict[str, Any]]:
+    return title_queue.clear()
 
 
 @app.post("/api/products/{pid}/suggest-title")
