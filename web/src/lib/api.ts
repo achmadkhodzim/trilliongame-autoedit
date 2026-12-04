@@ -22,6 +22,7 @@ export interface Job {
   has_output: boolean
   n_thumbs: number
   cover?: { title: string; tagline: string | null; source: 'transcript' | 'generated' | 'none'; needs_review: boolean; edited: boolean } | null
+  review?: CutReview | null
   details?: {
     probe?: { duration: number; size: string; fps: number }
     trim?: { duration_in: number; duration_kept: number; removed: number; n_silences_cut: number; n_fillers_cut: number }
@@ -30,6 +31,19 @@ export interface Job {
     render?: { size_mb: number; duration: number; seconds: number }
     transcript?: string
   }
+}
+
+export interface ReviewItem { kind: string; action?: string; text: string | null; reason: string | null; sec?: number }
+export interface CutReview {
+  status: 'ok' | 'skipped' | 'disabled'
+  note: string | null
+  removed_sec: number
+  added_sec: number
+  kept_before: number
+  kept_after: number
+  applied: ReviewItem[]
+  unfixed: ReviewItem[]
+  rejected: ReviewItem[]
 }
 
 export interface InputVideo { name: string; size_mb: number; modified: number; jobs: number }
@@ -106,7 +120,7 @@ export function upload(url: string, files: File[], field: string, onProgress?: (
   })
 }
 
-export const STEPS = ['probe', 'transcribe', 'retakes', 'trim', 'detect', 'hook', 'edl', 'captions', 'render', 'thumbnails', 'cover']
+export const STEPS = ['probe', 'transcribe', 'retakes', 'trim', 'detect', 'hook', 'edl', 'review', 'captions', 'render', 'thumbnails', 'cover']
 export const STEP_LABEL: Record<string, string> = {
   match: 'Matching product',
   probe: 'Reading video',
@@ -116,6 +130,7 @@ export const STEP_LABEL: Record<string, string> = {
   detect: 'Finding product',
   hook: 'Picking hook',
   edl: 'Planning edit',
+  review: 'Reviewing cut',
   captions: 'Captions',
   render: 'Rendering',
   thumbnails: 'Thumbnails',

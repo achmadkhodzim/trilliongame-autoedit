@@ -214,7 +214,30 @@ def job_detail(jid: str) -> dict[str, Any]:
     cov = _read_cover(jid)
     j["cover"] = ({k: cov.get(k) for k in ("title", "tagline", "source", "needs_review", "edited")}
                   if cov else None)
+    j["review"] = _read_review(jid)
     return j
+
+
+def _read_review(jid: str) -> dict[str, Any] | None:
+    """Compact cut-review summary from review.json (what was removed/adjusted and why)."""
+    p = work_dir() / jid / "review.json"
+    if not p.exists():
+        return None
+    try:
+        r = json.loads(p.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(r, dict):
+        return None
+    out = {k: r.get(k) for k in ("status", "note", "removed_sec", "added_sec", "kept_before",
+                                 "kept_after")}
+    out["applied"] = [{k: a.get(k) for k in ("kind", "action", "text", "reason", "sec")}
+                      for a in (r.get("applied") or [])][:20]
+    out["unfixed"] = [{"kind": e.get("kind"), "text": e.get("word"), "reason": e.get("fix")}
+                      for e in (r.get("edges") or []) if not e.get("applied")][:20]
+    out["rejected"] = [{"kind": x.get("kind"), "text": x.get("text"),
+                        "reason": x.get("rejected")} for x in (r.get("rejected") or [])][:20]
+    return out
 
 
 def _read_cover(jid: str) -> dict[str, Any] | None:

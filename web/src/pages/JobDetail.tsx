@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { api, fmtSec, STEP_LABEL, STEPS, timeAgo, type Job, type Template } from '@/lib/api'
+import { api, fmtSec, STEP_LABEL, STEPS, timeAgo, type CutReview, type Job, type Template } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 export default function JobDetail() {
@@ -181,6 +181,8 @@ export default function JobDetail() {
             </CardContent>
           </Card>
 
+          {job.review && <ReviewCard r={job.review} />}
+
           {job.n_thumbs > 0 && (
             <Card>
               <CardHeader>
@@ -317,5 +319,70 @@ function Stat({ k, v }: { k: string; v: string }) {
       <dt className="text-xs text-muted-foreground">{k}</dt>
       <dd className="font-medium tabular-nums">{v}</dd>
     </div>
+  )
+}
+
+const KIND_LABEL: Record<string, string> = {
+  dangling: 'dangling words',
+  wrong_take: 'wrong take',
+  repeat: 'repeat',
+  nonsense: "doesn't make sense",
+  clipped: 'clipped word',
+  missing: 'word lost at a cut',
+  split: 'word split by a cut',
+}
+
+function ReviewCard({ r }: { r: CutReview }) {
+  const delta = r.kept_after - r.kept_before
+  return (
+    <Card>
+      <CardHeader className="flex-row items-center justify-between gap-2">
+        <CardTitle className="text-base">Edit review</CardTitle>
+        <div className="flex gap-1.5">
+          {r.status === 'skipped' && <Badge className="bg-amber-500/15 text-amber-300 border-amber-500/30">Skipped</Badge>}
+          {r.status === 'disabled' && <Badge variant="outline">Off</Badge>}
+          {r.status === 'ok' && <Badge variant="outline">{r.applied.length ? `${r.applied.length} fixed` : 'Clean'}</Badge>}
+        </div>
+      </CardHeader>
+      <CardContent className="grid gap-3 text-sm">
+        {r.status === 'ok' && !r.applied.length && <p className="text-muted-foreground">Listened back to every cut: nothing to fix.</p>}
+        {r.applied.length > 0 && (
+          <ul className="grid gap-1.5">
+            {r.applied.map((a, i) => (
+              <li key={i}>
+                <span className="font-medium">{a.action === 'removed' ? 'Removed' : 'Adjusted'}</span>{' '}
+                “{a.text}” <span className="text-muted-foreground">— {KIND_LABEL[a.kind] ?? a.kind}{a.reason ? `: ${a.reason}` : ''}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {r.status === 'ok' && r.applied.length > 0 && (
+          <p className="text-xs text-muted-foreground">
+            Kept {fmtSec(r.kept_before)} → {fmtSec(r.kept_after)} ({delta >= 0 ? '+' : ''}{delta.toFixed(1)}s; removed {r.removed_sec.toFixed(1)}s, added back {r.added_sec.toFixed(1)}s)
+          </p>
+        )}
+        {r.unfixed.length > 0 && (
+          <div className="text-xs text-muted-foreground">
+            <p className="font-medium">Heard but not changed</p>
+            <ul>
+              {r.unfixed.map((u, i) => (
+                <li key={i}>“{u.text}” — {KIND_LABEL[u.kind] ?? u.kind}{u.reason ? `, ${u.reason}` : ''}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {r.rejected.length > 0 && (
+          <details className="text-xs text-muted-foreground">
+            <summary>{r.rejected.length} suggestion{r.rejected.length > 1 ? 's' : ''} ignored by the safety rules</summary>
+            <ul className="mt-1">
+              {r.rejected.map((x, i) => (
+                <li key={i}>“{x.text}” — {x.reason}</li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {r.note && <p className="text-xs text-muted-foreground">{r.note}</p>}
+      </CardContent>
+    </Card>
   )
 }
