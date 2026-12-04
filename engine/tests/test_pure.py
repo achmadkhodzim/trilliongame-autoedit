@@ -203,3 +203,41 @@ def test_zoom_ease_starts_unzoomed_and_lands_on_the_zoom_crop():
     assert abs(ax * (1 - 1 / 1.12) - (crop["x"] - base["x"]) / base["w"] * iw) < 0.1
     # old EDLs without base_crop keep the punch-in
     assert "zoompan" not in video_chain(seg, None, 1080, 1920, 30)
+
+
+def test_shopee_affiliate_short_link(monkeypatch):
+    import autoeditaff.shopee as sh
+
+    class R:
+        url = "https://shopee.co.id/opaanlp/62579622/28240256107?__mobile__=1&gads_t_sig=x"
+
+    seen = []
+    monkeypatch.setattr(sh.httpx, "head", lambda u, **k: seen.append(u) or R())
+    c = sh.parse_link("https://s.shopee.co.id/8VB0yFSaMC")
+    assert seen == ["https://s.shopee.co.id/8VB0yFSaMC"]  # s.shopee.* is followed
+    assert c["format"] == "product" and c["shop_id"] == "62579622"
+    assert c["item_id"] == "28240256107" and c["slug_name"] is None
+
+
+def test_link_without_product_is_an_error(monkeypatch, tmp_path):
+    import pytest
+
+    from autoeditaff import catalog, shopee
+    monkeypatch.setenv("MEDIA_ROOT", str(tmp_path))
+    monkeypatch.setattr(shopee, "fetch_product", lambda *a, **k: {
+        "item_id": None, "name": None, "title": None, "url": "u", "ref_photo": None, "note": None})
+    with pytest.raises(ValueError, match="no Shopee product"):
+        catalog.add_from_link("https://shopee.co.id/some-shop-page", {})
+    assert not (catalog.catalog_dir() / "manual.json").exists()
+
+
+def test_link_without_name_is_saved_under_its_item_id(monkeypatch, tmp_path):
+    from autoeditaff import catalog, shopee
+    monkeypatch.setenv("MEDIA_ROOT", str(tmp_path))
+    monkeypatch.setattr(shopee, "fetch_product", lambda *a, **k: {
+        "item_id": "28240256107", "name": None, "title": None, "url": "u", "ref_photo": None,
+        "note": None})
+    e = catalog.add_from_link("https://s.shopee.co.id/8VB0yFSaMC", {})
+    assert e["id"] == "28240256107" and not e["name"] and e["incomplete"] is True
+    assert e["url"] == "https://s.shopee.co.id/8VB0yFSaMC"  # the affiliate link is kept
+    assert "name" in e["note"] and "photo" in e["note"]

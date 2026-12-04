@@ -78,7 +78,10 @@ export interface Product {
   url?: string
   note?: string | null
   has_photo: boolean
+  incomplete?: boolean
 }
+
+export interface ProductImport { url: string; state: 'waiting' | 'adding' | 'added' | 'failed'; id: string | null; name: string | null; incomplete: boolean; error: string | null; queued: number }
 
 export type Dict = { [k: string]: any } // eslint-disable-line @typescript-eslint/no-explicit-any
 

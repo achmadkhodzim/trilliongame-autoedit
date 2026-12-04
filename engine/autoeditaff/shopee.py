@@ -4,6 +4,8 @@ Link formats handled:
   1. slug:    https://shopee.co.id/<Product-Title-Slug>-i.<shopid>.<itemid>?...&image_ids=<id>
   2. product: https://shopee.co.id/product/<shopid>/<itemid>?...
   3. short:   https://id.shp.ee/xxxx, https://shope.ee/xxxx (redirect to 1 or 2)
+  4. affiliate short: https://s.shopee.co.id/xxxx -> /opaanlp/<shopid>/<itemid> (no name,
+     no image_ids: the product is saved by id and the user adds name + photo)
 
 The name comes from the slug (format 1). The photo comes from the link's `image_ids`
 parameter, served by Shopee's public image CDN. Format 2 has no slug, so the name must be
@@ -22,7 +24,7 @@ import httpx
 
 IMG_CDN = "https://down-id.img.susercontent.com/file/{}"
 _SLUG = re.compile(r"/(?P<slug>[^/]+)-i\.(?P<shop>\d+)\.(?P<item>\d+)")
-_PRODUCT = re.compile(r"/product/(?P<shop>\d+)/(?P<item>\d+)")
+_PRODUCT = re.compile(r"/(?:product|opaanlp)/(?P<shop>\d+)/(?P<item>\d+)")
 _SHORT_HOSTS = ("shp.ee", "shope.ee")
 
 
@@ -31,9 +33,14 @@ def is_shopee(url: str) -> bool:
     return "shopee." in host or host.endswith(_SHORT_HOSTS)
 
 
+def is_affiliate_short(url: str) -> bool:
+    """s.shopee.co.id links: the affiliate link to keep, though it carries no product info."""
+    return urlparse(url.strip()).netloc.lower().startswith("s.shopee.")
+
+
 def resolve_short(url: str) -> str:
     host = urlparse(url).netloc.lower()
-    if not host.endswith(_SHORT_HOSTS):
+    if not (host.endswith(_SHORT_HOSTS) or is_affiliate_short(url)):
         return url
     r = httpx.head(url, follow_redirects=True, timeout=20)
     return str(r.url)

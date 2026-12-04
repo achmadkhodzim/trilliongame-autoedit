@@ -22,7 +22,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import db, notify, worker
+from . import db, imports, notify, worker
 from . import products as prod
 from . import templates as tpl
 from .config import (
@@ -145,19 +145,49 @@ class CoverEdit(BaseModel):
     reset: bool = False
 
 
-def _resolve_product(s: str) -> tuple[str | None, str]:
+NO_NAME = ("This link has no product name or photo (Shopee only shows them when logged in). "
+           "Add them on the Products page, or leave the product empty in New edit: the edit "
+           "then asks for the link and fills in name and photo from the video.")
+
+
+def _has_photo(p: dict[str, Any]) -> bool:
+    return bool(p.get("ref_photo") and Path(p["ref_photo"]).exists())
+
+
+def _resolve_product(s: str, fill_name: str | None = None,
+                     fill_photo: Path | None = None) -> tuple[str | None, str]:
+    """(catalog id, name) for a catalog id or Shopee link; (None, text) for a plain name.
+    A product whose link carries no name/photo (affiliate short links) gets `fill_name` /
+    `fill_photo` (what the job heard and saw) when given."""
     s = s.strip()
-    if p := prod.get(s):
-        return p["id"], p["name"]
-    if _is_link(s):
+    p = prod.get(s)
+    if not p and _is_link(s):
         try:
             p = worker.run_engine_sync(["product", s])
         except Exception as e:  # noqa: BLE001
-            raise HTTPException(400, f"could not read product link: {e}") from e
-        if not p.get("name"):
-            raise HTTPException(400, "link has no product name; add it on the Products page")
-        return p["id"], p["name"]
-    return None, s  # plain product name
+            msg = str(e).strip().splitlines()[-1] if str(e).strip() else "failed"
+            msg = re.sub(r"^\w+(Error|Exception): ", "", msg)
+            raise HTTPException(400, f"could not read product link: {msg}") from e
+        p = prod.get(p["id"]) or p
+    if not p:
+        return None, s  # plain product name
+    changed = False
+    if not p.get("name") and fill_name and fill_name.strip():
+        p["name"] = fill_name.strip()
+        changed = True
+    if not _has_photo(p) and fill_photo and fill_photo.exists():
+        dest = products_dir() / f"ref_{p['id']}_{int(time.time())}.jpg"
+        shutil.copyfile(fill_photo, dest)
+        p["ref_photo"] = str(dest)
+        changed = True
+    if changed:
+        p["incomplete"] = not p.get("name") or not _has_photo(p)
+        if not p["incomplete"]:
+            p["note"] = None
+        prod.save(p)
+    if not p.get("name"):
+        raise HTTPException(400, NO_NAME)
+    return p["id"], p["name"]
 
 
 _stats_cache: dict[str, tuple[float, dict[str, Any] | None]] = {}
@@ -415,7 +445,9 @@ def set_job_product(jid: str, body: JobProduct) -> dict[str, Any]:
     j = _job_or_404(jid)
     if j["status"] in ("running", "queued"):
         raise HTTPException(409, "job is running or queued")
-    pid, name = _resolve_product(body.product)
+    guess = ((j.get("match_info") or {}).get("guess") or {}).get("name")
+    pid, name = _resolve_product(body.product, fill_name=guess,
+                                 fill_photo=work_dir() / jid / "product_seen.jpg")
     if not pid:
         raise HTTPException(400, "paste a Shopee product link")
     p = prod.get(pid) or {}
@@ -541,10 +573,31 @@ def list_products() -> list[dict[str, Any]]:
     out = []
     for p in prod.list_products():
         p = dict(p)
-        p["has_photo"] = bool(p.get("ref_photo") and Path(p["ref_photo"]).exists())
+        p["has_photo"] = _has_photo(p)
+        p["incomplete"] = not p.get("name") or not p["has_photo"]
         p.pop("ref_photo", None)
         out.append(p)
     return out
+
+
+class ProductImport(BaseModel):
+    urls: list[str]
+
+
+@app.get("/api/product-imports")
+def product_imports() -> list[dict[str, Any]]:
+    return imports.items()
+
+
+@app.post("/api/product-imports")
+def add_product_imports(body: ProductImport) -> list[dict[str, Any]]:
+    """Queue Shopee links; they are added one by one in the background."""
+    return imports.add(body.urls)
+
+
+@app.delete("/api/product-imports")
+def clear_product_imports() -> list[dict[str, Any]]:
+    return imports.clear()
 
 
 @app.post("/api/products")

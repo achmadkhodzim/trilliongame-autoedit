@@ -26,12 +26,14 @@ def catalog_dir() -> Path:
 def add_from_link(url: str, llm_cfg: dict[str, Any], name: str | None = None,
                   ref: Path | None = None) -> dict[str, Any]:
     info = shopee.fetch_product(url, catalog_dir(), llm_cfg)
-    key = info["item_id"] or "manual"
+    if not info.get("item_id"):
+        raise ValueError(f"no Shopee product found in this link: {url}")
+    key = info["item_id"]
     entry = {
         "id": key,
         "name": name or info["name"],
         "title": info["title"],
-        "url": info["url"],
+        "url": url.strip() if shopee.is_affiliate_short(url) else info["url"],
         "ref_photo": str(ref.resolve()) if ref else info["ref_photo"],
         "note": info["note"],
     }
@@ -47,7 +49,11 @@ def add_from_link(url: str, llm_cfg: dict[str, Any], name: str | None = None,
             entry["name"] = prev["name"]
         if prev.get("ref_photo") and not ref and Path(prev["ref_photo"]).exists():
             entry["ref_photo"] = prev["ref_photo"]
-    if not entry.get("cover_title"):
+    entry["incomplete"] = not entry.get("name") or not entry.get("ref_photo")
+    if entry["incomplete"] and not info.get("slug_name"):
+        entry["note"] = ("This kind of link has no product name or photo in it. Add a name "
+                         "and a photo here (or paste the long link from the product page).")
+    if not entry.get("cover_title") and entry.get("name"):
         from . import titles
 
         sug = titles.suggest(entry["name"], entry.get("title") or "", llm_cfg)

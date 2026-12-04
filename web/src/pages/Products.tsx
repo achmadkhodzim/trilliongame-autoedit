@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Camera, CheckCircle2, CircleDashed, ExternalLink, LayoutGrid, List, Loader2, Package, Pencil, Plus, RotateCcw, Sparkles, Trash2, XCircle } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { Camera, CheckCircle2, CircleAlert, CircleDashed, ExternalLink, LayoutGrid, List, Loader2, Package, Pencil, Plus, RotateCcw, Sparkles, Trash2, XCircle } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Empty, Page, PageHeader, Thumb } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { api, upload, type Product } from '@/lib/api'
+import { Progress } from '@/components/ui/progress'
+import { api, upload, type Product, type ProductImport } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 /** Every http(s) link in pasted text, in order, without duplicates. */
@@ -16,7 +17,7 @@ function parseLinks(text: string): string[] {
   return [...new Set(found.map((u) => u.replace(/[),.;]+$/, '')))]
 }
 
-interface AddRow { url: string; state: 'waiting' | 'adding' | 'added' | 'failed'; name?: string; error?: string }
+const label = (p: Product) => p.name || `Unnamed product ${p.id}`
 
 export default function Products() {
   const qc = useQueryClient()
@@ -24,9 +25,18 @@ export default function Products() {
     queryKey: ['products'],
     queryFn: () => api.get<Product[]>('/api/products'),
   })
+  // Links are added on the server one by one; this list survives leaving the page.
+  const imp = useQuery({
+    queryKey: ['product-imports'],
+    queryFn: () => api.get<ProductImport[]>('/api/product-imports'),
+    refetchInterval: (q) => ((q.state.data || []).some((x) => x.state === 'waiting' || x.state === 'adding') ? 1500 : false),
+  })
+  const rows = imp.data || []
+  const nAdded = rows.filter((x) => x.state === 'added').length
+  useEffect(() => {
+    if (nAdded) qc.invalidateQueries({ queryKey: ['products'] })
+  }, [nAdded, qc])
   const [text, setText] = useState('')
-  const [name, setName] = useState('')
-  const [rows, setRows] = useState<AddRow[]>([])
   const [view, setViewState] = useState<'grid' | 'list'>(() => (localStorage.getItem('products.view') === 'list' ? 'list' : 'grid'))
   const setView = (v: 'grid' | 'list') => {
     localStorage.setItem('products.view', v)
@@ -34,31 +44,16 @@ export default function Products() {
   }
   const links = parseLinks(text)
   const busy = rows.some((x) => x.state === 'waiting' || x.state === 'adding')
-
-  // One at a time: each link is fetched and named by the engine (and the LLM).
-  const addAll = async (urls: string[], one?: string) => {
-    setRows((prev) => [...prev.filter((x) => !urls.includes(x.url)), ...urls.map((url) => ({ url, state: 'waiting' as const }))])
-    let ok = 0
-    for (const url of urls) {
-      setRows((prev) => prev.map((x) => (x.url === url ? { ...x, state: 'adding' } : x)))
-      try {
-        const res = await api.post<Product>('/api/products', { url, name: one || null })
-        ok++
-        setRows((prev) => prev.map((x) => (x.url === url ? { ...x, state: 'added', name: res.name } : x)))
-        qc.invalidateQueries({ queryKey: ['products'] })
-      } catch (e) {
-        setRows((prev) => prev.map((x) => (x.url === url ? { ...x, state: 'failed', error: (e as Error).message } : x)))
-      }
-    }
-    if (ok) toast.success(`Added ${ok} product${ok > 1 ? 's' : ''}`)
-    if (ok < urls.length) toast.error(`${urls.length - ok} link${urls.length - ok > 1 ? 's' : ''} failed`)
-  }
-  const start = () => {
-    const urls = links
-    addAll(urls, urls.length === 1 ? name.trim() : undefined)
-    setText('')
-    setName('')
-  }
+  const done = rows.filter((x) => x.state === 'added' || x.state === 'failed').length
+  const queue = useMutation({
+    mutationFn: (urls: string[]) => api.post<ProductImport[]>('/api/product-imports', { urls }),
+    onSuccess: (r) => qc.setQueryData(['product-imports'], r),
+    onError: (e) => toast.error((e as Error).message),
+  })
+  const clear = useMutation({
+    mutationFn: () => api.del<ProductImport[]>('/api/product-imports'),
+    onSuccess: (r) => qc.setQueryData(['product-imports'], r),
+  })
 
   return (
     <>
@@ -74,39 +69,61 @@ export default function Products() {
               className="max-h-48"
             />
             <div className="flex flex-wrap items-center gap-2">
-              {links.length === 1 && (
-                <Input placeholder="Short name (optional)" value={name} onChange={(e) => setName(e.target.value)} className="h-9 w-56" />
-              )}
               <span className="text-xs text-muted-foreground">
-                {links.length > 1 ? `${links.length} links found` : links.length === 1 ? '1 link' : text.trim() ? 'No link found in the text' : 'Name and photo are read from each link.'}
+                {links.length > 1 ? `${links.length} links found` : links.length === 1 ? '1 link' : text.trim() ? 'No link found in the text' : 'Name and photo are read from each link. You can leave this page while they are added.'}
               </span>
-              <Button className="ml-auto" disabled={!links.length || busy} onClick={start}>
-                {busy ? <Loader2 className="animate-spin" /> : <Plus />} {links.length > 1 ? `Add ${links.length} products` : 'Add'}
+              <Button
+                className="ml-auto"
+                disabled={!links.length || queue.isPending}
+                onClick={() => {
+                  queue.mutate(links)
+                  setText('')
+                }}
+              >
+                {queue.isPending ? <Loader2 className="animate-spin" /> : <Plus />} {links.length > 1 ? `Add ${links.length} products` : 'Add'}
               </Button>
             </div>
             {rows.length > 0 && (
-              <ul className="grid gap-1 rounded-md border p-2 text-xs">
-                {rows.map((x) => (
-                  <li key={x.url} className="flex items-center gap-2">
-                    {x.state === 'added' ? <CheckCircle2 className="size-3.5 shrink-0 text-ok" /> : x.state === 'failed' ? <XCircle className="size-3.5 shrink-0 text-bad" /> : x.state === 'adding' ? <Loader2 className="size-3.5 shrink-0 animate-spin text-run" /> : <CircleDashed className="size-3.5 shrink-0 text-muted-foreground" />}
-                    <span className={cn('min-w-0 flex-1 truncate', x.state === 'added' ? 'text-foreground' : 'text-muted-foreground')} title={x.error || x.url}>
-                      {x.state === 'added' ? x.name : x.state === 'failed' ? `${x.url} · ${x.error}` : x.url}
-                    </span>
-                    {x.state === 'failed' && !busy && (
-                      <button className="flex items-center gap-1 text-primary hover:underline" onClick={() => addAll([x.url])}>
-                        <RotateCcw className="size-3" /> Retry
-                      </button>
-                    )}
-                  </li>
-                ))}
-                {!busy && (
-                  <li>
-                    <button className="text-muted-foreground hover:text-foreground" onClick={() => setRows([])}>
+              <div className="grid gap-1.5 rounded-md border p-2 text-xs">
+                <div className="flex items-center gap-2">
+                  <span className="font-medium">{busy ? `Adding ${Math.min(done + 1, rows.length)} of ${rows.length}…` : `Added ${nAdded} of ${rows.length}`}</span>
+                  {!busy && (
+                    <button className="ml-auto text-muted-foreground hover:text-foreground" onClick={() => clear.mutate()}>
                       Clear
                     </button>
-                  </li>
-                )}
-              </ul>
+                  )}
+                </div>
+                {busy && <Progress value={(done / rows.length) * 100} className="h-1" />}
+                <ul className="grid max-h-60 gap-1 overflow-y-auto">
+                  {rows.map((x) => (
+                    <li key={x.url} className="flex items-center gap-2">
+                      {x.state === 'added' ? (
+                        x.incomplete ? <CircleAlert className="size-3.5 shrink-0 text-amber-400" /> : <CheckCircle2 className="size-3.5 shrink-0 text-ok" />
+                      ) : x.state === 'failed' ? (
+                        <XCircle className="size-3.5 shrink-0 text-bad" />
+                      ) : x.state === 'adding' ? (
+                        <Loader2 className="size-3.5 shrink-0 animate-spin text-run" />
+                      ) : (
+                        <CircleDashed className="size-3.5 shrink-0 text-muted-foreground" />
+                      )}
+                      <span className={cn('min-w-0 flex-1 truncate', x.state === 'added' ? 'text-foreground' : 'text-muted-foreground')} title={x.error || x.url}>
+                        {x.state === 'added'
+                          ? x.incomplete
+                            ? `${x.name || `Product ${x.id}`} · needs name and photo`
+                            : x.name
+                          : x.state === 'failed'
+                            ? `${x.url} · ${x.error}`
+                            : x.url}
+                      </span>
+                      {x.state === 'failed' && (
+                        <button className="flex items-center gap-1 text-primary hover:underline" onClick={() => queue.mutate([x.url])}>
+                          <RotateCcw className="size-3" /> Retry
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
           </CardContent>
         </Card>
@@ -151,7 +168,7 @@ export default function Products() {
 function useProduct(p: Product) {
   const qc = useQueryClient()
   const [edit, setEdit] = useState(false)
-  const [name, setName] = useState(p.name)
+  const [name, setName] = useState(p.name || '')
   const [ver, setVer] = useState(0)
   const fileRef = useRef<HTMLInputElement>(null)
   const refresh = () => qc.invalidateQueries({ queryKey: ['products'] })
@@ -226,7 +243,7 @@ function ProductCard({ p }: { p: Product }) {
           </div>
         ) : (
           <button className="flex items-start gap-1 text-left text-sm font-medium" onClick={() => setEdit(true)}>
-            <span className="line-clamp-2 flex-1">{p.name}</span>
+            <span className={cn('line-clamp-2 flex-1', !p.name && 'text-muted-foreground')}>{label(p)}</span>
             <Pencil className="mt-0.5 size-3 shrink-0 text-muted-foreground" />
           </button>
         )}
@@ -238,7 +255,7 @@ function ProductCard({ p }: { p: Product }) {
           <Input
             value={coverTitle}
             onChange={(e) => setCoverTitle(e.target.value)}
-            placeholder={p.name}
+            placeholder={p.name || 'Cover title'}
             maxLength={60}
             className="h-8"
             aria-label="Cover title"
@@ -269,7 +286,7 @@ function ProductCard({ p }: { p: Product }) {
             Re-render covers
           </Button>
         </div>
-        {p.note && <p className="text-xs text-amber-300">{p.note}</p>}
+        {p.incomplete && <p className="text-xs text-amber-300">{!p.name && !p.has_photo ? 'Needs a name and a photo' : !p.name ? 'Needs a name' : 'Needs a photo'}{p.note ? `. ${p.note}` : ''}</p>}
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           {p.url ? (
             <a href={p.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 hover:text-foreground">
@@ -280,7 +297,7 @@ function ProductCard({ p }: { p: Product }) {
           )}
           <button
             className="hover:text-bad"
-            onClick={() => confirm(`Remove ${p.name} from the library?`) && del.mutate()}
+            onClick={() => confirm(`Remove ${label(p)} from the library?`) && del.mutate()}
             aria-label="Delete"
           >
             <Trash2 className="size-4" />
@@ -307,15 +324,15 @@ function ProductRow({ p }: { p: Product }) {
           </div>
         ) : (
           <button className="flex max-w-full items-center gap-1 text-left text-sm font-medium" onClick={() => setEdit(true)} title="Rename">
-            <span className="truncate">{p.name}</span>
+            <span className={cn('truncate', !p.name && 'text-muted-foreground')}>{label(p)}</span>
             <Pencil className="size-3 shrink-0 text-muted-foreground" />
           </button>
         )}
-        <p className="truncate text-xs text-muted-foreground lg:hidden">Cover: {p.cover_title || p.name}</p>
-        {p.note && <p className="truncate text-xs text-amber-300">{p.note}</p>}
+        <p className="truncate text-xs text-muted-foreground lg:hidden">Cover: {p.cover_title || p.name || '–'}</p>
+        {p.incomplete && <p className="truncate text-xs text-amber-300" title={p.note || ''}>{!p.name && !p.has_photo ? 'Needs a name and a photo' : !p.name ? 'Needs a name' : 'Needs a photo'}</p>}
       </div>
       <div className="col-span-3 row-start-2 flex items-center gap-1 lg:col-span-1 lg:row-start-1 lg:col-start-3">
-        <Input value={coverTitle} onChange={(e) => setCoverTitle(e.target.value)} placeholder={p.name} maxLength={60} className="h-8" aria-label="Cover title" title="Cover title" />
+        <Input value={coverTitle} onChange={(e) => setCoverTitle(e.target.value)} placeholder={p.name || 'Cover title'} maxLength={60} className="h-8" aria-label="Cover title" title="Cover title" />
         <span className={cn('w-10 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground', len > 22 && 'text-amber-300')}>{len}/22</span>
         <Button size="icon" variant="ghost" className="size-8 shrink-0" title="Suggest a short title" disabled={suggest.isPending} onClick={() => suggest.mutate()}>
           {suggest.isPending ? <Loader2 className="animate-spin" /> : <Sparkles />}
@@ -333,7 +350,7 @@ function ProductRow({ p }: { p: Product }) {
             <ExternalLink className="size-4" />
           </a>
         )}
-        <button className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-bad" title="Delete" onClick={() => confirm(`Remove ${p.name} from the library?`) && del.mutate()}>
+        <button className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-bad" title="Delete" onClick={() => confirm(`Remove ${label(p)} from the library?`) && del.mutate()}>
           <Trash2 className="size-4" />
         </button>
       </div>
