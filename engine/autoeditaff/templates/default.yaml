@@ -92,6 +92,7 @@ zoom:
   amount: 1.12              # punch-in scale (GUESS: "light")
   every: 2                  # zoom every Nth kept segment (alternating jump-cut style)
   min_segment: 1.2          # only zoom segments at least this long
+  ramp: 0.4                 # seconds to ease into the zoom, like a pinch; 0 = instant punch-in
   follow_product: true      # center the punch-in on the product box when visible
   split_long: 5.0           # split kept pieces longer than this at a word gap, to add a punch-in
 

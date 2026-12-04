@@ -88,6 +88,7 @@ def build_edl(info: dict[str, Any], transcript: dict[str, Any], trim: dict[str, 
         b = box_near(products, s, e, thr)
         return ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) if b else None
 
+    ramp = float(zcfg.get("ramp", 0.0))  # seconds of eased zoom-in; 0 = instant punch-in
     segs: list[dict[str, Any]] = []
     t = 0.0
     chosen = hook.get("chosen") if hook else None
@@ -95,7 +96,8 @@ def build_edl(info: dict[str, Any], transcript: dict[str, Any], trim: dict[str, 
         s, e = chosen["start"], chosen["end"]
         z = zcfg["amount"] if zcfg["enabled"] else 1.0
         segs.append({"role": "hook", "src": [s, e], "out": [0.0, round(e - s, 3)], "zoom": z,
-                     "crop": zoom_crop(base, info, z, center_for(s, e))})
+                     "crop": zoom_crop(base, info, z, center_for(s, e)),
+                     "ramp": ramp if z > 1 else 0.0})
         t = e - s
         if tpl["hook"].get("flash"):
             t += FLASH
@@ -108,7 +110,8 @@ def build_edl(info: dict[str, Any], transcript: dict[str, Any], trim: dict[str, 
                 z = zcfg["amount"]
         segs.append({"role": "main", "src": [round(s, 3), round(e, 3)],
                      "out": [round(t, 3), round(t + e - s, 3)], "zoom": z,
-                     "crop": zoom_crop(base, info, z, center_for(s, e) if z > 1 else None)})
+                     "crop": zoom_crop(base, info, z, center_for(s, e) if z > 1 else None),
+                     "ramp": ramp if z > 1 else 0.0})
         t += e - s
     main_end = t
     cta = tpl["cta"]

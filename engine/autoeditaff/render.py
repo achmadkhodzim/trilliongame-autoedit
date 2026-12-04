@@ -18,6 +18,34 @@ def _rel(path: str | Path, start: Path) -> str:
         return str(Path(path).resolve()).replace("\\", "/").replace(":", "\\:")
 
 
+SS = 2  # supersampling for the eased zoom: zoompan moves in whole input pixels
+
+
+def video_chain(seg: dict[str, Any], base: dict[str, int] | None, W: int, H: int,
+                fps: float) -> str:
+    """Crop + scale filters for one segment (after the HDR prefix, before trim).
+
+    A zoomed segment with `ramp` > 0 eases into its zoom like a pinch: it starts on the
+    unzoomed frame and zooms toward the target crop with an ease-out curve, keeping the
+    pinch point (the fixed point between the two crops) still on screen. Without a ramp
+    (or an old EDL without base_crop) the zoomed crop is shown from the first frame."""
+    c = seg["crop"]
+    z, ramp = float(seg.get("zoom", 1.0)), float(seg.get("ramp", 0.0))
+    if z <= 1.0001 or ramp <= 0 or not base:
+        return (f"crop={c['w']}:{c['h']}:{c['x']}:{c['y']},"
+                f"scale={W}:{H}:flags=lanczos,setsar=1,fps={fps}")
+    iw, ih = W * SS, H * SS
+    k = 1 - 1 / z  # x = anchor * (1 - 1/zoom) reaches the target crop at zoom = z
+    ax = (c["x"] - base["x"]) / base["w"] * iw / k
+    ay = (c["y"] - base["y"]) / base["h"] * ih / k
+    n = max(1.0, ramp * fps)
+    zoom = f"1+{z - 1:.4f}*(1-pow(1-min(on/{n:.2f},1),3))"
+    return (f"crop={base['w']}:{base['h']}:{base['x']}:{base['y']},"
+            f"scale={iw}:{ih}:flags=lanczos,setsar=1,fps={fps},"
+            f"zoompan=z='{zoom}':x='{ax:.2f}*(1-1/zoom)':y='{ay:.2f}*(1-1/zoom)'"
+            f":d=1:s={W}x{H}:fps={fps}")
+
+
 def build_command(edl: dict[str, Any], tpl: dict[str, Any], workdir: Path,
                   out_path: Path) -> tuple[list[str], str]:
     out = tpl["output"]
@@ -33,10 +61,8 @@ def build_command(edl: dict[str, Any], tpl: dict[str, Any], workdir: Path,
         s, e = seg["src"]
         d = round(e - s, 3)
         args += ["-ss", f"{s:.3f}", "-t", f"{d:.3f}", "-i", src]
-        c = seg["crop"]
-        f.append(f"[{i}:v]{hdr}crop={c['w']}:{c['h']}:{c['x']}:{c['y']},"
-                 f"scale={W}:{H}:flags=lanczos,setsar=1,fps={fps},format=yuv420p,"
-                 f"trim=duration={d},setpts=PTS-STARTPTS[v{n}]")
+        f.append(f"[{i}:v]{hdr}{video_chain(seg, edl.get('base_crop'), W, H, fps)},"
+                 f"format=yuv420p,trim=duration={d},setpts=PTS-STARTPTS[v{n}]")
         fo = max(0.0, d - 0.015)
         if has_audio:
             f.append(f"[{i}:a]aformat=sample_rates=48000:channel_layouts=stereo,"

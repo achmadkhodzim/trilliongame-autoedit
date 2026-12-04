@@ -141,10 +141,11 @@ export default function Templates() {
           </Section>
     ) },
     { key: 'zoom', label: 'Zoom', on: get('zoom.enabled'), node: (
-          <Section title="Zoom punch-ins" desc="Light zoom on alternate cuts, centered on the product" on={get('zoom.enabled')} onToggle={(v) => set('zoom.enabled', v)}>
+          <Section title="Zoom" desc="Light zoom on alternate cuts, eased in like a pinch, centered on the product" on={get('zoom.enabled')} onToggle={(v) => set('zoom.enabled', v)}>
             <div className="grid gap-4 @md:grid-cols-2">
               <Num label="Strength" path="zoom.amount" min={1} max={1.35} step={0.01} get={get} set={set} fmt={(v) => `${Math.round((v - 1) * 100)}%`} />
               <Num label="Zoom every Nth cut" path="zoom.every" min={1} max={4} step={1} get={get} set={set} />
+              <Num label="Zoom-in speed" path="zoom.ramp" min={0} max={1} step={0.05} get={get} set={set} fmt={(v) => (v > 0 ? `eases in over ${v} s` : 'instant punch-in')} />
               <Toggle label="Follow product" path="zoom.follow_product" get={get} set={set} />
             </div>
           </Section>
@@ -464,6 +465,7 @@ function Preview({ t, bg, cover, mode, onMode, cta, onCta, zoom, width }: { t: D
   const z = t.zoom || {}
   const every = Math.max(1, Number(z.every ?? 2))
   const amount = Number(z.amount ?? 1.12)
+  const ramp = Number(z.ramp ?? 0)
   const nCuts = Math.max(4, every * 2)
   const [cut, setCut] = useState(0)
   const [hold, setHold] = useState(false)
@@ -475,15 +477,34 @@ function Preview({ t, bg, cover, mode, onMode, cta, onCta, zoom, width }: { t: D
     }
     setCut(every - 1) // show a zoomed cut while the sliders move
     setHold(true)
-    const id = setTimeout(() => setHold(false), 1500)
+    const id = setTimeout(() => setHold(false), 2000)
     return () => clearTimeout(id)
-  }, [amount, every])
+  }, [amount, every, ramp])
   useEffect(() => {
     if (!zoom || hold) return
     const id = setInterval(() => setCut((k) => (k + 1) % nCuts), 1000)
     return () => clearInterval(id)
   }, [zoom, hold, nCuts])
   const zoomed = !!zoom && z.enabled && (cut + 1) % every === 0
+  // each zoomed cut starts unzoomed and eases in (ease-out cubic), like the render;
+  // slider moves replay it once they settle
+  const [scale, setScale] = useState(1)
+  const [easing, setEasing] = useState(false)
+  const [replay, setReplay] = useState(0)
+  useEffect(() => {
+    const id = setTimeout(() => setReplay((k) => k + 1), 250)
+    return () => clearTimeout(id)
+  }, [amount, ramp])
+  useEffect(() => {
+    setEasing(false)
+    setScale(1)
+    if (!zoomed) return
+    const id = setTimeout(() => {
+      setEasing(ramp > 0)
+      setScale(amount)
+    }, 40)
+    return () => clearTimeout(id)
+  }, [zoomed, cut, replay])
   const stroke = Math.max(0, c.outline * s * 1.4)
   const textStyle = {
     fontFamily: `"${c.font}", Arial Black, sans-serif`,
@@ -518,10 +539,10 @@ function Preview({ t, bg, cover, mode, onMode, cta, onCta, zoom, width }: { t: D
     <div className="mx-auto grid gap-2" style={{ width: Math.max(W, 220) }}>
       {tabs}
       <div className="relative mx-auto overflow-hidden rounded-2xl border bg-gradient-to-b from-zinc-700 to-zinc-900" style={{ width: W, height: W * (16 / 9) }}>
-        {bg && <img src={bg} className="absolute inset-0 size-full object-cover" style={{ transform: `scale(${zoomed ? amount : 1})`, transformOrigin: '50% 45%' }} alt="" />}
+        {bg && <img src={bg} className="absolute inset-0 size-full object-cover" style={{ transform: `scale(${scale})`, transformOrigin: '50% 45%', transition: easing ? `transform ${ramp}s cubic-bezier(0.33, 1, 0.68, 1)` : 'none' }} alt="" />}
         {zoom && (
           <span className="absolute left-2 top-[10%] z-10 rounded bg-black/70 px-1.5 py-0.5 text-[10px] text-white">
-            Cut {cut + 1} · {zoomed ? `zoom +${Math.round((amount - 1) * 100)}%` : 'no zoom'}
+            Cut {cut + 1} · {zoomed ? `zoom +${Math.round((amount - 1) * 100)}%${ramp > 0 ? ` · ${ramp}s ease` : ''}` : 'no zoom'}
           </span>
         )}
         {zones && !cta && (

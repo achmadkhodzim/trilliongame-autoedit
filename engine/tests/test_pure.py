@@ -185,3 +185,21 @@ def test_openai_provider_sends_schema_and_reads_json(monkeypatch):
 
     with pytest.raises(llm.LLMError, match="no API key"):
         llm.chat_json(cfg, "sys", "user", {"type": "object"})
+
+
+def test_zoom_ease_starts_unzoomed_and_lands_on_the_zoom_crop():
+    from autoeditaff.render import video_chain
+    base = {"x": 420, "y": 0, "w": 1080, "h": 1920}
+    crop = {"x": 478, "y": 92, "w": 964, "h": 1714}
+    seg = {"zoom": 1.12, "ramp": 0.4, "crop": crop}
+    instant = video_chain({**seg, "ramp": 0.0}, base, 1080, 1920, 30)
+    assert instant.startswith("crop=964:1714:478:92,") and "zoompan" not in instant
+    eased = video_chain(seg, base, 1080, 1920, 30)
+    assert eased.startswith("crop=1080:1920:420:0,") and "zoompan=" in eased
+    assert "min(on/12.00,1)" in eased  # 0.4 s at 30 fps
+    # at full zoom the pinch anchor puts the window exactly on the zoom crop
+    ax = float(eased.split("x='")[1].split("*")[0])
+    iw = 1080 * 2
+    assert abs(ax * (1 - 1 / 1.12) - (crop["x"] - base["x"]) / base["w"] * iw) < 0.1
+    # old EDLs without base_crop keep the punch-in
+    assert "zoompan" not in video_chain(seg, None, 1080, 1920, 30)
