@@ -44,11 +44,18 @@ def group_words(words: list[dict[str, Any]], max_words: int, max_chars: int) -> 
     return groups
 
 
+def caption_center_y(height: int, y: float, size: float, outline: float) -> int:
+    """Caption line centre for position y in 0..1: 0 puts the text flush with the top
+    edge, 1 flush with the bottom edge (the one-line block never leaves the frame)."""
+    half = size * 0.65 + outline
+    return round(half + min(1.0, max(0.0, y)) * (height - 2 * half))
+
+
 def build_ass(words: list[dict[str, Any]], edl: dict[str, Any], cfg: dict[str, Any],
               cta: dict[str, Any], product: str) -> str:
     W, H = edl["output"]["width"], edl["output"]["height"]
     c = cfg
-    y = int(H * c["y"])
+    y = caption_center_y(H, c["y"], c["size"], c["outline"])
     emph = {e.lower() for e in c["emphasis_words"]}
     emph |= {t.lower() for t in re.findall(r"\w+", product) if len(t) > 2}
 

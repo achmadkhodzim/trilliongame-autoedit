@@ -118,3 +118,12 @@ def test_hook_candidate_keeps_drawn_out_last_word():
     lv = _levels([(18.4, 21.6), (24.39, 24.7)], 26.0)
     ends = [c["end"] for c in candidates(t, cfg, levels=lv) if c["text"].endswith("aja.")]
     assert ends and min(ends) >= 21.6
+
+
+def test_caption_y_reaches_edges_without_leaving_frame():
+    from autoeditaff.captions import caption_center_y
+
+    half = 78 * 0.65 + 5
+    assert caption_center_y(1920, 0.0, 78, 5) == round(half)  # flush top
+    assert caption_center_y(1920, 1.0, 78, 5) == round(1920 - half)  # flush bottom
+    assert caption_center_y(1920, 0.5, 78, 5) == 960

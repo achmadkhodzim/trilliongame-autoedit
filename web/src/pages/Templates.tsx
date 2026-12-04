@@ -160,7 +160,7 @@ export default function Templates() {
                 <FontSelect value={get('captions.font')} fonts={fonts.data || []} onChange={(v) => set('captions.font', v)} onUploaded={() => qc.invalidateQueries({ queryKey: ['fonts'] })} />
               </Field>
               <Num label="Size" path="captions.size" min={40} max={140} step={2} get={get} set={set} />
-              <Num label="Position (height)" path="captions.y" min={0.3} max={0.85} step={0.01} get={get} set={set} fmt={(v) => `${Math.round(v * 100)}%`} />
+              <Num label="Position (height)" path="captions.y" min={0} max={1} step={0.01} get={get} set={set} fmt={(v) => `${Math.round(v * 100)}%`} />
               <Num label="Side margin" path="captions.side_margin" min={0} max={250} step={5} get={get} set={set} fmt={(v) => `${v}px`} />
               <Num label="Words per line" path="captions.max_words" min={1} max={6} step={1} get={get} set={set} />
               <Num label="Outline" path="captions.outline" min={0} max={12} step={1} get={get} set={set} />
@@ -450,7 +450,7 @@ function Preview({ t, bg, cover, mode, onMode }: { t: Dict; bg: string | null; c
           c.enabled && (
             <div
               className="absolute flex flex-wrap justify-center gap-x-[0.25em] text-center"
-              style={{ top: `${c.y * 100}%`, left: c.side_margin * s, right: c.side_margin * s, transform: 'translateY(-50%)', ...textStyle }}
+              style={{ top: (c.size * 0.65 + c.outline + c.y * (1920 - 2 * (c.size * 0.65 + c.outline))) * s, left: c.side_margin * s, right: c.side_margin * s, transform: 'translateY(-50%)', ...textStyle }}
             >
               {words.map((w, i) => (
                 <span
