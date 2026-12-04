@@ -202,3 +202,31 @@ def test_rule_drops_connector_plus_fragment_without_the_llm():
     r = review_cut(HEARD, _edl(RANGES), SRC, "HEURA", {"max_remove_sec": 6.0}, None)
     assert [i["heard"] for i in r["llm_issues"]] == ["Kalau yang spray-nya"]
     assert r["drops"] == [[1.8, 2.1], [5.0, 5.85]]
+
+
+def test_lone_connector_before_a_cut_is_not_evidence():
+    # human reference for IMG_6167 keeps "lebih smooth dan | way back home" and
+    # "kayak | cewek-cewek": a connector before a cut is fine when the next piece goes on
+    src = _tr([("smooth", 1.0, 1.4), ("dan", 1.4, 1.6), ("way", 5.0, 5.2), ("back", 5.2, 5.4),
+               ("home", 5.4, 5.6), ("ini", 5.6, 5.8)])
+    ranges = [(0.9, 1.7), (4.9, 5.9)]
+    heard = _tr([("smooth", 0.1, 0.5), ("dan", 0.5, 0.7), ("way", 0.9, 1.1),
+                 ("back", 1.1, 1.3), ("home", 1.3, 1.5), ("ini", 1.5, 1.7)])
+    m = map_heard(all_words(heard), ranges)
+    ev = evidence(m, len(ranges), intended_words(src, ranges))
+    iss = [{"kind": "dangling", "words": [1], "text": "dan", "reason": "terputus"}]
+    ok, bad = vet_issues(iss, m, near_cuts(m, len(ranges)), None, 6.0, ev=ev)
+    assert not ok and bad[0]["rejected"].startswith("no evidence")
+
+
+def test_split_fix_never_reopens_a_dropped_word():
+    # "sekali | jadi(dropped stutter) | jadi kesannya": heard "sekali" across the cut; keeping
+    # the whole pause would bring the dropped "jadi" back
+    src = _tr([("sekali", 1.0, 1.4), ("jadi", 1.4, 1.8), ("jadi", 1.8, 2.2),
+               ("kesannya", 2.2, 2.8)])
+    ranges = [(0.9, 1.4), (1.8, 2.9)]
+    heard = _tr([("seka", 0.1, 0.45), ("-li", 0.45, 0.55), ("jadi", 0.6, 0.9),
+                 ("kesannya", 0.9, 1.5)])
+    m = map_heard(all_words(heard), ranges)
+    iss = edge_checks(m, intended_words(src, ranges), ranges, src_words=all_words(src))
+    assert all(i["keep"] is None for i in iss)

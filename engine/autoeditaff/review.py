@@ -149,9 +149,11 @@ def quiet_point(t: float, levels: list[float], hop: float, silence_db: float,
 
 def edge_checks(mapped: list[dict[str, Any]], intended: list[dict[str, Any]],
                 ranges: list[Interval], levels: list[float] | None = None, hop: float = 0.05,
-                silence_db: float = -35.0, max_move: float = 0.3) -> list[dict[str, Any]]:
+                silence_db: float = -35.0, max_move: float = 0.3,
+                src_words: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     """Clipped / missing / split kept words at each cut, each with the edge move that fixes
-    it (`keep`: a source range to force back in), or none when no quiet point is near."""
+    it (`keep`: a source range to force back in), or none when no quiet point is near.
+    src_words: all source words; a fix never re-opens a word the plan dropped on purpose."""
     issues: list[dict[str, Any]] = []
     for k in range(len(ranges) - 1):
         for side, seg in (("end", k), ("start", k + 1)):
@@ -182,7 +184,15 @@ def edge_checks(mapped: list[dict[str, Any]], intended: list[dict[str, Any]],
                          keep=None)
             if issue["kind"] == "split":
                 gap = (ranges[k][1], ranges[k + 1][0])
-                if gap[1] - gap[0] <= 1.0:
+                # a stutter / retake word inside the pause stays cut ("sekali | jadi | jadi")
+                inside = [x for x in src_words or []
+                          if gap[0] < (x["s"] + x["e"]) / 2 < gap[1]]
+                if inside:
+                    hi = min(x["s"] for x in inside)
+                    gap = (gap[0], hi) if hi - gap[0] > 0.01 else (gap[0], gap[0])
+                if gap[1] - gap[0] <= 0.01:
+                    issue["fix"] = "none: the pause holds a word the plan dropped"
+                elif gap[1] - gap[0] <= 1.0:
                     issue["keep"] = [round(gap[0], 3), round(gap[1], 3)]
                     issue["fix"] = "keep the pause inside the word"
                 else:
@@ -387,10 +397,12 @@ def vet_issues(issues: list[dict[str, Any]], mapped: list[dict[str, Any]],
             continue
         if ev is not None:
             keep_idx = []
+            with_frag = any(ev.get(i) == "fragment" for i in idx)
             for i in idx:
                 prev_frag = (i - 1 in keep_idx and ev.get(i - 1) == "fragment"
                              and mapped[i]["seg"] != mapped[i - 1]["seg"])
-                if (ev.get(i) in ("hanging", "fragment") or item["kind"] == "repeat"
+                hanging = ev.get(i) == "hanging" and with_frag
+                if (hanging or ev.get(i) == "fragment" or item["kind"] == "repeat"
                         or prev_frag):
                     keep_idx.append(i)
             if not keep_idx:
@@ -457,7 +469,7 @@ def review_cut(heard_transcript: dict[str, Any], edl: dict[str, Any],
     intended = intended_words(transcript, ranges)
     near = near_cuts(mapped, len(ranges), cfg.get("near_words", 2))
     edges = edge_checks(mapped, intended, ranges, levels, hop, silence_db,
-                        cfg.get("max_extend", 0.3))
+                        cfg.get("max_extend", 0.3), all_words(transcript))
     note = None
     ev = evidence(mapped, len(ranges), intended)
     raw: list[dict[str, Any]] = []

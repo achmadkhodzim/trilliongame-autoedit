@@ -86,6 +86,14 @@ def restarts(words: list[dict[str, Any]], window: int = 10, min_p: float = 0.3,
                     break  # a finished sentence in between: new sentence, not a restart
                 if taken.intersection(span):
                     break
+                # "kalian bisa sniff aja dari / kalian bisa cium aja dari": the second try goes
+                # on like the first. A phrase said again ("beli dari sekarang mumpung ... aku
+                # amankan dari sekarang") goes on differently: not a restart.
+                after1 = set(norm[i + 2:min(j, i + 5)])
+                after2 = set(norm[j + 2:j + 5])
+                mumbled_span = min(words[k].get("p", 1.0) for k in span) < min_p
+                if len(span) > 4 and not (after1 & after2) and not mumbled_span:
+                    continue  # a short span ("kalian bisa sniff") is a restart anyway
                 r: dict[str, Any] = {"i0": i, "i1": j - 1, "kind": "restart"}
                 if j + 2 < len(words):
                     mumbled = min(words[k].get("p", 1.0) for k in (j, j + 1)) < min_p
@@ -286,12 +294,15 @@ def plan_retakes(transcript: dict[str, Any], product: str, llm_cfg: dict[str, An
 def cut_intervals(plan: dict[str, Any], transcript: dict[str, Any]) -> list[tuple[float, float]]:
     """Source time ranges to remove. Edges sit halfway into the neighbouring gaps."""
     words = all_words(transcript)
-    idx: set[int] = {s["i"] for s in plan["stutters"]}
+    idx: set[int] = set()
     for r in plan.get("restarts", []):
         idx |= set(range(r["i0"], r["i1"] + 1))
     for d in plan["drops"]:
         idx |= {i for i, w in enumerate(words) if w["s"] >= d["start"] - 1e-3
                 and w["e"] <= d["end"] + 1e-3}
+    # a repeat drops its earlier copy only when the later copy stays ("lain. | lain dan":
+    # the second "lain" goes with its clause, so the first one must stay)
+    idx |= {s["i"] for s in plan["stutters"] if s["i"] + 1 not in idx}
     out = []
     for i in sorted(idx):
         s = words[i]["s"]

@@ -104,3 +104,22 @@ def test_finished_sentence_is_not_a_retake_of_a_shorter_scrap():
 
     spec = _spec("besok-besok mau beli yang lain.", 27.8) + _spec("lain dan", 30.6)
     assert retake_hints(clauses(_w(spec))) == []
+
+
+def test_repeat_keeps_the_earlier_copy_when_the_later_one_is_cut():
+    # IMG_6167 0:26 "mau beli yang lain. lain dan | ini dia": the clause "lain dan" is cut,
+    # so the stutter rule must not also cut the first "lain." (the cut said "yang | dan")
+    words = _w(_spec("mau beli yang lain.", 29.0) + _spec("lain dan", 30.3)
+               + _spec("ini dia.", 37.4))
+    plan = {"stutters": [{"i": 3, "kind": "repeat", "text": "lain."}],
+            "drops": [{"start": 30.3, "end": 30.88}], "restarts": []}
+    cuts = cut_intervals(plan, _tr(words))
+    assert all(s >= 30.18 for s, _ in cuts)        # "lain." (29.9-30.18) stays
+
+
+def test_phrase_said_again_is_not_a_restart():
+    # IMG_6167 CTA: "mending beli dari sekarang mumpung lagi ada harga promo aku amankan dari
+    # sekarang" - human editor kept all of it
+    words = _w(_spec("mending beli dari sekarang mumpung lagi ada harga promo aku amankan "
+                     "dari sekarang", 132.9))
+    assert restarts(words) == []
