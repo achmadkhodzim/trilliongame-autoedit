@@ -33,6 +33,16 @@ graphify-out/
 *.srt
 *.pdf
 
+# Third-party skills (vendored; installed via skills-lock.json, not our code)
+.claude/skills/hyperframes/
+.claude/skills/hyperframes-cli/
+.claude/skills/hyperframes-registry/
+.claude/skills/media-use/
+.claude/skills/reverse-any-video/
+.claude/skills/style-sampling/
+.claude/skills/frontend-design/
+skills-lock.json
+
 # Lockfiles (noise)
 uv.lock
 package-lock.json
