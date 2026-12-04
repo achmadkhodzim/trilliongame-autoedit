@@ -555,9 +555,9 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
                 </>
               ) : (
                 <p className="text-xs text-muted-foreground">
-                  Click a word to select it, shift-click or drag for more, then Cut (Delete) or Put back. Double-click a word to fix its caption. Drag along
-                  the clip row to mark any stretch, words or not, then Cut or Put back. Drag the ends of a kept part to fine-tune; hold Alt to move freely.
-                  Space plays the edit.
+                  Click a word to select it (shift-click or drag for more), or click a part on the clip row to select it whole; drag along the clip row to
+                  mark any stretch. Then Cut (Delete) or Put back. Double-click a word to fix its caption. Drag the ends of a kept part to fine-tune; hold
+                  Alt to move freely. Click the time row on top to move the playhead; Space plays the edit.
                 </p>
               )}
             </div>

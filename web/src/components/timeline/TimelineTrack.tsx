@@ -103,6 +103,16 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
     [words, data.levels, data.hop],
   )
   const shown = draft?.keep ?? keep
+  const cuts = useMemo(() => {
+    const out: Range[] = []
+    let at = 0
+    for (const [s, e] of shown) {
+      if (s > at) out.push([at, s])
+      at = e
+    }
+    if (at < duration) out.push([at, duration])
+    return out
+  }, [shown, duration])
   const dragMove = (e: globalThis.PointerEvent) => {
     const d = drag.current
     if (!d) return
@@ -161,7 +171,8 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
     }
   }
 
-  // ---- marking a range: drag on the clip track (a click without dragging seeks) ----
+  // ---- marking a range on the clip track: a click picks the whole part under it (kept or
+  // cut), a drag marks any stretch. The playhead moves only from the time row. ----
   const marking = useRef<{ t0: number; x0: number; moved: boolean } | null>(null)
   const [rangeDraft, setRangeDraft] = useState<Range | null>(null)
   const markAt = (e: RPointerEvent) => {
@@ -188,12 +199,13 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
     const r = rangeDraft
     setRangeDraft(null)
     if (!m) return
-    if (!m.moved || !editable) {
-      onRange(null)
-      onSeek(tAt(e.clientX))
+    if (!editable) {
+      onSeek(tAt(e.clientX)) // view-only: nothing to pick
+    } else if (!m.moved) {
+      const t = tAt(e.clientX)
+      onRange(shown.find(([a, b]) => a <= t && t < b) ?? cuts.find(([a, b]) => a <= t && t < b) ?? null)
     } else if (r && r[1] - r[0] >= 1 / fps) {
       onRange(r)
-      onSeek(r[0])
     }
   }
   const markCancel = () => {
@@ -202,7 +214,7 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
   }
   const shownRange = rangeDraft ?? range
 
-  // ---- seeking by click / scrub on the axis and level lanes ----
+  // ---- seeking by click / scrub on the time row ----
   const scrubbing = useRef(false)
   const scrubDown = (e: RPointerEvent) => {
     if (e.button !== 0) return
@@ -239,8 +251,7 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
     const t = tAt(e.clientX)
     const i = wordAt(t, 4 / pps)
     if (i == null || !editable) {
-      onSelect(null)
-      onSeek(t)
+      onSelect(null) // a click next to the words only clears the selection
       return
     }
     const k = idx(i)
@@ -251,7 +262,6 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
     } else {
       anchor.current = k
       onSelect({ a: k, b: k })
-      onSeek(words[k].s)
     }
   }
   const wordMove = (e: RPointerEvent) => {
@@ -266,16 +276,6 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
   }
 
   // ---- lanes ----
-  const cuts = useMemo(() => {
-    const out: Range[] = []
-    let at = 0
-    for (const [s, e] of shown) {
-      if (s > at) out.push([at, s])
-      at = e
-    }
-    if (at < duration) out.push([at, duration])
-    return out
-  }, [shown, duration])
 
   const axis = useMemo(() => {
     const step = STEPS.find((s) => s * pps >= LABEL_PX) ?? 300
@@ -364,8 +364,15 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
       </div>
       <div ref={scroller} className="overflow-x-auto overflow-y-hidden rounded-md border bg-background select-none">
         <div ref={inner} className="relative" style={{ width: W }}>
-          {/* axis: finished-video time */}
-          <div className={cn(lane, 'h-6 cursor-pointer touch-none')} onPointerDown={scrubDown} onPointerMove={scrubMove} onPointerUp={scrubUp} onPointerCancel={scrubUp}>
+          {/* time row: finished-video time; the only lane that moves the playhead */}
+          <div
+            title="Click or drag here to move the playhead"
+            className={cn(lane, 'h-6 cursor-ew-resize touch-none bg-muted/40 hover:bg-muted/70')}
+            onPointerDown={scrubDown}
+            onPointerMove={scrubMove}
+            onPointerUp={scrubUp}
+            onPointerCancel={scrubUp}
+          >
             {hookSrc && (
               <div
                 title="This part also plays first, as the hook"
@@ -425,7 +432,13 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
           </div>
           {/* loudness */}
           {data.has_audio && (
-            <div className={cn(lane, 'h-9 cursor-pointer touch-none')} onPointerDown={scrubDown} onPointerMove={scrubMove} onPointerUp={scrubUp} onPointerCancel={scrubUp}>
+            <div
+              className={cn(lane, 'h-9 touch-none', editable ? 'cursor-crosshair' : 'cursor-pointer')}
+              onPointerDown={markDown}
+              onPointerMove={markMove}
+              onPointerUp={markUp}
+              onPointerCancel={markCancel}
+            >
               <svg className="absolute inset-0 size-full" viewBox={`0 0 ${duration} 1`} preserveAspectRatio="none" aria-hidden>
                 <path d={levelPath} className="fill-clip-edge/70" />
               </svg>
