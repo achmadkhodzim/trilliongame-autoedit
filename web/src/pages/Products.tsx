@@ -59,8 +59,8 @@ export default function Products() {
 
   return (
     <>
-      <PageHeader title="Products" sub="Your Shopee products: name + photo used to find the product in videos" />
-      <Page className="grid gap-4">
+      <PageHeader className="max-w-7xl" title="Products" sub="Your Shopee products: name + photo used to find the product in videos" />
+      <Page className="grid max-w-7xl gap-4">
         <ChromeHelper incomplete={products.filter((p) => p.incomplete).length} />
         <Card>
           <CardContent className="grid gap-2">
@@ -366,12 +366,14 @@ function ProductCard({ p }: { p: Product }) {
             Cover title
             <span className={cn(fit === 'long' && 'text-amber-300')}>{fit === 'long' ? 'Too long for 2 lines' : fit === 'small' ? '2 lines, smaller text' : 'Fits in 2 lines'}</span>
           </label>
-          <Input
+          <Textarea
             value={coverTitle}
-            onChange={(e) => setCoverTitle(e.target.value)}
+            onChange={(e) => setCoverTitle(e.target.value.replace(/\n/g, ' '))}
+            onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
             placeholder={p.name || 'Cover title'}
             maxLength={60}
-            className="h-8"
+            rows={2}
+            className="min-h-0 resize-none py-1.5 text-sm"
             aria-label="Cover title"
           />
           {fit === 'long' && <p className="text-[11px] text-amber-300">It won't fit the cover frame in 2 lines. Shorten it, e.g. brand + product type.</p>}
@@ -427,7 +429,7 @@ function ProductRow({ p }: { p: Product }) {
   const { edit, setEdit, name, setName, ver, fileRef, save, coverTitle, setCoverTitle, saveCover, suggest, options, fit, rerender, del, onPhoto } = useProduct(p)
   const [showPhoto, setShowPhoto] = useState(false)
   return (
-    <li className="grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 lg:grid-cols-[48px_minmax(0,1fr)_minmax(0,320px)_auto]">
+    <li className="grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 lg:grid-cols-[48px_minmax(0,1fr)_minmax(0,1.3fr)_auto]">
       <PhotoPreview p={p} ver={ver} open={showPhoto} onClose={() => setShowPhoto(false)} onReplace={() => fileRef.current?.click()} />
       <button onClick={() => (p.has_photo ? setShowPhoto(true) : fileRef.current?.click())} title={p.has_photo ? 'View photo' : 'Add a photo'} className="relative cursor-zoom-in overflow-hidden rounded-md ring-primary hover:ring-2">
         <Thumb src={p.has_photo ? `/api/products/${p.id}/photo?v=${ver}` : null} className="aspect-square w-12" />

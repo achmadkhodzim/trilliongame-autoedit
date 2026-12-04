@@ -4,10 +4,10 @@ import { Badge } from '@/components/ui/badge'
 import { STEP_LABEL, type Job } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
-export function PageHeader({ title, sub, children }: { title: string; sub?: ReactNode; children?: ReactNode }) {
+export function PageHeader({ title, sub, children, className }: { title: string; sub?: ReactNode; children?: ReactNode; className?: string }) {
   return (
     <header className="sticky top-0 z-30 border-b bg-background/90 backdrop-blur pt-[env(safe-area-inset-top)]">
-      <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3 md:px-6">
+      <div className={cn('mx-auto flex max-w-5xl items-center gap-3 px-4 py-3 md:px-6', className)}>
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-lg font-semibold tracking-tight">{title}</h1>
           {sub && <p className="truncate text-xs text-muted-foreground">{sub}</p>}
