@@ -46,7 +46,7 @@ export interface Product {
 
 export type Dict = { [k: string]: any } // eslint-disable-line @typescript-eslint/no-explicit-any
 
-export interface Template { name: string; overlay: Dict; builtin: boolean }
+export interface Template { name: string; overlay: Dict; builtin: boolean; customized?: boolean }
 export interface FileItem { name: string; size_mb: number }
 
 export interface Settings {

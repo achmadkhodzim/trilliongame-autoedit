@@ -27,6 +27,7 @@ from . import products as prod
 from . import templates as tpl
 from .config import (
     AUDIO_EXT,
+    ENGINE_DIR,
     FONT_EXT,
     VIDEO_EXT,
     WEB_DIST,
@@ -326,6 +327,32 @@ def job_thumb(jid: str, n: int, download: bool = False) -> FileResponse:
         raise HTTPException(404, "no such thumbnail")
     p = _in_media(th[n])
     return FileResponse(p, media_type="image/jpeg", filename=p.name if download else None)
+
+
+@app.get("/api/jobs/{jid}/frame/{n}")
+def job_frame(jid: str, n: int) -> FileResponse:
+    """Plain (uncovered) candidate frame n from the job's thumbnails.json."""
+    _job_or_404(jid)
+    f = work_dir() / jid / "thumbnails.json"
+    try:
+        items = json.loads(f.read_text(encoding="utf-8"))
+        path = items[n]["path"] if 0 <= n < len(items) else None
+    except (OSError, ValueError, KeyError, TypeError):
+        path = None
+    if not path:
+        raise HTTPException(404, "no such frame")
+    return FileResponse(_in_media(path), media_type="image/jpeg")
+
+
+@app.get("/api/covers/{template}/{path:path}")
+def cover_template_file(template: str, path: str) -> FileResponse:
+    """Read-only cover template assets (engine/autoeditaff/covers/<template>/)."""
+    covers = (ENGINE_DIR / "autoeditaff" / "covers").resolve()
+    root = (covers / template).resolve()
+    p = (root / (path or "index.html")).resolve()
+    if root.parent != covers or not p.is_relative_to(root) or not p.is_file():
+        raise HTTPException(404, "file not found")
+    return FileResponse(p, headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/jobs/{jid}/log", response_class=PlainTextResponse)

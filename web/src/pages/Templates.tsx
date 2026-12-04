@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, Eye, EyeOff, Loader2, Music, Plus, Save, Trash2, Upload } from 'lucide-react'
+import { Copy, Eye, EyeOff, Loader2, Music, Plus, RotateCcw, Save, Trash2, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Field, Page, PageHeader } from '@/components/common'
@@ -47,6 +47,7 @@ export default function Templates() {
   const [name, setName] = useState('default')
   const [t, setT] = useState<Dict | null>(null)
   const [dirty, setDirty] = useState(false)
+  const [mode, setMode] = useState<'video' | 'cover'>('video')
 
   const current = list.data?.find((x) => x.name === name)
   useEffect(() => {
@@ -66,6 +67,7 @@ export default function Templates() {
       return next
     })
     setDirty(true)
+    if (path.startsWith('cover.')) setMode('cover')
   }
   const get = (path: string) => path.split('.').reduce<Dict | undefined>((o, k) => o?.[k], t ?? undefined) as any // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -86,6 +88,14 @@ export default function Templates() {
       setName('default')
     },
   })
+  const reset = useMutation({
+    mutationFn: () => api.del('/api/templates/default'),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['templates'] })
+      toast.success('Default reset to built-in')
+    },
+    onError: (e) => toast.error((e as Error).message),
+  })
   const saveAs = () => {
     const n = prompt('Template name', name === 'default' ? 'My style' : `${name} copy`)?.trim()
     if (n) save.mutate(n)
@@ -97,12 +107,12 @@ export default function Templates() {
   return (
     <>
       <PageHeader title="Templates" sub="Caption look, zoom, hook, call-to-action and music">
-        {dirty && !builtin && (
+        {dirty && (
           <Button size="sm" disabled={save.isPending} onClick={() => save.mutate(name)}>
             {save.isPending ? <Loader2 className="animate-spin" /> : <Save />} Save
           </Button>
         )}
-        <Button size="sm" variant={builtin && dirty ? 'default' : 'outline'} onClick={saveAs}>
+        <Button size="sm" variant="outline" onClick={saveAs}>
           {builtin ? <Plus /> : <Copy />} {builtin ? 'Save as new' : 'Duplicate'}
         </Button>
       </PageHeader>
@@ -126,10 +136,21 @@ export default function Templates() {
                 <Trash2 /> Delete
               </Button>
             )}
+            {builtin && current?.customized && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="ml-auto text-bad"
+                disabled={reset.isPending}
+                onClick={() => confirm('Reset Default to the built-in settings? Your saved changes to Default will be removed.') && reset.mutate()}
+              >
+                <RotateCcw /> Reset to built-in
+              </Button>
+            )}
           </div>
           {builtin && (
             <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
-              Default is built in. Change anything, then “Save as new” to make your own style.
+              Changes to Default are saved in place and apply to jobs on their next run. Use “Save as new” for an extra style.
             </p>
           )}
 
@@ -220,7 +241,13 @@ export default function Templates() {
         </div>
 
         <div className="order-1 lg:order-2 lg:sticky lg:top-20">
-          <Preview t={t} bg={sample ? `/api/jobs/${sample.id}/thumb/${sample.chosen_thumb ?? 0}` : null} />
+          <Preview
+            t={t}
+            mode={mode}
+            onMode={setMode}
+            bg={sample ? `/api/jobs/${sample.id}/frame/${sample.chosen_thumb ?? 0}` : null}
+            cover={{ title: sample?.cover?.title || 'HEURA HER', tagline: sample?.cover ? sample.cover.tagline : 'jangan kehabisan promonya' }}
+          />
         </div>
       </Page>
     </>
@@ -362,7 +389,7 @@ function BgmSelect({ value, files, onChange, onUploaded }: { value: string; file
 }
 
 /** 9:16 phone preview with TikTok/Reels UI safe zones. Sizes are in 1080x1920 output pixels. */
-function Preview({ t, bg }: { t: Dict; bg: string | null }) {
+function Preview({ t, bg, cover, mode, onMode }: { t: Dict; bg: string | null; cover: { title: string; tagline: string | null }; mode: 'video' | 'cover'; onMode: (m: 'video' | 'cover') => void }) {
   const [zones, setZones] = useState(true)
   const [cta, setCta] = useState(false)
   const W = 270
@@ -384,8 +411,27 @@ function Preview({ t, bg }: { t: Dict; bg: string | null }) {
     textShadow: c.shadow ? `0 ${c.shadow * s * 2}px ${c.shadow * s * 2}px rgba(0,0,0,.6)` : undefined,
   } as const
 
+  const tabs = (
+    <div className="flex justify-center gap-1">
+      {(['video', 'cover'] as const).map((m) => (
+        <Button key={m} variant={mode === m ? 'secondary' : 'ghost'} size="sm" onClick={() => onMode(m)}>
+          {m === 'video' ? 'Video' : 'Cover'}
+        </Button>
+      ))}
+    </div>
+  )
+  if (mode === 'cover')
+    return (
+      <div className="grid gap-2">
+        {tabs}
+        <CoverPreview width={W} template={t.cover?.template || 'cover-frame'} photo={bg} title={cover.title} tagline={cover.tagline} blur={Number(t.cover?.blur ?? 40)} />
+        <p className="text-center text-[11px] text-muted-foreground">Live cover from the real template.</p>
+      </div>
+    )
+
   return (
     <div className="grid gap-2">
+      {tabs}
       <div className="relative mx-auto overflow-hidden rounded-2xl border bg-gradient-to-b from-zinc-700 to-zinc-900" style={{ width: W, height: W * (16 / 9) }}>
         {bg && <img src={bg} className="absolute inset-0 size-full object-cover" alt="" />}
         {zones && !cta && (
@@ -431,6 +477,38 @@ function Preview({ t, bg }: { t: Dict; bg: string | null }) {
         </Button>
       </div>
       <p className="text-center text-[11px] text-muted-foreground">Preview is approximate. Keep captions out of the red areas.</p>
+    </div>
+  )
+}
+
+/** The real cover HTML template in a same-origin iframe (1080x1920 scaled to `width`), re-rendered live. */
+function CoverPreview({ width, template, photo, title, tagline, blur }: { width: number; template: string; photo: string | null; title: string; tagline: string | null; blur: number }) {
+  const ref = useRef<HTMLIFrameElement>(null)
+  const [ready, setReady] = useState(false)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    if (!ready || !photo) return
+    const id = setTimeout(() => {
+      const w = ref.current?.contentWindow as (Window & { renderCover?: (a: unknown) => Promise<unknown> }) | null | undefined
+      if (!w?.renderCover) return setErr('Cover template has no renderCover')
+      w.renderCover({ photo: new URL(photo, location.href).href, title, tagline, options: { blur } })
+        .then(() => setErr(''))
+        .catch((e: Error) => setErr(e.message))
+    }, 150)
+    return () => clearTimeout(id)
+  }, [ready, photo, title, tagline, blur])
+  const s = width / 1080
+  return (
+    <div className="mx-auto overflow-hidden rounded-2xl border bg-zinc-900" style={{ width, height: width * (16 / 9) }}>
+      <iframe
+        ref={ref}
+        key={template}
+        title="Cover preview"
+        src={`/api/covers/${encodeURIComponent(template)}/index.html`}
+        onLoad={() => setReady(true)}
+        style={{ width: 1080, height: 1920, border: 0, transform: `scale(${s})`, transformOrigin: 'top left' }}
+      />
+      {err && <p className="p-2 text-xs text-bad">{err}</p>}
     </div>
   )
 }

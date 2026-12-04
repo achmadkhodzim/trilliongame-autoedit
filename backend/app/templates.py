@@ -1,6 +1,7 @@
 """Edit templates: YAML overlays on the engine's default.yaml, stored in $MEDIA_ROOT/templates.
 
-`default` is the engine default with no overlay. Global settings (models etc.) are a second
+`default` is the engine default plus an optional overlay (templates/default.yaml; delete = reset).
+Global settings (models etc.) are a second
 overlay applied under every template. The job gets one merged overlay file in its work dir.
 """
 
@@ -40,25 +41,26 @@ def _file(name: str) -> Path:
 
 
 def list_templates() -> list[dict[str, Any]]:
-    out = [{"name": "default", "overlay": {}, "builtin": True}]
+    out = [{"name": "default", "overlay": get_overlay("default"), "builtin": True,
+            "customized": _file("default").exists()}]
     for p in sorted(templates_dir().glob("*.yaml")):
+        if p.stem == "default":
+            continue
         out.append({"name": p.stem, "overlay": yaml.safe_load(p.read_text(encoding="utf-8")) or {},
-                    "builtin": False})
+                    "builtin": False, "customized": False})
     return out
 
 
 def get_overlay(name: str) -> dict[str, Any]:
-    if name == "default":
-        return {}
     p = _file(name)
     if not p.exists():
+        if name == "default":
+            return {}
         raise KeyError(name)
     return yaml.safe_load(p.read_text(encoding="utf-8")) or {}
 
 
 def save(name: str, overlay: dict[str, Any]) -> None:
-    if name == "default":
-        raise ValueError("the default template is built in; save under a new name")
     _file(name).write_text(yaml.safe_dump(overlay, allow_unicode=True, sort_keys=False),
                            encoding="utf-8")
 
