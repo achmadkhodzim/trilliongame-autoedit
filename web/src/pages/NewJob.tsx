@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Film, Loader2, Package, Sparkles, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Page, PageHeader, Thumb } from '@/components/common'
 import { Button } from '@/components/ui/button'
@@ -19,7 +19,8 @@ export default function NewJob() {
   const products = useQuery({ queryKey: ['products'], queryFn: () => api.get<Product[]>('/api/products') })
   const templates = useQuery({ queryKey: ['templates'], queryFn: () => api.get<Template[]>('/api/templates') })
 
-  const [videos, setVideos] = useState<string[]>([])
+  const preset = (useLocation().state as { videos?: string[] } | null)?.videos
+  const [videos, setVideos] = useState<string[]>(() => preset ?? [])
   const [prods, setProds] = useState<string[]>([])
   const [link, setLink] = useState('')
   const [template, setTemplate] = useState('default')

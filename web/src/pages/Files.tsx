@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronRight, Clapperboard, Download, ExternalLink, File as FileIcon, FileVideo, Folder, FolderOpen, Plus, Search } from 'lucide-react'
-import { useState } from 'react'
+import { ChevronRight, Clapperboard, Scissors, Download, ExternalLink, File as FileIcon, FileVideo, Folder, FolderOpen, Plus, Search } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Empty, Page, PageHeader, StatusBadge } from '@/components/common'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api, timeAgo, type Job } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -39,6 +40,22 @@ export default function Files() {
   const entries = (list.data?.entries || []).filter(
     (e) => (!q || e.name.toLowerCase().includes(q.toLowerCase())) && (type === 'all' || e.dir || e.kind === type),
   )
+  // Raw takes directly in input/ can be sent to New edit (one or many).
+  const selectable = path === 'input'
+  const editable = selectable ? entries.filter((e) => !e.dir && e.kind === 'video') : []
+  const [sel, setSel] = useState<Set<string>>(new Set())
+  useEffect(() => setSel(new Set()), [path])
+  const toggle = (n: string) =>
+    setSel((prev) => {
+      const next = new Set(prev)
+      if (next.has(n)) next.delete(n)
+      else next.add(n)
+      return next
+    })
+  const allOn = editable.length > 0 && editable.every((e) => sel.has(e.name))
+  const toggleAll = () => setSel(allOn ? new Set() : new Set(editable.map((e) => e.name)))
+  const unedited = editable.filter((e) => !(e.jobs || []).some((j) => j.role === 'source'))
+  const edit = (names: string[]) => nav('/new', { state: { videos: names } })
 
   return (
     <>
@@ -77,6 +94,31 @@ export default function Files() {
           </div>
         )}
 
+        {selectable && editable.length > 0 && (
+          <div className="sticky top-16 z-20 flex flex-wrap items-center gap-2 rounded-lg border bg-background/95 px-3 py-2 backdrop-blur">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" className="size-4 accent-[var(--primary)]" checked={allOn} onChange={toggleAll} />
+              Select all
+            </label>
+            {unedited.length > 0 && unedited.length < editable.length && (
+              <button className="text-xs text-primary hover:underline" onClick={() => setSel(new Set(unedited.map((e) => e.name)))}>
+                Select not edited ({unedited.length})
+              </button>
+            )}
+            <span className="ml-auto text-xs text-muted-foreground">{sel.size ? `${sel.size} selected` : 'Pick videos to edit'}</span>
+            {sel.size > 0 && (
+              <>
+                <Button size="sm" variant="ghost" onClick={() => setSel(new Set())}>
+                  Clear
+                </Button>
+                <Button size="sm" onClick={() => edit([...sel])}>
+                  <Scissors /> {sel.size > 1 ? `Edit ${sel.size} videos` : 'Edit video'}
+                </Button>
+              </>
+            )}
+          </div>
+        )}
+
         {list.error && <p className="text-sm text-bad">{(list.error as Error).message}</p>}
         {!list.isLoading && !list.error && entries.length === 0 && (
           <Empty icon={<FolderOpen className="size-8" />} title={q ? 'No matching files' : 'This folder is empty'} />
@@ -85,7 +127,8 @@ export default function Files() {
         {entries.length > 0 && (
           <div className="overflow-hidden rounded-xl border bg-card">
             {path && (
-              <div className="hidden grid-cols-[40px_minmax(0,1fr)_160px_80px_90px_96px] gap-3 border-b px-3 py-2 text-xs text-muted-foreground lg:grid">
+              <div className={cn('hidden gap-3 border-b px-3 py-2 text-xs text-muted-foreground lg:grid', selectable ? 'grid-cols-[20px_40px_minmax(0,1fr)_160px_80px_90px_150px]' : 'grid-cols-[40px_minmax(0,1fr)_160px_80px_90px_96px]')}>
+                {selectable && <span />}
                 <span />
                 <span>Name</span>
                 <span>Job</span>
@@ -109,7 +152,15 @@ export default function Files() {
                     </button>
                   </li>
                 ) : (
-                  <FileRow key={e.path} e={e} onNew={() => nav('/new')} />
+                  <FileRow
+                    key={e.path}
+                    e={e}
+                    selectable={selectable}
+                    canEdit={selectable && e.kind === 'video'}
+                    checked={sel.has(e.name)}
+                    onCheck={() => toggle(e.name)}
+                    onEdit={() => edit([e.name])}
+                  />
                 ),
               )}
             </ul>
@@ -120,12 +171,20 @@ export default function Files() {
   )
 }
 
-function FileRow({ e, onNew }: { e: Entry; onNew: () => void }) {
+function FileRow({ e, selectable, canEdit, checked, onCheck, onEdit }: { e: Entry; selectable: boolean; canEdit: boolean; checked: boolean; onCheck: () => void; onEdit: () => void }) {
+  const onNew = onEdit
   const jobs = e.jobs || []
   const latest = jobs[0]
   const isInput = e.path.startsWith('input/')
   return (
-    <li className="grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 lg:grid-cols-[40px_minmax(0,1fr)_160px_80px_90px_96px]">
+    <li
+      className={cn(
+        'grid items-center gap-3 px-3 py-2',
+        selectable ? 'grid-cols-[20px_40px_minmax(0,1fr)_auto] lg:grid-cols-[20px_40px_minmax(0,1fr)_160px_80px_90px_150px]' : 'grid-cols-[40px_minmax(0,1fr)_auto] lg:grid-cols-[40px_minmax(0,1fr)_160px_80px_90px_96px]',
+        checked && 'bg-primary/5',
+      )}
+    >
+      {selectable && (canEdit ? <input type="checkbox" className="size-4 accent-[var(--primary)]" checked={checked} onChange={onCheck} aria-label={`Select ${e.name}`} /> : <span />)}
       <div className="flex size-10 items-center justify-center overflow-hidden rounded-md bg-muted">
         {e.kind === 'image' ? (
           <img src={raw(e.path)} alt="" loading="lazy" className="size-full object-cover" />
@@ -149,7 +208,12 @@ function FileRow({ e, onNew }: { e: Entry; onNew: () => void }) {
       </div>
       <span className="hidden text-right font-mono text-xs tabular-nums text-muted-foreground lg:block">{e.size_mb} MB</span>
       <span className="hidden text-right text-xs text-muted-foreground lg:block">{e.modified ? timeAgo(e.modified) : ''}</span>
-      <div className="flex justify-end gap-1">
+      <div className="flex items-center justify-end gap-1">
+        {canEdit && (
+          <Button size="sm" variant="outline" className="h-7 px-2" onClick={onEdit} title="Edit this video">
+            <Scissors /> <span className="hidden sm:inline">Edit</span>
+          </Button>
+        )}
         {latest && (
           <Link to={`/jobs/${latest.id}`} className="hidden rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground sm:block" title="Open job">
             <Clapperboard className="size-4" />
