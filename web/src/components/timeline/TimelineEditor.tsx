@@ -5,11 +5,14 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { api, type Job } from '@/lib/api'
 import {
+  cutRange,
   cutWords,
   History,
   keepTail,
   normalize,
   outDuration,
+  rangeParts,
+  restoreRange,
   restoreWords,
   sameKeep,
   sameWordAt,
@@ -75,7 +78,16 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
     setCan({ undo: !!hist.current?.canUndo(), redo: !!hist.current?.canRedo() })
   }
   const [hookOff, setHookOff] = useState(false)
-  const [sel, setSel] = useState<Sel>(null)
+  const [sel, setSelState] = useState<Sel>(null)
+  const [range, setRangeState] = useState<Range | null>(null)
+  const setSel = (v: Sel) => {
+    setSelState(v)
+    if (v) setRangeState(null)
+  }
+  const setRange = (r: Range | null) => {
+    setRangeState(r)
+    if (r) setSelState(null)
+  }
   useEffect(() => {
     if (!data) return
     const text = data.words.map((w) => w.w).join('\u0001')
@@ -201,6 +213,19 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
     said('Cut', next)
     apply(next)
   }
+  // ---- a marked range of the take ----
+  const rp = range ? rangeParts(keep, range) : null
+  const sayRange = (verb: string, secs: number) => toast(`${verb} ${secs.toFixed(1)} s of the take`, { duration: 2500 })
+  const cutMarked = () => {
+    if (!range || !rp) return
+    sayRange('Cut', rp.kept)
+    apply(cutRange(keep, range, duration))
+  }
+  const putBackMarked = () => {
+    if (!range || !rp) return
+    sayRange('Put back', rp.cut)
+    apply(restoreRange(keep, range, duration))
+  }
   const putBack = () => {
     if (!sel || !data) return
     const next = restoreWords(keep, words, sel.a, sel.b, duration)
@@ -237,6 +262,11 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
         e.preventDefault()
         redo()
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && !mod) {
+        if (range && rp && rp.kept > 0) {
+          e.preventDefault()
+          cutMarked()
+          return
+        }
         if (!canCut) return
         e.preventDefault()
         cut()
@@ -244,7 +274,10 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
         if (!canEditText) return
         e.preventDefault()
         startEdit()
-      } else if (e.key === 'Escape') setSel(null)
+      } else if (e.key === 'Escape') {
+        setSel(null)
+        setRange(null)
+      }
     }
   })
   useEffect(() => {
@@ -429,7 +462,25 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
           )}
           {editable && (
             <div className="grid gap-1.5 rounded-md border p-2 text-sm">
-              {sel && draftText != null ? (
+              {range && rp ? (
+                <>
+                  <p className="text-xs text-muted-foreground">
+                    Marked: <span className="text-foreground tabular-nums">take {fmtT(range[0], 1)}–{fmtT(range[1], 1)}</span> ({(range[1] - range[0]).toFixed(1)} s
+                    {rp.kept > 0 && rp.cut > 0 ? `, ${rp.kept.toFixed(1)} s kept and ${rp.cut.toFixed(1)} s cut` : rp.kept > 0 ? ', all kept' : ', all cut'})
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="xs" variant="outline" disabled={!(rp.kept > 0)} onClick={cutMarked} title="Cut the marked part (Delete)">
+                      <Scissors /> Cut
+                    </Button>
+                    <Button size="xs" variant="outline" disabled={!(rp.cut > 0)} onClick={putBackMarked}>
+                      <Undo /> Put back
+                    </Button>
+                    <Button size="xs" variant="ghost" onClick={() => setRange(null)}>
+                      Clear
+                    </Button>
+                  </div>
+                </>
+              ) : sel && draftText != null ? (
                 <form
                   className="grid gap-1.5"
                   onSubmit={(e) => {
@@ -504,8 +555,9 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
                 </>
               ) : (
                 <p className="text-xs text-muted-foreground">
-                  Click a word to select it, shift-click or drag for more, then Cut (Delete) or Put back. Double-click a word to fix its caption. Drag the
-                  ends of a kept part to fine-tune; hold Alt to move freely. Space plays the edit.
+                  Click a word to select it, shift-click or drag for more, then Cut (Delete) or Put back. Double-click a word to fix its caption. Drag along
+                  the clip row to mark any stretch, words or not, then Cut or Put back. Drag the ends of a kept part to fine-tune; hold Alt to move freely.
+                  Space plays the edit.
                 </p>
               )}
             </div>
@@ -546,6 +598,8 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
         hookSrc={data.hook && !hookOff ? data.hook.src : null}
         onSeek={player.seek}
         onSelect={setSel}
+        range={range}
+        onRange={setRange}
         onEdit={apply}
         onEditWord={startEdit}
       />

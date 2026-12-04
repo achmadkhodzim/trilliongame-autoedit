@@ -108,3 +108,15 @@ test('put back does not bring back a long cut pause before the word', () => {
   const ws = [w(0, 'a', 10, 10.3), w(1, 'b', 14, 14.3), w(2, 'c', 14.4, 14.6)]
   assert.deepEqual(T.restoreWords([[0, 10.5], [14.5, 20]], ws, 1, 1, 30), [[0, 10.5], [13.92, 20]])
 })
+
+test('a range splits into kept and cut seconds', () => {
+  assert.deepEqual(T.rangeParts([[0, 5], [8, 10]], [4, 9]), { kept: 2, cut: 3 })
+  assert.deepEqual(T.rangeParts([[0, 5]], [1, 2]), { kept: 1, cut: 0 })
+})
+test('cut a range then put it back gives the same edit', () => {
+  const keep: T.Range[] = [[0, 5], [8, 10]]
+  const cut = T.cutRange(keep, [2, 3], 12)
+  assert.deepEqual(cut, [[0, 2], [3, 5], [8, 10]])
+  assert.deepEqual(T.restoreRange(cut, [2, 3], 12), keep)
+  assert.deepEqual(T.restoreRange(keep, [4, 9], 12), [[0, 10]])
+})

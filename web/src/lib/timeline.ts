@@ -230,3 +230,19 @@ export function keepTail(orig: string, t: string): string {
   const tail = orig.match(PUNCT)?.[0] ?? ''
   return t.replace(PUNCT, '') + tail
 }
+
+// ---- a range of the take marked on the clip track ----
+
+/** Seconds of `r` that are kept and that are cut. */
+export function rangeParts(keep: Range[], r: Range): { kept: number; cut: number } {
+  const kept = keep.reduce((n, [s, e]) => n + Math.max(0, Math.min(e, r[1]) - Math.max(s, r[0])), 0)
+  return { kept: r3(kept), cut: r3(r[1] - r[0] - kept) }
+}
+
+export function cutRange(keep: Range[], r: Range, duration: number): Range[] {
+  return normalize(subtract(keep, [r]), duration)
+}
+
+export function restoreRange(keep: Range[], r: Range, duration: number): Range[] {
+  return normalize(union(keep, [r]), duration)
+}

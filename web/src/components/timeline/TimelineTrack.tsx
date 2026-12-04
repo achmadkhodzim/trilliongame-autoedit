@@ -32,12 +32,14 @@ interface Props {
   onSelect: (sel: Sel) => void
   onEdit: (keep: Range[]) => void
   onEditWord: () => void // double-click: fix the selected word's caption
+  range: Range | null // a stretch of the take marked by dragging on the clip track
+  onRange: (r: Range | null) => void
 }
 
 /** Lanes on the source take's time axis: finished-video time labels, clips (kept solid, cut
- * faded, kept edges draggable), loudness, words (click / shift-click / drag to select) and the
- * playhead. Horizontally zoomable and scrollable. */
-export function TimelineTrack({ data, keep, words, time, playing, sel, editable, outOffset, hookSrc, onSeek, onSelect, onEdit, onEditWord }: Props) {
+ * faded, kept edges draggable, drag to mark a range), loudness, words (click / shift-click /
+ * drag to select) and the playhead. Horizontally zoomable and scrollable. */
+export function TimelineTrack({ data, keep, words, time, playing, sel, editable, outOffset, hookSrc, onSeek, onSelect, onEdit, onEditWord, range, onRange }: Props) {
   const { duration, fps } = data
   const scroller = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
@@ -159,7 +161,48 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
     }
   }
 
-  // ---- seeking by click / scrub on the axis, clips and level lanes ----
+  // ---- marking a range: drag on the clip track (a click without dragging seeks) ----
+  const marking = useRef<{ t0: number; x0: number; moved: boolean } | null>(null)
+  const [rangeDraft, setRangeDraft] = useState<Range | null>(null)
+  const markAt = (e: RPointerEvent) => {
+    let t = tAt(e.clientX)
+    if (!e.altKey) t = snap(t, [...targets, ...keep.flat()], SNAP_PX / pps)
+    return Math.min(Math.max(toFrame(t, fps), 0), duration)
+  }
+  const markDown = (e: RPointerEvent) => {
+    if (e.button !== 0) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    marking.current = { t0: markAt(e), x0: e.clientX, moved: false }
+  }
+  const markMove = (e: RPointerEvent) => {
+    const m = marking.current
+    if (!m) return
+    if (!m.moved && Math.abs(e.clientX - m.x0) < 4) return
+    m.moved = true
+    const t = markAt(e)
+    setRangeDraft([Math.min(m.t0, t), Math.max(m.t0, t)])
+  }
+  const markUp = (e: RPointerEvent) => {
+    const m = marking.current
+    marking.current = null
+    const r = rangeDraft
+    setRangeDraft(null)
+    if (!m) return
+    if (!m.moved || !editable) {
+      onRange(null)
+      onSeek(tAt(e.clientX))
+    } else if (r && r[1] - r[0] >= 1 / fps) {
+      onRange(r)
+      onSeek(r[0])
+    }
+  }
+  const markCancel = () => {
+    marking.current = null
+    setRangeDraft(null)
+  }
+  const shownRange = rangeDraft ?? range
+
+  // ---- seeking by click / scrub on the axis and level lanes ----
   const scrubbing = useRef(false)
   const scrubDown = (e: RPointerEvent) => {
     if (e.button !== 0) return
@@ -336,8 +379,14 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
               </span>
             ))}
           </div>
-          {/* clips */}
-          <div className={cn(lane, 'h-9 cursor-pointer touch-none')} onPointerDown={scrubDown} onPointerMove={scrubMove} onPointerUp={scrubUp} onPointerCancel={scrubUp}>
+          {/* clips: click seeks, drag marks a range */}
+          <div
+            className={cn(lane, 'h-9 touch-none', editable ? 'cursor-crosshair' : 'cursor-pointer')}
+            onPointerDown={markDown}
+            onPointerMove={markMove}
+            onPointerUp={markUp}
+            onPointerCancel={markCancel}
+          >
             {cuts.map(([s, e]) => (
               <div
                 key={`c${s}`}
@@ -401,6 +450,17 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
             ))}
             {wordEls}
           </div>
+          {/* the marked range, over every lane */}
+          {shownRange && (
+            <div
+              className="pointer-events-none absolute top-0 bottom-0 z-10 border-x-2 border-primary bg-primary/15"
+              style={{ left: x(shownRange[0]), width: Math.max(x(shownRange[1] - shownRange[0]), 2) }}
+            >
+              <span className="absolute -top-px left-1/2 -translate-x-1/2 rounded-b bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground tabular-nums">
+                {(shownRange[1] - shownRange[0]).toFixed(1)} s
+              </span>
+            </div>
+          )}
           {/* playhead: white over kept footage, coral while it is inside a cut part */}
           <div
             className={cn(
