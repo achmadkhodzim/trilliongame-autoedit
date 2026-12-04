@@ -13,6 +13,8 @@
   button.primary { background: #111; color: #fff; border-color: #111; }
   button:disabled { opacity: .5; cursor: default; }
   .row { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+  textarea { font: inherit; width: 100%; box-sizing: border-box; padding: 4px 6px; border: 1px solid #d1d5db; border-radius: 6px; resize: vertical; }
+  label input { flex: none; }
   input { font: inherit; flex: 1; padding: 4px 6px; border: 1px solid #d1d5db; border-radius: 6px; }
   hr { border: 0; border-top: 1px solid #e5e7eb; margin: 10px 0; }
   ul { margin: 4px 0 0; padding-left: 16px; }
@@ -33,6 +35,11 @@
     <button id="show">Show waiting tab</button>
   </div>
   <ul id="recent" class="muted"></ul>
+  <hr>
+  <textarea id="links" rows="3" placeholder="Paste Shopee links, one per line (or several at once)"></textarea>
+  <label class="muted"><input type="checkbox" id="openAfter" checked> Open them right after they are added</label>
+  <div class="row"><button id="addLinks" disabled>Add links</button></div>
+  <div id="importing" class="muted"></div>
   <hr>
   <div id="here" class="muted">Open a Shopee product page to add it.</div>
   <div class="row"><button id="add" disabled>Add this product</button></div>

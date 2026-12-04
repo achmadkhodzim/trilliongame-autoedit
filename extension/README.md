@@ -26,6 +26,9 @@ After editing these files, press the reload icon on the extension's card.
 - A product whose page gives no data 3 times is skipped (**Try again** on the Products page).
 - **Open all now** in the popup goes through the whole list right away in one visible tab,
   a few seconds apart, so you can watch; **Stop** (or closing that tab) ends it.
+- **Paste links** in the popup (one per line or several at once): the app adds them one by one
+  (short links are resolved there), and with *Open them right after* ticked the popup then
+  runs **Open all now** for the ones that still need a name or photo.
 - **Add this product** in the popup adds the Shopee product page you are looking at.
 
 It never solves captchas and never clicks anything on Shopee.
