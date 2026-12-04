@@ -99,3 +99,20 @@ def test_plan_trim_keeps_the_word_after_a_dropped_neighbour_whole():
     keep = plan_trim(t, [(2.05, 3.45)], 4.0, TRIM, drops=[(1.0, 1.5)], levels=lv)["keep"]
     piece = next(k for k in keep if k[0] <= 1.6 < k[1])
     assert 1.25 <= piece[0] <= 1.35
+
+
+def test_a_silent_last_word_does_not_keep_the_end_of_the_take():
+    # IMG_6264: "amankan dari sekarang" ends at 2.0, then whisper "hears" "Sekarang." over
+    # 1 s of silence while the speaker reaches to stop the recording
+    t = _tr([("amankan", 1.0, 1.4), ("sekarang", 1.5, 2.0), ("Sekarang.", 2.0, 3.06)])
+    lv = _levels(4.0, [(1.0, 2.0)])
+    keep = plan_trim(t, [(2.0, 4.0)], 4.0, TRIM, levels=lv)["keep"]
+    assert keep[-1][1] <= 2.2
+
+
+def test_a_quiet_word_before_more_speech_is_kept():
+    # only trailing silent words are dropped: a soft word mid-sentence stays
+    t = _tr([("ini", 1.0, 1.4), ("ya", 1.5, 1.7), ("bagus", 1.8, 2.3)])
+    lv = _levels(3.0, [(1.0, 1.4), (1.8, 2.3)])
+    keep = plan_trim(t, [], 3.0, TRIM, levels=lv)["keep"]
+    assert any(s <= 1.5 and e >= 1.7 for s, e in keep)

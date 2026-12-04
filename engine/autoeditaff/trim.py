@@ -227,6 +227,20 @@ def plan_trim(transcript: dict[str, Any], silences: list[Interval], duration: fl
     if levels:
         words = snap_to_audio(words, levels, hop, cfg.get("silence_db", -35.0),
                               cfg["min_silence"])
+        # Whisper sometimes "hears" a last word over the silence after the closing line (a
+        # repeated "Sekarang." while the speaker reaches to stop the recording). Trailing
+        # words with no sound at all are not speech: drop them so that tail can be cut.
+        db = cfg.get("silence_db", -35.0)
+
+        def heard(w: dict[str, Any]) -> bool:
+            a, b = int(w["s"] / hop), max(int(w["s"] / hop) + 1, int(round(w["e"] / hop)))
+            return any(v > db for v in levels[a:b])
+
+        last = max((i for i, w in enumerate(words) if heard(w)), default=len(words) - 1)
+        for i in range(last + 1, len(words)):
+            if not dropped[i]:
+                dropped[i] = True
+                drops = merge(drops + [(words[i]["s"], words[i]["e"])])
         # a drop ends just before the next kept word's whisper start: let it give way to the
         # word's real onset heard in the audio
         if not transcript.get("aligned"):  # aligned edges are already exact
