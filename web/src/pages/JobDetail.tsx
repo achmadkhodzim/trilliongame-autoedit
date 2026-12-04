@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { Page, PageHeader, StatusBadge } from '@/components/common'
 import { ResourceMonitor } from '@/components/ResourceMonitor'
 import { StepList, useTimeline } from '@/components/jobActivity'
+import { RedoNote } from '@/components/RedoNote'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -292,6 +293,7 @@ export default function JobDetail() {
               </CardContent>
             </Card>
           )}
+          {cur === 'redo' && <RedoNote job={job} />}
           {cur === 'redo' && (
             <Card>
               <CardHeader>

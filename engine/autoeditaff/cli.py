@@ -13,7 +13,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import catalog, pipeline, shopee
+from . import catalog, llm, notefix, pipeline, shopee
 from .config import load_template
 from .job import open_job
 
@@ -104,6 +104,11 @@ def main(argv: list[str] | None = None) -> int:
     gp = sub.add_parser("guess-product", help="which product a job's take talks about")
     gp.add_argument("--job", required=True)
 
+    nf = sub.add_parser("note-fixes", help="turn a note about a finished edit into fixes "
+                        "to confirm (writes note_fixes.json)")
+    nf.add_argument("--job", required=True)
+    nf.add_argument("--note", required=True)
+
     b = sub.add_parser("batch", help="match a folder of takes to products, then edit each")
     b.add_argument("inputs", nargs="+", type=Path)
     b.add_argument("--products", nargs="+", required=True)
@@ -179,6 +184,19 @@ def main(argv: list[str] | None = None) -> int:
         _print(results)
         return 0
 
+    if a.cmd == "note-fixes":
+        job = open_job(a.job)
+        jt = load_template(job.read("job.json").get("template"))
+
+        def llm_fn(system: str, user: str, schema: dict) -> object:
+            return llm.chat_json(jt["llm"], system, user, schema, unload=True)
+
+        prop = notefix.propose(a.note, job.read("transcript.json"), job.read("edl.json"),
+                               llm_fn)
+        job.write("note_fixes.json", prop)
+        _print(prop)
+        return 0
+
     if a.cmd == "guess-product":
         job = open_job(a.job)
         g = catalog.guess_product(job.read("transcript.json"), tpl["llm"])
@@ -206,6 +224,8 @@ def main(argv: list[str] | None = None) -> int:
         if a.from_step:
             idx = pipeline.STEPS.index(a.from_step)
             forced = pipeline.STEPS[idx:]
+            if a.from_step == "trim":  # product detection does not depend on the cut
+                forced = [x for x in forced if x != "detect"]
             pipeline.run(job, [x for x in steps if x not in forced], log=log)
             res = pipeline.run(job, [x for x in steps if x in forced], force=True, log=log)
         else:

@@ -133,6 +133,14 @@ class JobRerun(BaseModel):
     template: str | None = None
 
 
+class NoteBody(BaseModel):
+    note: str
+
+
+class FixPick(BaseModel):
+    ids: list[str]
+
+
 class JobProduct(BaseModel):
     product: str                      # Shopee link or catalog id
 
@@ -405,6 +413,97 @@ def rerun_job(jid: str, body: JobRerun) -> dict[str, Any]:
     _queue_job(jid, body.from_step, body.template)
     worker.wake()
     return _job_public(db.get_job(jid))  # type: ignore[arg-type]
+
+
+def _read_json(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+
+def _write_json(path: Path, data: Any) -> None:
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _fixes_state(jid: str) -> dict[str, Any]:
+    d = work_dir() / jid
+    fx = _read_json(d / "fixes.json") or {}
+    return {"applied": fx.get("items", []), "notes": fx.get("notes", []),
+            "proposal": _read_json(d / "note_fixes.json")}
+
+
+@app.get("/api/jobs/{jid}/fixes")
+def job_fixes(jid: str) -> dict[str, Any]:
+    """Redo-note fixes: the ones in the edit, and a proposal waiting for the user."""
+    _job_or_404(jid)
+    return _fixes_state(jid)
+
+
+@app.post("/api/jobs/{jid}/fixes/propose")
+def propose_fixes(jid: str, body: NoteBody) -> dict[str, Any]:
+    """The LLM reads the note next to the finished cut and proposes fixes to confirm."""
+    j = _job_or_404(jid)
+    note = body.note.strip()
+    if not note:
+        raise HTTPException(400, "write what is wrong first")
+    if j["status"] == "running":
+        raise HTTPException(409, "job is running")
+    d = work_dir() / jid
+    if not ((d / "edl.json").exists() and (d / "transcript.json").exists()):
+        raise HTTPException(409, "this job has no finished cut yet")
+    try:
+        worker.run_engine_sync(["note-fixes", "--job", jid, "--note", note[:2000]], timeout=300)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"could not read the note: {e}") from e
+    return _fixes_state(jid)
+
+
+@app.post("/api/jobs/{jid}/fixes/apply")
+def apply_fixes(jid: str, body: FixPick) -> dict[str, Any]:
+    """Add the picked fixes to the edit and re-run it from the cut (detection is kept)."""
+    j = _job_or_404(jid)
+    if j["status"] == "running":
+        raise HTTPException(409, "job is running")
+    d = work_dir() / jid
+    prop = _read_json(d / "note_fixes.json")
+    if not prop:
+        raise HTTPException(409, "no proposed fixes")
+    picked = [f for f in prop.get("fixes", []) if f["id"] in set(body.ids)]
+    if not picked:
+        raise HTTPException(400, "pick at least one fix")
+    cur = _read_json(d / "fixes.json") or {"notes": [], "items": []}
+    keys = ("id", "kind", "src", "text", "new_text", "label")
+    cur["items"] = [i for i in cur.get("items", []) if i["id"] not in body.ids] + [
+        {k: f.get(k) for k in keys} for f in picked]
+    cur.setdefault("notes", []).append({"note": prop.get("note", ""), "at": time.time()})
+    _write_json(d / "fixes.json", cur)
+    (d / "note_fixes.json").unlink(missing_ok=True)
+    _queue_job(jid, "trim")
+    worker.wake()
+    return _job_public(db.get_job(jid))  # type: ignore[arg-type]
+
+
+@app.delete("/api/jobs/{jid}/fixes/proposal")
+def discard_fix_proposal(jid: str) -> dict[str, Any]:
+    _job_or_404(jid)
+    (work_dir() / jid / "note_fixes.json").unlink(missing_ok=True)
+    return _fixes_state(jid)
+
+
+@app.delete("/api/jobs/{jid}/fixes/{fid}")
+def remove_fix(jid: str, fid: str) -> dict[str, Any]:
+    """Take one fix out of the edit and re-run it from the cut."""
+    j = _job_or_404(jid)
+    if j["status"] == "running":
+        raise HTTPException(409, "job is running")
+    path = work_dir() / jid / "fixes.json"
+    cur = _read_json(path) or {"notes": [], "items": []}
+    items = [i for i in cur.get("items", []) if i["id"] != fid]
+    if len(items) == len(cur.get("items", [])):
+        raise HTTPException(404, "fix not found")
+    cur["items"] = items
+    _write_json(path, cur)
+    _queue_job(jid, "trim")
+    worker.wake()
+    return _fixes_state(jid)
 
 
 @app.post("/api/jobs/{jid}/cancel")

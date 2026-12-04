@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import align, catalog, gpu, llm, media, render, retakes, transcribe, trim, vision
+from . import align, catalog, gpu, llm, media, notefix, render, retakes, transcribe, trim, vision
 from . import captions as cap
 from . import cover as cover_mod
 from . import edl as edl_mod
@@ -80,15 +80,22 @@ def _trim_inputs(job: Job, tpl: dict[str, Any]) -> dict[str, Any]:
     drops = retakes.cut_intervals(job.read("retakes.json"), tr) if job.has("retakes.json") else []
     # word edges follow the audio level (same threshold as the silence detection)
     levels = media.audio_levels(wav) if info["has_audio"] else None
+    # the user's confirmed fixes from a redo note: cut these, keep these
+    fx = _fixes(job)
     return {"transcript": tr, "silences": sil, "duration": info["duration"], "cfg": c,
-            "drops": drops, "levels": levels}
+            "drops": drops + notefix.cuts(fx), "levels": levels,
+            "keeps": notefix.restores(fx)}
+
+
+def _fixes(job: Job) -> dict[str, Any] | None:
+    return job.read("fixes.json") if job.has("fixes.json") else None
 
 
 def step_trim(job: Job) -> dict[str, Any]:
     _, tpl = _ctx(job)
     a = _trim_inputs(job, tpl)
     plan = trim.plan_trim(a["transcript"], a["silences"], a["duration"], a["cfg"], a["drops"],
-                          levels=a["levels"])
+                          levels=a["levels"], keeps=a["keeps"] or None)
     job.write("silences.json", plan)
     if job.has("silences.base.json"):  # a fresh trim: the next review starts from this plan
         job.path("silences.base.json").unlink()
@@ -148,6 +155,12 @@ def step_hook(job: Job) -> dict[str, Any]:
     products = job.read("products.json") if job.has("products.json") else None
     tr = job.read("transcript.json")
     ex = retakes.cut_intervals(job.read("retakes.json"), tr) if job.has("retakes.json") else []
+    fx = _fixes(job)
+    if notefix.hook_off(fx):
+        h = {"chosen": None, "candidates": [], "note": "hook removed by your redo note"}
+        job.write("hook.json", h)
+        return {"hook": None, "note": h["note"]}
+    ex = ex + notefix.cuts(fx)
     info = job.read("probe.json")
     levels = media.audio_levels(job.path("audio16k.wav")) if info["has_audio"] else None
     h = hook_mod.pick_hook(tr, products, meta["product"], tpl["hook"], tpl["llm"], exclude=ex,
@@ -245,10 +258,12 @@ def step_review(job: Job) -> dict[str, Any]:
                 "reason": i["fix"], "sec": round(i["keep"][1] - i["keep"][0], 3)}
                for i in r["edges"] if i.get("applied")])
         out["n_applied"] = len(out["applied"])
-        if r["drops"] or r["keeps"]:
+        # never re-cut a part the user asked to put back
+        r_drops = notefix.outside([tuple(d) for d in r["drops"]], a["keeps"])
+        if r_drops or r["keeps"]:
             plan = trim.plan_trim(a["transcript"], a["silences"], a["duration"], a["cfg"],
-                                  a["drops"] + [tuple(d) for d in r["drops"]],
-                                  levels=a["levels"], keeps=[tuple(k) for k in r["keeps"]])
+                                  a["drops"] + r_drops, levels=a["levels"],
+                                  keeps=a["keeps"] + [tuple(k) for k in r["keeps"]])
             plan.update(reviewed=True, review_drops=r["drops"], review_keeps=r["keeps"])
             e1 = _build_edl(job, meta, tpl, plan)
             job.write("silences.json", plan)
@@ -286,7 +301,8 @@ def step_review(job: Job) -> dict[str, Any]:
 def step_captions(job: Job) -> dict[str, Any]:
     meta, tpl = _ctx(job)
     e = job.read("edl.json")
-    words = edl_mod.out_words(e, job.read("transcript.json"))
+    words = edl_mod.out_words(e, notefix.caption_transcript(job.read("transcript.json"),
+                                                            _fixes(job)))
     ass = cap.build_ass(words, e, tpl["captions"], tpl["cta"], meta["product"])
     job.path("captions.ass").write_text(ass, encoding="utf-8")
     return {"words": len(words), "events": ass.count("\nDialogue:")}
