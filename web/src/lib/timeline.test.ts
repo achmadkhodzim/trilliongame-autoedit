@@ -97,3 +97,14 @@ test('a fixed word keeps the punctuation of the place it goes to', () => {
   assert.equal(T.keepTail('Melisil', 'Melasyl'), 'Melasyl')
   assert.equal(T.keepTail('dibawa,', 'di bawah'), 'di bawah,')
 })
+
+test('put back right after cut gives the same edit back (short pauses come back with the word)', () => {
+  const ws = [w(0, 'siapkan', 60.8, 61.2), w(1, 'ini', 61.25, 61.54), w(2, 'dan', 61.74, 61.92), w(3, 'juga', 62.0, 62.4)]
+  const keep: T.Range[] = [[60, 63]]
+  const cut = T.cutWords(keep, ws, 2, 2, 120)
+  assert.deepEqual(T.restoreWords(cut, ws, 2, 2, 120), keep)
+})
+test('put back does not bring back a long cut pause before the word', () => {
+  const ws = [w(0, 'a', 10, 10.3), w(1, 'b', 14, 14.3), w(2, 'c', 14.4, 14.6)]
+  assert.deepEqual(T.restoreWords([[0, 10.5], [14.5, 20]], ws, 1, 1, 30), [[0, 10.5], [13.92, 20]])
+})

@@ -104,8 +104,31 @@ export function cutWords(keep: Range[], words: TLWord[], i0: number, i1: number,
   return normalize(subtract(keep, [[s, e]]), duration)
 }
 
+const SHORT_PAUSE = 0.5 // a pause this short between two words comes back with the word
+const GAP_FILL = 0.15 // a cut gap this short next to what came back is closed too
+const EPS_T = 1e-6
+
+/** Put words back: the words, the short pauses around them (as a cut takes them), and no
+ * leftover sliver of cut between them and a kept neighbour. Put back right after Cut gives
+ * the same kept list back. */
 export function restoreWords(keep: Range[], words: TLWord[], i0: number, i1: number, duration: number): Range[] {
-  return normalize(union(keep, [[words[i0].s - PAD, words[i1].e + PAD]]), duration)
+  const first = words[i0]
+  const last = words[i1]
+  const prev = words[i0 - 1]
+  const next = words[i1 + 1]
+  let s = first.s - PAD
+  let e = last.e + PAD
+  if (prev && first.s - prev.e < SHORT_PAUSE) s = Math.min(s, prev.e + PAD)
+  if (next && next.s - last.e < SHORT_PAUSE) e = Math.max(e, next.s - PAD)
+  const out = normalize(union(keep, [[s, e]]), duration)
+  const merged: Range[] = []
+  for (const r of out) {
+    const p = merged[merged.length - 1]
+    const touches = p && ((p[1] >= s - EPS_T && p[1] <= e + EPS_T) || (r[0] >= s - EPS_T && r[0] <= e + EPS_T))
+    if (p && touches && r[0] - p[1] < GAP_FILL) p[1] = r[1]
+    else merged.push([r[0], r[1]])
+  }
+  return merged
 }
 
 export function dragEdge(keep: Range[], piece: number, side: 'start' | 'end', t: number, duration: number): Range[] {

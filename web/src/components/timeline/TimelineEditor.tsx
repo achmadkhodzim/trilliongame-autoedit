@@ -189,14 +189,24 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
     setCaptions(Object.fromEntries(more.at.map((i) => [i, keepTail(words.find((w) => w.i === i)?.w ?? '', more.to)])))
     setMore(null)
   }
-  const cut = useCallback(() => {
+  // a short cut is a thin line when zoomed out: say what changed
+  const said = (verb: string, next: Range[]) => {
+    const d = Math.abs(outDuration(normalize(next, duration)) - outDuration(keep))
+    const text = selWords.map((w) => w.w).join(' ')
+    toast(`${verb} “${text.length > 40 ? `${text.slice(0, 40)}…` : text}”: ${d.toFixed(1)} s`, { duration: 2500 })
+  }
+  const cut = () => {
     if (!sel || !data) return
-    apply(cutWords(keep, words, sel.a, sel.b, duration))
-  }, [sel, data, keep, words, duration, apply])
-  const putBack = useCallback(() => {
+    const next = cutWords(keep, words, sel.a, sel.b, duration)
+    said('Cut', next)
+    apply(next)
+  }
+  const putBack = () => {
     if (!sel || !data) return
-    apply(restoreWords(keep, words, sel.a, sel.b, duration))
-  }, [sel, data, keep, words, duration, apply])
+    const next = restoreWords(keep, words, sel.a, sel.b, duration)
+    said('Put back', next)
+    apply(next)
+  }
 
   // start on the edit's first frame, not on the leading cut part
   const placed = useRef(false)
