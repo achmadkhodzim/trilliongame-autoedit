@@ -30,7 +30,7 @@ type Saved = { changed: boolean; job: Job }
 type Caps = Record<number, string> // word id -> caption text, only words changed since the last save
 type EditState = { keep: Range[]; caps: Caps }
 
-/** Redo tab > Fix on the timeline: the whole take with kept and cut parts, edited by words and
+/** Fix on the timeline (its own page): the whole take with kept and cut parts, edited by words and
  * by dragging clip edges, played instantly from the preview copy. Save renders exactly that. */
 export function TimelineEditor({
   job,
@@ -39,9 +39,9 @@ export function TimelineEditor({
   onRendering,
 }: {
   job: Job
-  header?: ReactNode
+  header: ReactNode
   onDirtyChange: (dirty: boolean) => void
-  onRendering?: () => void
+  onRendering: () => void
 }) {
   const qc = useQueryClient()
   const key = useMemo(() => ['timeline-data', job.id], [job.id])
@@ -318,7 +318,7 @@ export function TimelineEditor({
       if (!r.changed) toast('Nothing changed')
       else toast.success(cutDirty ? 'Saved. Rendering your edit…' : 'Saved. Rendering the captions…')
       refresh(r)
-      if (r.changed) onRendering?.()
+      if (r.changed) onRendering()
     },
     onError: (e) => toast.error((e as Error).message),
   })
@@ -328,7 +328,7 @@ export function TimelineEditor({
       if (!r.changed) toast('Nothing changed')
       else toast.success('Back to the automatic cut. Rendering…')
       refresh(r)
-      if (r.changed) onRendering?.()
+      if (r.changed) onRendering()
     },
     onError: (e) => toast.error((e as Error).message),
   })
@@ -337,7 +337,7 @@ export function TimelineEditor({
     onSuccess: () => {
       toast.success('Change removed. Rendering again…')
       refresh()
-      if (!dirty) onRendering?.()
+      if (!dirty) onRendering()
     },
     onError: (e) => toast.error((e as Error).message),
   })
@@ -348,21 +348,35 @@ export function TimelineEditor({
     setSel(null)
   }
 
+  // ---- layout: top bar / banner / preview + panels / timeline (fills the window from lg up) ----
+  const shell = (actions: ReactNode, body: ReactNode) => (
+    <div className="grid gap-4 lg:h-dvh lg:grid-rows-[auto_auto_minmax(0,1fr)_auto] lg:gap-0">
+      <div className="sticky top-0 z-30 flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-background/95 px-4 py-3 backdrop-blur md:px-6 lg:static">
+        {header}
+        {/* the buttons wrap as one group under the title on narrow screens */}
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{actions}</div>
+      </div>
+      {body}
+    </div>
+  )
+
   if (q.isLoading) {
-    return (
-      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+    return shell(
+      null,
+      <p className="flex items-center gap-2 px-4 text-sm text-muted-foreground md:px-6 lg:py-4">
         <Loader2 className="size-4 animate-spin" /> Loading the timeline…
-      </p>
+      </p>,
     )
   }
   if (q.error || !data) {
-    return (
-      <div className="grid gap-2 text-sm">
+    return shell(
+      null,
+      <div className="grid content-start gap-2 px-4 text-sm md:px-6 lg:py-4">
         <p className="text-muted-foreground">{(q.error as Error | null)?.message || 'Could not load the timeline.'}</p>
         <Button size="sm" variant="outline" className="justify-self-start" onClick={() => q.refetch()}>
           Try again
         </Button>
-      </div>
+      </div>,
     )
   }
 
@@ -377,24 +391,59 @@ export function TimelineEditor({
   const total = outDuration(keep) + outOffset
   const cw = currentWord(words, player.time)
   const timelineEdits = data.edits
+  const showHook = !!(data.hook || data.hook_off)
 
-  return (
-    <div className="grid gap-4">
-      {header && <div className="flex items-center gap-3">{header}</div>}
-      {!editable && (
-        <div className="flex items-start gap-2 rounded-md border border-bad/40 bg-bad/10 p-3 text-sm">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-bad" />
-          <div>
-            <p className="font-medium text-bad">Original take not found</p>
-            <p className="text-xs text-muted-foreground">The timeline is view-only: put the original video back in its folder to edit here.</p>
-          </div>
-        </div>
+  const actions = (
+    <>
+      {dirty && <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-primary">Unsaved changes</span>}
+      {editable && busy && <span className="text-xs text-run">Wait for the current run to finish</span>}
+      <Button size="sm" variant="outline" disabled={!can.undo} onClick={undo} title="Undo (Ctrl+Z)">
+        <Undo2 /> Undo
+      </Button>
+      <Button size="sm" variant="outline" disabled={!can.redo} onClick={redo} title="Redo (Ctrl+Shift+Z)">
+        <Redo2 /> Redo
+      </Button>
+      {editable && (
+        <>
+          <Button size="sm" variant="ghost" disabled={!dirty || pending} onClick={discard}>
+            Discard
+          </Button>
+          <Button
+            size="sm"
+            disabled={!dirty || busy || pending}
+            onClick={() => save.mutate()}
+            // a half-transparent yellow on violet turns olive: show "not yet" as a plain grey button
+            className="disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100"
+          >
+            {save.isPending && <Loader2 className="animate-spin" />}
+            Save & render
+          </Button>
+        </>
       )}
+    </>
+  )
 
-      <div className="flex flex-wrap gap-4">
-        {/* preview copy */}
-        <div className="grid w-40 shrink-0 gap-1.5 @2xl/main:w-48">
-          <div className="relative aspect-[9/16] w-full overflow-hidden rounded-lg border bg-black">
+  return shell(
+    actions,
+    <>
+      {/* banner (always a grid row, empty when there is nothing to say) */}
+      <div className={cn(!editable && 'px-4 md:px-6 lg:pt-3')}>
+        {!editable && (
+          <div className="flex items-start gap-2 rounded-md border border-bad/40 bg-bad/10 p-3 text-sm">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-bad" />
+            <div>
+              <p className="font-medium text-bad">Original take not found</p>
+              <p className="text-xs text-muted-foreground">The timeline is view-only: put the original video back in its folder to edit here.</p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* preview + panels */}
+      <div className="flex flex-col gap-4 px-4 md:px-6 lg:min-h-0 lg:flex-row lg:py-4">
+        {/* preview copy: as tall as the row allows, 9:16 */}
+        <div className="flex flex-col items-center gap-2 lg:grid lg:min-h-0 lg:shrink-0 lg:grid-rows-[minmax(0,1fr)_auto] lg:items-stretch">
+          <div className="relative aspect-[9/16] w-56 overflow-hidden rounded-lg border bg-black lg:h-full lg:w-auto lg:max-w-[40vw] lg:justify-self-center">
             {preview.state === 'ready' ? (
               <video
                 ref={player.attach}
@@ -430,227 +479,208 @@ export function TimelineEditor({
               <span className="pointer-events-none absolute top-1.5 left-1.5 rounded bg-bad px-1.5 py-0.5 text-[11px] font-semibold text-[#2a0808]">Cut part</span>
             )}
           </div>
-          <p className={cn('min-h-5 truncate text-center text-sm', cw && !cw.kept && 'text-muted-foreground line-through')} title={cw?.w}>
-            {cw ? `“${cw.w}”` : ' '}
-          </p>
+          <div className="grid w-56 gap-0.5 lg:w-auto">
+            <div className="flex items-center justify-center gap-2">
+              <Button size="icon-sm" variant="secondary" disabled={!player.ready} onClick={player.toggle} aria-label={player.playing ? 'Pause' : 'Play'} title="Play / pause (Space)">
+                {player.playing ? <Pause /> : <Play />}
+              </Button>
+              <span className="text-sm font-medium whitespace-nowrap tabular-nums">
+                {tOut != null ? fmtT(tOut + outOffset) : <span className="text-bad">Cut part, take {fmtT(player.time)}</span>}
+                <span className="text-muted-foreground"> / {fmtT(total)}</span>
+              </span>
+            </div>
+            <p className={cn('min-h-5 truncate text-center text-sm', cw && !cw.kept && 'text-muted-foreground line-through')} title={cw?.w}>
+              {cw ? `“${cw.w}”` : ' '}
+            </p>
+          </div>
         </div>
 
-        {/* controls */}
-        <div className="grid min-w-56 flex-1 content-start gap-3">
-          <div className="flex items-center gap-2">
-            <Button size="icon-sm" variant="secondary" disabled={!player.ready} onClick={player.toggle} aria-label={player.playing ? 'Pause' : 'Play'} title="Play / pause (Space)">
-              {player.playing ? <Pause /> : <Play />}
-            </Button>
-            <span className="text-sm font-medium tabular-nums">
-              {tOut != null ? fmtT(tOut + outOffset) : <span className="text-bad">Cut part, take {fmtT(player.time)}</span>}
-              <span className="text-muted-foreground"> / {fmtT(total)}</span>
-            </span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" disabled={!can.undo} onClick={undo} title="Undo (Ctrl+Z)">
-              <Undo2 /> Undo
-            </Button>
-            <Button size="sm" variant="outline" disabled={!can.redo} onClick={redo} title="Redo (Ctrl+Shift+Z)">
-              <Redo2 /> Redo
-            </Button>
-          </div>
-          {editable && (
-            <div className="grid gap-1.5">
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  disabled={!dirty || busy || pending}
-                  onClick={() => save.mutate()}
-                  // a half-transparent yellow on violet turns olive: show "not yet" as a plain grey button
-                  className="disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100"
-                >
-                  {save.isPending && <Loader2 className="animate-spin" />}
-                  Save & render
-                </Button>
-                <Button size="sm" variant="ghost" disabled={!dirty || pending} onClick={discard}>
-                  Discard
-                </Button>
-              </div>
-              {busy && <p className="text-xs text-run">Wait for the current run to finish</p>}
-            </div>
-          )}
-          {editable && (
-            <div className="grid gap-1.5 rounded-md border p-2 text-sm">
-              {range && rp ? (
+        {/* panels: scroll inside when the window is short, the timeline stays in view */}
+        <div className="grid min-w-0 flex-1 content-start gap-3 lg:min-h-0 lg:grid-cols-2 lg:overflow-y-auto">
+          {/* selected */}
+          <section className="grid gap-1.5 rounded-lg border bg-card p-3 text-sm lg:col-span-2">
+            {!editable ? (
+              <p className="text-xs text-muted-foreground">View only.</p>
+            ) : range && rp ? (
+              <>
+                <p className="text-xs text-muted-foreground">
+                  Marked: <span className="text-foreground tabular-nums">take {fmtT(range[0], 1)}–{fmtT(range[1], 1)}</span> ({(range[1] - range[0]).toFixed(1)} s
+                  {rp.kept > 0 && rp.cut > 0 ? `, ${rp.kept.toFixed(1)} s kept and ${rp.cut.toFixed(1)} s cut` : rp.kept > 0 ? ', all kept' : ', all cut'})
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="xs" variant="outline" disabled={!(rp.kept > 0)} onClick={cutMarked} title="Cut the marked part (Delete)">
+                    <Scissors /> Cut
+                  </Button>
+                  <Button size="xs" variant="outline" disabled={!(rp.cut > 0)} onClick={putBackMarked}>
+                    <Undo /> Put back
+                  </Button>
+                  <Button size="xs" variant="ghost" onClick={() => setRange(null)}>
+                    Clear
+                  </Button>
+                </div>
+              </>
+            ) : sel && draftText != null ? (
+              <form
+                className="grid gap-1.5"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  commitEdit()
+                }}
+              >
+                <label htmlFor="tl-caption" className="text-xs text-muted-foreground">
+                  Caption text for “{words[sel.a]?.w}”
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="tl-caption"
+                    autoFocus
+                    maxLength={40}
+                    value={draftText}
+                    onChange={(e) => setDraftText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        e.stopPropagation()
+                        setDraftText(null)
+                      }
+                    }}
+                    className="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                  />
+                  <Button size="xs" type="submit">
+                    Fix
+                  </Button>
+                  <Button size="xs" type="button" variant="ghost" onClick={() => setDraftText(null)}>
+                    Cancel
+                  </Button>
+                </div>
+                <p className="text-[11px] text-muted-foreground">Enter to fix, Esc to cancel. Only the captions change, not the sound.</p>
+              </form>
+            ) : sel ? (
+              <>
+                <p className="line-clamp-2 text-xs text-muted-foreground">
+                  Selected: <span className="text-foreground">“{selWords.map((w) => w.w).join(' ')}”</span>
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="xs" variant="outline" disabled={!canCut} onClick={cut} title="Cut (Delete)">
+                    <Scissors /> Cut
+                  </Button>
+                  <Button size="xs" variant="outline" disabled={!canPutBack} onClick={putBack}>
+                    <Undo /> Put back
+                  </Button>
+                  {one != null && (
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      disabled={!canEditText}
+                      onClick={startEdit}
+                      title={canEditText ? 'Fix the caption text (Enter or double-click)' : 'Put the word back first: cut words are not in the captions'}
+                    >
+                      <PenLine /> Fix text
+                    </Button>
+                  )}
+                  <Button size="xs" variant="ghost" onClick={() => setSel(null)}>
+                    Clear
+                  </Button>
+                </div>
+                {more && (
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="text-muted-foreground">
+                      “{more.from}” is in {more.at.length} more {more.at.length === 1 ? 'place' : 'places'}.
+                    </span>
+                    <Button size="xs" variant="secondary" onClick={fixAll}>
+                      Fix all {more.at.length}
+                    </Button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="text-xs text-muted-foreground">Nothing selected.</p>
+            )}
+          </section>
+
+          {/* hook */}
+          {showHook && (
+            <section className="grid content-start gap-1.5 rounded-lg border border-hook/30 bg-hook/5 p-3 text-sm">
+              <span className="text-xs font-semibold text-hook">Hook (plays first)</span>
+              {data.hook ? (
                 <>
-                  <p className="text-xs text-muted-foreground">
-                    Marked: <span className="text-foreground tabular-nums">take {fmtT(range[0], 1)}–{fmtT(range[1], 1)}</span> ({(range[1] - range[0]).toFixed(1)} s
-                    {rp.kept > 0 && rp.cut > 0 ? `, ${rp.kept.toFixed(1)} s kept and ${rp.cut.toFixed(1)} s cut` : rp.kept > 0 ? ', all kept' : ', all cut'})
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    <Button size="xs" variant="outline" disabled={!(rp.kept > 0)} onClick={cutMarked} title="Cut the marked part (Delete)">
-                      <Scissors /> Cut
+                  <span className={cn('line-clamp-2', hookOff && 'text-muted-foreground line-through')}>
+                    “{data.hook.text}” <span className="text-xs text-muted-foreground">(take {fmtT(data.hook.src[0])}–{fmtT(data.hook.src[1])})</span>
+                  </span>
+                  {editable && (
+                    <Button size="xs" variant="outline" className="justify-self-start" onClick={() => setHookOff((v) => !v)}>
+                      {hookOff ? 'Keep hook' : 'Remove hook'}
                     </Button>
-                    <Button size="xs" variant="outline" disabled={!(rp.cut > 0)} onClick={putBackMarked}>
-                      <Undo /> Put back
-                    </Button>
-                    <Button size="xs" variant="ghost" onClick={() => setRange(null)}>
-                      Clear
-                    </Button>
-                  </div>
-                </>
-              ) : sel && draftText != null ? (
-                <form
-                  className="grid gap-1.5"
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    commitEdit()
-                  }}
-                >
-                  <label htmlFor="tl-caption" className="text-xs text-muted-foreground">
-                    Caption text for “{words[sel.a]?.w}”
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      id="tl-caption"
-                      autoFocus
-                      maxLength={40}
-                      value={draftText}
-                      onChange={(e) => setDraftText(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Escape') {
-                          e.stopPropagation()
-                          setDraftText(null)
-                        }
-                      }}
-                      className="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-                    />
-                    <Button size="xs" type="submit">
-                      Fix
-                    </Button>
-                    <Button size="xs" type="button" variant="ghost" onClick={() => setDraftText(null)}>
-                      Cancel
-                    </Button>
-                  </div>
-                  <p className="text-[11px] text-muted-foreground">Enter to fix, Esc to cancel. Only the captions change, not the sound.</p>
-                </form>
-              ) : sel ? (
-                <>
-                  <p className="line-clamp-2 text-xs text-muted-foreground">
-                    Selected: <span className="text-foreground">“{selWords.map((w) => w.w).join(' ')}”</span>
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    <Button size="xs" variant="outline" disabled={!canCut} onClick={cut} title="Cut (Delete)">
-                      <Scissors /> Cut
-                    </Button>
-                    <Button size="xs" variant="outline" disabled={!canPutBack} onClick={putBack}>
-                      <Undo /> Put back
-                    </Button>
-                    {one != null && (
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        disabled={!canEditText}
-                        onClick={startEdit}
-                        title={canEditText ? 'Fix the caption text (Enter or double-click)' : 'Put the word back first: cut words are not in the captions'}
-                      >
-                        <PenLine /> Fix text
-                      </Button>
-                    )}
-                    <Button size="xs" variant="ghost" onClick={() => setSel(null)}>
-                      Clear
-                    </Button>
-                  </div>
-                  {more && (
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="text-muted-foreground">
-                        “{more.from}” is in {more.at.length} more {more.at.length === 1 ? 'place' : 'places'}.
-                      </span>
-                      <Button size="xs" variant="secondary" onClick={fixAll}>
-                        Fix all {more.at.length}
-                      </Button>
-                    </div>
                   )}
                 </>
               ) : (
-                <p className="text-xs text-muted-foreground">
-                  Click a word to select it (shift-click or drag for more), or click a part on the clip row to select it whole; drag along the clip row to
-                  mark any stretch. Then Cut (Delete) or Put back. Double-click a word to fix its caption. Drag the ends of a kept part to fine-tune; hold
-                  Alt to move freely. Click the time row on top to move the playhead; Space plays the edit.
-                </p>
+                <span className="text-muted-foreground">Removed. Take “Remove the hook” out of Your changes to bring it back.</span>
               )}
-            </div>
+            </section>
+          )}
+
+          {/* changes */}
+          <section className={cn('grid content-start gap-1 rounded-lg border bg-card p-3', !showHook && 'lg:col-span-2')}>
+            <p className="text-xs font-medium text-muted-foreground">Your changes</p>
+            {timelineEdits.map((f) => (
+              <div key={f.id} className="flex items-center gap-2 text-sm">
+                <span className="min-w-0 flex-1 truncate">{f.label}</span>
+                <button
+                  type="button"
+                  title="Take this change out (re-renders)"
+                  aria-label={`Take out: ${f.label}`}
+                  disabled={busy || pending || !editable}
+                  onClick={() => removeFix.mutate(f.id)}
+                  className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            ))}
+            {!timelineEdits.length && <p className="text-sm text-muted-foreground">None saved yet.</p>}
+            {editable && timelineEdits.some((x) => x.kind !== 'caption') && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="justify-self-start text-bad"
+                disabled={busy || pending}
+                onClick={() => confirm('Remove your cut changes from the timeline and render the automatic cut again? Caption fixes stay.') && reset.mutate()}
+              >
+                {reset.isPending ? <Loader2 className="animate-spin" /> : <RotateCcw />} Reset to automatic cut
+              </Button>
+            )}
+          </section>
+
+          {editable && (
+            <p className="text-xs text-muted-foreground lg:col-span-2">
+              Click a word to select it (shift-click or drag for more), or click a part on the clip row to select it whole; drag along the clip row to mark any
+              stretch. Then Cut (Delete) or Put back. Double-click a word to fix its caption. Drag the ends of a kept part to fine-tune; hold Alt to move
+              freely. Click the time row on top to move the playhead; Space plays the edit.
+            </p>
           )}
         </div>
       </div>
 
-      {/* hook */}
-      {(data.hook || data.hook_off) && (
-        <div className="flex flex-wrap items-center gap-2 rounded-md border border-hook/30 bg-hook/5 px-3 py-2 text-sm">
-          <span className="text-xs font-semibold text-hook">Hook</span>
-          {data.hook ? (
-            <>
-              <span className={cn('min-w-0 flex-1 truncate', hookOff && 'text-muted-foreground line-through')}>
-                “{data.hook.text}” <span className="text-xs text-muted-foreground">(take {fmtT(data.hook.src[0])}–{fmtT(data.hook.src[1])}, plays first)</span>
-              </span>
-              {editable && (
-                <Button size="xs" variant="outline" onClick={() => setHookOff((v) => !v)}>
-                  {hookOff ? 'Keep hook' : 'Remove hook'}
-                </Button>
-              )}
-            </>
-          ) : (
-            <span className="min-w-0 flex-1 text-muted-foreground">Removed. Take “Remove the hook” out of Your changes to bring it back.</span>
-          )}
-        </div>
-      )}
-
-      <TimelineTrack
-        data={data}
-        keep={keep}
-        words={words}
-        time={player.time}
-        playing={player.playing}
-        sel={sel}
-        editable={editable}
-        outOffset={outOffset}
-        hookSrc={data.hook && !hookOff ? data.hook.src : null}
-        onSeek={player.seek}
-        onSelect={setSel}
-        range={range}
-        onRange={setRange}
-        onEdit={apply}
-        onEditWord={startEdit}
-      />
-
-      {/* changes */}
-      <div className="grid gap-1 border-t pt-3">
-        <p className="text-xs font-medium text-muted-foreground">Your changes</p>
-        {timelineEdits.map((f) => (
-          <div key={f.id} className="flex items-center gap-2 text-sm">
-            <span className="min-w-0 flex-1 truncate">{f.label}</span>
-            <button
-              type="button"
-              title="Take this change out (re-renders)"
-              aria-label={`Take out: ${f.label}`}
-              disabled={busy || pending || !editable}
-              onClick={() => removeFix.mutate(f.id)}
-              className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40"
-            >
-              <X className="size-3.5" />
-            </button>
-          </div>
-        ))}
-        {dirty && <p className="text-sm text-primary">Unsaved changes</p>}
-        {!timelineEdits.length && !dirty && <p className="text-sm text-muted-foreground">None yet.</p>}
-        {editable && timelineEdits.some((x) => x.kind !== 'caption') && (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="justify-self-start text-bad"
-            disabled={busy || pending}
-            onClick={() => confirm('Remove your cut changes from the timeline and render the automatic cut again? Caption fixes stay.') && reset.mutate()}
-          >
-            {reset.isPending ? <Loader2 className="animate-spin" /> : <RotateCcw />} Reset to automatic cut
-          </Button>
-        )}
+      {/* timeline, full width at the bottom */}
+      <div className="border-t bg-card/40 px-4 pt-2 pb-3 md:px-6">
+        <TimelineTrack
+          data={data}
+          keep={keep}
+          words={words}
+          time={player.time}
+          playing={player.playing}
+          sel={sel}
+          editable={editable}
+          outOffset={outOffset}
+          hookSrc={data.hook && !hookOff ? data.hook.src : null}
+          onSeek={player.seek}
+          onSelect={setSel}
+          range={range}
+          onRange={setRange}
+          onEdit={apply}
+          onEditWord={startEdit}
+        />
       </div>
-    </div>
+    </>,
   )
 }
 
