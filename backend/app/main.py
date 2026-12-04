@@ -23,7 +23,18 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import db, events, fixmerge, imports, note_reader, notify, shopee_ext, title_queue, worker
+from . import (
+    db,
+    events,
+    fixmerge,
+    imports,
+    note_reader,
+    notify,
+    preview_maker,
+    shopee_ext,
+    title_queue,
+    worker,
+)
 from . import products as prod
 from . import templates as tpl
 from .config import (
@@ -140,6 +151,11 @@ class NoteBody(BaseModel):
 
 class FixPick(BaseModel):
     ids: list[str]
+
+
+class TimelineSave(BaseModel):
+    keep: list[list[float]]
+    hook_off: bool = False
 
 
 class ReadyBody(BaseModel):
@@ -507,11 +523,78 @@ def remove_fix(jid: str, fid: str) -> dict[str, Any]:
     items = [i for i in cur.get("items", []) if i["id"] != fid]
     if len(items) == len(cur.get("items", [])):
         raise HTTPException(404, "fix not found")
+    removed = next(i for i in cur.get("items", []) if i["id"] == fid)
     cur["items"] = items
     _write_json(path, cur)
-    _queue_job(jid, "trim")
+    if removed.get("by") == "timeline":  # the user already saw this cut: no review
+        _write_json(work_dir() / jid / "skip_review.json", {"by": "timeline"})
+        _queue_job(jid, "hook" if removed.get("kind") == "hook_off" else "edl")
+    else:
+        _queue_job(jid, "trim")
     worker.wake()
     return _fixes_state(jid)
+
+
+# ---------- timeline editor ----------
+
+def _timeline_idle(jid: str) -> dict[str, Any]:
+    j = _job_or_404(jid)
+    if j["status"] in ("queued", "running"):
+        raise HTTPException(409, "Wait for the current run to finish")
+    return j
+
+
+def _timeline_requeue(jid: str, res: dict[str, Any]) -> dict[str, Any]:
+    changed = bool(res.get("changed"))
+    if changed:
+        _write_json(work_dir() / jid / "skip_review.json", {"by": "timeline"})
+        _queue_job(jid, "hook" if res.get("hook_changed") else "edl")
+        worker.wake()
+    return {"changed": changed, "job": _job_public(db.get_job(jid))}  # type: ignore[arg-type]
+
+
+@app.get("/api/jobs/{jid}/timeline-data")
+def timeline_data(jid: str) -> dict[str, Any]:
+    j = _job_or_404(jid)
+    if not (work_dir() / jid / "edl.json").exists():
+        raise HTTPException(409, "this job has no finished cut yet")
+    data = worker.run_engine_sync(["timeline-data", "--job", jid], timeout=120)
+    data["preview"] = preview_maker.status(jid)
+    data["busy"] = j["status"] in ("queued", "running")
+    return data
+
+
+@app.post("/api/jobs/{jid}/preview")
+def make_preview(jid: str) -> dict[str, Any]:
+    _job_or_404(jid)
+    preview_maker.start(jid)
+    return preview_maker.status(jid)
+
+
+@app.get("/api/jobs/{jid}/preview")
+def get_preview(jid: str) -> FileResponse:
+    _job_or_404(jid)
+    if preview_maker.status(jid)["state"] != "ready":
+        raise HTTPException(404, "no preview yet")
+    return FileResponse(_in_media(work_dir() / jid / "preview.mp4"), media_type="video/mp4")
+
+
+@app.post("/api/jobs/{jid}/timeline")
+def save_timeline(jid: str, body: TimelineSave) -> dict[str, Any]:
+    _timeline_idle(jid)
+    kf = work_dir() / jid / "timeline_target.json"
+    _write_json(kf, {"keep": body.keep})
+    args = ["timeline-save", "--job", jid, "--keep-file", str(kf)]
+    if body.hook_off:
+        args.append("--hook-off")
+    return _timeline_requeue(jid, worker.run_engine_sync(args, timeout=120))
+
+
+@app.delete("/api/jobs/{jid}/timeline")
+def reset_timeline(jid: str) -> dict[str, Any]:
+    _timeline_idle(jid)
+    return _timeline_requeue(jid, worker.run_engine_sync(["timeline-reset", "--job", jid],
+                                                          timeout=120))
 
 
 @app.post("/api/jobs/{jid}/cancel")
