@@ -321,12 +321,18 @@ def _items(fixes: dict[str, Any] | None, kind: str) -> list[dict[str, Any]]:
     return [i for i in (fixes or {}).get("items", []) if i.get("kind") == kind]
 
 
+def _soft(fixes: dict[str, Any] | None, kind: str) -> list[tuple[float, float]]:
+    """Ranges of a kind from redo notes; timeline hand edits are applied hard in the EDL."""
+    return [(float(i["src"][0]), float(i["src"][1])) for i in _items(fixes, kind)
+            if i.get("by") != "timeline"]
+
+
 def cuts(fixes: dict[str, Any] | None) -> list[tuple[float, float]]:
-    return [(float(i["src"][0]), float(i["src"][1])) for i in _items(fixes, "cut")]
+    return _soft(fixes, "cut")
 
 
 def restores(fixes: dict[str, Any] | None) -> list[tuple[float, float]]:
-    return [(float(i["src"][0]), float(i["src"][1])) for i in _items(fixes, "restore")]
+    return _soft(fixes, "restore")
 
 
 def hook_off(fixes: dict[str, Any] | None) -> bool:

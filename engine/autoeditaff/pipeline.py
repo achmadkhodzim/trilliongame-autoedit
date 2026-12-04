@@ -12,6 +12,7 @@ from . import (
     align,
     catalog,
     gpu,
+    handedit,
     llm,
     media,
     notefix,
@@ -31,6 +32,7 @@ from . import tagline as tagline_mod
 from .config import get_settings, load_template
 from .job import Job, open_job
 
+SKIP_REVIEW = "skip_review.json"
 STEPS = ["probe", "transcribe", "retakes", "trim", "detect", "hook", "edl", "review", "captions",
          "render", "thumbnails", "cover"]
 
@@ -180,7 +182,7 @@ def step_hook(job: Job) -> dict[str, Any]:
         h = {"chosen": None, "candidates": [], "note": "hook removed by your redo note"}
         job.write("hook.json", h)
         return {"hook": None, "note": h["note"]}
-    ex = ex + notefix.cuts(fx)
+    ex = ex + notefix.cuts(fx) + handedit.hand_cuts(fx)
     info = job.read("probe.json")
     levels = media.audio_levels(job.path("audio16k.wav")) if info["has_audio"] else None
     h = hook_mod.pick_hook(tr, products, meta["product"], tpl["hook"], tpl["llm"], exclude=ex,
@@ -194,8 +196,11 @@ def step_hook(job: Job) -> dict[str, Any]:
 
 def _build_edl(job: Job, meta: dict[str, Any], tpl: dict[str, Any],
                plan: dict[str, Any]) -> dict[str, Any]:
+    probe = job.read("probe.json")
+    # the user's timeline edits come last, over whatever the automatic steps planned
+    plan = {**plan, "keep": handedit.apply(plan["keep"], _fixes(job), probe["duration"])}
     return edl_mod.build_edl(
-        job.read("probe.json"), job.read("transcript.json"), plan,
+        probe, job.read("transcript.json"), plan,
         job.read("hook.json") if job.has("hook.json") else None,
         job.read("products.json") if job.has("products.json") else None,
         tpl, meta.get("bgm"))
@@ -219,6 +224,9 @@ def step_review(job: Job) -> dict[str, Any]:
     """Listen back to the cut, re-transcribe it, let the LLM judge what is heard, and apply
     the fixes once (extra drops, edge moves) by re-planning trim + EDL. Never fails the job:
     on any problem the pre-review plan is kept and the reason is logged in review.json."""
+    if job.has(SKIP_REVIEW):  # a timeline save already is the final cut: review once, not twice
+        job.path(SKIP_REVIEW).unlink()
+        return {"status": "skipped", "note": "saved from the timeline"}
     meta, tpl = _ctx(job)
     cfg = tpl.get("review") or {}
     # Always review the plain trim plan, so re-running this step alone does not stack fixes.
@@ -279,7 +287,9 @@ def step_review(job: Job) -> dict[str, Any]:
                for i in r["edges"] if i.get("applied")])
         out["n_applied"] = len(out["applied"])
         # never re-cut a part the user asked to put back
-        r_drops = notefix.outside([tuple(d) for d in r["drops"]], a["keeps"])
+        fx = _fixes(job)
+        r_drops = notefix.outside([tuple(d) for d in r["drops"]],
+                                  a["keeps"] + handedit.hand_cuts(fx) + handedit.hand_restores(fx))
         if r_drops or r["keeps"]:
             plan = trim.plan_trim(a["transcript"], a["silences"], a["duration"], a["cfg"],
                                   a["drops"] + r_drops, levels=a["levels"],
