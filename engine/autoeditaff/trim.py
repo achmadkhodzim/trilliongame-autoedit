@@ -121,12 +121,71 @@ def snap_to_audio(words: list[dict[str, Any]], levels: list[float], hop: float,
     return out
 
 
+def snap_edges(keep: list[Interval], levels: list[float], hop: float, silence_db: float,
+               speech: list[Interval], window: float = 0.15,
+               min_gain: float = 3.0) -> list[Interval]:
+    """Move every cut edge that sits in sound to the quietest point between words nearby.
+
+    A take that runs straight into a dropped blooper ("lainnya|kalian") has no pause, so the
+    cut lands in the middle of sound and clips the kept word. The edge moves up to `window`
+    s towards the dropped side (or back to the kept word's end), preferring a truly quiet
+    bin (< silence_db), else the lowest bin, if it is at least `min_gain` dB below the level
+    at the edge. It never moves back inside a kept word (`speech`, merged word spans) and
+    never crosses into the neighbouring kept piece."""
+    n = len(levels)
+    if not n or not keep:
+        return list(keep)
+
+    def lvl(k: int) -> float:
+        return levels[min(n - 1, max(0, k))]
+
+    def pick(t: float, lo: float, hi: float, end: bool) -> float:
+        k = int(t / hop + 1e-6)
+        if lvl(k if end else k - 1) < silence_db:
+            return t  # the cut-away side is quiet: nothing bleeds in, nothing is clipped
+        here = max(lvl(k - 1), lvl(k))
+        k0, k1 = int(lo / hop + 1e-6), int(hi / hop - 1e-6)
+        bins = [k for k in range(k0, k1 + 1) if 0 <= k < n and lo - 1e-6 <= k * hop < hi]
+        if not bins:
+            return t
+        quiet = [k for k in bins if levels[k] < silence_db]
+        best = (min(quiet, key=lambda k: abs((k + 0.5) * hop - t)) if quiet
+                else min(bins, key=lambda k: (levels[k], abs((k + 0.5) * hop - t))))
+        if levels[best] > here - min_gain:
+            return t
+        return round(min(hi, max(lo, (best + 0.5) * hop)), 3)
+
+    out = [list(k) for k in keep]
+    for i, (s, e) in enumerate(keep):
+        prev_e = out[i - 1][1] if i > 0 else None
+        nxt_s = keep[i + 1][0] if i + 1 < len(keep) else None
+        if prev_e is not None or s > 0:  # start edge (cut before this piece)
+            lo = max(s - window, (prev_e + hop) if prev_e is not None else 0.0)
+            if any(ws < s < we for ws, we in speech):
+                hi = s  # a kept word starts before the edge: only move earlier
+            else:
+                hi = min([s + window] + [ws for ws, _ in speech if s <= ws < e])
+            out[i][0] = pick(s, lo, hi, False)
+        if nxt_s is not None or e < n * hop - 1e-6:  # end edge (cut after this piece)
+            hi = min(e + window, (nxt_s - hop) if nxt_s is not None else n * hop)
+            if any(ws < e < we for ws, we in speech):
+                lo = e  # a kept word continues past the edge: only move later
+            else:
+                lo = max([e - window, out[i][0] + hop]
+                         + [we for _, we in speech if s < we <= e])
+            out[i][1] = pick(e, lo, hi, True)
+    return [(round(s, 3), round(e, 3)) for s, e in out]
+
+
 def plan_trim(transcript: dict[str, Any], silences: list[Interval], duration: float,
               cfg: dict[str, Any], drops: list[Interval] | None = None,
-              levels: list[float] | None = None, hop: float = 0.05) -> dict[str, Any]:
+              levels: list[float] | None = None, hop: float = 0.05,
+              keeps: list[Interval] | None = None) -> dict[str, Any]:
     """drops: extra ranges to remove (retakes, stutters), cut even where words were heard.
     levels: optional dB per `hop` s (media.audio_levels); word edges then follow the audio
-    instead of whisper's timestamps (keeps dragged-out endings, cuts stretched words)."""
+    instead of whisper's timestamps (keeps dragged-out endings, cuts stretched words), and
+    cut edges that sit in sound move to the nearest quiet point between words.
+    keeps: ranges forced back in after all cuts (the cut review un-clipping an edge)."""
     drops = merge(list(drops or []))
     words = all_words(transcript)
     dropped = [any(ds <= (w["s"] + w["e"]) / 2 <= de for ds, de in drops) for w in words]
@@ -168,6 +227,8 @@ def plan_trim(transcript: dict[str, Any], silences: list[Interval], duration: fl
         e2 = min(duration, e + pad) if e < duration else e
         padded.append((s2, e2))
     keep = subtract(merge(padded, gap=0.05), drops)  # padding must not reopen a drop
+    if keeps:
+        keep = merge(keep + [(max(0.0, s), min(duration, e)) for s, e in keeps])
     # Drop tiny islands that hold no real speech.
     def has_speech(s: float, e: float) -> bool:
         return any(ws < e and we > s for ws, we in speech_iv)
@@ -180,6 +241,8 @@ def plan_trim(transcript: dict[str, Any], silences: list[Interval], duration: fl
             keep[0] = (lead, keep[0][1])
         tail = min(duration, speech_iv[-1][1] + pad)
         keep = [(s, min(e, tail)) for s, e in keep if s < tail]
+    if levels and keep and cfg["enabled"]:
+        keep = snap_edges(keep, levels, hop, cfg.get("silence_db", -35.0), speech_iv)
     keep = [(round(s, 3), round(e, 3)) for s, e in keep if e - s > 0.05]
     kept = sum(e - s for s, e in keep)
     return {

@@ -1,0 +1,80 @@
+"""Cut edges land in the quietest point between words (synthetic 50 ms dB levels)."""
+
+from autoeditaff.trim import plan_trim, snap_edges
+
+HOP = 0.05
+TRIM = {"enabled": True, "min_silence": 0.45, "pad": 0.1, "min_segment": 0.3,
+        "remove_fillers": True, "fillers": ["eee"], "filler_regex": r"^i{2,}$", "head_keep": 0.0,
+        "silence_db": -35.0}
+
+
+def _levels(dur, loud, dips=None):
+    """-60 dB everywhere, -18 dB inside `loud` ranges, explicit dB for `dips` (t -> dB)."""
+    n = int(round(dur / HOP))
+    lv = [-60.0] * n
+    for s, e in loud:
+        for k in range(int(round(s / HOP)), int(round(e / HOP))):
+            lv[k] = -18.0
+    for t, db in (dips or {}).items():
+        lv[int(round(t / HOP))] = db
+    return lv
+
+
+def _tr(words):
+    return {"segments": [{"words": [{"w": w, "s": s, "e": e} for w, s, e in words]}]}
+
+
+def test_end_edge_in_sound_moves_to_the_dip_between_words():
+    # "lainnya" 1.0-1.5 runs straight into a dropped "kalian" 1.6-2.0; dip at 1.55
+    lv = _levels(4.0, [(1.0, 2.0), (3.0, 3.5)], {1.55: -28.0})
+    keep = snap_edges([(0.5, 1.5), (3.0, 3.6)], lv, HOP, -35.0, speech=[(1.0, 1.5), (3.0, 3.5)])
+    assert keep[0] == (0.5, 1.575)
+    assert keep[1] == (3.0, 3.6)                       # quiet edges stay put
+
+
+def test_end_edge_never_moves_back_inside_the_kept_word():
+    # a deeper dip at 1.3 is inside the kept word: not a candidate
+    lv = _levels(4.0, [(1.0, 2.0)], {1.3: -40.0, 1.55: -28.0})
+    keep = snap_edges([(0.5, 1.5)], lv, HOP, -35.0, speech=[(1.0, 1.5)])
+    assert keep[0][1] == 1.575
+
+
+def test_start_edge_in_sound_moves_to_the_dip_before_the_word():
+    # dropped "yang" 1.0-1.5 runs into kept "bener" 1.55-2.0; dip at 1.5
+    lv = _levels(3.0, [(1.0, 2.0)], {1.5: -30.0})
+    keep = snap_edges([(1.55, 2.5)], lv, HOP, -35.0, speech=[(1.55, 2.0)])
+    assert keep[0][0] == 1.525
+
+
+def test_edge_prefers_a_truly_quiet_gap_over_a_shallow_dip():
+    lv = _levels(4.0, [(1.0, 1.6), (1.7, 2.2)], {1.55: -28.0})   # gap 1.6-1.7 is silent
+    keep = snap_edges([(0.5, 1.5)], lv, HOP, -35.0, speech=[(1.0, 1.5)])
+    assert 1.6 <= keep[0][1] <= 1.7
+
+
+def test_edge_stays_when_no_dip_is_lower():
+    lv = _levels(4.0, [(1.0, 2.0)])
+    assert snap_edges([(0.5, 1.5)], lv, HOP, -35.0, speech=[(1.0, 1.5)]) == [(0.5, 1.5)]
+
+
+def test_edge_never_crosses_into_the_next_kept_piece():
+    lv = _levels(4.0, [(1.0, 2.0)], {1.6: -40.0})
+    keep = snap_edges([(0.5, 1.5), (1.58, 2.5)], lv, HOP, -35.0,
+                      speech=[(1.0, 1.5), (1.58, 2.0)])
+    assert keep[0][1] < keep[1][0]
+
+
+def test_plan_trim_drop_edge_lands_in_the_dip():
+    # whisper: lainnya 1.0-1.5, kalian 1.5-1.8 (dropped), bisa 3.0-3.4 kept
+    t = _tr([("lainnya,", 1.0, 1.5), ("kalian", 1.5, 1.8), ("bisa", 3.0, 3.4)])
+    lv = _levels(4.0, [(1.0, 1.8), (3.0, 3.4)], {1.55: -28.0})
+    keep = plan_trim(t, [(1.85, 2.95)], 4.0, TRIM, drops=[(1.5, 1.8)], levels=lv)["keep"]
+    first = next(k for k in keep if k[0] <= 1.0 < k[1])
+    assert abs(first[1] - 1.575) < 1e-6
+
+
+def test_plan_trim_force_keep_overrides_a_drop():
+    t = _tr([("lainnya,", 1.0, 1.5), ("kalian", 1.5, 1.8), ("bisa", 3.0, 3.4)])
+    keep = plan_trim(t, [(1.85, 2.95)], 4.0, TRIM, drops=[(1.5, 1.8)],
+                     keeps=[(1.5, 1.6)])["keep"]
+    assert any(s <= 1.0 and e >= 1.6 for s, e in keep)
