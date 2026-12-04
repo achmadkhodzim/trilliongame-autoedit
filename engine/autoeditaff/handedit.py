@@ -1,0 +1,139 @@
+"""Hand edits from the timeline editor, stored as ``fixes.json`` items with ``"by": "timeline"``.
+
+A hand edit is a hard range of the original take: a cut removes it, a put-back keeps it, whatever
+the automatic steps decided. Newest edit wins over older timeline edits. Pure stdlib, no numpy.
+"""
+
+from __future__ import annotations
+
+import hashlib
+
+Interval = tuple[float, float]
+
+BY = "timeline"
+MIN_SLIVER = 0.02
+
+
+def normalize(ranges, duration: float | None = None) -> list[Interval]:
+    """Sort, clamp to ``[0, duration]``, merge touching/overlapping, drop slivers."""
+    out: list[Interval] = []
+    for s, e in sorted((float(a), float(b)) for a, b in ranges):
+        if duration is not None:
+            s, e = max(0.0, s), min(duration, e)
+        if e <= s:
+            continue
+        if out and s <= out[-1][1]:
+            out[-1] = (out[-1][0], max(out[-1][1], e))
+        else:
+            out.append((s, e))
+    return [(s, e) for s, e in out if e - s >= MIN_SLIVER]
+
+
+def subtract(a, b) -> list[Interval]:
+    """Parts of ``a`` not covered by ``b``."""
+    cuts = normalize(b)
+    out: list[Interval] = []
+    for s, e in normalize(a):
+        cur = s
+        for cs, ce in cuts:
+            if ce <= cur or cs >= e:
+                continue
+            if cs > cur:
+                out.append((cur, cs))
+            cur = max(cur, ce)
+        if cur < e:
+            out.append((cur, e))
+    return out
+
+
+def union(a, b) -> list[Interval]:
+    return normalize([*a, *b])
+
+
+def hand_items(fixes: dict | None) -> list[dict]:
+    return [i for i in (fixes or {}).get("items", []) if i.get("by") == BY]
+
+
+def _ranges(fixes: dict | None, kind: str) -> list[Interval]:
+    return normalize(
+        (i["src"][0], i["src"][1])
+        for i in hand_items(fixes)
+        if i.get("kind") == kind and i.get("src")
+    )
+
+
+def hand_cuts(fixes: dict | None) -> list[Interval]:
+    return _ranges(fixes, "cut")
+
+
+def hand_restores(fixes: dict | None) -> list[Interval]:
+    return _ranges(fixes, "restore")
+
+
+def apply(keep, fixes: dict | None, duration: float) -> list[list[float]]:
+    """``keep`` minus hand cuts, plus hand put-backs, clamped to the take (EDL-style lists)."""
+    base = subtract(normalize(keep, duration), hand_cuts(fixes))
+    kept = normalize(union(base, hand_restores(fixes)), duration)
+    return [[round(s, 3), round(e, 3)] for s, e in kept]
+
+
+def diff(current, target) -> tuple[list[Interval], list[Interval]]:
+    """``(new_cuts, new_restores)`` that turn ``current`` into ``target``."""
+    return normalize(subtract(current, target)), normalize(subtract(target, current))
+
+
+def _t(x: float) -> str:
+    tenths = round(x * 10)
+    return f"{tenths // 600}:{tenths % 600 / 10:04.1f}"
+
+
+def _item(kind: str, rng: Interval | None, words: list[dict]) -> dict:
+    if rng is None:
+        return {
+            "id": hashlib.sha1(f"{BY}:{kind}:".encode()).hexdigest()[:10],
+            "kind": kind,
+            "src": None,
+            "text": "",
+            "new_text": None,
+            "label": "Remove the hook",
+            "by": BY,
+        }
+    s, e = rng
+    text = " ".join(
+        w["w"] for w in words if s <= (float(w["s"]) + float(w["e"])) / 2 <= e
+    ).strip()
+    span = f"(take {_t(s)}–{_t(e)})"
+    verb = "Cut" if kind == "cut" else "Put back"
+    label = f"{verb} “{text}” {span}" if text else f"{verb} a pause {span}"
+    return {
+        "id": hashlib.sha1(f"{BY}:{kind}:{s:.3f}:{e:.3f}".encode()).hexdigest()[:10],
+        "kind": kind,
+        "src": [round(s, 3), round(e, 3)],
+        "text": text,
+        "new_text": None,
+        "label": label,
+        "by": BY,
+    }
+
+
+def merge(fixes, new_cuts, new_restores, words, hook_off: bool = False) -> dict:
+    """New fixes dict with the new edits folded in; the newest edit wins. Other items untouched."""
+    base = dict(fixes or {})
+    c0, r0 = hand_cuts(fixes), hand_restores(fixes)
+    cn, rn = normalize(new_cuts), normalize(new_restores)
+    cuts = normalize(union(subtract(c0, rn), cn))
+    restores = normalize(union(subtract(r0, cn), rn))
+    old = base.get("items", [])
+    items = [i for i in old if i.get("by") != BY]
+    items += [_item("cut", r, words) for r in cuts]
+    items += [_item("restore", r, words) for r in restores]
+    if hook_off or any(i.get("by") == BY and i.get("kind") == "hook_off" for i in old):
+        items.append(_item("hook_off", None, words))
+    base["items"] = items
+    return base
+
+
+def reset(fixes: dict | None) -> dict:
+    base = dict(fixes or {})
+    base["items"] = [i for i in base.get("items", []) if i.get("by") != BY]
+    return base
