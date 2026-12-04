@@ -48,6 +48,14 @@ export default function Templates() {
   const [t, setT] = useState<Dict | null>(null)
   const [dirty, setDirty] = useState(false)
   const [mode, setMode] = useState<'video' | 'cover'>('video')
+  const [cta, setCta] = useState(false)
+  const [tab, setTab] = useState('captions')
+  const pw = usePreviewWidth()
+  const pick = (k: string) => {
+    setTab(k)
+    setMode(k === 'cover' ? 'cover' : 'video')
+    setCta(k === 'cta')
+  }
 
   const current = list.data?.find((x) => x.name === name)
   useEffect(() => {
@@ -103,6 +111,103 @@ export default function Templates() {
 
   if (!t || !base.data) return <PageHeader title="Templates" sub="Loading…" />
   const builtin = name === 'default'
+  const sections = [
+    { key: 'captions', label: 'Captions', on: get('captions.enabled'), node: (
+          <Section title="Captions" desc="Word-by-word captions burned into the video" on={get('captions.enabled')} onToggle={(v) => set('captions.enabled', v)}>
+            <div className="grid gap-4 @md:grid-cols-2">
+              <Field label="Font" hint="must be installed or uploaded">
+                <FontSelect value={get('captions.font')} fonts={fonts.data || []} onChange={(v) => set('captions.font', v)} onUploaded={() => qc.invalidateQueries({ queryKey: ['fonts'] })} />
+              </Field>
+              <Num label="Size" path="captions.size" min={40} max={140} step={2} get={get} set={set} />
+              <Num label="Position (height)" path="captions.y" min={0} max={1} step={0.01} get={get} set={set} fmt={(v) => `${Math.round(v * 100)}%`} />
+              <Num label="Side margin" path="captions.side_margin" min={0} max={250} step={5} get={get} set={set} fmt={(v) => `${v}px`} />
+              <Num label="Word spacing" path="captions.word_spacing" min={0} max={80} step={1} get={get} set={set} fmt={(v) => `+${v}px`} />
+              <Num label="Words per line" path="captions.max_words" min={1} max={6} step={1} get={get} set={set} />
+              <Num label="Outline" path="captions.outline" min={0} max={12} step={1} get={get} set={set} />
+              <Color label="Text" path="captions.primary_color" get={get} set={set} />
+              <Color label="Current word" path="captions.highlight_color" get={get} set={set} />
+              <Color label="Keywords (price, promo)" path="captions.emphasis_color" get={get} set={set} />
+              <Color label="Outline color" path="captions.outline_color" get={get} set={set} />
+              <Toggle label="UPPERCASE" path="captions.uppercase" get={get} set={set} />
+              <Toggle label="Pop current word" path="captions.pop" get={get} set={set} />
+            </div>
+          </Section>
+    ) },
+    { key: 'cover', label: 'Cover', on: get('cover.enabled'), node: (
+          <Section title="Thumbnail cover" desc="Framed cover with the product title and a tagline from the video" on={get('cover.enabled')} onToggle={(v) => set('cover.enabled', v)}>
+            <div className="grid gap-4 @md:grid-cols-2">
+              <Num label="Background blur" path="cover.blur" min={0} max={80} step={2} get={get} set={set} fmt={(v) => (v === 0 ? 'sharp' : `${v}px`)} />
+            </div>
+          </Section>
+    ) },
+    { key: 'zoom', label: 'Zoom', on: get('zoom.enabled'), node: (
+          <Section title="Zoom punch-ins" desc="Light zoom on alternate cuts, centered on the product" on={get('zoom.enabled')} onToggle={(v) => set('zoom.enabled', v)}>
+            <div className="grid gap-4 @md:grid-cols-2">
+              <Num label="Strength" path="zoom.amount" min={1} max={1.35} step={0.01} get={get} set={set} fmt={(v) => `${Math.round((v - 1) * 100)}%`} />
+              <Num label="Zoom every Nth cut" path="zoom.every" min={1} max={4} step={1} get={get} set={set} />
+              <Toggle label="Follow product" path="zoom.follow_product" get={get} set={set} />
+            </div>
+          </Section>
+    ) },
+    { key: 'hook', label: 'Hook', on: get('hook.enabled'), node: (
+          <Section title="Hook" desc="A 2–4 s highlight moved to the very start" on={get('hook.enabled')} onToggle={(v) => set('hook.enabled', v)}>
+            <div className="grid gap-4 @md:grid-cols-2">
+              <Field label="Pick hook by" hint={`${Math.round(get('hook.weight_text') * 100)}% words, ${Math.round(get('hook.weight_product') * 100)}% product`}>
+                <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                  <span>Visual</span>
+                  <Slider
+                    value={[get('hook.weight_text')]}
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    onValueChange={([v]) => {
+                      set('hook.weight_text', Math.round(v * 100) / 100)
+                      set('hook.weight_product', Math.round((1 - v) * 100) / 100)
+                    }}
+                  />
+                  <span>Audio</span>
+                </div>
+              </Field>
+              <Num label="Max length" path="hook.max_len" min={2} max={6} step={0.5} get={get} set={set} fmt={(v) => `${v}s`} />
+              <Toggle label="White flash after hook" path="hook.flash" get={get} set={set} />
+            </div>
+          </Section>
+    ) },
+    { key: 'cta', label: 'CTA', on: get('cta.enabled'), node: (
+          <Section title="Call to action" desc="End card on the frozen last frame" on={get('cta.enabled')} onToggle={(v) => set('cta.enabled', v)}>
+            <div className="grid gap-4 @md:grid-cols-2">
+              <Field label="Text">
+                <Input value={get('cta.text') || ''} onChange={(e) => set('cta.text', e.target.value)} />
+              </Field>
+              <Field label="Small text">
+                <Input value={get('cta.subtext') || ''} onChange={(e) => set('cta.subtext', e.target.value)} />
+              </Field>
+              <Color label="Color" path="cta.color" get={get} set={set} />
+              <Num label="Duration" path="cta.duration" min={1} max={5} step={0.5} get={get} set={set} fmt={(v) => `${v}s`} />
+            </div>
+          </Section>
+    ) },
+    { key: 'bgm', label: 'Music', on: get('bgm.enabled'), node: (
+          <Section title="Background music" desc="Quiet music that ducks under your voice" on={get('bgm.enabled')} onToggle={(v) => set('bgm.enabled', v)}>
+            <div className="grid gap-4 @md:grid-cols-2">
+              <Field label="Track">
+                <BgmSelect value={get('bgm.file') || ''} files={bgm.data || []} onChange={(v) => set('bgm.file', v || null)} onUploaded={() => qc.invalidateQueries({ queryKey: ['bgm'] })} />
+              </Field>
+              <Num label="Volume" path="bgm.volume_db" min={-35} max={-6} step={1} get={get} set={set} fmt={(v) => `${v} dB`} />
+            </div>
+          </Section>
+    ) },
+    { key: 'trim', label: 'Cutting', on: get('trim.enabled'), node: (
+          <Section title="Silence & filler cutting" on={get('trim.enabled')} onToggle={(v) => set('trim.enabled', v)}>
+            <div className="grid gap-4 @md:grid-cols-2">
+              <Num label="Cut pauses longer than" path="trim.min_silence" min={0.2} max={1.5} step={0.05} get={get} set={set} fmt={(v) => `${v.toFixed(2)}s`} />
+              <Toggle label="Remove fillers (eee, hmm)" path="trim.remove_fillers" get={get} set={set} />
+            </div>
+          </Section>
+    ) },
+  ]
+  const active = sections.find((x) => x.key === tab) ?? sections[0]
+
 
   return (
     <>
@@ -116,8 +221,8 @@ export default function Templates() {
           {builtin ? <Plus /> : <Copy />} {builtin ? 'Save as new' : 'Duplicate'}
         </Button>
       </PageHeader>
-      <Page className="grid gap-4 lg:grid-cols-[1fr_300px] lg:items-start">
-        <div className="grid gap-4 order-2 lg:order-1">
+      <Page className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
+        <div className="@container order-2 grid min-w-0 content-start gap-4 md:order-1">
           <div className="flex flex-wrap items-center gap-2">
             {(list.data || []).map((x) => (
               <button
@@ -154,98 +259,32 @@ export default function Templates() {
             </p>
           )}
 
-          <Section title="Captions" desc="Word-by-word captions burned into the video" on={get('captions.enabled')} onToggle={(v) => set('captions.enabled', v)}>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Font" hint="must be installed or uploaded">
-                <FontSelect value={get('captions.font')} fonts={fonts.data || []} onChange={(v) => set('captions.font', v)} onUploaded={() => qc.invalidateQueries({ queryKey: ['fonts'] })} />
-              </Field>
-              <Num label="Size" path="captions.size" min={40} max={140} step={2} get={get} set={set} />
-              <Num label="Position (height)" path="captions.y" min={0} max={1} step={0.01} get={get} set={set} fmt={(v) => `${Math.round(v * 100)}%`} />
-              <Num label="Side margin" path="captions.side_margin" min={0} max={250} step={5} get={get} set={set} fmt={(v) => `${v}px`} />
-              <Num label="Word spacing" path="captions.word_spacing" min={0} max={80} step={1} get={get} set={set} fmt={(v) => `+${v}px`} />
-              <Num label="Words per line" path="captions.max_words" min={1} max={6} step={1} get={get} set={set} />
-              <Num label="Outline" path="captions.outline" min={0} max={12} step={1} get={get} set={set} />
-              <Color label="Text" path="captions.primary_color" get={get} set={set} />
-              <Color label="Current word" path="captions.highlight_color" get={get} set={set} />
-              <Color label="Keywords (price, promo)" path="captions.emphasis_color" get={get} set={set} />
-              <Color label="Outline color" path="captions.outline_color" get={get} set={set} />
-              <Toggle label="UPPERCASE" path="captions.uppercase" get={get} set={set} />
-              <Toggle label="Pop current word" path="captions.pop" get={get} set={set} />
-            </div>
-          </Section>
-
-          <Section title="Thumbnail cover" desc="Framed cover with the product title and a tagline from the video" on={get('cover.enabled')} onToggle={(v) => set('cover.enabled', v)}>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Num label="Background blur" path="cover.blur" min={0} max={80} step={2} get={get} set={set} fmt={(v) => (v === 0 ? 'sharp' : `${v}px`)} />
-            </div>
-          </Section>
-
-          <Section title="Zoom punch-ins" desc="Light zoom on alternate cuts, centered on the product" on={get('zoom.enabled')} onToggle={(v) => set('zoom.enabled', v)}>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Num label="Strength" path="zoom.amount" min={1} max={1.35} step={0.01} get={get} set={set} fmt={(v) => `${Math.round((v - 1) * 100)}%`} />
-              <Num label="Zoom every Nth cut" path="zoom.every" min={1} max={4} step={1} get={get} set={set} />
-              <Toggle label="Follow product" path="zoom.follow_product" get={get} set={set} />
-            </div>
-          </Section>
-
-          <Section title="Hook" desc="A 2–4 s highlight moved to the very start" on={get('hook.enabled')} onToggle={(v) => set('hook.enabled', v)}>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Pick hook by" hint={`${Math.round(get('hook.weight_text') * 100)}% words, ${Math.round(get('hook.weight_product') * 100)}% product`}>
-                <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                  <span>Visual</span>
-                  <Slider
-                    value={[get('hook.weight_text')]}
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    onValueChange={([v]) => {
-                      set('hook.weight_text', Math.round(v * 100) / 100)
-                      set('hook.weight_product', Math.round((1 - v) * 100) / 100)
-                    }}
-                  />
-                  <span>Audio</span>
-                </div>
-              </Field>
-              <Num label="Max length" path="hook.max_len" min={2} max={6} step={0.5} get={get} set={set} fmt={(v) => `${v}s`} />
-              <Toggle label="White flash after hook" path="hook.flash" get={get} set={set} />
-            </div>
-          </Section>
-
-          <Section title="Call to action" desc="End card on the frozen last frame" on={get('cta.enabled')} onToggle={(v) => set('cta.enabled', v)}>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Text">
-                <Input value={get('cta.text') || ''} onChange={(e) => set('cta.text', e.target.value)} />
-              </Field>
-              <Field label="Small text">
-                <Input value={get('cta.subtext') || ''} onChange={(e) => set('cta.subtext', e.target.value)} />
-              </Field>
-              <Color label="Color" path="cta.color" get={get} set={set} />
-              <Num label="Duration" path="cta.duration" min={1} max={5} step={0.5} get={get} set={set} fmt={(v) => `${v}s`} />
-            </div>
-          </Section>
-
-          <Section title="Background music" desc="Quiet music that ducks under your voice" on={get('bgm.enabled')} onToggle={(v) => set('bgm.enabled', v)}>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Track">
-                <BgmSelect value={get('bgm.file') || ''} files={bgm.data || []} onChange={(v) => set('bgm.file', v || null)} onUploaded={() => qc.invalidateQueries({ queryKey: ['bgm'] })} />
-              </Field>
-              <Num label="Volume" path="bgm.volume_db" min={-35} max={-6} step={1} get={get} set={set} fmt={(v) => `${v} dB`} />
-            </div>
-          </Section>
-
-          <Section title="Silence & filler cutting" on={get('trim.enabled')} onToggle={(v) => set('trim.enabled', v)}>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Num label="Cut pauses longer than" path="trim.min_silence" min={0.2} max={1.5} step={0.05} get={get} set={set} fmt={(v) => `${v.toFixed(2)}s`} />
-              <Toggle label="Remove fillers (eee, hmm)" path="trim.remove_fillers" get={get} set={set} />
-            </div>
-          </Section>
+          <div className="-mx-1 flex flex-wrap gap-1 md:sticky md:z-20 bg-background/95 px-1 py-1 backdrop-blur md:top-16">
+            {sections.map((x) => (
+              <button
+                key={x.key}
+                onClick={() => pick(x.key)}
+                className={cn(
+                  'flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-sm',
+                  x.key === active.key ? 'bg-accent font-medium text-foreground' : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <span className={cn('size-1.5 rounded-full', x.on ? 'bg-ok' : 'bg-muted-foreground/40')} />
+                {x.label}
+              </button>
+            ))}
+          </div>
+          {active.node}
         </div>
 
-        <div className="order-1 lg:order-2 lg:sticky lg:top-20">
+        <div className="sticky top-14 z-30 order-1 -mx-4 border-b bg-background/95 px-4 pb-2 backdrop-blur md:order-2 md:mx-0 md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none md:sticky md:top-20">
           <Preview
             t={t}
             mode={mode}
             onMode={setMode}
+            cta={cta}
+            onCta={setCta}
+            width={pw}
             bg={sample ? `/api/jobs/${sample.id}/frame/${sample.chosen_thumb ?? 0}` : null}
             cover={{ title: sample?.cover?.title || 'HEURA HER', tagline: sample?.cover ? sample.cover.tagline : 'jangan kehabisan promonya' }}
           />
@@ -253,6 +292,21 @@ export default function Templates() {
       </Page>
     </>
   )
+}
+
+/** Preview width: fits the screen height beside the controls (md+), small and pinned on phones. */
+function usePreviewWidth() {
+  const calc = () =>
+    window.innerWidth >= 768
+      ? Math.round(Math.max(170, Math.min(300, ((window.innerHeight - 200) * 9) / 16, (window.innerWidth - 224 - 64) * 0.4)))
+      : 130
+  const [w, setW] = useState(calc)
+  useEffect(() => {
+    const f = () => setW(calc())
+    window.addEventListener('resize', f)
+    return () => window.removeEventListener('resize', f)
+  }, [])
+  return w
 }
 
 type GetSet = { get: (p: string) => any; set: (p: string, v: unknown) => void } // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -390,10 +444,9 @@ function BgmSelect({ value, files, onChange, onUploaded }: { value: string; file
 }
 
 /** 9:16 phone preview with TikTok/Reels UI safe zones. Sizes are in 1080x1920 output pixels. */
-function Preview({ t, bg, cover, mode, onMode }: { t: Dict; bg: string | null; cover: { title: string; tagline: string | null }; mode: 'video' | 'cover'; onMode: (m: 'video' | 'cover') => void }) {
+function Preview({ t, bg, cover, mode, onMode, cta, onCta, width }: { t: Dict; bg: string | null; cover: { title: string; tagline: string | null }; mode: 'video' | 'cover'; onMode: (m: 'video' | 'cover') => void; cta: boolean; onCta: (v: boolean) => void; width: number }) {
   const [zones, setZones] = useState(true)
-  const [cta, setCta] = useState(false)
-  const W = 270
+  const W = width
   const s = W / 1080
   const c = t.captions
   const words = useMemo(() => {
@@ -437,15 +490,15 @@ function Preview({ t, bg, cover, mode, onMode }: { t: Dict; bg: string | null; c
   )
   if (mode === 'cover')
     return (
-      <div className="grid gap-2">
+      <div className="mx-auto grid gap-2" style={{ width: Math.max(W, 220) }}>
         {tabs}
         <CoverPreview width={W} template={t.cover?.template || 'cover-frame'} photo={bg} title={cover.title} tagline={cover.tagline} blur={Number(t.cover?.blur ?? 40)} />
-        <p className="text-center text-[11px] text-muted-foreground">Live cover from the real template.</p>
+        <p className="hidden text-center text-[11px] text-muted-foreground md:block">Live cover from the real template.</p>
       </div>
     )
 
   return (
-    <div className="grid gap-2">
+    <div className="mx-auto grid gap-2" style={{ width: Math.max(W, 220) }}>
       {tabs}
       <div className="relative mx-auto overflow-hidden rounded-2xl border bg-gradient-to-b from-zinc-700 to-zinc-900" style={{ width: W, height: W * (16 / 9) }}>
         {bg && <img src={bg} className="absolute inset-0 size-full object-cover" alt="" />}
@@ -495,11 +548,11 @@ function Preview({ t, bg, cover, mode, onMode }: { t: Dict; bg: string | null; c
         <Button variant="ghost" size="sm" onClick={() => setZones(!zones)}>
           {zones ? <EyeOff /> : <Eye />} Safe zones
         </Button>
-        <Button variant={cta ? 'secondary' : 'ghost'} size="sm" onClick={() => setCta(!cta)}>
+        <Button variant={cta ? 'secondary' : 'ghost'} size="sm" onClick={() => onCta(!cta)}>
           CTA card
         </Button>
       </div>
-      <p className="text-center text-[11px] text-muted-foreground">Preview is approximate. Keep captions out of the red areas.</p>
+      <p className="hidden text-center text-[11px] text-muted-foreground md:block">Preview is approximate. Keep captions out of the red areas.</p>
     </div>
   )
 }
