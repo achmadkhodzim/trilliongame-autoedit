@@ -43,6 +43,10 @@ retakes:                    # remove retakes, false starts, stutters, bloopers
   pause: 0.35               # clause split on pauses longer than this
   max_words: 14
   max_drop_share: 0.30      # safety: LLM may not drop more than this share of speech
+  llm:                      # who judges retakes (the rest of the pipeline uses `llm:` below)
+    provider: claude-cli    # Claude Code on your Claude plan; log in once: `claude` then /login
+    model: sonnet           # beat qwen3:8b and haiku on picking the right take (Dec 2026 test)
+    timeout: 300            # if Claude is unavailable, the local `llm:` model answers instead
 
 review:                     # listen back to the cut before rendering (re-transcribe + LLM)
   enabled: true

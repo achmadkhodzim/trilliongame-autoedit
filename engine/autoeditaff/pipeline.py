@@ -113,15 +113,22 @@ def ensure_aligned(job: Job, tpl: dict[str, Any]) -> None:
         job.write("transcript.json", align.align_transcript(tr, job.path("audio16k.wav")))
 
 
+def retakes_llm(tpl: dict[str, Any]) -> dict[str, Any]:
+    """The retake judge: `retakes.llm` when set (e.g. Claude on the user's plan) with the main
+    `llm` as its fallback, else the main `llm`."""
+    own = tpl["retakes"].get("llm")
+    return {**own, "fallback": tpl["llm"]} if own else tpl["llm"]
+
+
 def step_retakes(job: Job) -> dict[str, Any]:
     meta, tpl = _ctx(job)
     ensure_aligned(job, tpl)
-    plan = retakes.plan_retakes(job.read("transcript.json"), meta["product"], tpl["llm"],
-                                tpl["retakes"])
+    plan = retakes.plan_retakes(job.read("transcript.json"), meta["product"],
+                                retakes_llm(tpl), tpl["retakes"])
     job.write("retakes.json", plan)
     return {"clauses": plan["n_clauses"], "stutters": len(plan["stutters"]),
             "drops": [{k: d[k] for k in ("start", "kind", "text")} for d in plan["drops"]],
-            "note": plan["note"]}
+            "note": plan["note"], "llm": plan.get("llm")}
 
 
 def step_detect(job: Job) -> dict[str, Any]:

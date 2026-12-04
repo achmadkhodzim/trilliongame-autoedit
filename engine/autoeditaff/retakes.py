@@ -27,6 +27,25 @@ _STOP = {"yang", "ini", "itu", "aku", "kalian", "tuh", "nih", "dan", "di", "ke",
          "jadi", "terus", "tapi", "kan", "sih", "deh", "gitu", "juga", "banget", "untuk", "buat"}
 
 
+def _chat(cfg: dict[str, Any], system: str, user: str, schema: dict[str, Any],
+          ) -> tuple[Any, str]:
+    """(answer, who answered). provider "claude-cli" asks Claude on the user's plan and
+    falls back to the `fallback` config (the local model) when that fails."""
+    if cfg.get("provider") == "claude-cli":
+        from . import claude_cli
+
+        who = f"claude-cli:{cfg.get('model', 'sonnet')}"
+        try:
+            return claude_cli.chat_json(cfg, system, user, schema), who
+        except LLMError as e:
+            if not cfg.get("fallback"):
+                raise
+            fb = cfg["fallback"]
+            return (chat_json({**fb, "think": cfg.get("think", True)}, system, user, schema),
+                    f"{fb.get('model')} (Claude unavailable: {str(e)[:120]})")
+    return chat_json(cfg, system, user, schema), str(cfg.get("model"))
+
+
 def _n(w: str) -> str:
     return re.sub(r"[^\w-]", "", w.lower())
 
@@ -205,6 +224,9 @@ def plan_retakes(transcript: dict[str, Any], product: str, llm_cfg: dict[str, An
         return plan_rules(transcript, product, llm_cfg, cfg)
     from . import script_cut
 
+    if ask is None:
+        def ask(system: str, user: str, schema: dict[str, Any]) -> Any:
+            return _chat(llm_cfg, system, user, schema)[0]
     words = all_words(transcript)
     rules = plan_rules(transcript, product, llm_cfg, {**cfg, "use_llm": False})
     cl = clauses(words, cfg.get("pause", 0.35), cfg.get("max_words", 14))
@@ -254,8 +276,9 @@ def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any]
         lines = "\n".join(f"[{c['id']}] {c['start']:.1f}s: {c['text']}" for c in cl)
         hint_txt = ", ".join(f"{h['earlier']}->{h['later']}" for h in hints) or "-"
         try:
-            res = chat_json({**llm_cfg, "think": cfg.get("think", True)}, SYSTEM,
-                            PROMPT.format(product=product, hints=hint_txt, lines=lines), schema)
+            res, result["llm"] = _chat({**llm_cfg, "think": cfg.get("think", True)}, SYSTEM,
+                                       PROMPT.format(product=product, hints=hint_txt,
+                                                     lines=lines), schema)
             llm_drops = res.get("drop", [])
         except LLMError as e:
             result["note"] = f"LLM unavailable, only rule-based cuts: {e}"[:200]
