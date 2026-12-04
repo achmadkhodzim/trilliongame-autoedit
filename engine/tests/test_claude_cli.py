@@ -32,6 +32,15 @@ def test_structured_answer_and_a_bare_call():
     assert json.loads(cmd[cmd.index("--json-schema") + 1]) == SCHEMA
 
 
+def test_the_host_sessions_claude_settings_are_not_passed_on(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://host-proxy")
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "x")
+    monkeypatch.setenv("PATH_KEEP_ME", "1")
+    env = claude_cli.clean_env()
+    assert "ANTHROPIC_BASE_URL" not in env and "CLAUDE_CODE_SESSION_ID" not in env
+    assert env["PATH_KEEP_ME"] == "1"
+
+
 def test_not_logged_in_is_an_llm_error():
     with pytest.raises(LLMError, match="Not logged in"):
         claude_cli.chat_json({"bin": "claude"}, "s", "u", SCHEMA,

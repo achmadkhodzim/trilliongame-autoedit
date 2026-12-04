@@ -34,6 +34,14 @@ def find_bin(cfg: dict[str, Any]) -> str:
     raise LLMError("Claude Code CLI not found: install it or set retakes.llm.bin")
 
 
+def clean_env() -> dict[str, str]:
+    """This process may run under a Claude Code session (the desktop app starts the
+    dashboard from one): its ANTHROPIC_*/CLAUDE* settings would make the CLI act as that
+    session instead of using the user's own login, so they are left out."""
+    return {k: v for k, v in os.environ.items()
+            if not k.upper().startswith(("ANTHROPIC_", "CLAUDE"))}
+
+
 def chat_json(cfg: dict[str, Any], system: str, user: str, schema: dict[str, Any],
               unload: bool = False, run: Any = None) -> Any:
     """Same contract as llm.chat_json. `run` replaces subprocess.run (tests)."""
@@ -44,7 +52,7 @@ def chat_json(cfg: dict[str, Any], system: str, user: str, schema: dict[str, Any
     try:
         with tempfile.TemporaryDirectory() as cwd:  # no project CLAUDE.md
             p = (run or subprocess.run)(cmd, input=user, capture_output=True, text=True,
-                                        encoding="utf-8", cwd=cwd,
+                                        encoding="utf-8", cwd=cwd, env=clean_env(),
                                         timeout=cfg.get("timeout", 300))
     except (OSError, subprocess.TimeoutExpired) as e:
         raise LLMError(f"claude CLI failed: {e}") from e
