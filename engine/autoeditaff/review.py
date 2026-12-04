@@ -430,7 +430,9 @@ def vet_issues(issues: list[dict[str, Any]], mapped: list[dict[str, Any]],
         used += sec
         taken.update(idx)
         accepted.append({**item, "words": idx, "heard": " ".join(mapped[i]["w"] for i in idx),
-                         "sec": round(sec, 3)})
+                         "sec": round(sec, 3),
+                         "src": [round(min(s for s, _ in spans), 3),
+                                 round(max(e for _, e in spans), 3)]})
     return accepted, rejected
 
 

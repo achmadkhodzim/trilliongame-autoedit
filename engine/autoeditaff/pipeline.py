@@ -215,6 +215,20 @@ def step_edl(job: Job) -> dict[str, Any]:
             "hook": e["segments"][0]["role"] == "hook" if e["segments"] else False}
 
 
+def _off_hand(items: list[dict[str, Any]],
+              hand: list[tuple[float, float]]) -> list[dict[str, Any]]:
+    """Review items whose source range does not touch a hand-edited range (the user's hand
+    edits win, so the review must not report changes there)."""
+    def touches(i: dict[str, Any]) -> bool:
+        src = i.get("src")
+        return bool(src) and any(src[0] < e and s < src[1] for s, e in hand)
+    return [i for i in items if not touches(i)]
+
+
+def _kept_sec(e: dict[str, Any]) -> float:
+    return sum(b - a for a, b in review_mod.kept_ranges(e))
+
+
 def _review_summary(r: dict[str, Any]) -> dict[str, Any]:
     return {k: r.get(k) for k in ("status", "note", "n_issues", "n_applied", "removed_sec",
                                   "added_sec", "kept_before", "kept_after")}
@@ -239,10 +253,11 @@ def step_review(job: Job) -> dict[str, Any]:
     e0 = _build_edl(job, meta, tpl, base)
     job.write("silences.json", base)
     job.write("edl.json", e0)
+    k_before = round(_kept_sec(e0), 3)  # of the EDL, so it includes the hand edits
     out: dict[str, Any] = {"enabled": bool(cfg.get("enabled", True)), "status": "ok",
                            "note": None, "n_issues": 0, "n_applied": 0, "removed_sec": 0.0,
-                           "added_sec": 0.0, "kept_before": base["duration_kept"],
-                           "kept_after": base["duration_kept"], "applied": [],
+                           "added_sec": 0.0, "kept_before": k_before,
+                           "kept_after": k_before, "applied": [],
                            "issues": [], "rejected": [], "edges": []}
     info = job.read("probe.json")
     if not out["enabled"]:
@@ -256,6 +271,8 @@ def step_review(job: Job) -> dict[str, Any]:
     model = None
     try:
         a = _trim_inputs(job, tpl)
+        fx = _fixes(job)
+        hand = handedit.hand_cuts(fx) + handedit.hand_restores(fx)
         ranges = review_mod.kept_ranges(e0)
         wav = job.path("review_preview.wav")
         review_mod.write_preview(job.path("audio16k.wav"), ranges, wav)
@@ -276,20 +293,20 @@ def step_review(job: Job) -> dict[str, Any]:
             heard, e0, a["transcript"], meta["product"], cfg,
             llm_fn if cfg.get("use_llm", True) else None, a["levels"], 0.05,
             a["cfg"]["silence_db"], (hook["start"], hook["end"]) if hook else None)
-        out.update(note=r["note"], heard_before=r["heard"], edges=r["edges"],
-                   issues=r["llm_issues"], rejected=r["rejected"],
-                   n_issues=len(r["edges"]) + len(r["llm_issues"]) + len(r["rejected"]))
+        r_edges = _off_hand(r["edges"], hand)
+        r_issues = _off_hand(r["llm_issues"], hand)
+        out.update(note=r["note"], heard_before=r["heard"], edges=r_edges,
+                   issues=r_issues, rejected=r["rejected"],
+                   n_issues=len(r_edges) + len(r_issues) + len(r["rejected"]))
         out["applied"] = (
             [{"kind": i["kind"], "action": "removed", "text": i["heard"], "reason": i["reason"],
-              "sec": i["sec"]} for i in r["llm_issues"]]
+              "sec": i["sec"]} for i in r_issues]
             + [{"kind": i["kind"], "action": "edge moved", "text": i["word"],
                 "reason": i["fix"], "sec": round(i["keep"][1] - i["keep"][0], 3)}
-               for i in r["edges"] if i.get("applied")])
+               for i in r_edges if i.get("applied")])
         out["n_applied"] = len(out["applied"])
         # never re-cut a part the user asked to put back
-        fx = _fixes(job)
-        r_drops = notefix.outside([tuple(d) for d in r["drops"]],
-                                  a["keeps"] + handedit.hand_cuts(fx) + handedit.hand_restores(fx))
+        r_drops = notefix.outside([tuple(d) for d in r["drops"]], a["keeps"] + hand)
         if r_drops or r["keeps"]:
             plan = trim.plan_trim(a["transcript"], a["silences"], a["duration"], a["cfg"],
                                   a["drops"] + r_drops, levels=a["levels"],
@@ -298,13 +315,12 @@ def step_review(job: Job) -> dict[str, Any]:
             e1 = _build_edl(job, meta, tpl, plan)
             job.write("silences.json", plan)
             job.write("edl.json", e1)
-            k0 = sum(e - s for s, e in base["keep"])
-            k1 = sum(e - s for s, e in plan["keep"])
+            k1 = _kept_sec(e1)
             removed = sum(e - s for s, e in trim.subtract(
-                trim.merge([tuple(k) for k in base["keep"]]),
-                trim.merge([tuple(k) for k in plan["keep"]])))
-            out.update(kept_after=plan["duration_kept"], removed_sec=round(removed, 3),
-                       added_sec=round(k1 - k0 + removed, 3))
+                trim.merge(review_mod.kept_ranges(e0)),
+                trim.merge(review_mod.kept_ranges(e1))))
+            out.update(kept_after=round(k1, 3), removed_sec=round(removed, 3),
+                       added_sec=round(k1 - k_before + removed, 3))
             if cfg.get("verify", True):
                 review_mod.write_preview(job.path("audio16k.wav"),
                                          review_mod.kept_ranges(e1), wav)
@@ -316,7 +332,7 @@ def step_review(job: Job) -> dict[str, Any]:
         job.write("silences.json", base)
         job.write("edl.json", e0)
         out.update(status="skipped", note=f"review failed, cut kept as planned: {exc!r}"[:300],
-                   applied=[], n_applied=0, kept_after=base["duration_kept"],
+                   applied=[], n_applied=0, kept_after=k_before,
                    removed_sec=0.0, added_sec=0.0)
     finally:
         if model is not None:

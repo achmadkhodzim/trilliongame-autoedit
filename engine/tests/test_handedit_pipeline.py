@@ -57,3 +57,10 @@ def test_review_is_skipped_once_after_a_timeline_save(tmp_path, monkeypatch):
     assert pipeline.step_review(job)["status"] == "skipped"
     assert not job.has("skip_review.json") and job.read("silences.json") == before
     assert not job.has("silences.base.json")
+
+
+def test_review_items_inside_hand_ranges_are_not_reported():
+    items = [{"id": "in", "src": [3.2, 3.6]}, {"id": "out", "src": [6.0, 6.5]},
+             {"id": "edge", "src": [9.5, 10.5]}, {"id": "nosrc"}]
+    kept = pipeline._off_hand(items, [(3.0, 4.0), (10.0, 11.0)])
+    assert [i["id"] for i in kept] == ["out", "nosrc"]
