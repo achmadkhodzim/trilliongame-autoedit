@@ -1,0 +1,173 @@
+// Pure timeline model for the hand-edit editor. All times are source seconds.
+export type Range = [number, number]
+
+export interface TLWord { i: number; w: string; s: number; e: number; kept: boolean }
+export interface Edit { id: string; kind: 'cut' | 'restore' | 'hook_off'; src: Range | null; text: string; label: string }
+export interface TimelineData {
+  duration: number
+  fps: number
+  has_audio: boolean
+  source_missing: boolean
+  hop: number
+  levels: number[]
+  words: TLWord[]
+  keep: Range[]
+  hook: { src: Range; text: string } | null
+  hook_off: boolean
+  edits: Edit[]
+  preview: { state: 'none' | 'making' | 'ready' | 'failed' | 'no_source'; error: string | null }
+  busy: boolean
+}
+
+export const PAD = 0.08
+export const MIN_SLIVER = 0.02
+
+const r3 = (x: number) => Math.round(x * 1000) / 1000
+
+/** Clamp to [0, duration], round to 3 decimals, sort, merge touching, drop slivers. */
+export function normalize(r: Range[], duration: number): Range[] {
+  const rs = r
+    .map(([s, e]): Range => [r3(Math.min(Math.max(s, 0), duration)), r3(Math.min(Math.max(e, 0), duration))])
+    .filter(([s, e]) => e - s >= MIN_SLIVER - 1e-9)
+    .sort((a, b) => a[0] - b[0])
+  const out: Range[] = []
+  for (const [s, e] of rs) {
+    const last = out[out.length - 1]
+    if (last && s <= last[1]) last[1] = Math.max(last[1], e)
+    else out.push([s, e])
+  }
+  return out
+}
+
+const BIG = 1e9
+
+export function union(a: Range[], b: Range[]): Range[] {
+  return normalize([...a, ...b], BIG)
+}
+
+export function subtract(a: Range[], b: Range[]): Range[] {
+  const cuts = normalize(b, BIG)
+  const out: Range[] = []
+  for (const [s0, e] of normalize(a, BIG)) {
+    let s = s0
+    for (const [cs, ce] of cuts) {
+      if (ce <= s || cs >= e) continue
+      if (cs > s) out.push([s, cs])
+      s = Math.max(s, ce)
+    }
+    if (s < e) out.push([s, e])
+  }
+  return out
+}
+
+export function sameKeep(a: Range[], b: Range[]): boolean {
+  const x = normalize(a, BIG)
+  const y = normalize(b, BIG)
+  return x.length === y.length && x.every((r, k) => Math.abs(r[0] - y[k][0]) <= MIN_SLIVER && Math.abs(r[1] - y[k][1]) <= MIN_SLIVER)
+}
+
+export function toOut(keep: Range[], t: number): number | null {
+  let acc = 0
+  for (const [s, e] of keep) {
+    if (t >= s && t <= e) return r3(acc + (t - s))
+    acc += e - s
+  }
+  return null
+}
+
+export function outDuration(keep: Range[]): number {
+  return r3(keep.reduce((n, [s, e]) => n + (e - s), 0))
+}
+
+export function cutWords(keep: Range[], words: TLWord[], i0: number, i1: number, duration: number): Range[] {
+  const first = words[i0]
+  const last = words[i1]
+  const prev = words[i0 - 1]
+  const next = words[i1 + 1]
+  const s = prev ? Math.min(prev.e + PAD, first.s) : first.s - PAD
+  const e = next ? Math.max(next.s - PAD, last.e) : duration
+  return normalize(subtract(keep, [[s, e]]), duration)
+}
+
+export function restoreWords(keep: Range[], words: TLWord[], i0: number, i1: number, duration: number): Range[] {
+  return normalize(union(keep, [[words[i0].s - PAD, words[i1].e + PAD]]), duration)
+}
+
+export function dragEdge(keep: Range[], piece: number, side: 'start' | 'end', t: number, duration: number): Range[] {
+  const rs = normalize(keep, duration).map((r): Range => [r[0], r[1]])
+  const r = rs[piece]
+  if (!r) return rs
+  if (side === 'start') r[0] = Math.min(t, r[1] - MIN_SLIVER)
+  else r[1] = Math.max(t, r[0] + MIN_SLIVER)
+  return normalize(rs, duration)
+}
+
+/** Times (seconds) where the level (dB, one value per hop) crosses `db`. */
+export function pauseEdges(levels: number[], hop: number, db = -35): number[] {
+  const out: number[] = []
+  for (let k = 1; k < levels.length; k++) {
+    if ((levels[k - 1] < db) !== (levels[k] < db)) out.push(r3(k * hop))
+  }
+  return out
+}
+
+export function snap(t: number, targets: number[], tol: number): number {
+  let best = t
+  let bd = tol
+  for (const x of targets) {
+    const d = Math.abs(x - t)
+    if (d <= bd) { best = x; bd = d }
+  }
+  return best
+}
+
+export function toFrame(t: number, fps: number): number {
+  return Math.round(t * fps) / fps
+}
+
+export function playStep(keep: Range[], t: number, inCutMode: boolean): { seek?: number; stop?: boolean; inCutMode: boolean } {
+  if (keep.some(([s, e]) => t >= s && t <= e)) return { inCutMode: false }
+  const next = keep.find(([s]) => s > t)
+  if (!next) return { stop: true, inCutMode: false }
+  if (inCutMode) return { inCutMode: true }
+  return { seek: next[0], inCutMode: false }
+}
+
+export class History {
+  private stack: Range[][]
+  private at = 0
+
+  constructor(initial: Range[]) {
+    this.stack = [initial]
+  }
+
+  push(k: Range[]): void {
+    this.stack = this.stack.slice(0, this.at + 1)
+    this.stack.push(k)
+    this.at = this.stack.length - 1
+  }
+
+  undo(): Range[] | null {
+    if (!this.canUndo()) return null
+    this.at -= 1
+    return this.stack[this.at]
+  }
+
+  redo(): Range[] | null {
+    if (!this.canRedo()) return null
+    this.at += 1
+    return this.stack[this.at]
+  }
+
+  current(): Range[] {
+    return this.stack[this.at]
+  }
+
+  canUndo(): boolean {
+    return this.at > 0
+  }
+
+  canRedo(): boolean {
+    return this.at < this.stack.length - 1
+  }
+}
