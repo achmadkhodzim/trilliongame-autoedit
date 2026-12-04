@@ -39,3 +39,9 @@ Debugging: `run_ffmpeg` raises with only the last 15 stderr lines. Run with `-v 
 ## Thumbnails
 
 Top `count` frames by product visibility, at least `min_gap` s apart, cropped 9:16 and pushed in so the product box is about 55% of the width (max 1.35x). Fallback frames are flagged `product_confirmed: false`. Optional `thumbnails.title` text via drawtext.
+
+## Covers
+
+The `thumbnails` step now writes plain frames to `work/<id>/frames/`. The `cover` step then composes each into `output/<stem>_thumb{k}.jpg` and writes `cover.json` (`title`, `tagline`, `source`, `needs_review`). Tagline comes from the transcript (spoken words only, CTA rejected; falls back to the product name; provider seam `cover.provider: ollama`). Title comes from catalog `cover_title`.
+
+Templates live in `engine/autoeditaff/covers/<name>/index.html` (+ `style.css`), selected by `cover.template` (default `cover-frame`). Contract: the page exposes `window.renderCover({photo, title, tagline})`, sets text via `textContent`, and returns a promise resolving `{overflow, title_text, tagline_text}`. Rendered with Playwright Chromium (`PLAYWRIGHT_BROWSERS_PATH`, default `C:\AIModels\playwright`; `uv run playwright install chromium`). Font is Arial Black via a single swappable `@font-face` in `style.css`. Re-run alone: `uv run autoeditaff run --job <id> --from cover`.

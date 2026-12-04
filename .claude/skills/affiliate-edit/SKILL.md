@@ -18,11 +18,11 @@ uv run autoeditaff show <job_id>
 ```
 
 Steps (each writes JSON to `$MEDIA_ROOT/work/<job_id>/` and can be re-run alone):
-probe -> transcribe (`transcribe-id`) -> trim -> detect (`analyze-video`) -> hook -> edl -> captions (`auto-caption`) -> render + thumbnails (`ffmpeg-edit`).
+probe -> transcribe (`transcribe-id`) -> trim -> detect (`analyze-video`) -> hook -> edl -> captions (`auto-caption`) -> render + thumbnails (`ffmpeg-edit`) -> cover (tagline + HTML template).
 
 - Trim: silencedetect cuts (> `min_silence`) plus filler words, never where whisper heard a real word.
 - Hook: phrase candidates 2-4 s after `skip_start`, scored by qwen3 (Indonesian prompt, JSON schema) x `weight_text` + product visibility x `weight_product`. Chosen only if text score >= 5 and combined >= 0.4; else no hook. The moment also stays in its original place.
-- Outputs: `$MEDIA_ROOT/output/<job_id>.mp4` and `<job_id>_thumb{1,2,3}.jpg`.
+- Outputs: `$MEDIA_ROOT/output/<job_id>.mp4` and `<stem>_thumb{1,2,3}.jpg` (finished covers; plain frames stay in `work/<id>/frames/`). `cover.json` records title, tagline, source and `needs_review`.
 
 Report to the user from `summary.json` only: duration in/out, removed seconds, hook text and reason, zoom count, output paths, thumbnail times and whether each is `product_confirmed`.
 

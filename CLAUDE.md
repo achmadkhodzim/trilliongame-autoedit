@@ -31,7 +31,7 @@ media/                default MEDIA_ROOT (gitignored)
 
 ## Per-job work dir
 
-`$MEDIA_ROOT/work/<job_id>/` holds `transcript.json`, `silences.json`, `hook.json`, `products.json`, `edl.json`, `captions.ass`, `summary.json`. The EDL is the single source of truth for the render.
+`$MEDIA_ROOT/work/<job_id>/` holds `transcript.json`, `silences.json`, `hook.json`, `products.json`, `edl.json`, `captions.ass`, `cover.json`, `summary.json`. The EDL is the single source of truth for the render.
 
 ## Commands (fill in as phases land)
 
@@ -40,6 +40,7 @@ media/                default MEDIA_ROOT (gitignored)
 cd engine; uv sync; uv run autoeditaff --help
 uv run autoeditaff batch ..\media\input --products <shopee link> <shopee link>
 uv run autoeditaff run <video> --product "<shopee link or name>"; uv run autoeditaff run --job <id> --from edl
+$env:PLAYWRIGHT_BROWSERS_PATH="C:\AIModels\playwright"; uv run playwright install chromium   # once, cover step renders HTML via Chromium
 uv run pytest -q; uv run ruff check autoeditaff tests
 # dashboard (API + PWA on :8000, LAN too)
 powershell -ExecutionPolicy Bypass -File scripts\dashboard.ps1 [-Rebuild]
