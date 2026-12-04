@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import db, imports, notify, shopee_ext, title_queue, worker
+from . import db, imports, note_reader, notify, shopee_ext, title_queue, worker
 from . import products as prod
 from . import templates as tpl
 from .config import (
@@ -429,7 +429,7 @@ def _fixes_state(jid: str) -> dict[str, Any]:
     d = work_dir() / jid
     fx = _read_json(d / "fixes.json") or {}
     return {"applied": fx.get("items", []), "notes": fx.get("notes", []),
-            "proposal": _read_json(d / "note_fixes.json")}
+            "proposal": _read_json(d / "note_fixes.json"), "reading": note_reader.status(jid)}
 
 
 @app.get("/api/jobs/{jid}/fixes")
@@ -441,7 +441,8 @@ def job_fixes(jid: str) -> dict[str, Any]:
 
 @app.post("/api/jobs/{jid}/fixes/propose")
 def propose_fixes(jid: str, body: NoteBody) -> dict[str, Any]:
-    """The LLM reads the note next to the finished cut and proposes fixes to confirm."""
+    """The LLM reads the note next to the finished cut and proposes fixes to confirm. Runs
+    in the background: the Redo tab polls GET fixes ("reading", then "proposal")."""
     j = _job_or_404(jid)
     note = body.note.strip()
     if not note:
@@ -451,10 +452,9 @@ def propose_fixes(jid: str, body: NoteBody) -> dict[str, Any]:
     d = work_dir() / jid
     if not ((d / "edl.json").exists() and (d / "transcript.json").exists()):
         raise HTTPException(409, "this job has no finished cut yet")
-    try:
-        worker.run_engine_sync(["note-fixes", "--job", jid, "--note", note[:2000]], timeout=300)
-    except Exception as e:  # noqa: BLE001
-        raise HTTPException(502, f"could not read the note: {e}") from e
+    (d / "note_fixes.json").unlink(missing_ok=True)
+    if not note_reader.start(jid, note[:2000]):
+        raise HTTPException(409, "already reading a note for this edit")
     return _fixes_state(jid)
 
 
@@ -487,6 +487,7 @@ def apply_fixes(jid: str, body: FixPick) -> dict[str, Any]:
 def discard_fix_proposal(jid: str) -> dict[str, Any]:
     _job_or_404(jid)
     (work_dir() / jid / "note_fixes.json").unlink(missing_ok=True)
+    note_reader.clear(jid)
     return _fixes_state(jid)
 
 

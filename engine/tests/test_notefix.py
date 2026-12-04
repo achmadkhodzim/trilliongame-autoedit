@@ -135,3 +135,11 @@ def test_caption_fix_spreads_to_every_place_the_word_is_shown():
     fixes, _ = notefix.vet([{"kind": "caption", "from": 3, "to": 3, "new_text": "inih"}],
                            tl, None)
     assert len(fixes) == 1  # short words are not spread
+
+
+def test_snap_never_moves_a_fix_onto_a_quote_it_does_not_touch():
+    tl = notefix.timeline(TR, EDL)
+    # the quote describes words elsewhere: the LLM's own span stays
+    assert notefix.snap(5, 6, tl, ["halo guys"]) is None
+    # overlapping: widened to the whole quote
+    assert notefix.snap(4, 4, tl, ["ini serum bagus"]) == (4, 6)

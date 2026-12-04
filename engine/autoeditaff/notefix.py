@@ -139,9 +139,10 @@ def quotes(note: str) -> list[str]:
 
 
 def snap(a: int, b: int, tl: list[dict[str, Any]], phrases: list[str],
-         near: int = 15, min_ratio: float = 0.75) -> tuple[int, int] | None:
-    """The word span that best matches one of the user's quotes, when it is close to the
-    LLM's span [a, b] (the LLM often gets only part of a quoted sentence)."""
+         near: int = 0, min_ratio: float = 0.75) -> tuple[int, int] | None:
+    """The word span that best matches one of the user's quotes, when it overlaps the LLM's
+    span [a, b]: the LLM often gets only part of a quoted sentence. A quote elsewhere may
+    describe what is wrong ("it cuts on 'kan dari'"), so a fix is never moved onto it."""
     best: tuple[float, int, int] | None = None
     for q in phrases:
         qn = _norm(q)

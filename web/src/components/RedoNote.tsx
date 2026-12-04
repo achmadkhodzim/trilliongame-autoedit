@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Loader2, MessageSquareWarning, X } from 'lucide-react'
+import { AlertTriangle, Loader2, MessageSquareWarning, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
-import { api, type Job } from '@/lib/api'
+import { useNow } from '@/components/jobActivity'
+import { api, fmtSec, type Job } from '@/lib/api'
 
 interface Fix {
   id: string
@@ -17,6 +18,7 @@ interface FixState {
   applied: Fix[]
   notes: { note: string; at: number }[]
   proposal: { note: string; fixes: Fix[]; not_possible: string[] } | null
+  reading: { state: 'reading' | 'failed'; note: string; started: number; error: string | null } | null
 }
 
 /** Redo tab: the user writes what is wrong, the LLM proposes fixes, the user ticks the right
@@ -24,8 +26,21 @@ interface FixState {
 export function RedoNote({ job }: { job: Job }) {
   const qc = useQueryClient()
   const key = ['job-fixes', job.id]
-  const { data } = useQuery({ queryKey: key, queryFn: () => api.get<FixState>(`/api/jobs/${job.id}/fixes`) })
-  const [note, setNote] = useState('')
+  const { data } = useQuery({
+    queryKey: key,
+    queryFn: () => api.get<FixState>(`/api/jobs/${job.id}/fixes`),
+    // the note is read on the server; keep asking until its fixes are there
+    refetchInterval: (q) => (q.state.data?.reading?.state === 'reading' ? 1500 : false),
+  })
+  // the draft survives switching tabs (this card is unmounted) and reloads
+  const draftKey = `redo-note-${job.id}`
+  const [note, setNoteState] = useState(() => sessionStorage.getItem(draftKey) || '')
+  const setNote = (v: string) => {
+    if (v) sessionStorage.setItem(draftKey, v)
+    else sessionStorage.removeItem(draftKey)
+    setNoteState(v)
+  }
+  const reading = data?.reading
   const [off, setOff] = useState<Set<string>>(new Set())
   const proposal = data?.proposal
   useEffect(() => setOff(new Set()), [proposal])
@@ -38,11 +53,8 @@ export function RedoNote({ job }: { job: Job }) {
     qc.invalidateQueries({ queryKey: ['jobs'] })
   }
   const propose = useMutation({
-    mutationFn: () => api.post<FixState>(`/api/jobs/${job.id}/fixes/propose`, { note }),
-    onSuccess: (r) => {
-      set(r)
-      if (!r.proposal?.fixes.length) toast.message('No fix found in that note. Try naming the words or the time.')
-    },
+    mutationFn: (text: string) => api.post<FixState>(`/api/jobs/${job.id}/fixes/propose`, { note: text }),
+    onSuccess: set,
     onError: (e) => toast.error((e as Error).message),
   })
   const apply = useMutation({
@@ -76,7 +88,31 @@ export function RedoNote({ job }: { job: Job }) {
         </CardTitle>
       </CardHeader>
       <CardContent className="grid gap-3">
-        {!proposal && (
+        {reading?.state === 'reading' && <Reading note={reading.note} started={reading.started} />}
+        {reading?.state === 'failed' && (
+          <div className="grid gap-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
+            <p className="flex items-center gap-2 font-medium text-amber-300">
+              <AlertTriangle className="size-4" /> Couldn't read the note
+            </p>
+            <p className="text-xs text-muted-foreground">{reading.error}</p>
+            <div className="flex gap-2">
+              <Button size="sm" disabled={propose.isPending || busy} onClick={() => propose.mutate(reading.note)}>
+                Try again
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setNote(reading.note)
+                  discard.mutate()
+                }}
+              >
+                Change the note
+              </Button>
+            </div>
+          </div>
+        )}
+        {!proposal && !reading && (
           <>
             <Textarea
               value={note}
@@ -86,9 +122,9 @@ export function RedoNote({ job }: { job: Job }) {
               placeholder={'Describe it with the time or the words, e.g. "0:12 masih ada \'jadi gini\', buang aja", "kata serumnya di 0:31 kepotong", "caption 0:20 harusnya serumnya", "hook-nya gak usah"'}
             />
             <div className="flex flex-wrap items-center gap-2">
-              <Button disabled={!note.trim() || propose.isPending || busy} onClick={() => propose.mutate()}>
+              <Button disabled={!note.trim() || propose.isPending || busy} onClick={() => propose.mutate(note.trim())}>
                 {propose.isPending && <Loader2 className="animate-spin" />}
-                {propose.isPending ? 'Reading your note…' : 'Find fixes'}
+                Find fixes
               </Button>
               <span className="text-xs text-muted-foreground">
                 {busy ? 'Wait until this edit finishes.' : 'You check the fixes before anything is re-rendered. It can cut, put back cut words, fix caption words and remove the hook.'}
@@ -161,5 +197,25 @@ export function RedoNote({ job }: { job: Job }) {
         )}
       </CardContent>
     </Card>
+  )
+}
+
+/** Live status while the server reads the note (survives tab switches and reloads). */
+function Reading({ note, started }: { note: string; started: number }) {
+  const now = useNow()
+  const sec = Math.max(0, now - started)
+  return (
+    <div className="grid gap-2 rounded-md border border-primary/40 bg-primary/5 p-3 text-sm">
+      <p className="flex items-center gap-2 font-medium">
+        <Loader2 className="size-4 animate-spin text-primary" /> Reading your note… <span className="font-mono text-xs text-muted-foreground">{fmtSec(sec)}</span>
+      </p>
+      <p className="text-xs text-muted-foreground">
+        Your note: <span className="text-foreground">“{note}”</span>
+      </p>
+      <p className="text-xs text-muted-foreground">
+        The local AI is matching your note to the words and times of this video, then the fixes are checked against the cut. It usually
+        takes 20–60 seconds; longer while other edits in the queue use the AI. You can leave this page — the fixes wait here.
+      </p>
+    </div>
   )
 }
