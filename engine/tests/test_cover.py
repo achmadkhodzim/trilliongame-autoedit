@@ -383,3 +383,26 @@ def test_add_from_link_preserves_user_edits(tmp_path, monkeypatch):
     assert e["cover_title"] == "HEURA HER" and e["name"] == "My Name"
     saved = json.loads((catalog.catalog_dir() / "99.json").read_text(encoding="utf-8"))
     assert saved["cover_title"] == "HEURA HER"
+
+
+def test_tagline_must_fit_one_line():
+    assert tagline.tag_fit_px("wangi tahan seharian") == tagline.TAG_MAX_PX
+    assert tagline.fits_one_line("rasanya masih lembab banget enak banget")
+    long = "kulit jadi kenyal lembab dan glowing banget seharian penuh tanpa lengket sama sekali"
+    assert not tagline.fits_one_line(long)
+    assert 30 <= tagline.max_chars() <= 60
+
+
+def test_pick_asks_again_when_tagline_is_too_long(monkeypatch):
+    seen = []
+    long = "jangan sampaiiiiiii kehabisannnnnnnnnn promonyaaaaaaaaaaaa guysssssss banget"
+
+    def fake(cfg, system, user, schema, unload=True):
+        seen.append(user)
+        return ({"text": long, "start": 0, "end": 1} if len(seen) == 1 else
+                {"text": "jangan sampai kehabisan promonya", "start": 0, "end": 1})
+
+    monkeypatch.setattr(tagline, "chat_json", fake)
+    r = _pick()
+    assert r["text"] == "jangan sampai kehabisan promonya"
+    assert "tidak muat 1 baris" in seen[1]

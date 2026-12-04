@@ -57,3 +57,25 @@ export function coverFitPx(title: string): number | null {
   }
   return null
 }
+
+// The tagline bar: Arial Bold, ONE line, 42px shrinking to 20px in an 821px box. Mirrors
+// engine/autoeditaff/tagline.py (tag_fit_px); below 34px it reads badly on a phone.
+const TAG_BOX_W = 821
+const TAG_MAX_PX = 42
+const TAG_MIN_PX = 20
+export const TAG_COMFORT_PX = 34
+
+/** Largest font size (px) at which the tagline fits one line, or null when it never does. */
+export function taglineFitPx(text: string): number | null {
+  if (ctx === undefined) ctx = document.createElement('canvas').getContext('2d')
+  const t = text.trim()
+  for (let px = TAG_MAX_PX; px >= TAG_MIN_PX; px -= 2) {
+    let w = t.length * px * 0.56
+    if (ctx) {
+      ctx.font = `700 ${px}px Arial, Helvetica, sans-serif`
+      w = ctx.measureText(t).width
+    }
+    if (w <= TAG_BOX_W) return px
+  }
+  return null
+}

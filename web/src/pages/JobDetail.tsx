@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api, fmtSec, jobTitle, STEP_LABEL, STEPS, timeAgo, type CutReview, type Job, type Product, type Template } from '@/lib/api'
+import { TAG_COMFORT_PX, taglineFitPx } from '@/lib/coverFit'
 import { cn } from '@/lib/utils'
 
 export default function JobDetail() {
@@ -290,6 +291,14 @@ export default function JobDetail() {
                     <RotateCcw /> Regenerate
                   </Button>
                 </div>
+                {tagline.trim() && (() => {
+                  const px = taglineFitPx(tagline)
+                  return px !== null && px >= TAG_COMFORT_PX ? null : (
+                    <p className="text-xs text-amber-300">
+                      {px === null ? 'Too long for one line on the cover: shorten it.' : 'Fits one line only with small letters: a shorter tagline reads better.'}
+                    </p>
+                  )
+                })()}
               </CardContent>
             </Card>
           )}

@@ -38,6 +38,15 @@ function fit(el, max, min, lineHeight) {
   return ok();
 }
 
+// The tagline is one line (nowrap): shrink until it is no wider than its box.
+function fitOneLine(el, max, min) {
+  let size = max;
+  el.style.fontSize = size + "px";
+  const ok = () => el.scrollWidth <= el.clientWidth + 1;
+  while (size > min && !ok()) { size -= STEP; el.style.fontSize = size + "px"; }
+  return ok();
+}
+
 window.renderCover = async function ({photo, title, tagline, options = {}}) {
   const img = document.getElementById("photo");
   const loaded = new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error("photo load failed")); });
@@ -55,7 +64,7 @@ window.renderCover = async function ({photo, title, tagline, options = {}}) {
   g.style.display = tagline ? "block" : "none";
   await Promise.all([loaded, document.fonts.ready]);
   const titleOk = fit(t, TITLE_MAX, TITLE_MIN, 0.9);
-  const tagOk = tagline ? fit(g, TAG_MAX, TAG_MIN, 1.2) : true;
+  const tagOk = tagline ? fitOneLine(g, TAG_MAX, TAG_MIN) : true;
   return {overflow: !(titleOk && tagOk), title_text: t.textContent.replace("\n", " "), tagline_text: g.textContent, bg_blur: blur};
 };
 </script>
