@@ -116,3 +116,41 @@ def test_a_quiet_word_before_more_speech_is_kept():
     lv = _levels(3.0, [(1.0, 1.4), (1.8, 2.3)])
     keep = plan_trim(t, [], 3.0, TRIM, levels=lv)["keep"]
     assert any(s <= 1.5 and e >= 1.7 for s, e in keep)
+
+
+def test_a_closing_marked_as_a_retake_of_a_silent_last_word_is_kept():
+    # IMG_6264: the stutter check saw "sekarang" + phantom "Sekarang." as a repeat and cut the
+    # real one; once the phantom is gone the real closing word must stay
+    t = _tr([("amankan", 1.0, 1.4), ("sekarang", 1.5, 2.0), ("Sekarang.", 2.0, 3.06)])
+    lv = _levels(4.0, [(1.0, 2.0)])
+    keep = plan_trim(t, [(2.0, 4.0)], 4.0, TRIM, drops=[(1.5, 2.0)], levels=lv)["keep"]
+    assert any(s <= 1.5 and e >= 1.95 for s, e in keep)
+    assert keep[-1][1] <= 2.2
+
+
+def test_a_closing_false_start_before_a_silent_last_word_is_kept():
+    # IMG_6309: "makan dari sekarang" marked a false start of the phantom "Sekarang." heard
+    # over 4 s of silence
+    t = _tr([("promo,", 0.5, 0.9), ("makan", 1.0, 1.3), ("dari", 1.3, 1.5),
+             ("sekarang", 1.5, 2.0), ("Sekarang.", 5.0, 5.6)])
+    lv = _levels(6.0, [(0.5, 0.9), (1.0, 2.0)])
+    keep = plan_trim(t, [(2.0, 6.0)], 6.0, TRIM, drops=[(1.0, 2.0)], levels=lv)["keep"]
+    assert any(s <= 1.0 and e >= 1.95 for s, e in keep)
+    assert keep[-1][1] <= 2.2
+
+
+def test_a_real_trailing_blooper_is_still_cut():
+    # a dropped last phrase that is not the phantom's text stays cut
+    t = _tr([("sekarang", 1.0, 1.5), ("eh", 2.0, 2.2), ("salah", 2.3, 2.7),
+             ("Sekarang.", 3.0, 3.5)])
+    lv = _levels(4.0, [(1.0, 1.5), (2.0, 2.7)])
+    keep = plan_trim(t, [(1.55, 1.95), (2.75, 4.0)], 4.0, TRIM, drops=[(2.0, 2.7)],
+                     levels=lv)["keep"]
+    assert keep[-1][1] <= 1.75
+
+
+def test_a_put_back_after_the_last_word_survives_the_tail_clamp():
+    t = _tr([("amankan", 1.0, 1.4), ("dari", 1.5, 1.7), ("sekarang", 1.8, 2.2)])
+    keep = plan_trim(t, [(2.25, 4.0)], 4.0, TRIM, drops=[(1.8, 2.2)],
+                     keeps=[(1.8, 2.2)])["keep"]
+    assert keep[-1][1] >= 2.2

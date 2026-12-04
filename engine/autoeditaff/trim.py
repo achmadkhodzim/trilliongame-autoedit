@@ -225,6 +225,7 @@ def plan_trim(transcript: dict[str, Any], silences: list[Interval], duration: fl
     words = all_words(transcript)
     dropped = [any(ds <= (w["s"] + w["e"]) / 2 <= de for ds, de in drops) for w in words]
     if levels:
+        raw = words
         words = snap_to_audio(words, levels, hop, cfg.get("silence_db", -35.0),
                               cfg["min_silence"])
         # Whisper sometimes "hears" a last word over the silence after the closing line (a
@@ -237,10 +238,29 @@ def plan_trim(transcript: dict[str, Any], silences: list[Interval], duration: fl
             return any(v > db for v in levels[a:b])
 
         last = max((i for i, w in enumerate(words) if heard(w)), default=len(words) - 1)
+        # The retake checks took that phantom for a real retry and cut the closing it
+        # "repeats" (a stutter repeat, a false start). With nothing real after it, the
+        # closing is the last version said: put it back.
+        if last + 1 < len(words) and dropped[last] \
+                and _norm(words[last]["w"]) == _norm(words[last + 1]["w"]):
+            def mid(i: int) -> float:
+                return (raw[i]["s"] + raw[i]["e"]) / 2
+
+            ds, de = next(d for d in drops if d[0] <= mid(last) <= d[1])
+            k = last
+            while k > 0 and dropped[k - 1] and ds <= mid(k - 1) <= de:
+                k -= 1
+            for i in range(k, last + 1):
+                dropped[i] = False
+            drops = subtract(drops, [(min(ds, words[k]["s"], raw[k]["s"]),
+                                      max(de, words[last]["e"], raw[last]["e"]))])
         for i in range(last + 1, len(words)):
             if not dropped[i]:
                 dropped[i] = True
-                drops = merge(drops + [(words[i]["s"], words[i]["e"])])
+                # leave the closing word its usual pad to fade out
+                s0 = max(words[i]["s"], words[last]["e"] + cfg["pad"])
+                if s0 < words[i]["e"]:
+                    drops = merge(drops + [(s0, words[i]["e"])])
         # a drop ends just before the next kept word's whisper start: let it give way to the
         # word's real onset heard in the audio
         if not transcript.get("aligned"):  # aligned edges are already exact
@@ -291,7 +311,8 @@ def plan_trim(transcript: dict[str, Any], silences: list[Interval], duration: fl
         lead = max(0.0, first - pad - cfg["head_keep"])
         if keep[0][0] < lead:
             keep[0] = (lead, keep[0][1])
-        tail = min(duration, speech_iv[-1][1] + pad)
+        # ...but never before a put-back the user asked for
+        tail = min(duration, max([speech_iv[-1][1] + pad] + [e for _, e in keeps or []]))
         keep = [(s, min(e, tail)) for s, e in keep if s < tail]
     if levels and keep and cfg["enabled"]:
         keep = snap_edges(keep, levels, hop, cfg.get("silence_db", -35.0), speech_iv)
