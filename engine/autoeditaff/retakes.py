@@ -156,10 +156,13 @@ def reopenings(cl: list[dict[str, Any]], min_words: int = 4,
     out = []
     for i, a in enumerate(cl):
         wa = [_n(x) for x in a["text"].split()]
-        for b in cl[i + 1:]:
+        for j in range(i + 1, len(cl)):
+            b = cl[j]
             if b["start"] - a["start"] > window:
                 break
-            wb = [_n(x) for x in b["text"].split()]
+            # the retry's opening may run on into the next clause: a pause after its first
+            # word ("cara | minumnya juga gampang") splits it
+            wb = [_n(x) for c in cl[j:j + 3] for x in c["text"].split()][:len(wa)]
             m = 0
             while m < min(len(wa), len(wb)) and _same(wa[m], wb[m]):
                 m += 1

@@ -141,3 +141,19 @@ def test_split_reduplication_with_nya_is_not_a_stutter():
     words = _w([("rasa", 93.0, 93.3, 0.9), ("creamy", 93.37, 93.73, 0.9),
                 ("creamy", 93.73, 94.07, 0.9), ("nya", 94.07, 94.33, 0.9)])
     assert stutters(words) == []
+
+
+def test_retry_whose_first_word_is_its_own_clause_still_drops_the_failed_take():
+    # IMG_6327 0:19: "Cara minumnya juga gampang, kalian cukup siapkan ini dan air, diutamakan
+    # air." then a pause after "cara" splits the retry into "cara" / "minumnya juga gampang..."
+    from autoeditaff.retakes import plan_retakes
+
+    spec = (_spec("Cara minumnya juga gampang,", 53.1)
+            + _spec("kalian cukup siapkan ini dan air,", 54.6)
+            + _spec("diutamakan air.", 57.0) + [("cara", 57.86, 58.47, 0.9)]
+            + _spec("minumnya juga gampang tinggal kalian siapkan ini dan juga air", 59.22))
+    plan = plan_retakes(_tr(_w(spec)), "X", {}, NO_LLM)
+    dropped = sorted((d["start"], d["kind"]) for d in plan["drops"])
+    assert dropped[0][0] == 53.1 and all(s < 57.86 for s, _ in dropped)
+    cuts = cut_intervals(plan, _tr(_w(spec)))
+    assert max(e for _, e in cuts) <= 57.86
