@@ -16,7 +16,7 @@ import {
   type TimelineData,
 } from '@/lib/timeline'
 import { cn } from '@/lib/utils'
-import { fmtT } from './fmt'
+import { EPS, fmtT } from './fmt'
 import { TimelineTrack, type Sel } from './TimelineTrack'
 import { usePreviewPlayer } from './usePreviewPlayer'
 
@@ -237,7 +237,7 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
   const pending = save.isPending || reset.isPending || removeFix.isPending
   const preview = data.preview
   const outOffset = data.hook && !hookOff ? data.hook.src[1] - data.hook.src[0] : 0
-  const tOut = toOut(keep, player.time)
+  const tOut = toOut(keep, player.time) ?? toOut(keep, player.time + EPS) ?? toOut(keep, player.time - EPS)
   const total = outDuration(keep) + outOffset
   const cw = currentWord(words, player.time)
   const timelineEdits = data.edits

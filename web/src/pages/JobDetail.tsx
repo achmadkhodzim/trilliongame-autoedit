@@ -35,7 +35,23 @@ export default function JobDetail() {
       e.returnValue = ''
     }
     window.addEventListener('beforeunload', h)
-    return () => window.removeEventListener('beforeunload', h)
+    // in-app links (sidebar, activity pop-ups) leave this page without a reload: ask first too
+    const onLink = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
+      if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return
+      const u = new URL(a.href, window.location.href)
+      if (u.origin !== window.location.origin || u.pathname === window.location.pathname) return
+      if (!confirm('Discard unsaved timeline changes?')) {
+        e.preventDefault()
+        e.stopPropagation()
+      }
+    }
+    document.addEventListener('click', onLink, true)
+    return () => {
+      window.removeEventListener('beforeunload', h)
+      document.removeEventListener('click', onLink, true)
+    }
   }, [tlDirty])
   // Back to where the job was opened from (a filtered list, the dashboard...); a job page
   // opened directly (bookmark, new tab) has no in-app history: go to Jobs.

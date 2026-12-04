@@ -1,5 +1,5 @@
 import { ZoomIn, ZoomOut } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { Slider } from '@/components/ui/slider'
 import { dragEdge, pauseEdges, snap, toFrame, toOut, type Range, type TimelineData, type TLWord } from '@/lib/timeline'
 import { cn } from '@/lib/utils'
@@ -81,21 +81,21 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
   }
 
   // ---- edge drag ----
-  const [draft, setDraft] = useState<{ keep: Range[]; t: number } | null>(null)
-  const drag = useRef<{ piece: number; side: 'start' | 'end'; base: Range[] } | null>(null)
+  // The kept piece being dragged can move, merge into its neighbour or vanish while dragging, so
+  // the pointer is captured on the stable track element and followed with window listeners.
+  const [draft, setDraftState] = useState<{ keep: Range[]; t: number } | null>(null)
+  const draftRef = useRef<{ keep: Range[]; t: number } | null>(null)
+  const setDraft = (d: { keep: Range[]; t: number } | null) => {
+    draftRef.current = d
+    setDraftState(d)
+  }
+  const drag = useRef<{ piece: number; side: 'start' | 'end'; base: Range[]; stop: () => void } | null>(null)
   const targets = useMemo(
     () => [...words.flatMap((w) => [w.s, w.e]), ...pauseEdges(data.levels, data.hop)],
     [words, data.levels, data.hop],
   )
   const shown = draft?.keep ?? keep
-  const edgeDown = (e: PointerEvent, piece: number, side: 'start' | 'end') => {
-    if (!editable || e.button !== 0) return
-    e.stopPropagation()
-    e.preventDefault()
-    e.currentTarget.setPointerCapture(e.pointerId)
-    drag.current = { piece, side, base: keep }
-  }
-  const edgeMove = (e: PointerEvent) => {
+  const dragMove = (e: globalThis.PointerEvent) => {
     const d = drag.current
     if (!d) return
     let t = tAt(e.clientX)
@@ -104,26 +104,64 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
     setDraft({ keep: dragEdge(d.base, d.piece, d.side, t, duration), t })
     onSeek(d.side === 'start' ? t : Math.max(0, t - 1 / fps)) // show the first / last kept frame
   }
-  const edgeUp = () => {
-    if (!drag.current) return
+  const dragEnd = (commit: boolean) => {
+    const d = drag.current
+    if (!d) return
+    d.stop()
     drag.current = null
-    if (draft) onEdit(draft.keep)
+    const df = draftRef.current
     setDraft(null)
+    if (commit && df) onEdit(df.keep)
   }
-  const edgeCancel = () => {
-    drag.current = null
-    setDraft(null)
+  // window listeners call the latest closures (pps, targets, keep... change while dragging)
+  const live = useRef({ move: dragMove, end: dragEnd })
+  useLayoutEffect(() => {
+    live.current = { move: dragMove, end: dragEnd }
+  })
+  useEffect(() => () => drag.current?.stop(), [])
+  const edgeDown = (e: RPointerEvent, piece: number, side: 'start' | 'end') => {
+    if (!editable || e.button !== 0 || drag.current) return
+    e.stopPropagation()
+    e.preventDefault()
+    const el = inner.current
+    const id = e.pointerId
+    const mine = (f: (ev: globalThis.PointerEvent) => void) => (ev: globalThis.PointerEvent) => {
+      if (ev.pointerId === id) f(ev)
+    }
+    const move = mine((ev) => live.current.move(ev))
+    const up = mine(() => live.current.end(true))
+    const cancel = mine(() => live.current.end(false))
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', cancel)
+    el?.addEventListener('lostpointercapture', cancel)
+    try {
+      el?.setPointerCapture(id)
+    } catch {
+      /* not an active pointer (synthetic event): the window listeners still follow it */
+    }
+    drag.current = {
+      piece,
+      side,
+      base: keep,
+      stop: () => {
+        window.removeEventListener('pointermove', move)
+        window.removeEventListener('pointerup', up)
+        window.removeEventListener('pointercancel', cancel)
+        el?.removeEventListener('lostpointercapture', cancel)
+      },
+    }
   }
 
   // ---- seeking by click / scrub on the axis, clips and level lanes ----
   const scrubbing = useRef(false)
-  const scrubDown = (e: PointerEvent) => {
+  const scrubDown = (e: RPointerEvent) => {
     if (e.button !== 0) return
     e.currentTarget.setPointerCapture(e.pointerId)
     scrubbing.current = true
     onSeek(tAt(e.clientX))
   }
-  const scrubMove = (e: PointerEvent) => {
+  const scrubMove = (e: RPointerEvent) => {
     if (scrubbing.current) onSeek(tAt(e.clientX))
   }
   const scrubUp = () => {
@@ -147,7 +185,7 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
     return bd <= tolSec ? best : null
   }
   const idx = (i: number) => words.findIndex((w) => w.i === i)
-  const wordDown = (e: PointerEvent) => {
+  const wordDown = (e: RPointerEvent) => {
     if (e.button !== 0) return
     const t = tAt(e.clientX)
     const i = wordAt(t, 4 / pps)
@@ -167,7 +205,7 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
       onSeek(words[k].s)
     }
   }
-  const wordMove = (e: PointerEvent) => {
+  const wordMove = (e: RPointerEvent) => {
     if (!selecting.current || anchor.current == null) return
     const i = wordAt(tAt(e.clientX), Infinity)
     if (i == null) return
@@ -280,7 +318,7 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
               />
             ))}
             {shown.map(([s, e], piece) => (
-              <div key={`k${s}`} className="absolute top-1 bottom-1 rounded-sm bg-primary/85" style={{ left: x(s), width: Math.max(x(e - s), 2) }}>
+              <div key={piece} className="absolute top-1 bottom-1 rounded-sm bg-primary/85" style={{ left: x(s), width: Math.max(x(e - s), 2) }}>
                 {editable && (
                   <>
                     <div
@@ -290,9 +328,6 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
                       title="Drag to move this start (Alt: no snapping)"
                       className="absolute -left-1.5 top-0 bottom-0 z-10 w-3 cursor-ew-resize touch-none rounded-l-sm before:absolute before:inset-y-0 before:left-1.5 before:w-1 before:bg-primary-foreground/70 hover:before:bg-primary-foreground"
                       onPointerDown={(e) => edgeDown(e, piece, 'start')}
-                      onPointerMove={edgeMove}
-                      onPointerUp={edgeUp}
-                      onPointerCancel={edgeCancel}
                     />
                     <div
                       role="slider"
@@ -301,9 +336,6 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
                       title="Drag to move this end (Alt: no snapping)"
                       className="absolute -right-1.5 top-0 bottom-0 z-10 w-3 cursor-ew-resize touch-none rounded-r-sm before:absolute before:inset-y-0 before:right-1.5 before:w-1 before:bg-primary-foreground/70 hover:before:bg-primary-foreground"
                       onPointerDown={(ev) => edgeDown(ev, piece, 'end')}
-                      onPointerMove={edgeMove}
-                      onPointerUp={edgeUp}
-                      onPointerCancel={edgeCancel}
                     />
                   </>
                 )}

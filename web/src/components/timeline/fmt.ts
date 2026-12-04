@@ -7,4 +7,7 @@ export function fmtT(t: number, dec = 1): string {
   return `${m}:${s.padStart(dec ? 3 + dec : 2, '0')}`
 }
 
-export const inKeep = (keep: [number, number][], t: number) => keep.some(([s, e]) => t >= s && t <= e)
+/** The video reports frame times (e.g. 31.368757) a hair off the 3-decimal kept edges (31.369). */
+export const EPS = 0.002
+
+export const inKeep = (keep: [number, number][], t: number) => keep.some(([s, e]) => t >= s - EPS && t <= e + EPS)
