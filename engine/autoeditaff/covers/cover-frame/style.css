@@ -1,4 +1,4 @@
-﻿/* Fonts are local only. To bundle Montserrat Black later, replace the single src line
+/* Fonts are local only. To bundle Montserrat Black later, replace the single src line
    below with: src: url("Montserrat-Black.ttf"); */
 @font-face {
   font-family: "CoverFont";
@@ -42,7 +42,7 @@ html, body { width: 1080px; height: 1920px; overflow: hidden; background: #000; 
 
 #title {
   font-family: var(--font); font-weight: 900;
-  font-size: 98px; line-height: 0.9;
+  font-size: 98px; line-height: 0.9; white-space: pre-line;
   text-transform: uppercase; text-align: center; color: #fff;
   padding: 0 24px; overflow-wrap: normal;
   text-shadow: 0 4px 18px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.6);
@@ -51,10 +51,7 @@ html, body { width: 1080px; height: 1920px; overflow: hidden; background: #000; 
 #tagline {
   margin: 14px auto 0; width: fit-content; max-width: calc(100% - 48px);
   border-radius: 8px; background: var(--red); color: #fff;
-  font-family: var(--font); font-weight: 900;
-  font-size: 36px; line-height: 1.2;
-  text-align: center; padding: 9px 12px;
+  font-family: Arial, Helvetica, sans-serif; font-weight: 700;
+  font-size: 42px; line-height: 1.2;
+  text-align: center; padding: 6px 14px;
 }
-
-
-

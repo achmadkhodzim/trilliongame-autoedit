@@ -1,4 +1,4 @@
-﻿"""Render cover thumbnails from HTML templates (covers/<name>/index.html) with Playwright."""
+"""Render cover thumbnails from HTML templates (covers/<name>/index.html) with Playwright."""
 
 from __future__ import annotations
 
@@ -38,6 +38,8 @@ def chromium_available() -> bool:
 
 def _render(frames: list[Path], title: str, tagline: str | None, template: str,
             out_paths: list[Path | None], quality: int) -> list[dict[str, Any]]:
+    if len(frames) != len(out_paths):
+        raise ValueError("frames and out_paths must have the same length")
     from playwright.sync_api import sync_playwright
 
     page_url = (template_dir(template) / "index.html").resolve().as_uri()

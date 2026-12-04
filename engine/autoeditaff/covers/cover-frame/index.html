@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="id">
 <head>
 <meta charset="utf-8">
@@ -22,7 +22,7 @@
   </div>
 </div>
 <script>
-const TITLE_MAX = 98, TITLE_MIN = 44, TAG_MAX = 36, TAG_MIN = 20, STEP = 2;
+const TITLE_MAX = 98, TITLE_MIN = 44, TAG_MAX = 42, TAG_MIN = 20, STEP = 2;
 
 function lines(el, size, lineHeight) {
   el.style.fontSize = size + "px";
@@ -44,15 +44,16 @@ window.renderCover = async function ({photo, title, tagline}) {
   document.getElementById("bg").style.backgroundImage = 'url("' + photo + '")';
   const t = document.getElementById("title");
   const g = document.getElementById("tagline");
-  t.textContent = title;
+  // 2-3 word titles: brand (first word) on its own line, like the reference.
+  const words = title.trim().split(/\s+/);
+  t.textContent = words.length >= 2 && words.length <= 3 ? words[0] + "\n" + words.slice(1).join(" ") : title;
   g.textContent = tagline || "";
   g.style.display = tagline ? "block" : "none";
   await Promise.all([loaded, document.fonts.ready]);
   const titleOk = fit(t, TITLE_MAX, TITLE_MIN, 0.9);
   const tagOk = tagline ? fit(g, TAG_MAX, TAG_MIN, 1.2) : true;
-  return {overflow: !(titleOk && tagOk), title_text: t.textContent, tagline_text: g.textContent};
+  return {overflow: !(titleOk && tagOk), title_text: t.textContent.replace("\n", " "), tagline_text: g.textContent};
 };
 </script>
 </body>
 </html>
-

@@ -1,4 +1,4 @@
-﻿# autoeditaff
+# autoeditaff
 
 Local auto-editor for Indonesian one-take affiliate videos. Takes a single raw take and produces a ready-to-post 9:16 video plus thumbnails, with all heavy work (transcription, LLM, vision, encoding) running on the local machine.
 
@@ -51,4 +51,3 @@ Copy-Item .env.example .env
 ```
 
 Per-package setup instructions will be added as each phase lands.
-
