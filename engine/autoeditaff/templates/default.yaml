@@ -97,7 +97,8 @@ captions:
   outline: 5
   shadow: 2
   y: 0.66                   # vertical center as a share of height; TikTok UI covers ~bottom 20%
-  side_margin: 110          # keep clear of the right-side action buttons
+  word_spacing: 0           # extra px between words
+  side_margin: 110         # keep clear of the right-side action buttons
   pop: true                 # current word scales up slightly
   emphasis_words: ["diskon", "promo", "gratis", "murah", "rp", "ribu", "juta", "persen", "%", "cod", "ongkir"]
 

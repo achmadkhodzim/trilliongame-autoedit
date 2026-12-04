@@ -127,3 +127,10 @@ def test_caption_y_reaches_edges_without_leaving_frame():
     assert caption_center_y(1920, 0.0, 78, 5) == round(half)  # flush top
     assert caption_center_y(1920, 1.0, 78, 5) == round(1920 - half)  # flush bottom
     assert caption_center_y(1920, 0.5, 78, 5) == 960
+
+
+def test_word_gap_adds_spacing_only_when_set():
+    from autoeditaff.captions import word_gap
+    assert word_gap(0) == " "
+    assert word_gap(12) == r"{\fsp12} {\fsp0}"
+    assert word_gap(-5) == " "  # never squeeze words together

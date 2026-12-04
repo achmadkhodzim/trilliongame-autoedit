@@ -162,6 +162,7 @@ export default function Templates() {
               <Num label="Size" path="captions.size" min={40} max={140} step={2} get={get} set={set} />
               <Num label="Position (height)" path="captions.y" min={0} max={1} step={0.01} get={get} set={set} fmt={(v) => `${Math.round(v * 100)}%`} />
               <Num label="Side margin" path="captions.side_margin" min={0} max={250} step={5} get={get} set={set} fmt={(v) => `${v}px`} />
+              <Num label="Word spacing" path="captions.word_spacing" min={0} max={80} step={1} get={get} set={set} fmt={(v) => `+${v}px`} />
               <Num label="Words per line" path="captions.max_words" min={1} max={6} step={1} get={get} set={set} />
               <Num label="Outline" path="captions.outline" min={0} max={12} step={1} get={get} set={set} />
               <Color label="Text" path="captions.primary_color" get={get} set={set} />
@@ -399,6 +400,20 @@ function Preview({ t, bg, cover, mode, onMode }: { t: Dict; bg: string | null; c
     const w = ['ini', 'parfum', 'wangi', 'banget', 'diskon', '50%']
     return w.slice(0, Math.max(1, Math.min(c.max_words, 3)))
   }, [c.max_words])
+  const margin = Number(c.side_margin ?? 0)
+  const spacing = Number(c.word_spacing ?? 0)
+  // Show the side-margin guides for a moment whenever the margin slider moves.
+  const [guides, setGuides] = useState(false)
+  const firstMargin = useRef(true)
+  useEffect(() => {
+    if (firstMargin.current) {
+      firstMargin.current = false
+      return
+    }
+    setGuides(true)
+    const id = setTimeout(() => setGuides(false), 1500)
+    return () => clearTimeout(id)
+  }, [margin])
   const stroke = Math.max(0, c.outline * s * 1.4)
   const textStyle = {
     fontFamily: `"${c.font}", Arial Black, sans-serif`,
@@ -441,6 +456,14 @@ function Preview({ t, bg, cover, mode, onMode }: { t: Dict; bg: string | null; c
             <div className="absolute right-0 flex items-center justify-center bg-red-500/25 text-[9px] text-white/80 [writing-mode:vertical-rl]" style={{ top: '40%', height: '40%', width: '12%' }}>buttons</div>
           </>
         )}
+        {!cta && c.enabled && (
+          <div
+            className={`pointer-events-none absolute inset-y-0 border-x-2 border-dashed border-yellow-300 bg-yellow-300/10 transition-opacity duration-300 ${guides ? 'opacity-100' : 'opacity-0'}`}
+            style={{ left: margin * s, right: margin * s }}
+          >
+            <span className="absolute left-1/2 top-[45%] -translate-x-1/2 rounded bg-black/70 px-1.5 py-0.5 text-[9px] text-yellow-200">caption area · {margin}px each side</span>
+          </div>
+        )}
         {cta ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-center" style={{ background: `rgba(0,0,0,${t.cta.dim})` }}>
             <span style={{ ...textStyle, fontSize: t.cta.size * s, color: t.cta.color }}>{t.cta.text}</span>
@@ -449,8 +472,8 @@ function Preview({ t, bg, cover, mode, onMode }: { t: Dict; bg: string | null; c
         ) : (
           c.enabled && (
             <div
-              className="absolute flex flex-wrap justify-center gap-x-[0.25em] text-center"
-              style={{ top: (c.size * 0.65 + c.outline + c.y * (1920 - 2 * (c.size * 0.65 + c.outline))) * s, left: c.side_margin * s, right: c.side_margin * s, transform: 'translateY(-50%)', ...textStyle }}
+              className="absolute flex flex-wrap justify-center text-center"
+              style={{ top: (c.size * 0.65 + c.outline + c.y * (1920 - 2 * (c.size * 0.65 + c.outline))) * s, left: margin * s, right: margin * s, columnGap: `calc(0.25em + ${spacing * s}px)`, transform: 'translateY(-50%)', ...textStyle }}
             >
               {words.map((w, i) => (
                 <span

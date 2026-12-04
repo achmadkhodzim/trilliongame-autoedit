@@ -44,6 +44,12 @@ def group_words(words: list[dict[str, Any]], max_words: int, max_chars: int) -> 
     return groups
 
 
+def word_gap(spacing: float) -> str:
+    """Separator between caption words: extra px on the space glyph (\\fsp)."""
+    n = round(spacing)
+    return f"{{\\fsp{n}}} {{\\fsp0}}" if n > 0 else " "
+
+
 def caption_center_y(height: int, y: float, size: float, outline: float) -> int:
     """Caption line centre for position y in 0..1: 0 puts the text flush with the top
     edge, 1 flush with the bottom edge (the one-line block never leaves the frame)."""
@@ -103,6 +109,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     em = ass_color(c["emphasis_color"])
     base = ass_color(c["primary_color"])
     pos = f"{{\\pos({W // 2},{y})}}"
+    gap = word_gap(c.get("word_spacing", 0))
     if c["enabled"]:
         for g in group_words(words, c["max_words"], c["max_chars"]):
             g_end = g[-1]["e"]
@@ -122,7 +129,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 # First word of a group fades/pops in; the rest swap instantly.
                 intro = "{\\fad(60,0)}" if i == 0 else ""
                 events.append(f"Dialogue: 1,{_ts(start)},{_ts(end)},Cap,,0,0,0,,"
-                              f"{pos}{intro}{' '.join(parts)}")
+                              f"{pos}{intro}{gap.join(parts)}")
     if cta["enabled"]:
         s, e = edl["cta"]["start"], edl["cta"]["start"] + edl["cta"]["duration"]
         events.append(f"Dialogue: 2,{_ts(s)},{_ts(e)},CTA,,0,0,0,,{{\\pos({W // 2},{int(H * 0.45)})"
