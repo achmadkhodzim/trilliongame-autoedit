@@ -59,7 +59,7 @@ TAKES = (_spec("why back home ini tipikal wangi segar", 64.7)
          + _spec("floral yang creamy creamy dan", 83.5)
          + _spec("way back home ini tipikal wangi white floral yang", 89.7)
          + _spec("tetap ada rasa creamy nya karena ini sudah ada tuberose nya.", 92.7))
-NO_LLM = {"use_llm": False}
+NO_LLM = {"use_llm": False, "mode": "rules"}
 
 
 def test_repeated_opening_drops_every_earlier_attempt():

@@ -189,7 +189,43 @@ Klausa:
 
 
 def plan_retakes(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any],
-                 cfg: dict[str, Any]) -> dict[str, Any]:
+                 cfg: dict[str, Any], ask: Any = None) -> dict[str, Any]:
+    """mode "script": the LLM reads the whole script and decides every cut, the
+    rules below are only its hints. mode "rules" (default): rules decide, the LLM only proposes clause
+    drops that need rule evidence. A script plan that cuts more than max_drop_share of the
+    speech falls back to the rules."""
+    if cfg.get("mode", "rules") != "script" or not cfg.get("enabled", True):
+        return plan_rules(transcript, product, llm_cfg, cfg)
+    from . import script_cut
+
+    words = all_words(transcript)
+    rules = plan_rules(transcript, product, llm_cfg, {**cfg, "use_llm": False})
+    cl = clauses(words, cfg.get("pause", 0.35), cfg.get("max_words", 14))
+    if cfg.get("llm_style", "judge") == "judge":
+        weak = [h for h in rules["hints"] if not h["strong"]]
+        cands = script_cut.candidates(words, cl, rules, weak, _BLOOPER)
+        sc = script_cut.judge(words, cands, product, llm_cfg, cfg, ask)
+        sc["script"] = " ".join(w["w"] for i, w in enumerate(words)
+                                if i not in set(sc["word_drops"]))
+    else:
+        sc = script_cut.plan_script(words, cl, product, llm_cfg, cfg,
+                                    script_cut.hints_text(rules, words, cl), ask)
+    total = sum(w["e"] - w["s"] for w in words) or 1.0
+    share = sum(words[i]["e"] - words[i]["s"] for i in sc["word_drops"]) / total
+    if not sc["runs"] or share > cfg.get("max_drop_share", 0.4):
+        why = ("LLM unavailable" if not sc["runs"]
+               else f"LLM wanted to cut {share:.0%} of the speech")
+        return {**rules, "mode": "rules", "note": f"{why}; rule-based cuts used",
+                "script_note": sc.get("note")}
+    return {"mode": "script", "n_clauses": len(cl), "drops": [], "stutters": [],
+            "restarts": [], "word_drops": sc["word_drops"], "runs": sc["runs"],
+            "script": sc["script"], "note": sc.get("note"),
+            "decisions": sc.get("decisions"), "rules": {
+                k: rules.get(k) for k in ("drops", "stutters", "restarts", "reopenings")}}
+
+
+def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any],
+               cfg: dict[str, Any]) -> dict[str, Any]:
     words = all_words(transcript)
     cl = clauses(words, cfg.get("pause", 0.35), cfg.get("max_words", 14))
     st = stutters(words) if cfg.get("stutters", True) else []
@@ -294,15 +330,15 @@ def plan_retakes(transcript: dict[str, Any], product: str, llm_cfg: dict[str, An
 def cut_intervals(plan: dict[str, Any], transcript: dict[str, Any]) -> list[tuple[float, float]]:
     """Source time ranges to remove. Edges sit halfway into the neighbouring gaps."""
     words = all_words(transcript)
-    idx: set[int] = set()
+    idx: set[int] = set(plan.get("word_drops", []))
     for r in plan.get("restarts", []):
         idx |= set(range(r["i0"], r["i1"] + 1))
-    for d in plan["drops"]:
+    for d in plan.get("drops", []):
         idx |= {i for i, w in enumerate(words) if w["s"] >= d["start"] - 1e-3
                 and w["e"] <= d["end"] + 1e-3}
     # a repeat drops its earlier copy only when the later copy stays ("lain. | lain dan":
     # the second "lain" goes with its clause, so the first one must stay)
-    idx |= {s["i"] for s in plan["stutters"] if s["i"] + 1 not in idx}
+    idx |= {s["i"] for s in plan.get("stutters", []) if s["i"] + 1 not in idx}
     out = []
     for i in sorted(idx):
         s = words[i]["s"]
