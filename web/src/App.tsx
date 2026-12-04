@@ -1,8 +1,9 @@
-import { Activity as ActivityIcon, Clapperboard, FolderOpen, Package, Palette, Plus, Settings as SettingsIcon } from 'lucide-react'
-import { NavLink, Route, Routes, useNavigate } from 'react-router-dom'
+import { Clapperboard, FolderOpen, LayoutDashboard, Package, Palette, Plus, Settings as SettingsIcon } from 'lucide-react'
+import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
+import { useNewTakeAlerts } from '@/lib/newTakes'
 import { cn } from '@/lib/utils'
-import Activity from '@/pages/Activity'
+import Dashboard from '@/pages/Dashboard'
 import Files from '@/pages/Files'
 import JobDetail from '@/pages/JobDetail'
 import Jobs from '@/pages/Jobs'
@@ -12,8 +13,8 @@ import Settings from '@/pages/Settings'
 import Templates from '@/pages/Templates'
 
 const NAV = [
-  { to: '/', label: 'Jobs', icon: Clapperboard, end: true },
-  { to: '/activity', label: 'Activity', icon: ActivityIcon },
+  { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/jobs', label: 'Jobs', icon: Clapperboard },
   { to: '/files', label: 'Files', icon: FolderOpen },
   { to: '/products', label: 'Products', icon: Package },
   { to: '/templates', label: 'Templates', icon: Palette },
@@ -22,6 +23,9 @@ const NAV = [
 
 export default function App() {
   const nav = useNavigate()
+  const path = useLocation().pathname
+  const fresh = useNewTakeAlerts(path === '/new' || path === '/files', () => nav('/'))
+  const badge = (to: string) => (to === '/' && fresh > 0 && path !== '/' ? fresh : 0)
   return (
     <div className="min-h-dvh md:flex">
       {/* desktop sidebar */}
@@ -46,14 +50,20 @@ export default function App() {
             }
           >
             <n.icon className="size-4" /> {n.label}
+            {badge(n.to) > 0 && (
+              <span className="ml-auto rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground" title="New takes since you last opened the Dashboard">
+                {badge(n.to)}
+              </span>
+            )}
           </NavLink>
         ))}
       </aside>
 
       <main className="flex-1 min-w-0 pb-24 md:pb-8">
         <Routes>
-          <Route path="/" element={<Jobs />} />
-          <Route path="/activity" element={<Activity />} />
+          <Route path="/" element={<Dashboard />} />
+          <Route path="/jobs" element={<Jobs />} />
+          <Route path="/activity" element={<Navigate to="/" replace />} />
           <Route path="/files" element={<Files />} />
           <Route path="/new" element={<NewJob />} />
           <Route path="/jobs/:id" element={<JobDetail />} />
@@ -66,7 +76,7 @@ export default function App() {
       {/* mobile bottom nav */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t bg-background/95 backdrop-blur pb-[env(safe-area-inset-bottom)]">
         <div className="grid grid-cols-7">
-          {NAV.slice(0, 3).map((n) => <MobileTab key={n.to} {...n} />)}
+          {NAV.slice(0, 3).map((n) => <MobileTab key={n.to} {...n} badge={badge(n.to)} />)}
           <button
             onClick={() => nav('/new')}
             className="flex items-center justify-center"
@@ -76,14 +86,14 @@ export default function App() {
               <Plus className="size-6" />
             </span>
           </button>
-          {NAV.slice(3).map((n) => <MobileTab key={n.to} {...n} />)}
+          {NAV.slice(3).map((n) => <MobileTab key={n.to} {...n} badge={badge(n.to)} />)}
         </div>
       </nav>
     </div>
   )
 }
 
-function MobileTab({ to, label, icon: Icon, end }: (typeof NAV)[number]) {
+function MobileTab({ to, label, icon: Icon, end, badge }: (typeof NAV)[number] & { badge: number }) {
   return (
     <NavLink
       to={to}
@@ -92,7 +102,12 @@ function MobileTab({ to, label, icon: Icon, end }: (typeof NAV)[number]) {
         cn('flex flex-col items-center gap-0.5 py-2 text-[11px] text-muted-foreground', isActive && 'text-primary')
       }
     >
-      <Icon className="size-5" />
+      <span className="relative">
+        <Icon className="size-5" />
+        {badge > 0 && (
+          <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-primary px-1 text-center text-[10px] font-semibold leading-4 text-primary-foreground">{badge}</span>
+        )}
+      </span>
       {label}
     </NavLink>
   )

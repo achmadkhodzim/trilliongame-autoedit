@@ -1,0 +1,340 @@
+import { AlertTriangle, CheckCircle2, Film, PackageSearch, Scissors } from 'lucide-react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { RunningCard, useNow } from '@/components/jobActivity'
+import { jobThumbUrl, Page, PageHeader, Thumb } from '@/components/common'
+import { ResourceMonitor } from '@/components/ResourceMonitor'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { fmtSec, jobTitle, timeAgo } from '@/lib/api'
+import { newTakes, perDay, perProduct, weekStats, type DayCount } from '@/lib/dashboard'
+import { markSeen, readSeen, useInputs } from '@/lib/newTakes'
+import { cn } from '@/lib/utils'
+import { useJobs } from '@/pages/Jobs'
+
+// Chart colors, validated (dataviz validate_palette.js, dark, on the card surface #201c39).
+const DONE = '#bd9800'
+const FAILED = '#d94a4a'
+
+const inputThumb = (name: string) => `/api/files/thumb?path=${encodeURIComponent(`input/${name}`)}`
+
+export default function Dashboard() {
+  const nav = useNavigate()
+  const { data: jobs = [] } = useJobs()
+  const inputs = useInputs()
+  // "New" means not in input/ the last time the Dashboard was seen. Marked on leaving (or when
+  // the app is hidden/closed), so the marks stay visible while looking at them.
+  const [seen] = useState(readSeen)
+  const names = useRef<string[] | null>(null)
+  useEffect(() => {
+    if (inputs.data) names.current = inputs.data.map((v) => v.name)
+  }, [inputs.data])
+  useEffect(() => {
+    const mark = () => names.current && markSeen(names.current)
+    const onHide = () => document.visibilityState === 'hidden' && mark()
+    window.addEventListener('pagehide', mark)
+    document.addEventListener('visibilitychange', onHide)
+    return () => {
+      window.removeEventListener('pagehide', mark)
+      document.removeEventListener('visibilitychange', onHide)
+      mark()
+    }
+  }, [])
+  const now = useNow(60000)
+
+  const takes = newTakes(inputs.data || [], seen)
+  const freshNames = new Set(takes.fresh.map((v) => v.name))
+  const needsLink = jobs.filter((j) => j.status === 'needs_product')
+  const failed = jobs.filter((j) => j.status === 'failed')
+  const running = jobs.filter((j) => j.status === 'running')
+  const queued = jobs.filter((j) => j.status === 'queued').sort((a, b) => a.created - b.created)
+  const week = weekStats(jobs, now)
+  const days = perDay(jobs, now)
+  const products = perProduct(jobs)
+  const recent = jobs
+    .filter((j) => j.status === 'done')
+    .sort((a, b) => (b.finished ?? b.updated) - (a.finished ?? a.updated))
+    .slice(0, 6)
+  const caughtUp = !takes.unedited.length && !needsLink.length && !failed.length
+
+  return (
+    <>
+      <PageHeader title="Dashboard" sub="What needs you, what is running, and how editing is going" />
+      <Page className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        {/* needs you */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Needs you</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-4">
+            {caughtUp && (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                <CheckCircle2 className="size-4 text-ok" /> All caught up: no new takes, nothing waiting.
+              </p>
+            )}
+            {takes.unedited.length > 0 && (
+              <div className="grid gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Film className="size-4 text-primary" />
+                  <span className="text-sm font-medium">
+                    {takes.unedited.length} take{takes.unedited.length > 1 ? 's' : ''} not edited yet
+                  </span>
+                  {takes.fresh.length > 0 && (
+                    <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">{takes.fresh.length} new</span>
+                  )}
+                  <div className="ml-auto flex gap-2">
+                    <Button size="sm" variant="outline" asChild>
+                      <Link to="/files?path=input">Review</Link>
+                    </Button>
+                    <Button size="sm" onClick={() => nav('/new', { state: { videos: takes.unedited.map((v) => v.name) } })}>
+                      <Scissors /> Edit all
+                    </Button>
+                  </div>
+                </div>
+                <div className="flex gap-2 overflow-x-auto pb-1">
+                  {takes.unedited.slice(0, 8).map((v) => (
+                    <Link key={v.name} to="/files?path=input" title={`${v.name} · ${timeAgo(v.modified)}`} className="relative w-16 shrink-0">
+                      <Thumb src={inputThumb(v.name)} className="aspect-[9/16] w-16 rounded-md" />
+                      {freshNames.has(v.name) && (
+                        <span className="absolute left-1 top-1 rounded bg-primary px-1 text-[9px] font-bold text-primary-foreground">NEW</span>
+                      )}
+                      <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">{v.name.replace(/\.[^.]+$/, '')}</span>
+                    </Link>
+                  ))}
+                  {takes.unedited.length > 8 && (
+                    <Link to="/files?path=input" className="flex aspect-[9/16] w-16 shrink-0 items-center justify-center rounded-md border text-xs text-muted-foreground hover:bg-accent">
+                      +{takes.unedited.length - 8}
+                    </Link>
+                  )}
+                </div>
+              </div>
+            )}
+            {needsLink.length > 0 && (
+              <AttentionRow icon={<PackageSearch className="size-4 text-amber-400" />} text={`${needsLink.length} edit${needsLink.length > 1 ? 's' : ''} waiting for a product link`} action="Add links" />
+            )}
+            {failed.length > 0 && (
+              <AttentionRow icon={<AlertTriangle className="size-4 text-bad" />} text={`${failed.length} edit${failed.length > 1 ? 's' : ''} failed`} action="See why" />
+            )}
+          </CardContent>
+        </Card>
+
+        {/* now */}
+        <div className="grid gap-4">
+          <section className="grid min-w-0 gap-2">
+            <h2 className="text-sm font-semibold">Now</h2>
+            {running.length ? (
+              running.map((j) => <RunningCard key={j.id} job={j} />)
+            ) : (
+              <p className="rounded-xl border px-4 py-3 text-sm text-muted-foreground">Idle — nothing is editing right now.</p>
+            )}
+            {queued.length > 0 && (
+              <Card className="py-0">
+                <ol className="divide-y">
+                  {queued.slice(0, 3).map((j, i) => (
+                    <li key={j.id}>
+                      <Link to={`/jobs/${j.id}`} className="flex items-center gap-3 px-4 py-2 text-sm hover:bg-accent/50">
+                        <span className="w-6 text-center font-mono text-xs text-muted-foreground">#{i + 1}</span>
+                        <span className="min-w-0 flex-1 truncate">{jobTitle(j)}</span>
+                        <span className="text-xs text-muted-foreground">queued {timeAgo(j.created)}</span>
+                      </Link>
+                    </li>
+                  ))}
+                  {queued.length > 3 && (
+                    <li>
+                      <Link to="/jobs" className="block px-4 py-2 text-xs text-muted-foreground hover:bg-accent/50">
+                        +{queued.length - 3} more in the queue
+                      </Link>
+                    </li>
+                  )}
+                </ol>
+              </Card>
+            )}
+          </section>
+          <section className="grid min-w-0 gap-2">
+            <h2 className="text-sm font-semibold">Machine</h2>
+            <ResourceMonitor />
+          </section>
+        </div>
+
+        {/* stats */}
+        <section className="grid gap-2">
+          <h2 className="text-sm font-semibold">
+            Last 7 days
+          </h2>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <Tile label="Edits finished" value={String(week.done)} />
+            <Tile label="Raw → final" value={week.rawSec ? `${fmtSec(week.rawSec)} → ${fmtSec(week.finalSec)}` : '–'} />
+            <Tile label="Cut out" value={week.cutPct == null ? '–' : `${week.cutPct}%`} hint="of the raw takes" />
+            <Tile label="Time per edit" value={week.avgEditSec == null ? '–' : fmtSec(week.avgEditSec)} hint="average, start to finish" />
+          </div>
+        </section>
+
+        {/* charts */}
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <Card>
+            <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
+              <CardTitle className="text-base">Edits per day</CardTitle>
+              <div className="flex gap-3 text-xs text-muted-foreground">
+                <Swatch color={DONE} label="Finished" />
+                <Swatch color={FAILED} label="Failed" />
+              </div>
+            </CardHeader>
+            <CardContent>
+              <DayBars days={days} />
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Finished edits per product</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ProductBars rows={products} />
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* recent */}
+        <section className="grid gap-2">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold">Recently finished</h2>
+            <Link to="/jobs" className="text-xs text-primary hover:underline">
+              All jobs →
+            </Link>
+          </div>
+          {recent.length ? (
+            <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
+              {recent.map((j) => (
+                <Link key={j.id} to={`/jobs/${j.id}`} className="group grid gap-1">
+                  <Thumb src={jobThumbUrl(j)} className="aspect-[9/16] w-full rounded-lg border transition group-hover:border-primary/60" />
+                  <span className="truncate text-xs font-medium">{jobTitle(j)}</span>
+                  <span className="truncate text-[11px] text-muted-foreground">{timeAgo(j.finished ?? j.updated)}</span>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">No finished edits yet.</p>
+          )}
+        </section>
+      </Page>
+    </>
+  )
+}
+
+function AttentionRow({ icon, text, action }: { icon: ReactNode; text: string; action: string }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      {icon}
+      <span className="font-medium">{text}</span>
+      <Button size="sm" variant="outline" className="ml-auto" asChild>
+        <Link to="/jobs?filter=attention">{action}</Link>
+      </Button>
+    </div>
+  )
+}
+
+function Tile({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <div className="rounded-xl border bg-card px-4 py-3">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="mt-1 font-mono text-xl font-semibold tabular-nums">{value}</p>
+      {hint && <p className="text-[11px] text-muted-foreground">{hint}</p>}
+    </div>
+  )
+}
+
+function Swatch({ color, label }: { color: string; label: string }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <span className="size-2.5 rounded-sm" style={{ background: color }} />
+      {label}
+    </span>
+  )
+}
+
+/** Stacked columns, one per day: finished at the base, failed on top, 2px surface gap. */
+function DayBars({ days }: { days: DayCount[] }) {
+  const [hover, setHover] = useState<number | null>(null)
+  const max = Math.max(1, ...days.map((d) => d.done + d.failed))
+  const empty = days.every((d) => d.done + d.failed === 0)
+  const H = 128
+  const h = hover == null ? null : days[hover]
+  return (
+    <div className="grid gap-1">
+      <div className="relative" style={{ height: H }}>
+        {/* recessive grid: top value and baseline */}
+        <div className="absolute inset-x-0 top-0 border-t border-dashed border-border" />
+        {!empty && <span className="absolute -top-2 right-0 bg-card pl-1 font-mono text-[10px] tabular-nums text-muted-foreground">{max}</span>}
+        <div className="absolute inset-x-0 bottom-0 border-t border-border" />
+        {empty && (
+          <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">No edits in the last 14 days.</p>
+        )}
+        <div className="absolute inset-0 flex items-end gap-[2px]">
+          {days.map((d, i) => {
+            const total = d.done + d.failed
+            return (
+              <button
+                key={d.day}
+                type="button"
+                aria-label={`${d.label}: ${d.done} finished, ${d.failed} failed`}
+                onMouseEnter={() => setHover(i)}
+                onMouseLeave={() => setHover(null)}
+                onFocus={() => setHover(i)}
+                onBlur={() => setHover(null)}
+                className={cn('flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-[2px] rounded-sm', hover === i && 'bg-accent/40')}
+              >
+                {d.failed > 0 && <span className="w-3/4 rounded-t-[4px]" style={{ height: Math.max(2, (d.failed / max) * H - (d.done ? 2 : 0)), background: FAILED }} />}
+                {d.done > 0 && (
+                  <span className={cn('w-3/4', d.failed ? '' : 'rounded-t-[4px]')} style={{ height: Math.max(2, (d.done / max) * H), background: DONE }} />
+                )}
+                {total === 0 && <span className="h-px w-3/4" />}
+              </button>
+            )
+          })}
+        </div>
+        {h && (
+          <div
+            className={cn(
+              'pointer-events-none absolute -top-1 z-10 -translate-y-full whitespace-nowrap rounded-md border bg-popover px-2 py-1 text-xs shadow-md',
+              hover! < 2 ? '' : hover! > days.length - 3 ? '-translate-x-full' : '-translate-x-1/2',
+            )}
+            style={{ left: `${((hover! + (hover! < 2 ? 0 : hover! > days.length - 3 ? 1 : 0.5)) / days.length) * 100}%` }}
+          >
+            <p className="font-medium">{h.label}</p>
+            <p className="text-muted-foreground">
+              {h.done} finished · {h.failed} failed
+            </p>
+          </div>
+        )}
+      </div>
+      <div className="flex justify-between text-[10px] text-muted-foreground">
+        <span>{days[0]?.label}</span>
+        <span>{days[Math.floor(days.length / 2)]?.label}</span>
+        <span>Today</span>
+      </div>
+    </div>
+  )
+}
+
+/** Horizontal bars, one per product (top 6, the rest folded into "Other"). */
+function ProductBars({ rows }: { rows: { name: string; n: number }[] }) {
+  if (!rows.length) return <p className="text-sm text-muted-foreground">No finished edits yet.</p>
+  const top = rows.slice(0, 6)
+  const rest = rows.slice(6).reduce((a, r) => a + r.n, 0)
+  const list = rest ? [...top, { name: 'Other', n: rest }] : top
+  const max = Math.max(...list.map((r) => r.n))
+  return (
+    <ul className="grid gap-2.5">
+      {list.map((r) => (
+        <li key={r.name} className="grid gap-1" title={`${r.name}: ${r.n} finished`}>
+          <div className="flex justify-between gap-2 text-xs">
+            <span className="truncate">{r.name}</span>
+            <span className="font-mono tabular-nums text-muted-foreground">{r.n}</span>
+          </div>
+          <div className="h-2.5 w-full">
+            <div className="h-full rounded-r-[4px]" style={{ width: `${(r.n / max) * 100}%`, background: DONE }} />
+          </div>
+        </li>
+      ))}
+    </ul>
+  )
+}

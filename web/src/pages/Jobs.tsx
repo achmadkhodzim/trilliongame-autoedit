@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Clapperboard, LayoutGrid, List, Loader2, MoreVertical, Plus, RotateCcw, Square, Trash2 } from 'lucide-react'
 import { DropdownMenu } from 'radix-ui'
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Empty, jobThumbUrl, Page, PageHeader, StatusBadge, Thumb } from '@/components/common'
 import { Button } from '@/components/ui/button'
@@ -27,7 +27,15 @@ export function useJobs() {
 
 export default function Jobs() {
   const { data: jobs = [], isLoading } = useJobs()
-  const [f, setF] = useState<(typeof FILTERS)[number]['k']>('all')
+  const [sp] = useSearchParams()
+  const fromUrl = () => (sp.get('filter') === 'attention' ? 'failed' : 'all') as (typeof FILTERS)[number]['k']
+  const [f, setF] = useState(fromUrl)
+  // follow the URL when it changes (e.g. the Jobs menu item after ?filter=attention)
+  const [urlFilter, setUrlFilter] = useState(sp.get('filter'))
+  if (sp.get('filter') !== urlFilter) {
+    setUrlFilter(sp.get('filter'))
+    setF(fromUrl())
+  }
   const [view, setViewState] = useState<'grid' | 'list'>(() => (localStorage.getItem('jobs-view') === 'grid' ? 'grid' : 'list'))
   const setView = (v: 'grid' | 'list') => {
     localStorage.setItem('jobs-view', v)

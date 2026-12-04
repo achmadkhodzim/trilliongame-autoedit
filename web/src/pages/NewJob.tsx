@@ -56,7 +56,7 @@ export default function NewJob() {
       qc.invalidateQueries({ queryKey: ['jobs'] })
       qc.invalidateQueries({ queryKey: ['products'] })
       toast.success(`${jobs.length} edit${jobs.length > 1 ? 's' : ''} queued${!link.trim() && !prods.length ? ', detecting products' : ''}`)
-      nav(jobs.length === 1 ? `/jobs/${jobs[0].id}` : '/')
+      nav(jobs.length === 1 ? `/jobs/${jobs[0].id}` : '/jobs')
     },
     onError: (e) => toast.error((e as Error).message),
   })

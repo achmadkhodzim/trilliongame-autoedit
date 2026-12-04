@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Page, PageHeader, StatusBadge } from '@/components/common'
 import { ResourceMonitor } from '@/components/ResourceMonitor'
+import { StepList, useTimeline } from '@/components/jobActivity'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -68,7 +69,7 @@ export default function JobDetail() {
     mutationFn: (files: boolean) => api.del(`/api/jobs/${id}?files=${files}`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['jobs'] })
-      nav('/')
+      nav('/jobs')
     },
   })
 
@@ -78,7 +79,7 @@ export default function JobDetail() {
       <>
         <PageHeader title="Not found" />
         <Page>
-          <Link to="/" className="underline">Back to jobs</Link>
+          <Link to="/jobs" className="underline">Back to jobs</Link>
         </Page>
       </>
     )
@@ -99,7 +100,7 @@ export default function JobDetail() {
   return (
     <>
       <PageHeader title={jobTitle(job)} sub={`${job.product_name || (job.status === 'needs_product' ? 'Product link needed' : 'Matching product…')} · ${job.video_name}, ${timeAgo(job.created)}`}>
-        <Button variant="ghost" size="icon" onClick={() => nav('/')} aria-label="Back">
+        <Button variant="ghost" size="icon" onClick={() => nav('/jobs')} aria-label="Back">
           <ArrowLeft />
         </Button>
       </PageHeader>
@@ -185,6 +186,7 @@ export default function JobDetail() {
                   {job.status === 'queued' && stepIdx < 0 && (
                     <p className="text-sm text-muted-foreground">Waiting for the GPU (one edit at a time).</p>
                   )}
+                  {!active && job.started && <StepTimings id={job.id} total={job.started && job.finished ? job.finished - job.started : null} />}
                   {job.error && job.status !== 'needs_product' && (
                     <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-md bg-bad/10 p-3 text-xs text-bad">{job.error}</pre>
                   )}
@@ -492,5 +494,28 @@ function NeedsProduct({ job, onDone }: { job: Job; onDone: () => void }) {
         )}
       </CardContent>
     </Card>
+  )
+}
+
+/** Collapsed per-step timings of the last run (loaded when opened). */
+function StepTimings({ id, total }: { id: string; total: number | null }) {
+  const [open, setOpen] = useState(false)
+  const tl = useTimeline(id, false, open)
+  return (
+    <details className="rounded-md border px-3 py-2 text-sm" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className="cursor-pointer text-xs text-muted-foreground">
+        Step timings{total ? ` · ${fmtSec(total)} in total` : ''}
+      </summary>
+      <div className="mt-2 grid gap-2">
+        {tl.isLoading && <p className="text-xs text-muted-foreground">Loading steps…</p>}
+        {tl.data && (tl.data.steps.length ? <StepList steps={tl.data.steps} /> : <p className="text-xs text-muted-foreground">No step log for this job.</p>)}
+        {tl.data?.log && (
+          <details className="text-xs">
+            <summary className="cursor-pointer text-muted-foreground">Full engine log{tl.data.truncated ? ' (last 400 lines)' : ''}</summary>
+            <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap text-muted-foreground">{tl.data.log}</pre>
+          </details>
+        )}
+      </div>
+    </details>
   )
 }
