@@ -23,6 +23,7 @@ export interface Job {
   started: number | null
   stats?: JobStats | null
   finished: number | null
+  ready?: number | null // marked ready to upload
   has_output: boolean
   n_thumbs: number
   cover?: { title: string; tagline: string | null; source: 'transcript' | 'generated' | 'none'; needs_review: boolean; edited: boolean } | null

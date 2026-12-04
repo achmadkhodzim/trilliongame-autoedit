@@ -1,4 +1,5 @@
-import { Clapperboard, FolderOpen, LayoutDashboard, Package, Palette, Plus, Settings as SettingsIcon } from 'lucide-react'
+import { Clapperboard, FolderOpen, LayoutDashboard, Package, Palette, PanelLeftClose, PanelLeftOpen, Plus, Settings as SettingsIcon } from 'lucide-react'
+import { useState } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { useNewTakeAlerts } from '@/lib/newTakes'
@@ -28,37 +29,55 @@ export default function App() {
   useTaskAlerts((link) => nav(link))
   const fresh = useNewTakeAlerts(path === '/new' || path === '/files', () => nav('/'))
   const badge = (to: string) => (to === '/' && fresh > 0 && path !== '/' ? fresh : 0)
+  const [collapsed, setCollapsedState] = useState(() => localStorage.getItem('sidebar.collapsed') === '1')
+  const setCollapsed = (v: boolean) => {
+    localStorage.setItem('sidebar.collapsed', v ? '1' : '0')
+    setCollapsedState(v)
+  }
   return (
     <div className="min-h-dvh md:flex">
       {/* desktop sidebar */}
-      <aside className="hidden md:flex w-56 shrink-0 flex-col gap-1 border-r p-4 sticky top-0 h-dvh">
-        <div className="flex items-center gap-2 px-2 pb-4">
+      <aside className={cn('hidden md:flex shrink-0 flex-col gap-1 border-r sticky top-0 h-dvh transition-[width]', collapsed ? 'w-16 p-2.5' : 'w-56 p-4')}>
+        <div className={cn('flex items-center gap-2 pb-4', collapsed ? 'justify-center pt-1.5' : 'px-2')}>
           <Logo />
-          <span className="font-semibold tracking-tight">AutoEdit</span>
+          {!collapsed && <span className="font-semibold tracking-tight">AutoEdit</span>}
         </div>
-        <Button className="mb-3" onClick={() => nav('/new')}>
-          <Plus /> New edit
+        <Button className="mb-3" size={collapsed ? 'icon' : 'default'} onClick={() => nav('/new')} title={collapsed ? 'New edit' : undefined} aria-label="New edit">
+          <Plus /> {!collapsed && 'New edit'}
         </Button>
         {NAV.map((n) => (
           <NavLink
             key={n.to}
             to={n.to}
             end={n.end}
+            title={collapsed ? n.label : undefined}
             className={({ isActive }) =>
               cn(
-                'flex items-center gap-3 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground',
+                'relative flex items-center gap-3 rounded-md py-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground',
+                collapsed ? 'justify-center px-0' : 'px-3',
                 isActive && 'bg-accent text-foreground font-medium',
               )
             }
           >
-            <n.icon className="size-4" /> {n.label}
+            <n.icon className="size-4" /> {!collapsed && n.label}
             {badge(n.to) > 0 && (
-              <span className="ml-auto rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground" title="New takes since you last opened the Dashboard">
+              <span
+                className={cn('rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground', collapsed ? 'absolute right-0.5 top-0.5 px-1 text-[10px] leading-4' : 'ml-auto')}
+                title="New takes since you last opened the Dashboard"
+              >
                 {badge(n.to)}
               </span>
             )}
           </NavLink>
         ))}
+        <button
+          onClick={() => setCollapsed(!collapsed)}
+          className={cn('mt-auto flex items-center gap-3 rounded-md py-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground', collapsed ? 'justify-center' : 'px-3')}
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          {collapsed ? <PanelLeftOpen className="size-4" /> : <><PanelLeftClose className="size-4" /> Collapse</>}
+        </button>
       </aside>
 
       <main className="flex-1 min-w-0 pb-24 md:pb-8">

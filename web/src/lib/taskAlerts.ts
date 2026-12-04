@@ -16,7 +16,6 @@ export interface TaskEvent {
 }
 
 interface Feed {
-  boot: string
   last: number
   events: TaskEvent[]
 }
@@ -83,7 +82,7 @@ function show(e: TaskEvent, open: (link: string) => void) {
 /** For the app shell: watch the feed for as long as the app is open. */
 export function useTaskAlerts(open: (link: string) => void): void {
   const qc = useQueryClient()
-  const pos = useRef<{ boot: string; last: number } | null>(null)
+  const last = useRef<number | null>(null)
   const openRef = useRef(open)
   openRef.current = open
 
@@ -92,11 +91,10 @@ export function useTaskAlerts(open: (link: string) => void): void {
     let timer: ReturnType<typeof setTimeout>
     const tick = async () => {
       try {
-        const p = pos.current
-        const q = p ? `?after=${p.last}&boot=${encodeURIComponent(p.boot)}` : ''
+        const q = last.current != null ? `?after=${last.current}` : ''
         const f = await api.get<Feed>(`/api/events${q}`)
         if (stop) return
-        pos.current = { boot: f.boot, last: f.last }
+        last.current = f.last
         if (f.events.length) {
           f.events.slice(-5).forEach((e) => show(e, (l) => openRef.current(l)))
           qc.invalidateQueries() // lists and job pages catch up right away

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Check, CheckCircle2, Circle, Download, ExternalLink, Loader2, PackageSearch, RotateCcw, Square, Trash2 } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, Circle, Download, ExternalLink, Loader2, PackageSearch, RotateCcw, Square, Trash2, Upload } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { api, fmtSec, jobTitle, STEP_LABEL, STEPS, timeAgo, type CutReview, type Job, type Template } from '@/lib/api'
 import { TAG_COMFORT_PX, taglineFitPx } from '@/lib/coverFit'
 import { cn } from '@/lib/utils'
+import { useJobs } from '@/pages/Jobs'
 
 export default function JobDetail() {
   const { id = '' } = useParams()
@@ -116,7 +117,7 @@ export default function JobDetail() {
           <ArrowLeft />
         </Button>
       </PageHeader>
-      <Page className="grid gap-4 md:grid-cols-[minmax(0,360px)_1fr] md:items-start">
+      <Page className="grid gap-4 md:grid-cols-[minmax(0,360px)_minmax(0,1fr)] md:items-start">
         {/* video */}
         <div className={cn('grid gap-3 md:sticky md:top-20', job.status === 'needs_product' && !job.has_output && 'hidden md:grid')}>
           <div className="relative mx-auto aspect-[9/16] w-full max-w-[360px] overflow-hidden rounded-xl border bg-black">
@@ -151,9 +152,10 @@ export default function JobDetail() {
               </Button>
             </div>
           )}
+          {job.status === 'done' && job.has_output && <ReviewBar job={job} />}
         </div>
 
-        <div className="grid min-w-0 gap-4">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
           <div className="-mx-1 flex flex-wrap gap-1 bg-background/95 px-1 py-1 backdrop-blur md:sticky md:top-16 md:z-20">
             {tabs.map((t) => (
               <button
@@ -526,7 +528,7 @@ function ChangeProduct({ job, onDone }: { job: Job; onDone: () => void }) {
   })
   return (
     <Card>
-      <CardContent className="grid gap-3">
+      <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-3">
         <div className="flex items-center gap-3">
           <Thumb src={job.product_id ? `/api/products/${job.product_id}/photo` : null} className="size-12 shrink-0 rounded-md" />
           <div className="min-w-0 flex-1">
@@ -587,5 +589,61 @@ function StepTimings({ id, total }: { id: string; total: number | null }) {
         )}
       </div>
     </details>
+  )
+}
+
+/** One-by-one review: mark the edit ready to upload and go to the next one to review
+ *  (oldest first), or skip it for now. */
+function ReviewBar({ job }: { job: Job }) {
+  const qc = useQueryClient()
+  const nav = useNavigate()
+  const all = useJobs()
+  const queue = (all.data || []).filter((j) => j.status === 'done' && !j.ready && j.has_output !== false).sort((a, b) => a.created - b.created)
+  const others = queue.filter((j) => j.id !== job.id)
+  const next = others.find((j) => j.created > job.created) || others[0]
+  const goNext = () => next && nav(`/jobs/${next.id}`, { replace: true })
+  const mark = useMutation({
+    mutationFn: (ready: boolean) => api.post<Job>(`/api/jobs/${job.id}/ready`, { ready }),
+    onSuccess: (j, ready) => {
+      qc.setQueryData(['job', job.id], (old: Job | undefined) => (old ? { ...old, ready: j.ready } : old))
+      qc.invalidateQueries({ queryKey: ['jobs'] })
+      if (!ready) return
+      toast.success(`${jobTitle(job)} is ready to upload`, {
+        action: { label: 'Undo', onClick: () => api.post(`/api/jobs/${job.id}/ready`, { ready: false }).then(() => qc.invalidateQueries()) },
+      })
+      goNext()
+    },
+    onError: (e) => toast.error((e as Error).message),
+  })
+  const left = others.length
+  if (job.ready)
+    return (
+      <div className="grid gap-2 rounded-lg border border-primary/30 bg-primary/10 p-3 text-sm">
+        <p className="flex items-center gap-2 font-medium text-primary">
+          <Upload className="size-4" /> Ready to upload
+          <button className="ml-auto text-xs font-normal text-muted-foreground underline" onClick={() => mark.mutate(false)} disabled={mark.isPending}>
+            Undo
+          </button>
+        </p>
+        <Button variant="secondary" size="sm" disabled={!next} onClick={goNext}>
+          {next ? <>Next to review ({left}) <ArrowRight /></> : 'Nothing left to review'}
+        </Button>
+      </div>
+    )
+  return (
+    <div className="grid gap-2 rounded-lg border p-3">
+      <p className="text-xs text-muted-foreground">
+        Watched it and happy with it? {left > 0 ? `${left} more to review after this one.` : 'This is the last one to review.'}
+      </p>
+      <div className="grid grid-cols-[1fr_auto] gap-2">
+        <Button onClick={() => mark.mutate(true)} disabled={mark.isPending}>
+          {mark.isPending ? <Loader2 className="animate-spin" /> : <Check />}
+          {next ? 'Ready to upload · next' : 'Mark ready to upload'}
+        </Button>
+        <Button variant="outline" disabled={!next} onClick={goNext} title="Leave it for later and open the next one">
+          Skip <ArrowRight />
+        </Button>
+      </div>
+    </div>
   )
 }

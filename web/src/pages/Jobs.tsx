@@ -13,6 +13,8 @@ import { cn } from '@/lib/utils'
 const FILTERS = [
   { k: 'all', label: 'All' },
   { k: 'active', label: 'In progress' },
+  { k: 'review', label: 'To review' },
+  { k: 'ready', label: 'Ready to upload' },
   { k: 'done', label: 'Done' },
   { k: 'failed', label: 'Needs attention' },
 ] as const
@@ -40,7 +42,7 @@ export default function Jobs() {
     })
   const fromUrl = (): (typeof FILTERS)[number]['k'] => {
     const v = sp.get('filter')
-    return v === 'attention' ? 'failed' : v === 'done' ? 'done' : 'all'
+    return v === 'attention' ? 'failed' : v === 'done' || v === 'review' || v === 'ready' ? v : 'all'
   }
   const [f, setF] = useState(fromUrl)
   // follow the URL when it changes (e.g. the Jobs menu item after ?filter=attention)
@@ -57,8 +59,20 @@ export default function Jobs() {
   const nav = useNavigate()
   const active = jobs.filter((j) => j.status === 'running' || j.status === 'queued')
   const shown = jobs.filter((j) =>
-    f === 'all' ? true : f === 'active' ? active.includes(j) : f === 'done' ? j.status === 'done' : j.status === 'failed' || j.status === 'canceled' || j.status === 'needs_product',
+    f === 'all'
+      ? true
+      : f === 'active'
+        ? active.includes(j)
+        : f === 'done'
+          ? j.status === 'done'
+          : f === 'review'
+            ? j.status === 'done' && !j.ready
+            : f === 'ready'
+              ? j.status === 'done' && !!j.ready
+              : j.status === 'failed' || j.status === 'canceled' || j.status === 'needs_product',
   )
+  const count = (k: string) =>
+    k === 'review' ? jobs.filter((j) => j.status === 'done' && !j.ready).length : k === 'ready' ? jobs.filter((j) => j.status === 'done' && j.ready).length : 0
 
   return (
     <>
@@ -91,6 +105,7 @@ export default function Jobs() {
             >
               {x.label}
               {x.k === 'active' && active.length > 0 && ` (${active.length})`}
+              {count(x.k) > 0 && ` (${count(x.k)})`}
             </button>
           ))}
         </div>

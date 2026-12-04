@@ -1,5 +1,6 @@
-import { CheckCircle2, CircleDashed, Loader2, XCircle, Ban, ImageOff, PackageSearch } from 'lucide-react'
+import { CheckCircle2, CircleDashed, Loader2, XCircle, Ban, ImageOff, PackageSearch, Upload } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { NotificationBell } from '@/components/NotificationBell'
 import { Badge } from '@/components/ui/badge'
 import { STEP_LABEL, type Job } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -13,6 +14,7 @@ export function PageHeader({ title, sub, children, className }: { title: string;
           {sub && <p className="truncate text-xs text-muted-foreground">{sub}</p>}
         </div>
         {children}
+        <NotificationBell />
       </div>
     </header>
   )
@@ -35,6 +37,12 @@ export function StatusBadge({ job }: { job: Job }) {
     return (
       <Badge variant="outline" className="gap-1">
         <CircleDashed className="size-3" /> Queued
+      </Badge>
+    )
+  if (s === 'done' && job.ready)
+    return (
+      <Badge className="gap-1 bg-primary/15 text-primary border-primary/30">
+        <Upload className="size-3" /> Ready to upload
       </Badge>
     )
   if (s === 'done')

@@ -33,8 +33,17 @@ CREATE TABLE IF NOT EXISTS jobs (
   match_info TEXT,          -- JSON from engine `match`
   started REAL,             -- last run start (running)
   finished REAL,            -- last run end (done | failed | canceled)
+  ready REAL,               -- when the user marked the edit ready to upload
   created REAL NOT NULL,
   updated REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  t REAL NOT NULL,
+  level TEXT NOT NULL,      -- success | error | warning | info
+  title TEXT NOT NULL,
+  body TEXT,
+  link TEXT                 -- dashboard path to open
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
@@ -58,7 +67,7 @@ def init() -> None:
     with conn() as c:
         c.executescript(SCHEMA)
         have = {r[1] for r in c.execute("PRAGMA table_info(jobs)")}
-        for col in ("started", "finished"):
+        for col in ("started", "finished", "ready"):
             if col not in have:
                 c.execute(f"ALTER TABLE jobs ADD COLUMN {col} REAL")
 

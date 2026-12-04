@@ -142,6 +142,10 @@ class FixPick(BaseModel):
     ids: list[str]
 
 
+class ReadyBody(BaseModel):
+    ready: bool
+
+
 class JobProduct(BaseModel):
     product: str                      # Shopee link or catalog id
 
@@ -367,6 +371,8 @@ def _queue_job(jid: str, from_step: str | None, template: str | None = None) -> 
         f["template"] = template
     if not (work_dir() / jid / "job.json").exists():
         f["from_step"] = None
+    if f["from_step"] != "cover":  # the video itself changes: review it again
+        f["ready"] = None
     db.update_job(jid, **f)
 
 
@@ -564,6 +570,16 @@ def set_job_product(jid: str, body: JobProduct) -> dict[str, Any]:
                   error=None, from_step=None, progress=0)
     worker.wake()
     return _job_public(db.get_job(jid))  # type: ignore[arg-type]
+
+
+@app.post("/api/jobs/{jid}/ready")
+def set_ready(jid: str, body: ReadyBody) -> dict[str, Any]:
+    """Mark a finished edit ready to upload (or take the mark back)."""
+    j = _job_or_404(jid)
+    if body.ready and j["status"] != "done":
+        raise HTTPException(409, "only a finished edit can be marked ready")
+    db.update_job(jid, ready=time.time() if body.ready else None)
+    return _job_public(db.get_job(jid) or j)
 
 
 @app.post("/api/jobs/{jid}/change-product")
@@ -808,10 +824,16 @@ class ShopeeStatus(BaseModel):
 
 
 @app.get("/api/events")
-def get_events(after: int | None = None, boot: str | None = None) -> dict[str, Any]:
+def get_events(after: int | None = None) -> dict[str, Any]:
     """Finished background tasks for the pop-ups. Call without `after` to get where to
-    start, then with the last id seen (and the `boot` it came with)."""
-    return events.since(after, boot)
+    start, then with the last id seen."""
+    return events.since(after)
+
+
+@app.get("/api/events/recent")
+def recent_events(limit: int = 30) -> list[dict[str, Any]]:
+    """The bell's list, newest first."""
+    return events.recent(limit)
 
 
 @app.post("/api/events/test")
