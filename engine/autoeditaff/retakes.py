@@ -321,7 +321,34 @@ def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any]
     reop = reopenings(cl, cfg.get("reopen_words", 4), cfg.get("reopen_window", 15.0)) \
         if cfg.get("reopenings", True) else []
     done = {d["id"] for d in drops}  # `have` also holds weak hints that were not dropped
+    word_drops: set[int] = set()
+
+    def gap(ix: list[int]) -> float:
+        return max((words[j + 1]["s"] - words[j]["e"] for j in ix[:-1]), default=0.0)
+
     for r in reop:
+        a, b, m = byid[r["earlier"]], byid[r["later"]], r["words"]
+        ai = list(range(a["w0"], a["w0"] + m))
+        bi = list(range(b["w0"], b["w0"] + m))
+        if (gap(bi) > cfg.get("hesitation", 0.5) and gap(ai) <= cfg.get("pause", 0.35)
+                and r["later"] - r["earlier"] >= 1):
+            # The retry stops inside the shared opening ("cara | ...pulls the glass closer...
+            # | minumnya juga gampang"): keep the first take's fluent opening, cut the rest of
+            # that take and the retry's copy of the opening. Still only deletions, in order.
+            drops = [d for d in drops if d["id"] != a["id"]]
+            done.discard(a["id"])
+            word_drops |= set(range(a["w0"] + m, a["w1"] + 1)) | set(bi)
+            for cid in range(r["earlier"] + 1, r["later"]):
+                if cid not in done:
+                    done.add(cid)
+                    c = byid[cid]
+                    drops.append({**{k: c[k] for k in ("id", "start", "end", "text")},
+                                  "kind": "retake", "reason": f"rule: tried again in clause "
+                                  f"{r['later']}, fluent opening kept from clause {a['id']}"})
+                    have.add(cid)
+            have.add(a["id"])
+            r["kept_opening"] = True
+            continue
         for cid in range(r["earlier"], r["later"]):
             if cid not in done:
                 done.add(cid)
@@ -352,6 +379,7 @@ def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any]
             drops.append({**{x: c[x] for x in ("id", "start", "end", "text")},
                           "kind": kind, "reason": why})
     result["drops"] = sorted(drops, key=lambda d: d["start"])
+    result["word_drops"] = sorted(word_drops)
     result["rejected"] = rejected
     result["restarts"] = restarts(words) if cfg.get("restarts", True) else []
     return result

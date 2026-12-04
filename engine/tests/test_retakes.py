@@ -143,17 +143,35 @@ def test_split_reduplication_with_nya_is_not_a_stutter():
     assert stutters(words) == []
 
 
-def test_retry_whose_first_word_is_its_own_clause_still_drops_the_failed_take():
-    # IMG_6327 0:19: "Cara minumnya juga gampang, kalian cukup siapkan ini dan air, diutamakan
-    # air." then a pause after "cara" splits the retry into "cara" / "minumnya juga gampang..."
+def test_retry_that_hesitates_inside_the_opening_keeps_the_fluent_opening():
+    # IMG_6327 0:16: "Cara minumnya juga gampang, kalian cukup siapkan ini dan air, diutamakan
+    # air." then the retry "cara" ... 0.75 s pulling the glass closer ... "minumnya juga
+    # gampang tinggal kalian siapkan ini dan juga air". Keep the first take's fluent opening
+    # and go on with the retry after it: "Cara minumnya juga gampang, | tinggal kalian ..."
     from autoeditaff.retakes import plan_retakes
 
     spec = (_spec("Cara minumnya juga gampang,", 53.1)
             + _spec("kalian cukup siapkan ini dan air,", 54.6)
             + _spec("diutamakan air.", 57.0) + [("cara", 57.86, 58.47, 0.9)]
             + _spec("minumnya juga gampang tinggal kalian siapkan ini dan juga air", 59.22))
-    plan = plan_retakes(_tr(_w(spec)), "X", {}, NO_LLM)
-    dropped = sorted((d["start"], d["kind"]) for d in plan["drops"])
-    assert dropped[0][0] == 53.1 and all(s < 57.86 for s, _ in dropped)
-    cuts = cut_intervals(plan, _tr(_w(spec)))
-    assert max(e for _, e in cuts) <= 57.86
+    words = _w(spec)
+    plan = plan_retakes(_tr(words), "X", {}, NO_LLM)
+    cuts = cut_intervals(plan, _tr(words))
+    kept = " ".join(w["w"] for w in words
+                    if not any(s <= (w["s"] + w["e"]) / 2 <= e for s, e in cuts))
+    assert kept == ("Cara minumnya juga gampang, tinggal kalian siapkan ini dan juga air")
+
+
+def test_a_fluent_retry_still_replaces_the_whole_failed_take():
+    from autoeditaff.retakes import plan_retakes
+
+    spec = (_spec("Cara minumnya juga gampang,", 53.1)
+            + _spec("kalian cukup siapkan ini dan air,", 54.6)
+            + _spec("diutamakan air.", 57.0)
+            + _spec("cara minumnya juga gampang tinggal kalian siapkan ini dan juga air", 59.0))
+    words = _w(spec)
+    plan = plan_retakes(_tr(words), "X", {}, NO_LLM)
+    cuts = cut_intervals(plan, _tr(words))
+    kept = " ".join(w["w"] for w in words
+                    if not any(s <= (w["s"] + w["e"]) / 2 <= e for s, e in cuts))
+    assert kept == "cara minumnya juga gampang tinggal kalian siapkan ini dan juga air"
