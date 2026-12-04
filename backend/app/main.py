@@ -729,6 +729,21 @@ def files_list(path: str = "") -> dict[str, Any]:
         raise HTTPException(404, "folder not found") from e
 
 
+@app.get("/api/files/thumb")
+def files_thumb(path: str) -> FileResponse:
+    from . import files
+    try:
+        p = files.safe_path(path)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    if not p.is_file():
+        raise HTTPException(404, "file not found")
+    t = files.video_thumb(p)
+    if not t:
+        raise HTTPException(415, "no frame")
+    return FileResponse(t, headers={"Cache-Control": "max-age=86400"})
+
+
 @app.get("/api/files/raw")
 def files_raw(path: str, download: bool = False) -> FileResponse:
     from . import files

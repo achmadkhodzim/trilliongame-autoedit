@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronRight, Clapperboard, Scissors, Download, ExternalLink, File as FileIcon, FileVideo, Folder, FolderOpen, Plus, Search } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Clapperboard, Scissors, Download, ExternalLink, File as FileIcon, FileVideo, Folder, FolderOpen, Plus, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Empty, Page, PageHeader, StatusBadge } from '@/components/common'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { api, timeAgo, type Job } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -20,6 +21,7 @@ const FOLDER_NOTE: Record<string, string> = {
 }
 
 const raw = (p: string, download = false) => `/api/files/raw?path=${encodeURIComponent(p)}${download ? '&download=true' : ''}`
+const thumb = (p: string) => `/api/files/thumb?path=${encodeURIComponent(p)}`
 
 export default function Files() {
   const [sp, setSp] = useSearchParams()
@@ -56,6 +58,9 @@ export default function Files() {
   const toggleAll = () => setSel(allOn ? new Set() : new Set(editable.map((e) => e.name)))
   const unedited = editable.filter((e) => !(e.jobs || []).some((j) => j.role === 'source'))
   const edit = (names: string[]) => nav('/new', { state: { videos: names } })
+  const files = entries.filter((e) => !e.dir)
+  const [preview, setPreview] = useState<string | null>(null)
+  const pi = files.findIndex((e) => e.path === preview)
 
   return (
     <>
@@ -160,6 +165,7 @@ export default function Files() {
                     checked={sel.has(e.name)}
                     onCheck={() => toggle(e.name)}
                     onEdit={() => edit([e.name])}
+                    onOpen={() => setPreview(e.path)}
                   />
                 ),
               )}
@@ -167,11 +173,113 @@ export default function Files() {
           </div>
         )}
       </Page>
+      <PreviewDialog
+        e={pi >= 0 ? files[pi] : null}
+        onClose={() => setPreview(null)}
+        onPrev={pi > 0 ? () => setPreview(files[pi - 1].path) : undefined}
+        onNext={pi >= 0 && pi < files.length - 1 ? () => setPreview(files[pi + 1].path) : undefined}
+        onEdit={(n) => edit([n])}
+      />
     </>
   )
 }
 
-function FileRow({ e, selectable, canEdit, checked, onCheck, onEdit }: { e: Entry; selectable: boolean; canEdit: boolean; checked: boolean; onCheck: () => void; onEdit: () => void }) {
+function PreviewDialog({ e, onClose, onPrev, onNext, onEdit }: { e: Entry | null; onClose: () => void; onPrev?: () => void; onNext?: () => void; onEdit: (name: string) => void }) {
+  const [err, setErr] = useState(false)
+  useEffect(() => setErr(false), [e?.path])
+  useEffect(() => {
+    const k = (ev: KeyboardEvent) => {
+      if ((ev.target as HTMLElement)?.tagName === 'VIDEO') return
+      if (ev.key === 'ArrowLeft' && onPrev) onPrev()
+      if (ev.key === 'ArrowRight' && onNext) onNext()
+    }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [onPrev, onNext])
+  const jobs = e?.jobs || []
+  const canEdit = !!e && e.kind === 'video' && e.path.split('/').length === 2 && e.path.startsWith('input/')
+  return (
+    <Dialog open={!!e} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[92dvh] gap-3 overflow-y-auto p-4 sm:max-w-3xl">
+        {e && (
+          <>
+            <DialogTitle className="truncate pr-8 text-base">{e.name}</DialogTitle>
+            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_220px]">
+              <div className="flex min-h-48 items-center justify-center overflow-hidden rounded-lg bg-black">
+                {e.kind === 'video' && !err && (
+                  <video key={e.path} src={raw(e.path)} poster={thumb(e.path)} controls autoPlay playsInline className="max-h-[70dvh] w-full" onError={() => setErr(true)} />
+                )}
+                {e.kind === 'video' && err && (
+                  <div className="grid justify-items-center gap-2 p-6 text-center text-sm text-muted-foreground">
+                    <img src={thumb(e.path)} alt="" className="max-h-60 rounded" />
+                    This browser can't play this video format. Download it to watch.
+                  </div>
+                )}
+                {e.kind === 'image' && <img src={raw(e.path)} alt="" className="max-h-[70dvh] object-contain" />}
+                {e.kind === 'other' && <FileIcon className="m-10 size-10 text-muted-foreground" />}
+              </div>
+              <div className="grid content-start gap-3 text-sm">
+                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+                  <dt className="text-muted-foreground">Size</dt>
+                  <dd className="font-mono">{e.size_mb} MB</dd>
+                  <dt className="text-muted-foreground">Modified</dt>
+                  <dd>{e.modified ? new Date(e.modified * 1000).toLocaleString() : '–'}</dd>
+                  <dt className="text-muted-foreground">Folder</dt>
+                  <dd className="truncate">{e.path.split('/').slice(0, -1).join('/')}</dd>
+                </dl>
+                <div className="grid gap-1.5">
+                  <p className="text-xs font-medium">Jobs</p>
+                  {jobs.length ? (
+                    jobs.map((j, i) => (
+                      <Link key={`${j.id}-${i}`} to={`/jobs/${j.id}`} className="flex items-center gap-2 rounded-md border px-2 py-1.5 hover:bg-accent/40">
+                        <StatusBadge job={j as unknown as Job} />
+                        <span className="text-xs text-muted-foreground">{j.role}</span>
+                        <span className="ml-auto text-xs text-muted-foreground">{timeAgo(j.created)}</span>
+                      </Link>
+                    ))
+                  ) : (
+                    <p className="text-xs text-muted-foreground">{canEdit ? 'Not edited yet.' : 'No job uses this file.'}</p>
+                  )}
+                </div>
+                <div className="grid gap-1.5">
+                  {canEdit && (
+                    <Button size="sm" onClick={() => onEdit(e.name)}>
+                      <Scissors /> Edit this video
+                    </Button>
+                  )}
+                  <div className="flex gap-1.5">
+                    <Button size="sm" variant="outline" className="flex-1" asChild>
+                      <a href={raw(e.path)} target="_blank" rel="noreferrer"><ExternalLink /> Open</a>
+                    </Button>
+                    <Button size="sm" variant="outline" className="flex-1" asChild>
+                      <a href={raw(e.path, true)}><Download /> Download</a>
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-between">
+              <Button size="sm" variant="ghost" disabled={!onPrev} onClick={onPrev}>
+                <ChevronLeft /> Previous
+              </Button>
+              <Button size="sm" variant="ghost" disabled={!onNext} onClick={onNext}>
+                Next <ChevronRight />
+              </Button>
+            </div>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function VideoThumb({ path }: { path: string }) {
+  const [bad, setBad] = useState(false)
+  if (bad) return <FileVideo className="size-5 text-muted-foreground" />
+  return <img src={thumb(path)} alt="" loading="lazy" className="size-full object-cover" onError={() => setBad(true)} />
+}
+
+function FileRow({ e, selectable, canEdit, checked, onCheck, onEdit, onOpen }: { e: Entry; selectable: boolean; canEdit: boolean; checked: boolean; onCheck: () => void; onEdit: () => void; onOpen: () => void }) {
   const onNew = onEdit
   const jobs = e.jobs || []
   const latest = jobs[0]
@@ -185,17 +293,19 @@ function FileRow({ e, selectable, canEdit, checked, onCheck, onEdit }: { e: Entr
       )}
     >
       {selectable && (canEdit ? <input type="checkbox" className="size-4 accent-[var(--primary)]" checked={checked} onChange={onCheck} aria-label={`Select ${e.name}`} /> : <span />)}
-      <div className="flex size-10 items-center justify-center overflow-hidden rounded-md bg-muted">
+      <button onClick={onOpen} title="Preview" className="flex size-10 items-center justify-center overflow-hidden rounded-md bg-muted ring-primary hover:ring-2">
         {e.kind === 'image' ? (
           <img src={raw(e.path)} alt="" loading="lazy" className="size-full object-cover" />
         ) : e.kind === 'video' ? (
-          <FileVideo className="size-5 text-muted-foreground" />
+          <VideoThumb path={e.path} />
         ) : (
           <FileIcon className="size-5 text-muted-foreground" />
         )}
-      </div>
+      </button>
       <div className="min-w-0">
-        <p className="truncate text-sm font-medium" title={e.name}>{e.name}</p>
+        <button onClick={onOpen} className="block max-w-full truncate text-left text-sm font-medium hover:underline" title={`Preview ${e.name}`}>
+          {e.name}
+        </button>
         <p className="truncate text-xs text-muted-foreground lg:hidden">
           {e.size_mb} MB · {e.modified ? timeAgo(e.modified) : ''}
         </p>

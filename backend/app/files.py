@@ -72,3 +72,28 @@ def listing(rel: str) -> dict[str, Any]:
                         "jobs": idx.get(p.name.lower(), [])})
     entries.sort(key=lambda e: (not e["dir"], -(e.get("modified") or 0)))
     return {"path": Path(rel.strip("/\\")).as_posix(), "entries": entries}
+
+
+def video_thumb(p: Path) -> Path | None:
+    """Cached poster frame (320px tall JPEG) for a video, made with ffmpeg on first use."""
+    import hashlib
+    import subprocess
+
+    st = p.stat()
+    key = hashlib.sha1(f"{p}|{st.st_mtime}|{st.st_size}".encode()).hexdigest()[:20]
+    out = media_root() / ".cache" / "thumbs" / f"{key}.jpg"
+    if out.exists():
+        return out
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_suffix(".tmp.jpg")
+    for ss in ("1", "0"):  # very short clips have no frame at 1 s
+        r = subprocess.run(
+            ["ffmpeg", "-v", "error", "-nostdin", "-y", "-ss", ss, "-i", str(p),
+             "-frames:v", "1", "-vf", "scale=-2:320", "-q:v", "5", str(tmp)],
+            capture_output=True, timeout=30,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if r.returncode == 0 and tmp.exists() and tmp.stat().st_size:
+            tmp.replace(out)
+            return out
+    tmp.unlink(missing_ok=True)
+    return None
