@@ -280,14 +280,16 @@ def _loop() -> None:
         _wake.wait(timeout=3)
         _wake.clear()
         try:
+            # Strictly one job at a time, oldest first. A job that still needs its product
+            # is matched on its own when its turn comes (then edited right after), so the
+            # rest of the batch stays "queued" instead of all showing "matching" at once.
             jobs = db.queued_jobs()
-            unmatched = [j for j in jobs
-                         if not j["product_id"] and j.get("candidates") is not None]
-            if unmatched:
-                run_match(unmatched)
-                continue
             if jobs:
-                run_job(jobs[0])
+                j = jobs[0]
+                if not j["product_id"] and j.get("candidates") is not None:
+                    run_match([j])
+                else:
+                    run_job(j)
                 _wake.set()
         except Exception:  # noqa: BLE001 - keep the worker alive
             traceback.print_exc()

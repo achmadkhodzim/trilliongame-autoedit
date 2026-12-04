@@ -27,7 +27,8 @@ export function useTimeline(id: string, live: boolean, enabled = true) {
   })
 }
 
-export function RunningCard({ job }: { job: Job }) {
+/** The running edit: progress, steps and log. `compact` puts the steps behind a toggle. */
+export function RunningCard({ job, compact = false }: { job: Job; compact?: boolean }) {
   const now = useNow()
   const tl = useTimeline(job.id, true)
   const elapsed = job.started ? now - job.started : null
@@ -42,7 +43,15 @@ export function RunningCard({ job }: { job: Job }) {
           <span className="font-mono text-xs tabular-nums text-muted-foreground">{fmtSec(elapsed)}</span>
         </div>
         <Progress value={Math.round(job.progress * 100)} />
-        {tl.data && <StepList steps={tl.data.steps} />}
+        {tl.data && !compact && <StepList steps={tl.data.steps} />}
+        {tl.data && compact && (
+          <details className="text-xs">
+            <summary className="cursor-pointer text-muted-foreground">Steps</summary>
+            <div className="mt-2">
+              <StepList steps={tl.data.steps} />
+            </div>
+          </details>
+        )}
         {tl.data?.log && (
           <details className="text-xs">
             <summary className="cursor-pointer text-muted-foreground">Live log</summary>

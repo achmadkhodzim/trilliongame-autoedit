@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Film, PackageSearch, Scissors } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Film, Loader2, PackageSearch, Scissors } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { RunningCard, useNow } from '@/components/jobActivity'
@@ -6,7 +6,7 @@ import { jobThumbUrl, Page, PageHeader, Thumb } from '@/components/common'
 import { ResourceMonitor } from '@/components/ResourceMonitor'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { fmtSec, jobTitle, timeAgo } from '@/lib/api'
+import { fmtSec, jobTitle, STEP_LABEL, timeAgo } from '@/lib/api'
 import { newTakes, perDay, perProduct, weekStats, type DayCount } from '@/lib/dashboard'
 import { markSeen, readSeen, useInputs } from '@/lib/newTakes'
 import { cn } from '@/lib/utils'
@@ -47,6 +47,8 @@ export default function Dashboard() {
   const needsLink = jobs.filter((j) => j.status === 'needs_product')
   const failed = jobs.filter((j) => j.status === 'failed')
   const running = jobs.filter((j) => j.status === 'running')
+  // The worker runs one job at a time (match, then edit); the newest running one is the focus.
+  const working = [...running].sort((a, b) => (b.started ?? 0) - (a.started ?? 0))
   const queued = jobs.filter((j) => j.status === 'queued').sort((a, b) => a.created - b.created)
   const week = weekStats(jobs, now)
   const days = perDay(jobs, now)
@@ -122,27 +124,38 @@ export default function Dashboard() {
         <div className="grid gap-4">
           <section className="grid min-w-0 gap-2">
             <h2 className="text-sm font-semibold">Now</h2>
-            {running.length ? (
-              running.map((j) => <RunningCard key={j.id} job={j} />)
-            ) : (
-              <p className="rounded-xl border px-4 py-3 text-sm text-muted-foreground">Idle — nothing is editing right now.</p>
-            )}
-            {queued.length > 0 && (
-              <Card className="py-0">
+            {working[0] && <RunningCard job={working[0]} compact />}
+            {!running.length && <p className="rounded-xl border px-4 py-3 text-sm text-muted-foreground">Idle — nothing is editing right now.</p>}
+            {(working.length > 1 || queued.length > 0) && (
+              <Card className="gap-0 py-0">
+                <p className="px-4 pt-2.5 pb-1 text-xs font-medium text-muted-foreground">Up next</p>
                 <ol className="divide-y">
-                  {queued.slice(0, 3).map((j, i) => (
+                  {working.slice(1).map((j) => (
                     <li key={j.id}>
                       <Link to={`/jobs/${j.id}`} className="flex items-center gap-3 px-4 py-2 text-sm hover:bg-accent/50">
-                        <span className="w-6 text-center font-mono text-xs text-muted-foreground">#{i + 1}</span>
-                        <span className="min-w-0 flex-1 truncate">{jobTitle(j)}</span>
-                        <span className="text-xs text-muted-foreground">queued {timeAgo(j.created)}</span>
+                        <Loader2 className="size-3.5 shrink-0 animate-spin text-run" />
+                        <span className="min-w-0 flex-1 truncate">
+                          {jobTitle(j)}{j.product_name && <span className="text-muted-foreground"> · {j.product_name}</span>}
+                        </span>
+                        <span className="text-xs text-muted-foreground">{STEP_LABEL[j.step || ''] || 'Running'}</span>
                       </Link>
                     </li>
                   ))}
-                  {queued.length > 3 && (
+                  {queued.slice(0, 5).map((j, i) => (
+                    <li key={j.id}>
+                      <Link to={`/jobs/${j.id}`} className="flex items-center gap-3 px-4 py-2 text-sm hover:bg-accent/50">
+                        <span className="w-5 shrink-0 text-center font-mono text-xs text-muted-foreground">{i + 1}</span>
+                        <span className="min-w-0 flex-1 truncate">
+                          {jobTitle(j)}{j.product_name && <span className="text-muted-foreground"> · {j.product_name}</span>}
+                        </span>
+                        <span className="shrink-0 text-xs text-muted-foreground">queued {timeAgo(j.created)}</span>
+                      </Link>
+                    </li>
+                  ))}
+                  {queued.length > 5 && (
                     <li>
                       <Link to="/jobs" className="block px-4 py-2 text-xs text-muted-foreground hover:bg-accent/50">
-                        +{queued.length - 3} more in the queue
+                        +{queued.length - 5} more in the queue →
                       </Link>
                     </li>
                   )}

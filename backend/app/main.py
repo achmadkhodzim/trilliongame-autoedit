@@ -263,7 +263,8 @@ def create_jobs(body: JobCreate) -> list[dict[str, Any]]:
         if not p.exists() or p.suffix.lower() not in VIDEO_EXT:
             raise HTTPException(400, f"video not found in input: {v}")
         vids.append(p)
-    cands = [x for x in (body.products or []) if x.strip()]
+    vids.sort(key=lambda p: p.name.lower())  # queue in shooting order (IMG_6264 before 6265)
+    cands =[x for x in (body.products or []) if x.strip()]
     if body.product and body.product.strip():
         cands = [body.product]
     created = []
