@@ -78,6 +78,18 @@ def sdr_prefix(info: dict[str, Any]) -> str:
     return TONEMAP + "," if info.get("hdr") else ""
 
 
+def preview_command(src: Path, info: dict[str, Any], crop: dict[str, int], out: Path,
+                    short: int = 540) -> list[str]:
+    """ffmpeg args for a low-res 9:16 copy of the take (the crop the render starts from)."""
+    fps = info["fps"]
+    vf = (f"{sdr_prefix(info)}crop={crop['w']}:{crop['h']}:{crop['x']}:{crop['y']},"
+          f"scale={short}:-2,fps={fps}")
+    return ["-y", "-hide_banner", "-v", "error", "-i", str(src), "-vf", vf,
+            "-c:v", "h264_nvenc", "-preset", "p4", "-cq", "28",
+            "-g", str(max(1, round(fps / 2))), "-c:a", "aac", "-b:a", "96k",
+            "-movflags", "+faststart", str(out)]
+
+
 def extract_audio(video: Path, out_wav: Path, sr: int = 16000) -> Path:
     run_ffmpeg(["-v", "error", "-i", str(video), "-vn", "-ac", "1", "-ar", str(sr),
                 "-c:a", "pcm_s16le", str(out_wav)])

@@ -20,6 +20,68 @@ from .job import open_job
 VIDEO_EXT = {".mp4", ".mov", ".mkv", ".m4v", ".webm"}
 
 
+def _timeline_cmd(a: argparse.Namespace) -> int:
+    import os
+
+    from . import handedit, media, trim, wording
+
+    job = open_job(a.job)
+    fixes = job.read("fixes.json") if job.has("fixes.json") else None
+
+    def has_hook_off(fx: dict | None) -> bool:
+        return any(i.get("kind") == "hook_off" for i in handedit.hand_items(fx))
+
+    if a.cmd == "timeline-data":
+        info = job.read("probe.json")
+        wav = job.path("audio16k.wav")
+        levels = media.audio_levels(wav) if info.get("has_audio") and wav.exists() else None
+        plan = job.read("wording.json") if job.has("wording.json") else None
+        _print(handedit.timeline_data(
+            info, job.read("transcript.json"), job.read("edl.json"), fixes, plan, levels,
+            Path(info["path"]).exists()))
+    elif a.cmd == "timeline-save":
+        info, edl = job.read("probe.json"), job.read("edl.json")
+        target = handedit.normalize(
+            json.loads(a.keep_file.read_text(encoding="utf-8"))["keep"], info["duration"])
+        current = handedit.normalize(s["src"] for s in edl["segments"] if s["role"] != "hook")
+        cuts, restores = handedit.diff(current, target)
+        hook_changed = bool(a.hook_off) and not has_hook_off(fixes)
+        if not (cuts or restores or hook_changed):
+            _print({"changed": False, "hook_changed": False,
+                    "edits": handedit.hand_items(fixes)})
+            return 0
+        plan = job.read("wording.json") if job.has("wording.json") else None
+        cap = notefix.caption_transcript(
+            wording.apply(job.read("transcript.json"), plan), fixes)
+        new = handedit.merge(fixes, cuts, restores, trim.all_words(cap), hook_off=a.hook_off)
+        job.write("fixes.json", new)
+        _print({"changed": True, "hook_changed": hook_changed,
+                "edits": handedit.hand_items(new)})
+    elif a.cmd == "timeline-reset":
+        new = handedit.reset(fixes)
+        changed = bool(handedit.hand_items(fixes))
+        if changed:
+            job.write("fixes.json", new)
+        _print({"changed": changed, "hook_changed": has_hook_off(fixes)})
+    else:
+        info, edl = job.read("probe.json"), job.read("edl.json")
+        src = Path(info["path"])
+        out, part = job.path("preview.mp4"), job.path("preview.part.mp4")
+        for p in (part, out, job.path("preview.json")):
+            p.unlink(missing_ok=True)
+        try:
+            media.run_ffmpeg(media.preview_command(src, info, edl["base_crop"], part))
+            os.replace(part, out)
+        except Exception:
+            part.unlink(missing_ok=True)
+            raise
+        meta = {"source": str(src), "mtime": os.path.getmtime(src),
+                "size": out.stat().st_size}
+        job.write("preview.json", meta)
+        _print(meta)
+    return 0
+
+
 def _print(obj: object) -> None:
     print(json.dumps(obj, ensure_ascii=False, indent=1))
 
@@ -109,6 +171,17 @@ def main(argv: list[str] | None = None) -> int:
     nf.add_argument("--job", required=True)
     nf.add_argument("--note", required=True)
 
+    td = sub.add_parser("timeline-data", help="timeline editor data for a job (JSON)")
+    td.add_argument("--job", required=True)
+    ts = sub.add_parser("timeline-save", help="store hand edits so the take matches --keep-file")
+    ts.add_argument("--job", required=True)
+    ts.add_argument("--keep-file", type=Path, required=True)
+    ts.add_argument("--hook-off", action="store_true")
+    tr_ = sub.add_parser("timeline-reset", help="drop all timeline hand edits")
+    tr_.add_argument("--job", required=True)
+    pv = sub.add_parser("preview", help="low-res 9:16 copy of the take for the timeline")
+    pv.add_argument("--job", required=True)
+
     b = sub.add_parser("batch", help="match a folder of takes to products, then edit each")
     b.add_argument("inputs", nargs="+", type=Path)
     b.add_argument("--products", nargs="+", required=True)
@@ -183,6 +256,9 @@ def main(argv: list[str] | None = None) -> int:
                 results.append({"video": mt["video"], "job": job.job_id, "error": str(e)[:300]})
         _print(results)
         return 0
+
+    if a.cmd in ("timeline-data", "timeline-save", "timeline-reset", "preview"):
+        return _timeline_cmd(a)
 
     if a.cmd == "note-fixes":
         job = open_job(a.job)

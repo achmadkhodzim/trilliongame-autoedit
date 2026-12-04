@@ -56,3 +56,29 @@ def test_saving_the_preview_result_reproduces_it():
     cuts, restores = he.diff(shown, target)
     fx = he.merge(fx, cuts, restores, W)
     assert [tuple(k) for k in he.apply(K, fx, 30.0)] == target
+
+
+# --- timeline_data -------------------------------------------------------------------------
+from autoeditaff import wording  # noqa: E402
+
+INFO = {"duration": 14.0, "fps": 30.0, "has_audio": True}
+TR = {"segments": [{"words": [{"w": "Ocarin", "s": 1.0, "e": 1.4},
+                              {"w": "bagus", "s": 2.0, "e": 2.4},
+                              {"w": "banget", "s": 9.0, "e": 9.4}]}]}
+EDL = {"segments": [{"role": "main", "src": [0.0, 5.0], "out": [0.0, 5.0]}]}
+FIX_OCARIN = {"s": 1.0, "from": "Ocarin", "to": "Octarine"}
+
+
+def test_timeline_data_shape_and_caption_words():
+    plan = {"key": wording.key(TR), "fixes": [FIX_OCARIN]}
+    d = he.timeline_data(INFO, TR, EDL, None, plan, [-40.0, -12.3], True)
+    assert set(d) == {"duration", "fps", "has_audio", "source_missing", "hop", "levels", "words",
+                      "keep", "hook", "hook_off", "edits"}
+    assert any(w["w"] == "Octarine" for w in d["words"]) and d["levels"] == [-40.0, -12.3]
+    assert [w["kept"] for w in d["words"]] == [True, True, False]
+    assert d["keep"] == [[0.0, 5.0]] and d["hook"] is None and d["hook_off"] is False
+
+
+def test_timeline_data_without_audio_or_source():
+    d = he.timeline_data({**INFO, "has_audio": False}, TR, EDL, None, None, None, False)
+    assert d["levels"] == [] and d["source_missing"] is True and d["has_audio"] is False
