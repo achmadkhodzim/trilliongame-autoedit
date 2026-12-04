@@ -27,7 +27,7 @@ def main() -> int:
     a = ap.parse_args()
     for jid in a.jobs:
         w = ROOT / "media" / "work" / jid
-        rd = lambda f: json.loads((w / f).read_text(encoding="utf8"))  # noqa: E731
+        rd = lambda f, w=w: json.loads((w / f).read_text(encoding="utf8"))
         meta, tr = rd("job.json"), rd("transcript.json")
         tpl = load_template(meta.get("template"))
         cfg = {**tpl["retakes"], "mode": a.mode}

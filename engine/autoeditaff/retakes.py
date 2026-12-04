@@ -191,9 +191,9 @@ Klausa:
 def plan_retakes(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any],
                  cfg: dict[str, Any], ask: Any = None) -> dict[str, Any]:
     """mode "script": the LLM reads the whole script and decides every cut, the
-    rules below are only its hints. mode "rules" (default): rules decide, the LLM only proposes clause
-    drops that need rule evidence. A script plan that cuts more than max_drop_share of the
-    speech falls back to the rules."""
+    rules below are only its hints. mode "rules" (default): rules decide, the LLM only
+    proposes clause drops that need rule evidence. A script plan that cuts more than
+    max_drop_share of the speech falls back to the rules."""
     if cfg.get("mode", "rules") != "script" or not cfg.get("enabled", True):
         return plan_rules(transcript, product, llm_cfg, cfg)
     from . import script_cut
