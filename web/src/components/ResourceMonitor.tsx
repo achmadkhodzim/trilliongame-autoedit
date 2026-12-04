@@ -92,7 +92,7 @@ export function ResourceMonitor({ compact = false }: { compact?: boolean }) {
   const diskUsed = ((d.disk_total_gb - d.disk_free_gb) / d.disk_total_gb) * 100
 
   const meters = (
-    <div className={cn('grid gap-2', compact ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2 lg:grid-cols-4')}>
+    <div className={cn('grid gap-2', compact ? 'grid-cols-2 @2xl/main:grid-cols-4' : 'grid-cols-2 @5xl/main:grid-cols-4')}>
       {g && <Meter icon={<Gauge className="size-3.5" />} label="GPU" pct={g.util ?? 0} value={`${g.util ?? 0}%`} spark={compact ? undefined : hist.gpu} />}
       {g && <Meter icon={<Zap className="size-3.5" />} label="NVENC (render)" pct={g.encoder ?? 0} value={`${g.encoder ?? 0}%`} spark={compact ? undefined : hist.nvenc} />}
       {g && <Meter icon={<MemoryStick className="size-3.5" />} label="VRAM" pct={vram} value={`${((g.mem_used_mb ?? 0) / 1024).toFixed(1)} / ${((g.mem_total_mb ?? 0) / 1024).toFixed(0)} GB`} />}

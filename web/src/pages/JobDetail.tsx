@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Check, CheckCircle2, Circle, Download, ExternalL
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
+import { ScrollRow } from '@/components/ScrollRow'
 import { Page, PageHeader, StatusBadge, Thumb } from '@/components/common'
 import { ProductSearch, type ProductHit } from '@/components/ProductSearch'
 import { ResourceMonitor } from '@/components/ResourceMonitor'
@@ -117,9 +118,9 @@ export default function JobDetail() {
           <ArrowLeft />
         </Button>
       </PageHeader>
-      <Page className="grid gap-4 md:grid-cols-[minmax(0,360px)_minmax(0,1fr)] md:items-start">
+      <Page className="grid grid-cols-[minmax(0,1fr)] gap-4 @3xl/main:grid-cols-[minmax(0,360px)_minmax(0,1fr)] @3xl/main:items-start">
         {/* video */}
-        <div className={cn('grid gap-3 md:sticky md:top-20', job.status === 'needs_product' && !job.has_output && 'hidden md:grid')}>
+        <div className={cn('grid gap-3 @3xl/main:sticky @3xl/main:top-20', job.status === 'needs_product' && !job.has_output && 'hidden @3xl/main:grid')}>
           <div className="relative mx-auto aspect-[9/16] w-full max-w-[360px] overflow-hidden rounded-xl border bg-black">
             {job.has_output ? (
               <video
@@ -156,10 +157,11 @@ export default function JobDetail() {
         </div>
 
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
-          <div className="-mx-1 flex flex-wrap gap-1 bg-background/95 px-1 py-1 backdrop-blur md:sticky md:top-16 md:z-20">
+          <ScrollRow active={cur} className="-mx-1 bg-background/95 backdrop-blur @3xl/main:sticky @3xl/main:top-16 @3xl/main:z-20" innerClassName="px-1 py-1">
             {tabs.map((t) => (
               <button
                 key={t.key}
+                data-active={t.key === cur}
                 onClick={() => setTab(t.key)}
                 className={cn(
                   'flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-sm',
@@ -170,7 +172,7 @@ export default function JobDetail() {
                 {t.dot && <span className="size-1.5 rounded-full bg-amber-400" />}
               </button>
             ))}
-          </div>
+          </ScrollRow>
 
           {cur === 'overview' && (
             <>
@@ -184,7 +186,7 @@ export default function JobDetail() {
                 <CardContent className="grid gap-3">
                   {active && <Progress value={job.progress * 100} />}
                   {active && (
-                    <ol className="grid grid-cols-3 gap-x-3 gap-y-1.5 text-xs sm:grid-cols-5">
+                    <ol className="grid grid-cols-3 gap-x-3 gap-y-1.5 text-xs @2xl/main:grid-cols-5">
                       {STEPS.map((s, i) => {
                         const done = i < Math.round(job.progress * STEPS.length) && s !== job.step
                         const cur = s === job.step
@@ -206,7 +208,7 @@ export default function JobDetail() {
                     <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-md bg-bad/10 p-3 text-xs text-bad">{job.error}</pre>
                   )}
                   {d && (
-                    <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
+                    <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm @2xl/main:grid-cols-4">
                       <Stat k="Length" v={`${fmtSec(d.trim?.duration_in)} → ${fmtSec(d.edl?.duration ?? d.render?.duration)}`} />
                       <Stat k="Cut out" v={d.trim ? `${fmtSec(d.trim.removed)}, ${d.trim.n_fillers_cut} fillers` : '–'} />
                       <Stat k="Zooms" v={d.edl ? `${d.edl.zoomed} of ${d.edl.segments}` : '–'} />

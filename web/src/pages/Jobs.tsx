@@ -4,6 +4,7 @@ import { DropdownMenu, Popover } from 'radix-ui'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
+import { ScrollRow } from '@/components/ScrollRow'
 import { Empty, jobThumbUrl, Page, PageHeader, StatusBadge, Thumb } from '@/components/common'
 import { ProductSearch } from '@/components/ProductSearch'
 import { Button } from '@/components/ui/button'
@@ -92,11 +93,12 @@ export default function Jobs() {
       </PageHeader>
       <Page>
         <div className="mb-4 flex items-center gap-2">
-        <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto no-scrollbar">
+        <ScrollRow active={f} className="flex-1" innerClassName="gap-2">
           <ProductFilter product={product} name={jobs[0]?.product_name} onChange={setProduct} />
           {FILTERS.map((x) => (
             <button
               key={x.k}
+              data-active={f === x.k}
               onClick={() => setF(x.k)}
               className={cn(
                 'shrink-0 rounded-full border px-3 py-1 text-sm',
@@ -108,7 +110,7 @@ export default function Jobs() {
               {count(x.k) > 0 && ` (${count(x.k)})`}
             </button>
           ))}
-        </div>
+        </ScrollRow>
           <div className="flex shrink-0 rounded-md border p-0.5">
             {(['list', 'grid'] as const).map((v) => (
               <button
@@ -132,7 +134,7 @@ export default function Jobs() {
         )}
 
         {view === 'grid' ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 @2xl/main:grid-cols-3 @5xl/main:grid-cols-4">
             {shown.map((j) => (
               <JobCard key={j.id} job={j} />
             ))}
@@ -140,7 +142,7 @@ export default function Jobs() {
         ) : (
           shown.length > 0 && (
             <div className="overflow-hidden rounded-xl border bg-card">
-              <div className="hidden grid-cols-[48px_minmax(0,1fr)_120px_110px_70px_70px_80px_36px] gap-3 border-b px-3 py-2 text-xs text-muted-foreground lg:grid">
+              <div className="hidden grid-cols-[48px_minmax(0,1fr)_120px_110px_70px_70px_80px_36px] gap-3 border-b px-3 py-2 text-xs text-muted-foreground @5xl/main:grid">
                 <span />
                 <span>Video</span>
                 <span>Status</span>
@@ -219,7 +221,7 @@ function JobRow({ job }: { job: Job }) {
     <li>
       <Link
         to={`/jobs/${job.id}`}
-        className="grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 hover:bg-accent/40 lg:grid-cols-[48px_minmax(0,1fr)_120px_110px_70px_70px_80px_36px]"
+        className="grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 hover:bg-accent/40 @5xl/main:grid-cols-[48px_minmax(0,1fr)_120px_110px_70px_70px_80px_36px]"
       >
         <Thumb src={jobThumbUrl(job)} className="aspect-[9/16] w-12 rounded-md" />
         <div className="min-w-0">
@@ -227,7 +229,7 @@ function JobRow({ job }: { job: Job }) {
           <p className="truncate text-xs text-muted-foreground">{productLabel(job)}</p>
           {extras.length > 0 && <p className="truncate text-[11px] text-muted-foreground/80">{extras.join(' · ')}</p>}
           {/* compact details for narrow screens */}
-          <p className="mt-0.5 truncate text-xs text-muted-foreground lg:hidden">
+          <p className="mt-0.5 truncate text-xs text-muted-foreground @5xl/main:hidden">
             {length}
             {st?.size_mb ? ` · ${Math.round(st.size_mb)} MB` : ''} · {timeAgo(job.created)}
           </p>
@@ -237,17 +239,17 @@ function JobRow({ job }: { job: Job }) {
             </div>
           )}
         </div>
-        <div className="flex items-center gap-1 justify-self-end lg:justify-self-start">
+        <div className="flex items-center gap-1 justify-self-end @5xl/main:justify-self-start">
           <StatusBadge job={job} />
-          <span className="lg:hidden">
+          <span className="@5xl/main:hidden">
             <JobActions job={job} />
           </span>
         </div>
-        <span className="hidden font-mono text-xs tabular-nums lg:block">{length}</span>
-        <span className="hidden font-mono text-xs tabular-nums text-muted-foreground lg:block">{st?.removed ? `-${fmtSec(st.removed)}` : '–'}</span>
-        <span className="hidden font-mono text-xs tabular-nums text-muted-foreground lg:block">{st?.size_mb ? `${Math.round(st.size_mb)} MB` : '–'}</span>
-        <span className="hidden text-right text-xs text-muted-foreground lg:block">{timeAgo(job.created)}</span>
-        <span className="hidden justify-self-end lg:block">
+        <span className="hidden font-mono text-xs tabular-nums @5xl/main:block">{length}</span>
+        <span className="hidden font-mono text-xs tabular-nums text-muted-foreground @5xl/main:block">{st?.removed ? `-${fmtSec(st.removed)}` : '–'}</span>
+        <span className="hidden font-mono text-xs tabular-nums text-muted-foreground @5xl/main:block">{st?.size_mb ? `${Math.round(st.size_mb)} MB` : '–'}</span>
+        <span className="hidden text-right text-xs text-muted-foreground @5xl/main:block">{timeAgo(job.created)}</span>
+        <span className="hidden justify-self-end @5xl/main:block">
           <JobActions job={job} />
         </span>
       </Link>

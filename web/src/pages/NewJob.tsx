@@ -73,7 +73,7 @@ export default function NewJob() {
   return (
     <>
       <PageHeader title="New edit" sub="Pick videos, the product, and a style" />
-      <Page className="grid gap-4 lg:grid-cols-[1fr_380px] lg:items-start">
+      <Page className="grid grid-cols-[minmax(0,1fr)] gap-4 @5xl/main:grid-cols-[minmax(0,1fr)_380px] @5xl/main:items-start">
         <Card>
           <CardHeader className="flex-row items-center justify-between">
             <CardTitle className="flex items-center gap-2 text-base">

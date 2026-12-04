@@ -191,7 +191,7 @@ export default function Products() {
         )}
         <TitleReview products={products} />
         {view === 'grid' ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 @2xl/main:grid-cols-3 @5xl/main:grid-cols-4">
             {products.map((p) => (
               <ProductCard key={p.id} p={p} selected={selected.has(p.id)} onSelect={() => toggle(p.id)} />
             ))}
@@ -558,7 +558,7 @@ function ProductRow({ p, selected, onSelect }: { p: Product; selected: boolean; 
   const { edit, setEdit, name, setName, ver, fileRef, save, coverTitle, setCoverTitle, saveCover, suggest, suggesting, fit, rerender, del, onPhoto } = useProduct(p)
   const [showPhoto, setShowPhoto] = useState(false)
   return (
-    <li className="grid grid-cols-[76px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 lg:grid-cols-[76px_minmax(0,1fr)_minmax(0,1.3fr)_auto]">
+    <li className="grid grid-cols-[76px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 @5xl/main:grid-cols-[76px_minmax(0,1fr)_minmax(0,1.3fr)_auto]">
       <PhotoPreview p={p} ver={ver} open={showPhoto} onClose={() => setShowPhoto(false)} onReplace={() => fileRef.current?.click()} />
       <div className="flex items-center gap-2">
         <input type="checkbox" checked={selected} onChange={onSelect} className="size-4 shrink-0 cursor-pointer accent-primary" aria-label={`Select ${label(p)}`} />
@@ -580,10 +580,10 @@ function ProductRow({ p, selected, onSelect }: { p: Product; selected: boolean; 
           </button>
         )}
         <VideosLink p={p} />
-        <p className="truncate text-xs text-muted-foreground lg:hidden">Cover: {p.cover_title || p.name || '–'}</p>
+        <p className="truncate text-xs text-muted-foreground @5xl/main:hidden">Cover: {p.cover_title || p.name || '–'}</p>
         {p.incomplete && <p className="truncate text-xs text-amber-300" title={p.note || ''}>{!p.name && !p.has_photo ? 'Needs a name and a photo' : !p.name ? 'Needs a name' : 'Needs a photo'}</p>}
       </div>
-      <div className="col-span-3 row-start-2 flex items-center gap-1 lg:col-span-1 lg:row-start-1 lg:col-start-3">
+      <div className="col-span-3 row-start-2 flex items-center gap-1 @5xl/main:col-span-1 @5xl/main:row-start-1 @5xl/main:col-start-3">
         <Input value={coverTitle} onChange={(e) => setCoverTitle(e.target.value)} placeholder={p.name || 'Cover title'} maxLength={60} className="h-8" aria-label="Cover title" title="Cover title" />
         <span className={cn('w-14 shrink-0 text-right text-[11px] text-muted-foreground', fit === 'long' && 'text-amber-300')} title="Fits the cover frame in 2 lines?">{fit === 'long' ? 'Too long' : fit === 'small' ? 'Smaller' : 'Fits'}</span>
         <Button size="icon" variant="ghost" className="size-8 shrink-0" title="Suggest cover titles (pick one in the bar above the list)" disabled={suggesting || suggest.isPending} onClick={() => suggest.mutate()}>
@@ -593,7 +593,7 @@ function ProductRow({ p, selected, onSelect }: { p: Product; selected: boolean; 
           Save
         </Button>
       </div>
-      <div className="col-start-3 row-start-1 flex items-center gap-0.5 lg:col-start-4">
+      <div className="col-start-3 row-start-1 flex items-center gap-0.5 @5xl/main:col-start-4">
         <Button size="icon" variant="ghost" className="size-8" title="Re-render covers of this product's videos" disabled={rerender.isPending} onClick={() => rerender.mutate()}>
           <RotateCcw />
         </Button>

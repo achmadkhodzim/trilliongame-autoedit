@@ -1,6 +1,7 @@
 import { AlertTriangle, CheckCircle2, Film, Loader2, PackageSearch, Scissors } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { ScrollRow } from '@/components/ScrollRow'
 import { RunningCard, useNow } from '@/components/jobActivity'
 import { jobThumbUrl, Page, PageHeader, Thumb } from '@/components/common'
 import { ResourceMonitor } from '@/components/ResourceMonitor'
@@ -93,7 +94,7 @@ export default function Dashboard() {
                     </Button>
                   </div>
                 </div>
-                <div className="flex gap-2 overflow-x-auto pb-1">
+                <ScrollRow innerClassName="gap-2">
                   {takes.unedited.slice(0, 8).map((v) => (
                     <Link key={v.name} to="/files?path=input" title={`${v.name} · ${timeAgo(v.modified)}`} className="relative w-16 shrink-0">
                       <Thumb src={inputThumb(v.name)} className="aspect-[9/16] w-16 rounded-md" />
@@ -108,7 +109,7 @@ export default function Dashboard() {
                       +{takes.unedited.length - 8}
                     </Link>
                   )}
-                </div>
+                </ScrollRow>
               </div>
             )}
             {needsLink.length > 0 && (
@@ -174,7 +175,7 @@ export default function Dashboard() {
           <h2 className="text-sm font-semibold">
             Last 7 days
           </h2>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 @3xl/main:grid-cols-4">
             <Tile label="Edits finished" value={String(week.done)} />
             <Tile label="Raw → final" value={week.rawSec ? `${fmtSec(week.rawSec)} → ${fmtSec(week.finalSec)}` : '–'} />
             <Tile label="Cut out" value={week.cutPct == null ? '–' : `${week.cutPct}%`} hint="of the raw takes" />
@@ -183,7 +184,7 @@ export default function Dashboard() {
         </section>
 
         {/* charts */}
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 @5xl/main:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <Card>
             <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
               <CardTitle className="text-base">Edits per day</CardTitle>
@@ -215,7 +216,7 @@ export default function Dashboard() {
             </Link>
           </div>
           {recent.length ? (
-            <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
+            <div className="grid grid-cols-3 gap-3 @2xl/main:grid-cols-6">
               {recent.map((j) => (
                 <Link key={j.id} to={`/jobs/${j.id}`} className="group grid gap-1">
                   <Thumb src={jobThumbUrl(j)} className="aspect-[9/16] w-full rounded-lg border transition group-hover:border-primary/60" />
@@ -337,13 +338,13 @@ function ProductBars({ rows }: { rows: { id: string | null; name: string; n: num
   const list = rest ? [...top, { id: null, name: 'Other', n: rest }] : top
   const max = Math.max(...list.map((r) => r.n))
   return (
-    <ul className="grid gap-1">
+    <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">
       {list.map((r) => (
         <li key={r.id || r.name}>
           <Link
             to={r.id ? `/jobs?product=${encodeURIComponent(r.id)}&filter=done` : '/jobs?filter=done'}
             title={`${r.name}: ${r.n} finished — show the videos`}
-            className="group grid gap-1 rounded-md px-1.5 py-1 hover:bg-accent/50"
+            className="group grid grid-cols-[minmax(0,1fr)] gap-1 rounded-md px-1.5 py-1 hover:bg-accent/50"
           >
             <div className="flex justify-between gap-2 text-xs">
               <span className="truncate group-hover:underline">{r.name}</span>

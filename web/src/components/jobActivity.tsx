@@ -65,7 +65,7 @@ export function RunningCard({ job, compact = false }: { job: Job; compact?: bool
 
 export function StepList({ steps }: { steps: StepTime[] }) {
   return (
-    <ul className="grid gap-1 text-xs sm:grid-cols-2">
+    <ul className="grid gap-1 text-xs @2xl/main:grid-cols-2">
       {steps.map((s) => (
         <li key={s.step} className="flex items-center gap-2">
           <StepIcon status={s.status} />

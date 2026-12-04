@@ -142,7 +142,7 @@ export default function Files() {
         )}
 
         {entries.length > 0 && path && view === 'grid' && (
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
+          <ul className="grid grid-cols-2 gap-3 @2xl/main:grid-cols-3 @3xl/main:grid-cols-4 @7xl/main:grid-cols-6">
             {entries.map((e) =>
               e.dir ? (
                 <li key={e.path}>
@@ -172,7 +172,7 @@ export default function Files() {
         {entries.length > 0 && (!path || view === 'list') && (
           <div className="overflow-hidden rounded-xl border bg-card">
             {path && (
-              <div className={cn('hidden gap-3 border-b px-3 py-2 text-xs text-muted-foreground lg:grid', selectable ? 'grid-cols-[20px_40px_minmax(0,1fr)_160px_80px_90px_150px]' : 'grid-cols-[40px_minmax(0,1fr)_160px_80px_90px_96px]')}>
+              <div className={cn('hidden gap-3 border-b px-3 py-2 text-xs text-muted-foreground @5xl/main:grid', selectable ? 'grid-cols-[20px_40px_minmax(0,1fr)_160px_80px_90px_150px]' : 'grid-cols-[40px_minmax(0,1fr)_160px_80px_90px_96px]')}>
                 {selectable && <span />}
                 <span />
                 <span>Name</span>
@@ -328,7 +328,7 @@ function FileRow({ e, selectable, canEdit, checked, onCheck, onEdit, onOpen }: {
     <li
       className={cn(
         'grid items-center gap-3 px-3 py-2',
-        selectable ? 'grid-cols-[20px_40px_minmax(0,1fr)_auto] lg:grid-cols-[20px_40px_minmax(0,1fr)_160px_80px_90px_150px]' : 'grid-cols-[40px_minmax(0,1fr)_auto] lg:grid-cols-[40px_minmax(0,1fr)_160px_80px_90px_96px]',
+        selectable ? 'grid-cols-[20px_40px_minmax(0,1fr)_auto] @5xl/main:grid-cols-[20px_40px_minmax(0,1fr)_160px_80px_90px_150px]' : 'grid-cols-[40px_minmax(0,1fr)_auto] @5xl/main:grid-cols-[40px_minmax(0,1fr)_160px_80px_90px_96px]',
         checked && 'bg-primary/5',
       )}
     >
@@ -346,26 +346,26 @@ function FileRow({ e, selectable, canEdit, checked, onCheck, onEdit, onOpen }: {
         <button onClick={onOpen} className="block max-w-full truncate text-left text-sm font-medium hover:underline" title={`Preview ${e.name}`}>
           {e.name}
         </button>
-        <p className="truncate text-xs text-muted-foreground lg:hidden">
+        <p className="truncate text-xs text-muted-foreground @5xl/main:hidden">
           {e.size_mb} MB · {e.modified ? timeAgo(e.modified) : ''}
         </p>
-        <div className="mt-1 lg:hidden">
+        <div className="mt-1 @5xl/main:hidden">
           <JobCell jobs={jobs} isInput={isInput} onNew={onNew} />
         </div>
       </div>
-      <div className="hidden lg:block">
+      <div className="hidden @5xl/main:block">
         <JobCell jobs={jobs} isInput={isInput} onNew={onNew} />
       </div>
-      <span className="hidden text-right font-mono text-xs tabular-nums text-muted-foreground lg:block">{e.size_mb} MB</span>
-      <span className="hidden text-right text-xs text-muted-foreground lg:block">{e.modified ? timeAgo(e.modified) : ''}</span>
+      <span className="hidden text-right font-mono text-xs tabular-nums text-muted-foreground @5xl/main:block">{e.size_mb} MB</span>
+      <span className="hidden text-right text-xs text-muted-foreground @5xl/main:block">{e.modified ? timeAgo(e.modified) : ''}</span>
       <div className="flex items-center justify-end gap-1">
         {canEdit && (
           <Button size="sm" variant="outline" className="h-7 px-2" onClick={onEdit} title="Edit this video">
-            <Scissors /> <span className="hidden sm:inline">Edit</span>
+            <Scissors /> <span className="hidden @2xl/main:inline">Edit</span>
           </Button>
         )}
         {latest && (
-          <Link to={`/jobs/${latest.id}`} className="hidden rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground sm:block" title="Open job">
+          <Link to={`/jobs/${latest.id}`} className="hidden rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground @2xl/main:block" title="Open job">
             <Clapperboard className="size-4" />
           </Link>
         )}

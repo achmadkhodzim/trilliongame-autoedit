@@ -15,7 +15,7 @@ import Settings from '@/pages/Settings'
 import Templates from '@/pages/Templates'
 
 const NAV = [
-  { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/', label: 'Dashboard', short: 'Home', icon: LayoutDashboard, end: true },
   { to: '/jobs', label: 'Jobs', icon: Clapperboard },
   { to: '/files', label: 'Files', icon: FolderOpen },
   { to: '/products', label: 'Products', icon: Package },
@@ -80,7 +80,7 @@ export default function App() {
         </button>
       </aside>
 
-      <main className="flex-1 min-w-0 pb-24 md:pb-8">
+      <main className="@container/main flex-1 min-w-0 pb-24 md:pb-8">
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/jobs" element={<Jobs />} />
@@ -114,13 +114,13 @@ export default function App() {
   )
 }
 
-function MobileTab({ to, label, icon: Icon, end, badge }: (typeof NAV)[number] & { badge: number }) {
+function MobileTab({ to, label, short, icon: Icon, end, badge }: (typeof NAV)[number] & { short?: string; badge: number }) {
   return (
     <NavLink
       to={to}
       end={end}
       className={({ isActive }) =>
-        cn('flex flex-col items-center gap-0.5 py-2 text-[11px] text-muted-foreground', isActive && 'text-primary')
+        cn('flex min-w-0 flex-col items-center gap-0.5 px-0.5 py-2 text-[10px] text-muted-foreground', isActive && 'text-primary')
       }
     >
       <span className="relative">
@@ -129,7 +129,7 @@ function MobileTab({ to, label, icon: Icon, end, badge }: (typeof NAV)[number] &
           <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-primary px-1 text-center text-[10px] font-semibold leading-4 text-primary-foreground">{badge}</span>
         )}
       </span>
-      {label}
+      <span className="max-w-full truncate">{short || label}</span>
     </NavLink>
   )
 }

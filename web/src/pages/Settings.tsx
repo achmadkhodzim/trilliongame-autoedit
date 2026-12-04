@@ -54,7 +54,7 @@ export default function Settings() {
           {save.isPending && <Loader2 className="animate-spin" />} Save
         </Button>
       </PageHeader>
-      <Page className="grid gap-4 md:grid-cols-2 md:items-start">
+      <Page className="grid grid-cols-[minmax(0,1fr)] gap-4 @3xl/main:grid-cols-2 @3xl/main:items-start">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base"><Cpu className="size-4" /> This PC</CardTitle>
@@ -132,7 +132,7 @@ export default function Settings() {
 
         <NotifyCard />
 
-        <Card className="md:col-span-2">
+        <Card className="@3xl/main:col-span-2">
           <CardHeader className="flex-row items-start justify-between gap-3">
             <div>
               <CardTitle className="text-base">Telegram bot</CardTitle>
@@ -140,7 +140,7 @@ export default function Settings() {
             </div>
             <Switch checked={tg.enabled} onCheckedChange={(v) => setTg({ ...tg, enabled: v })} />
           </CardHeader>
-          <CardContent className="grid gap-3 sm:grid-cols-2">
+          <CardContent className="grid gap-3 @2xl/main:grid-cols-2">
             <Field label="Bot token" hint={s.telegram.has_token ? 'saved' : undefined}>
               <Input type="password" placeholder={s.telegram.has_token ? '•••••••• (leave empty to keep)' : 'from @BotFather'} value={tg.token} onChange={(e) => setTg({ ...tg, token: e.target.value })} />
             </Field>
@@ -163,7 +163,7 @@ function NotifyCard() {
     if (!(await enableSystem())) toast.error('The browser blocked notifications. Allow them in the site settings (lock icon in the address bar).')
   }
   return (
-    <Card className="md:col-span-2">
+    <Card className="@3xl/main:col-span-2">
       <CardHeader className="flex-row items-start justify-between gap-3">
         <div>
           <CardTitle className="flex items-center gap-2 text-base"><Bell className="size-4" /> Notifications</CardTitle>

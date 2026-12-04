@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Copy, Eye, EyeOff, Loader2, Music, Plus, RotateCcw, Save, Trash2, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
+import { ScrollRow } from '@/components/ScrollRow'
 import { Field, Page, PageHeader } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -214,8 +215,8 @@ export default function Templates() {
           {builtin ? <Plus /> : <Copy />} {builtin ? 'Save as new' : 'Duplicate'}
         </Button>
       </PageHeader>
-      <Page className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
-        <div className="@container order-2 grid min-w-0 content-start gap-4 md:order-1">
+      <Page className="grid grid-cols-[minmax(0,1fr)] gap-4 @3xl/main:grid-cols-[minmax(0,1fr)_auto] @3xl/main:items-start">
+        <div className="@container order-2 grid min-w-0 content-start gap-4 @3xl/main:order-1">
           <div className="flex flex-wrap items-center gap-2">
             {(list.data || []).map((x) => (
               <button
@@ -252,10 +253,11 @@ export default function Templates() {
             </p>
           )}
 
-          <div className="-mx-1 flex flex-wrap gap-1 md:sticky md:z-20 bg-background/95 px-1 py-1 backdrop-blur md:top-16">
+          <ScrollRow active={active.key} className="-mx-1 bg-background/95 backdrop-blur @3xl/main:sticky @3xl/main:top-16 @3xl/main:z-20" innerClassName="px-1 py-1">
             {sections.map((x) => (
               <button
                 key={x.key}
+                data-active={x.key === active.key}
                 onClick={() => pick(x.key)}
                 className={cn(
                   'flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-sm',
@@ -266,11 +268,11 @@ export default function Templates() {
                 {x.label}
               </button>
             ))}
-          </div>
+          </ScrollRow>
           {active.node}
         </div>
 
-        <div className="sticky top-14 z-30 order-1 -mx-4 border-b bg-background/95 px-4 pb-2 backdrop-blur md:order-2 md:mx-0 md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none md:sticky md:top-20">
+        <div className="sticky top-14 z-30 order-1 -mx-4 border-b bg-background/95 px-4 pb-2 backdrop-blur @3xl/main:order-2 @3xl/main:mx-0 @3xl/main:border-0 @3xl/main:bg-transparent @3xl/main:p-0 @3xl/main:backdrop-blur-none @3xl/main:sticky @3xl/main:top-20">
           <Preview
             t={t}
             mode={mode}
@@ -531,7 +533,7 @@ function Preview({ t, bg, cover, mode, onMode, cta, onCta, zoom, width }: { t: D
       <div className="mx-auto grid gap-2" style={{ width: Math.max(W, 220) }}>
         {tabs}
         <CoverPreview width={W} template={t.cover?.template || 'cover-frame'} photo={bg} title={cover.title} tagline={cover.tagline} blur={Number(t.cover?.blur ?? 40)} />
-        <p className="hidden text-center text-[11px] text-muted-foreground md:block">Live cover from the real template.</p>
+        <p className="hidden text-center text-[11px] text-muted-foreground @3xl/main:block">Live cover from the real template.</p>
       </div>
     )
 
@@ -611,7 +613,7 @@ function Preview({ t, bg, cover, mode, onMode, cta, onCta, zoom, width }: { t: D
           CTA card
         </Button>
       </div>
-      <p className="hidden text-center text-[11px] text-muted-foreground md:block">Preview is approximate. Keep captions out of the red areas.</p>
+      <p className="hidden text-center text-[11px] text-muted-foreground @3xl/main:block">Preview is approximate. Keep captions out of the red areas.</p>
     </div>
   )
 }
