@@ -1,8 +1,9 @@
-import json
+﻿import json
 
 import pytest
+from PIL import Image
 
-from autoeditaff import catalog, tagline
+from autoeditaff import catalog, cover, tagline
 from autoeditaff.llm import LLMError
 
 
@@ -118,3 +119,47 @@ def test_llm_down(monkeypatch):
 def test_unknown_provider():
     with pytest.raises(ValueError):
         tagline.pick_tagline(TRANSCRIPT, EDL, "p", {"provider": "x"}, {})
+
+
+# --- HTML cover rendering (Playwright) ---
+
+needs_chromium = pytest.mark.skipif(
+    not cover.chromium_available(), reason="Playwright Chromium not installed"
+)
+
+
+def _gray_jpeg(tmp_path):
+    img = tmp_path / "frame.jpg"
+    Image.new("RGB", (1080, 1920), (128, 128, 128)).save(img, quality=90)
+    return img
+
+
+@needs_chromium
+def test_render_cover_size(tmp_path):
+    out = tmp_path / "cover.jpg"
+    res = cover.render_covers([_gray_jpeg(tmp_path)], "HEURA HER", "jangan kehabisan promonya",
+                              "cover-frame", [out])
+    assert res == [out] and out.exists()
+    im = Image.open(out).convert("RGB")
+    assert im.size == (1080, 1920)
+    r, g, b = im.getpixel((94, 960))
+    assert r > 120 and g < 80 and b < 90
+
+
+@needs_chromium
+def test_render_long_text_fits(tmp_path):
+    info = cover.render_info(_gray_jpeg(tmp_path), "HEURA Way Back Home Extrait de Parfum",
+                             "wanginya tahan lama banget seharian penuh", "cover-frame")
+    assert info["overflow"] is False
+
+
+@needs_chromium
+def test_render_escapes_text(tmp_path):
+    title = '<b>A&B</b> "Q"'
+    info = cover.render_info(_gray_jpeg(tmp_path), title, None, "cover-frame")
+    assert info["title_text"] == title
+
+
+def test_template_dir_unknown():
+    with pytest.raises(KeyError):
+        cover.template_dir("nope")

@@ -1,4 +1,4 @@
-# autoeditaff
+﻿# autoeditaff
 
 Local auto-editor for Indonesian one-take affiliate videos. Takes a single raw take and produces a ready-to-post 9:16 video plus thumbnails, with all heavy work (transcription, LLM, vision, encoding) running on the local machine.
 
@@ -41,7 +41,7 @@ media/     Default MEDIA_ROOT (gitignored contents)
 
 Git, Node LTS, Python 3.12, uv, FFmpeg built with NVENC, Ollama, an NVIDIA GPU.
 
-Models live outside the repo: `OLLAMA_MODELS=C:\AIModels\ollama`, `HF_HOME=C:\AIModels\hf`.
+Models live outside the repo: `OLLAMA_MODELS=C:\AIModels\ollama`, `HF_HOME=C:\AIModels\hf`. Cover rendering uses Playwright Chromium from `PLAYWRIGHT_BROWSERS_PATH` (default `C:\AIModels\playwright`; install with `uv run playwright install chromium`).
 
 ## Setup
 
@@ -51,3 +51,4 @@ Copy-Item .env.example .env
 ```
 
 Per-package setup instructions will be added as each phase lands.
+
