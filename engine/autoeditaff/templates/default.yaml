@@ -126,3 +126,4 @@ cover:
   template: cover-frame
   provider: ollama          # only ollama for now; a cloud model can plug in here later
   quality: 92
+  blur: 40                  # background blur behind the framed photo, px (0 = sharp)

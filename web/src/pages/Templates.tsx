@@ -152,6 +152,12 @@ export default function Templates() {
             </div>
           </Section>
 
+          <Section title="Thumbnail cover" desc="Framed cover with the product title and a tagline from the video" on={get('cover.enabled')} onToggle={(v) => set('cover.enabled', v)}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Num label="Background blur" path="cover.blur" min={0} max={80} step={2} get={get} set={set} fmt={(v) => (v === 0 ? 'sharp' : `${v}px`)} />
+            </div>
+          </Section>
+
           <Section title="Zoom punch-ins" desc="Light zoom on alternate cuts, centered on the product" on={get('zoom.enabled')} onToggle={(v) => set('zoom.enabled', v)}>
             <div className="grid gap-4 sm:grid-cols-2">
               <Num label="Strength" path="zoom.amount" min={1} max={1.35} step={0.01} get={get} set={set} fmt={(v) => `${Math.round((v - 1) * 100)}%`} />

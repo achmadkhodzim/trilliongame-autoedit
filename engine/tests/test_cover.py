@@ -193,6 +193,14 @@ def test_render_escapes_text(tmp_path):
     assert info["title_text"] == title
 
 
+def test_render_background_blur_option(tmp_path):
+    frame = _gray_jpeg(tmp_path)
+    assert cover.render_info(frame, "HEURA HER", None, "cover-frame")["bg_blur"] == 40
+    info = cover.render_info(frame, "HEURA HER", None, "cover-frame", {"blur": 12})
+    assert info["bg_blur"] == 12
+    assert cover.render_info(frame, "HEURA HER", None, "cover-frame", {"blur": 0})["bg_blur"] == 0
+
+
 def test_template_dir_unknown():
     with pytest.raises(KeyError):
         cover.template_dir("nope")
@@ -243,8 +251,8 @@ def test_step_cover_llm_down_still_renders(tmp_path, monkeypatch):
     job = _fake_job(tmp_path, monkeypatch)
     calls = {}
 
-    def fake_render(frames, title, tagline, template, out_paths, quality=92):
-        calls.update(title=title, tagline=tagline, n=len(out_paths))
+    def fake_render(frames, title, tagline, template, out_paths, quality=92, options=None):
+        calls.update(title=title, tagline=tagline, n=len(out_paths), options=options)
         for p in out_paths:
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_bytes(b"c")
@@ -257,6 +265,7 @@ def test_step_cover_llm_down_still_renders(tmp_path, monkeypatch):
     c = job.read("cover.json")
     assert c["needs_review"] is True and calls["tagline"] is None and calls["n"] == 2
     assert calls["title"] == "Parfum X" and len(c["covers"]) == 2
+    assert calls["options"] == {"blur": 40}
 
 
 def test_cover_in_steps():
@@ -271,7 +280,7 @@ def test_step_cover_pick_raises_still_renders(tmp_path, monkeypatch):
     job = _fake_job(tmp_path, monkeypatch)
     calls = {}
 
-    def fake_render(frames, title, tagline, template, out_paths, quality=92):
+    def fake_render(frames, title, tagline, template, out_paths, quality=92, options=None):
         calls["tagline"] = tagline
         for p in out_paths:
             p.parent.mkdir(parents=True, exist_ok=True)
@@ -318,7 +327,7 @@ def test_step_cover_legacy_frames_regenerated(tmp_path, monkeypatch):
         seen["regen"] = True
         return {"thumbnails": plain}
 
-    def fake_render(frames, title, tagline, template, out_paths, quality=92):
+    def fake_render(frames, title, tagline, template, out_paths, quality=92, options=None):
         seen["frames"] = [str(f) for f in frames]
         return [{"overflow": False} for _ in out_paths]
 

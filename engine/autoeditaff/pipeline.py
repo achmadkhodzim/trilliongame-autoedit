@@ -237,7 +237,8 @@ def step_cover(job: Job) -> dict[str, Any]:
         state = merge_cover_state(old, picked)
         try:
             infos = cover_mod.render_covers_info(frames, title, state["tagline"],
-                                                 cfg["template"], outs, cfg.get("quality", 92))
+                                                 cfg["template"], outs, cfg.get("quality", 92),
+                                                 {"blur": cfg.get("blur", 40)})
             state["template"] = cfg["template"]
             state["overflow"] = [bool(i.get("overflow")) for i in infos]
             if any(state["overflow"]):

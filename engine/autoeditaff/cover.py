@@ -37,7 +37,8 @@ def chromium_available() -> bool:
 
 
 def _render(frames: list[Path], title: str, tagline: str | None, template: str,
-            out_paths: list[Path | None], quality: int) -> list[dict[str, Any]]:
+            out_paths: list[Path | None], quality: int,
+            options: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     if len(frames) != len(out_paths):
         raise ValueError("frames and out_paths must have the same length")
     from playwright.sync_api import sync_playwright
@@ -53,7 +54,8 @@ def _render(frames: list[Path], title: str, tagline: str | None, template: str,
                 page.goto(page_url)
                 info = page.evaluate(
                     "args => window.renderCover(args)",
-                    {"photo": Path(frame).resolve().as_uri(), "title": title, "tagline": tagline},
+                    {"photo": Path(frame).resolve().as_uri(), "title": title, "tagline": tagline,
+                     "options": options or {}},
                 )
                 infos.append(info)
                 if out is not None:
@@ -65,18 +67,22 @@ def _render(frames: list[Path], title: str, tagline: str | None, template: str,
 
 
 def render_covers(frames: list[Path], title: str, tagline: str | None, template: str,
-                  out_paths: list[Path], quality: int = 92) -> list[Path]:
+                  out_paths: list[Path], quality: int = 92,
+                  options: dict[str, Any] | None = None) -> list[Path]:
     """Render one 1080x1920 JPEG per frame using a single browser."""
-    render_covers_info(frames, title, tagline, template, out_paths, quality)
+    render_covers_info(frames, title, tagline, template, out_paths, quality, options)
     return [Path(o) for o in out_paths]
 
 
 def render_covers_info(frames: list[Path], title: str, tagline: str | None, template: str,
-                       out_paths: list[Path], quality: int = 92) -> list[dict[str, Any]]:
-    """Like render_covers but returns the per-cover template info (incl. `overflow`)."""
-    return _render(frames, title, tagline, template, list(out_paths), quality)
+                       out_paths: list[Path], quality: int = 92,
+                       options: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Like render_covers but returns the per-cover template info (incl. `overflow`).
+    options: template style knobs from the edit template's `cover` block (e.g. blur)."""
+    return _render(frames, title, tagline, template, list(out_paths), quality, options)
 
 
-def render_info(frame: Path, title: str, tagline: str | None, template: str) -> dict[str, Any]:
-    """Run the template without saving; returns {overflow, title_text, tagline_text}."""
-    return _render([frame], title, tagline, template, [None], 92)[0]
+def render_info(frame: Path, title: str, tagline: str | None, template: str,
+                options: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Run the template without saving; returns {overflow, title_text, tagline_text, ...}."""
+    return _render([frame], title, tagline, template, [None], 92, options)[0]

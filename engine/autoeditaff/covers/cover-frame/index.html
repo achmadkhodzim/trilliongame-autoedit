@@ -7,8 +7,9 @@
 <body>
 <!--
   Template contract (every cover template, folder covers/<name>/index.html):
-    window.renderCover({photo, title, tagline}) -> Promise<{overflow, title_text, tagline_text}>
+    window.renderCover({photo, title, tagline, options}) -> Promise<{overflow, title_text, tagline_text, bg_blur}>
     - photo: file:/// URL; title/tagline: plain strings (set via textContent only).
+    - options.blur: background blur in px (default 40).
     - tagline null/empty hides the tagline bar.
     - resolves after the image and document.fonts are loaded and text fitting is done.
   Viewport is 1080x1920, deviceScaleFactor 1.
@@ -37,11 +38,14 @@ function fit(el, max, min, lineHeight) {
   return ok();
 }
 
-window.renderCover = async function ({photo, title, tagline}) {
+window.renderCover = async function ({photo, title, tagline, options = {}}) {
   const img = document.getElementById("photo");
   const loaded = new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error("photo load failed")); });
   img.src = photo;
-  document.getElementById("bg").style.backgroundImage = 'url("' + photo + '")';
+  const bg = document.getElementById("bg");
+  bg.style.backgroundImage = 'url("' + photo + '")';
+  const blur = Number.isFinite(Number(options.blur)) ? Math.max(0, Number(options.blur)) : 40;
+  bg.style.filter = "blur(" + blur + "px)";
   const t = document.getElementById("title");
   const g = document.getElementById("tagline");
   // 2-3 word titles: brand (first word) on its own line, like the reference.
@@ -52,7 +56,7 @@ window.renderCover = async function ({photo, title, tagline}) {
   await Promise.all([loaded, document.fonts.ready]);
   const titleOk = fit(t, TITLE_MAX, TITLE_MIN, 0.9);
   const tagOk = tagline ? fit(g, TAG_MAX, TAG_MIN, 1.2) : true;
-  return {overflow: !(titleOk && tagOk), title_text: t.textContent.replace("\n", " "), tagline_text: g.textContent};
+  return {overflow: !(titleOk && tagOk), title_text: t.textContent.replace("\n", " "), tagline_text: g.textContent, bg_blur: blur};
 };
 </script>
 </body>
