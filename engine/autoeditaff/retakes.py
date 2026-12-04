@@ -113,6 +113,8 @@ def retake_hints(cl: list[dict[str, Any]], look: int = 4) -> list[dict[str, Any]
             cb = _content(b["text"])
             if not cb:
                 continue
+            if len(cb) < len(ca) and _SENT_END.search(a["text"]):
+                continue  # a finished sentence is not redone by a shorter scrap ("lain dan")
             ratio = difflib.SequenceMatcher(None, ca, cb).ratio()
             head = len(ca) >= 1 and ca[:2] == cb[:2]
             if ratio >= 0.5 or head:
@@ -126,6 +128,33 @@ def retake_hints(cl: list[dict[str, Any]], look: int = 4) -> list[dict[str, Any]
                               "strong": strong})
                 break
     return hints
+
+
+def _same(a: str, b: str) -> bool:
+    """Same word, allowing whisper's spelling drift on short words ("why" / "way")."""
+    return a == b or (len(a) >= 3 and len(b) >= 3
+                      and difflib.SequenceMatcher(None, a, b).ratio() >= 0.6)
+
+
+def reopenings(cl: list[dict[str, Any]], min_words: int = 4,
+               window: float = 15.0) -> list[dict[str, Any]]:
+    """Whole-line retakes: a later clause starts with the same >= min_words opening (at least
+    two content words) within `window` s, e.g. four tries at "way back home ini tipikal
+    wangi ...". The earlier try and everything up to the next one is the failed attempt."""
+    out = []
+    for i, a in enumerate(cl):
+        wa = [_n(x) for x in a["text"].split()]
+        for b in cl[i + 1:]:
+            if b["start"] - a["start"] > window:
+                break
+            wb = [_n(x) for x in b["text"].split()]
+            m = 0
+            while m < min(len(wa), len(wb)) and _same(wa[m], wb[m]):
+                m += 1
+            if m >= min_words and sum(t not in _STOP for t in wa[:m]) >= 2:
+                out.append({"earlier": a["id"], "later": b["id"], "words": m})
+                break
+    return out
 
 
 SYSTEM = ("Kamu editor video affiliate TikTok/Shopee berbahasa Indonesia yang merapikan "
@@ -215,16 +244,33 @@ def plan_retakes(transcript: dict[str, Any], product: str, llm_cfg: dict[str, An
             drops.append({**{k: c[k] for k in ("id", "start", "end", "text")},
                           "kind": "retake", "reason": f"rule: restarted in clause {h['later']}"})
         have.add(h["earlier"])
+    reop = reopenings(cl, cfg.get("reopen_words", 4), cfg.get("reopen_window", 15.0)) \
+        if cfg.get("reopenings", True) else []
+    done = {d["id"] for d in drops}  # `have` also holds weak hints that were not dropped
+    for r in reop:
+        for cid in range(r["earlier"], r["later"]):
+            if cid not in done:
+                done.add(cid)
+                c = byid[cid]
+                drops.append({**{k: c[k] for k in ("id", "start", "end", "text")},
+                              "kind": "retake",
+                              "reason": f"rule: same opening tried again in clause {r['later']}"})
+                have.add(cid)
+    result["reopenings"] = reop
     for k, c in enumerate(cl):
         if c["id"] in have:
             continue
         nwords = len(c["text"].split())
         nxt = cl[k + 1] if k + 1 < len(cl) else None
+        prv = cl[k - 1] if k > 0 else None
         gap_after = (nxt["start"] - c["end"]) if nxt else 99.0
+        # a clause cut off only by max_words is the tail of a sentence, not a false start
+        standalone = (prv is None or bool(_PUNCT.search(prv["text"]))
+                      or c["start"] - prv["end"] > cfg.get("pause", 0.35))
         kind = None
         if nwords <= 6 and _BLOOPER.search(c["text"]):
             kind, why = "blooper", "rule: blooper words"
-        elif (nwords <= 2 and gap_after >= cfg.get("dangling_gap", 2.0)
+        elif (nwords <= 2 and standalone and gap_after >= cfg.get("dangling_gap", 2.0)
               and not _SENT_END.search(c["text"]) and nxt is not None):
             kind, why = "false_start", "rule: dangling words before a long pause"
         if kind:

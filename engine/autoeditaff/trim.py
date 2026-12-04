@@ -121,6 +121,41 @@ def snap_to_audio(words: list[dict[str, Any]], levels: list[float], hop: float,
     return out
 
 
+def split_at_dips(words: list[dict[str, Any]], dropped: list[bool], levels: list[float],
+                  hop: float, back: float = 0.25, fwd: float = 0.15,
+                  min_gain: float = 6.0) -> tuple[list[dict[str, Any]], list[Interval]]:
+    """Kept and dropped words that touch in whisper ("smooth|dan", "pinki|begini") have a
+    guessed boundary, often 0.1-0.2 s off: cutting there clips the kept word or leaves the
+    dropped word's onset. Move the boundary to the deepest audio dip near it, also back
+    inside the earlier word's whisper span. Returns the words and the extra ranges to drop
+    (the dropped word's part that whisper gave to the kept word)."""
+    n = len(levels)
+    out = [dict(w) for w in words]
+    extra: list[Interval] = []
+    for i in range(len(out) - 1):
+        a, b = out[i], out[i + 1]
+        if dropped[i] == dropped[i + 1] or b["s"] - a["e"] > 0.05:
+            continue
+        t0 = a["e"]
+        lo = max(a["s"] + 0.6 * (a["e"] - a["s"]), t0 - back)
+        hi = min(b["s"] + 0.6 * (b["e"] - b["s"]), t0 + fwd)
+        bins = [k for k in range(int(lo / hop), int(hi / hop) + 1)
+                if 0 <= k < n and lo <= (k + 0.5) * hop <= hi]
+        k0 = min(n - 1, int(t0 / hop))
+        if not bins or k0 < 0:
+            continue
+        best = min(bins, key=lambda k: (levels[k], abs((k + 0.5) * hop - t0)))
+        if levels[best] > max(levels[max(0, k0 - 1)], levels[k0]) - min_gain:
+            continue  # no real dip: keep whisper's guess
+        t = round((best + 0.5) * hop, 3)
+        if not dropped[i] and t < t0:  # the kept word ends earlier: drop its fake tail
+            extra.append((t, t0))
+        elif dropped[i] and t > t0:  # the kept word starts later: drop the dropped one's tail
+            extra.append((t0, t))
+        a["e"], b["s"] = t, t
+    return out, extra
+
+
 def snap_edges(keep: list[Interval], levels: list[float], hop: float, silence_db: float,
                speech: list[Interval], window: float = 0.15,
                min_gain: float = 3.0) -> list[Interval]:
@@ -194,6 +229,8 @@ def plan_trim(transcript: dict[str, Any], silences: list[Interval], duration: fl
                               cfg["min_silence"])
         # a drop ends just before the next kept word's whisper start: let it give way to the
         # word's real onset heard in the audio
+        words, moved = split_at_dips(words, dropped, levels, hop)
+        drops = merge(drops + moved)
         drops = subtract(drops, merge([(w["s"], w["e"])
                                        for w, d in zip(words, dropped, strict=True) if not d]))
     fillers = {_norm(f) for f in cfg["fillers"]}

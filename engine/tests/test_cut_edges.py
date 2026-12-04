@@ -78,3 +78,24 @@ def test_plan_trim_force_keep_overrides_a_drop():
     keep = plan_trim(t, [(1.85, 2.95)], 4.0, TRIM, drops=[(1.5, 1.8)],
                      keeps=[(1.5, 1.6)])["keep"]
     assert any(s <= 1.0 and e >= 1.6 for s, e in keep)
+
+
+
+def test_plan_trim_cuts_touching_words_at_the_real_dip():
+    # IMG_6167 "lebih smooth|dan": whisper ends "smooth" at 1.5 where the dropped "dan"
+    # starts, but the audio dip is at 1.3-1.4 and "dan" is heard from 1.4. Cutting at 1.5
+    # kept the onset of "dan" and sounded like a clipped word.
+    t = _tr([("lebih", 0.5, 1.0), ("smooth", 1.0, 1.5), ("dan", 1.5, 2.6), ("why", 3.5, 3.8)])
+    lv = _levels(4.0, [(0.5, 1.3), (1.4, 1.7), (3.5, 3.8)])
+    keep = plan_trim(t, [(1.75, 3.45)], 4.0, TRIM, drops=[(1.5, 2.6)], levels=lv)["keep"]
+    first = next(k for k in keep if k[0] <= 1.0 < k[1])
+    assert 1.3 <= first[1] <= 1.4
+
+
+def test_plan_trim_keeps_the_word_after_a_dropped_neighbour_whole():
+    # "pinki|begini" mirrored: dropped "eh" before kept "begini", whisper boundary late
+    t = _tr([("eh", 1.0, 1.5), ("begini", 1.5, 2.0), ("spraynya", 3.5, 3.9)])
+    lv = _levels(4.0, [(1.0, 1.25), (1.35, 2.0), (3.5, 3.9)])
+    keep = plan_trim(t, [(2.05, 3.45)], 4.0, TRIM, drops=[(1.0, 1.5)], levels=lv)["keep"]
+    piece = next(k for k in keep if k[0] <= 1.6 < k[1])
+    assert 1.25 <= piece[0] <= 1.35

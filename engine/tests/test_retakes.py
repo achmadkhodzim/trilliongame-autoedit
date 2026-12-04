@@ -41,3 +41,66 @@ def test_clean_restart_keeps_repeated_prefix():
             ("aja.", 2.6, 2.9, 0.9)]
     r = restarts(_w(spec))
     assert (r[0]["i0"], r[0]["i1"]) == (0, 2)
+
+
+def _spec(text, t0, step=0.3, gap_after=None):
+    out, t = [], t0
+    for x in text.split():
+        out.append((x, round(t, 2), round(t + step - 0.02, 2), 0.9))
+        t += step
+    return out
+
+
+# IMG_6167: four attempts at the same line; only the last one is complete.
+TAKES = (_spec("why back home ini tipikal wangi segar", 64.7)
+         + _spec("banget dia tuh white flora flora white white floral dan", 68.1)
+         + _spec("way back home ini tipikal wangi white floral tapi dan", 74.7)
+         + _spec("way back home ini tipikal wangi floral white", 80.5)
+         + _spec("floral yang creamy creamy dan", 83.5)
+         + _spec("way back home ini tipikal wangi white floral yang", 89.7)
+         + _spec("tetap ada rasa creamy nya karena ini sudah ada tuberose nya.", 92.7))
+NO_LLM = {"use_llm": False}
+
+
+def test_repeated_opening_drops_every_earlier_attempt():
+    from autoeditaff.retakes import plan_retakes
+
+    plan = plan_retakes(_tr(_w(TAKES)), "HEURA", {}, NO_LLM)
+    dropped = [(d["start"], d["kind"]) for d in plan["drops"]]
+    assert min(s for s, _ in dropped) == 64.7
+    assert all(s < 89.7 for s, _ in dropped)          # the last attempt stays
+    assert {k for _, k in dropped} == {"retake"}
+    cuts = cut_intervals(plan, _tr(_w(TAKES)))
+    assert max(e for _, e in cuts) < 89.7          # the pause before it goes to the silence trim
+
+
+def test_same_opening_far_apart_is_not_a_retake():
+    from autoeditaff.retakes import plan_retakes
+
+    spec = (_spec("way back home ini tipikal wangi white floral yang creamy.", 10.0)
+            + _spec("terus packagingnya juga cakep banget warnanya pink lucu.", 14.0)
+            + _spec("way back home ini tipikal wangi yang cocok buat siang.", 40.0))
+    plan = plan_retakes(_tr(_w(spec)), "HEURA", {}, NO_LLM)
+    assert plan["drops"] == []
+
+
+def test_clause_split_by_length_is_not_a_dangling_false_start():
+    from autoeditaff.retakes import plan_retakes
+
+    # 14 words fill a clause, "begini" lands alone before a long pause: it ends the sentence
+    line = "ini dia way back home lihat di packaging ya ampun gemes banget warna pinki-pinki"
+    spec = (_spec(line, 40.2) + [("begini", 44.4, 45.0, 0.98)]
+            + _spec("spraynya lihat deh.", 51.9))
+    plan = plan_retakes(_tr(_w(spec)), "HEURA", {}, NO_LLM)
+    assert plan["drops"] == []
+    # a standalone dangling connector after a finished sentence is still dropped
+    spec = _spec("mau beli yang lain.", 30.0) + [("dan", 31.3, 31.6, 0.9)] + _spec("ini dia.", 37.4)
+    plan = plan_retakes(_tr(_w(spec)), "HEURA", {}, NO_LLM)
+    assert [d["text"] for d in plan["drops"]] == ["dan"]
+
+
+def test_finished_sentence_is_not_a_retake_of_a_shorter_scrap():
+    from autoeditaff.retakes import clauses, retake_hints
+
+    spec = _spec("besok-besok mau beli yang lain.", 27.8) + _spec("lain dan", 30.6)
+    assert retake_hints(clauses(_w(spec))) == []
