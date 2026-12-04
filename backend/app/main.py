@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import db, events, imports, note_reader, notify, shopee_ext, title_queue, worker
+from . import db, events, fixmerge, imports, note_reader, notify, shopee_ext, title_queue, worker
 from . import products as prod
 from . import templates as tpl
 from .config import (
@@ -478,9 +478,8 @@ def apply_fixes(jid: str, body: FixPick) -> dict[str, Any]:
     if not picked:
         raise HTTPException(400, "pick at least one fix")
     cur = _read_json(d / "fixes.json") or {"notes": [], "items": []}
-    keys = ("id", "kind", "src", "text", "new_text", "label")
-    cur["items"] = [i for i in cur.get("items", []) if i["id"] not in body.ids] + [
-        {k: f.get(k) for k in keys} for f in picked]
+    # the newest instruction wins over older fixes on the same words
+    cur["items"], _dropped = fixmerge.merge(cur.get("items", []), picked)
     cur.setdefault("notes", []).append({"note": prop.get("note", ""), "at": time.time()})
     _write_json(d / "fixes.json", cur)
     (d / "note_fixes.json").unlink(missing_ok=True)

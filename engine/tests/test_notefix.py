@@ -143,3 +143,39 @@ def test_snap_never_moves_a_fix_onto_a_quote_it_does_not_touch():
     assert notefix.snap(5, 6, tl, ["halo guys"]) is None
     # overlapping: widened to the whole quote
     assert notefix.snap(4, 4, tl, ["ini serum bagus"]) == (4, 6)
+
+
+# The end of IMG_6264: "... manggang dari sekarang Sekarang." (output time = source time)
+END_TR = _tr([("promo", 50.3, 50.6), ("manggang", 50.6, 50.9), ("dari", 50.93, 51.07),
+              ("sekarang", 51.07, 51.4), ("Sekarang.", 51.4, 52.4)])
+END_EDL = {"segments": [{"role": "main", "src": [50.0, 52.5], "out": [50.0, 52.5]}]}
+
+
+def test_times_in_the_note():
+    assert notefix.times("stop on 0:51 delete all after") == [51.0]
+    assert notefix.times("cut 1:02.5 to 1:05, not 10:00am") == [62.5, 65.0, 600.0]
+    assert notefix.times("no times here, 3 words") == []
+
+
+def test_a_time_in_the_note_sets_the_cut_edge():
+    tl = notefix.timeline(END_TR, END_EDL)
+    # the LLM started the cut one word early ("dari" starts at 0:50.9)
+    fixes, _ = notefix.vet([{"kind": "cut", "from": 2, "to": 4, "reason": "after 0:51"}], tl,
+                           None, None, [51.0])
+    assert fixes[0]["text"] == "sekarang Sekarang."
+    # ...or one word late: widened back to 0:51
+    fixes, _ = notefix.vet([{"kind": "cut", "from": 4, "to": 4, "reason": ""}], tl, None, None,
+                           [51.0])
+    assert fixes[0]["text"] == "sekarang Sekarang."
+    # a time far from the cut does not move it
+    fixes, _ = notefix.vet([{"kind": "cut", "from": 0, "to": 0, "reason": ""}], tl, None, None,
+                           [52.4])
+    assert fixes[0]["text"] == "promo"
+
+
+def test_a_time_range_sets_both_edges():
+    tl = notefix.timeline(END_TR, END_EDL)
+    # "cut 0:50.6 - 0:51": manggang + dari (dari starts before 0:51)
+    fixes, _ = notefix.vet([{"kind": "cut", "from": 0, "to": 3, "reason": ""}], tl, None, None,
+                           [50.6, 51.0])
+    assert fixes[0]["text"] == "manggang dari"

@@ -162,6 +162,42 @@ def snap(a: int, b: int, tl: list[dict[str, Any]], phrases: list[str],
     return (best[1], best[2]) if best else None
 
 
+TIME = re.compile(r"(?<![\d:.,])(\d{1,2}):([0-5]\d)(?:[.,](\d{1,2}))?(?![\d:])")
+
+
+def times(note: str) -> list[float]:
+    """Video times the user wrote ("0:51", "1:02.5"), in seconds."""
+    return [int(m) * 60 + int(sec) + (float(f"0.{frac}") if frac else 0.0)
+            for m, sec, frac in TIME.findall(note)]
+
+
+def snap_times(a: int, b: int, tl: list[dict[str, Any]], ts: list[float],
+               near: float = 1.5) -> tuple[int, int]:
+    """A cut's edges moved onto the times the user wrote, when within `near` seconds: the
+    LLM often lands a word early or late. A word belongs before T when it starts before T
+    (what the player shows), so "delete all after 0:51" keeps a word starting at 0:50.9."""
+    kept = [w for w in tl[a: b + 1] if w["kept"]]
+    if not kept or not ts:
+        return a, b
+    start = kept[0]["out"]
+    end = kept[-1]["out"] + kept[-1]["e"] - kept[-1]["s"]
+    tol = 0.05
+    used = None
+    t = min(ts, key=lambda x: abs(x - start))
+    if abs(t - start) <= near:
+        first = next((w["i"] for w in tl if w["kept"] and w["out"] >= t - tol), None)
+        if first is not None and first <= b:
+            a, used = first, t
+    rest = [x for x in ts if x != used]
+    if rest:
+        t = min(rest, key=lambda x: abs(x - end))
+        if abs(t - end) <= near:
+            before = [w["i"] for w in tl if w["kept"] and w["out"] < t - tol]
+            if before and before[-1] >= a:
+                b = before[-1]
+    return a, b
+
+
 def _short(text: str, n: int = 60) -> str:
     return text if len(text) <= n else text[: n - 1].rstrip() + "…"
 
@@ -172,9 +208,11 @@ def _fid(kind: str, src: list[float] | None, extra: str = "") -> str:
 
 
 def vet(raw: list[dict[str, Any]], tl: list[dict[str, Any]], hook: dict[str, Any] | None,
-        phrases: list[str] | None = None) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        phrases: list[str] | None = None, when: list[float] | None = None,
+        ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """(fixes, rejected): only fixes that fit the current cut, with labels and source ranges.
-    `phrases`: the user's quotes; a cut / restore span is snapped to a matching quote."""
+    `phrases`: the user's quotes; a cut / restore span is snapped to a matching quote.
+    `when`: times the user wrote; a cut's edges are snapped to them."""
     fixes: list[dict[str, Any]] = []
     rejected: list[dict[str, Any]] = []
     seen: set[str] = set()
@@ -206,6 +244,8 @@ def vet(raw: list[dict[str, Any]], tl: list[dict[str, Any]], hook: dict[str, Any
             continue
         if kind in ("cut", "restore") and phrases:
             a, b = snap(a, b, tl, phrases) or (a, b)
+        if kind == "cut" and when:
+            a, b = snap_times(a, b, tl, when)
         ws = tl[a: b + 1]
         if kind == "cut":
             kept = [w for w in ws if w["kept"]]
@@ -269,7 +309,7 @@ def propose(note: str, transcript: dict[str, Any], edl: dict[str, Any],
     res = llm_fn(SYSTEM, PROMPT.format(hook=head, text=video_text(tl), note=note.strip()),
                  SCHEMA)
     raw = list(res.get("fixes") or []) if isinstance(res, dict) else []
-    fixes, rejected = vet(raw, tl, hook, quotes(note))
+    fixes, rejected = vet(raw, tl, hook, quotes(note), times(note))
     nope = [str(x).strip() for x in (res.get("not_possible") or [])
             if str(x).strip()] if isinstance(res, dict) else []
     return {"note": note.strip(), "fixes": fixes, "not_possible": nope, "rejected": rejected}
