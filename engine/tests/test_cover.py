@@ -1,6 +1,9 @@
 import json
 
-from autoeditaff import catalog
+import pytest
+
+from autoeditaff import catalog, tagline
+from autoeditaff.llm import LLMError
 
 
 def _setup(tmp_path, monkeypatch):
@@ -30,3 +33,86 @@ def test_cover_title_initialised_and_kept(tmp_path, monkeypatch):
 
 def test_cover_title_no_catalog_entry():
     assert catalog.cover_title(None, "Parfum Lokal") == "Parfum Lokal"
+
+
+TRANSCRIPT = {"segments": [{"start": 0, "end": 10, "text": "x", "words": [
+    {"w": "wangi", "s": 0.9, "e": 1.1, "p": 1.0},
+    {"w": "hook", "s": 4.9, "e": 5.1, "p": 1.0},
+    {"w": "luar", "s": 8.9, "e": 9.1, "p": 1.0}]}]}
+EDL = {"segments": [{"role": "main", "src": [0, 2], "out": [0, 2]},
+                    {"role": "hook", "src": [4, 6], "out": [0, 2]}]}
+SPOKEN_TRANSCRIPT = {"segments": [{"start": 0, "end": 4, "text": "x", "words": [
+    {"w": w, "s": i * 0.3, "e": i * 0.3 + 0.2, "p": 1.0}
+    for i, w in enumerate(["promonya", "jangan", "sampai", "kehabisan", "ya"])]}]}
+SPOKEN_EDL = {"segments": [{"role": "main", "src": [0, 4], "out": [0, 4]}]}
+
+
+def _fake(monkeypatch, *replies):
+    calls = iter(replies)
+
+    def fake(cfg, system, user, schema, unload=True):
+        r = next(calls)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+    monkeypatch.setattr(tagline, "chat_json", fake)
+
+
+def _pick(tr=SPOKEN_TRANSCRIPT, edl=SPOKEN_EDL):
+    return tagline.pick_tagline(tr, edl, "Parfum X", {"provider": "ollama"}, {"model": "m"})
+
+
+def test_spoken_text_uses_main_segments_only():
+    assert tagline.spoken_text(TRANSCRIPT, EDL) == "wangi"
+
+
+def test_is_spoken():
+    assert tagline.is_spoken("jangan kehabisan promonya", "promonya jangan sampai kehabisan ya")
+    assert not tagline.is_spoken("wangi tahan 12 jam", "wanginya enak banget")
+    assert not tagline.is_spoken("", "x")
+
+
+def test_mentions_offer():
+    assert tagline.mentions_offer("diskon 50%")
+    assert tagline.mentions_offer("cuma Rp99 ribu")
+    assert not tagline.mentions_offer("wangi mewah seharian")
+    assert not tagline.mentions_offer("parfum terbaik")
+
+
+def test_pick_transcript_ok(monkeypatch):
+    _fake(monkeypatch, {"text": "jangan sampai kehabisan promonya", "start": 0.0, "end": 1.5})
+    r = _pick()
+    assert r["source"] == "transcript" and r["needs_review"] is False
+    assert r["start"] == 0.0 and r["end"] == 1.5
+
+
+def test_pick_falls_back_to_generated(monkeypatch):
+    _fake(monkeypatch, {"text": "kualitas premium garansi", "start": 0, "end": 1},
+          {"text": "wangi mewah seharian"})
+    r = _pick()
+    assert r["source"] == "generated" and r["needs_review"] is True
+    assert r["text"] == "wangi mewah seharian"
+
+
+def test_generated_with_offer_rejected(monkeypatch):
+    _fake(monkeypatch, {"text": "kualitas premium garansi", "start": 0, "end": 1},
+          {"text": "diskon gede hari ini"})
+    assert _pick()["source"] == "none"
+
+
+def test_generated_too_short_rejected(monkeypatch):
+    _fake(monkeypatch, {"text": "kualitas premium garansi", "start": 0, "end": 1},
+          {"text": "wangi mewah"})
+    assert _pick()["source"] == "none"
+
+
+def test_llm_down(monkeypatch):
+    _fake(monkeypatch, LLMError("down"))
+    r = _pick()
+    assert r["text"] is None and r["source"] == "none" and r["needs_review"] is True
+
+
+def test_unknown_provider():
+    with pytest.raises(ValueError):
+        tagline.pick_tagline(TRANSCRIPT, EDL, "p", {"provider": "x"}, {})
