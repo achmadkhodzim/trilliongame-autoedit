@@ -20,10 +20,10 @@ test('finished time skips cuts', () => {
   assert.equal(T.toOut([[0, 5], [8, 10]], 6), null)
 })
 test('playback jumps over a cut, plays a cut it starts in, stops at the end', () => {
-  assert.deepEqual(T.playStep([[0, 5], [8, 10]], 5.01, false), { seek: 8, inCutMode: false })
-  assert.deepEqual(T.playStep([[0, 5], [8, 10]], 6, true), { inCutMode: true })
-  assert.deepEqual(T.playStep([[0, 5], [8, 10]], 8.1, true), { inCutMode: false })
-  assert.deepEqual(T.playStep([[0, 5], [8, 10]], 10.01, false), { stop: true, inCutMode: false })
+  assert.deepEqual(T.playStep([[0, 5], [8, 10]], 5.01, false, 12), { seek: 8, inCutMode: false })
+  assert.deepEqual(T.playStep([[0, 5], [8, 10]], 6, true, 12), { inCutMode: true })
+  assert.deepEqual(T.playStep([[0, 5], [8, 10]], 8.1, true, 12), { inCutMode: false })
+  assert.deepEqual(T.playStep([[0, 5], [8, 10]], 10.01, false, 12), { stop: true, inCutMode: false })
 })
 test('undo and redo', () => {
   const h = new T.History([[0, 5]]); h.push([[0, 4]])
@@ -38,4 +38,39 @@ test('union, subtract, outDuration, pauseEdges', () => {
   assert.deepEqual(T.subtract([[0, 10]], [[2, 3]]), [[0, 2], [3, 10]])
   assert.equal(T.outDuration([[0, 5], [8, 10]]), 7)
   assert.deepEqual(T.pauseEdges([-20, -20, -50, -50, -20], 0.5), [1, 2])
+})
+
+test('playStep: trailing cut plays in cut mode until duration, empty keep', () => {
+  const k: T.Range[] = [[0, 5], [8, 10]]
+  assert.deepEqual(T.playStep(k, 11, true, 12), { inCutMode: true })
+  assert.deepEqual(T.playStep(k, 12, true, 12), { stop: true, inCutMode: false })
+  assert.deepEqual(T.playStep([], 3, true, 12), { inCutMode: true })
+  assert.deepEqual(T.playStep([], 12, true, 12), { stop: true, inCutMode: false })
+  assert.deepEqual(T.playStep([], 3, false, 12), { stop: true, inCutMode: false })
+})
+test('history: push after undo drops the redo tail', () => {
+  const h = new T.History([[0, 5]]); h.push([[0, 4]]); h.push([[0, 3]])
+  h.undo(); h.push([[0, 2]])
+  assert.equal(h.canRedo(), false)
+  assert.deepEqual(h.current(), [[0, 2]])
+  assert.deepEqual(h.undo(), [[0, 4]])
+  assert.deepEqual(h.undo(), [[0, 5]])
+  assert.equal(h.undo(), null)
+})
+test('dragEdge start, clamping, and shrinking', () => {
+  assert.deepEqual(T.dragEdge([[2, 5]], 0, 'start', 3, 30), [[3, 5]])
+  assert.deepEqual(T.dragEdge([[2, 5]], 0, 'start', -1, 30), [[0, 5]])
+  assert.deepEqual(T.dragEdge([[2, 5]], 0, 'end', 99, 30), [[2, 30]])
+  assert.deepEqual(T.dragEdge([[2, 8]], 0, 'end', 6, 30), [[2, 6]])
+})
+test('cutWords on first and last word', () => {
+  assert.deepEqual(T.cutWords([[0, 20]], W, 0, 0, 30), [[0, 8.92], [9.92, 20]])
+  assert.deepEqual(T.cutWords([[0, 20]], W, 3, 3, 30), [[0, 10.98]])
+})
+test('restoreWords merges with an adjacent kept range', () => {
+  assert.deepEqual(T.restoreWords([[0, 9.95], [12, 20]], W, 1, 1, 30), [[0, 10.38], [12, 20]])
+})
+test('sameKeep is false for a real difference', () => {
+  assert.equal(T.sameKeep([[0, 5]], [[0, 5.5]]), false)
+  assert.equal(T.sameKeep([[0, 5]], [[0, 5], [6, 7]]), false)
 })

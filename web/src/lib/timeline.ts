@@ -125,11 +125,11 @@ export function toFrame(t: number, fps: number): number {
   return Math.round(t * fps) / fps
 }
 
-export function playStep(keep: Range[], t: number, inCutMode: boolean): { seek?: number; stop?: boolean; inCutMode: boolean } {
+export function playStep(keep: Range[], t: number, inCutMode: boolean, duration: number): { seek?: number; stop?: boolean; inCutMode: boolean } {
   if (keep.some(([s, e]) => t >= s && t <= e)) return { inCutMode: false }
   const next = keep.find(([s]) => s > t)
+  if (inCutMode) return t >= duration ? { stop: true, inCutMode: false } : { inCutMode: true }
   if (!next) return { stop: true, inCutMode: false }
-  if (inCutMode) return { inCutMode: true }
   return { seek: next[0], inCutMode: false }
 }
 
