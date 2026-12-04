@@ -20,10 +20,32 @@ from .job import open_job
 VIDEO_EXT = {".mp4", ".mov", ".mkv", ".m4v", ".webm"}
 
 
+def timeline_save(job, keep: list, hook_off: bool) -> dict:
+    """Store the hand edits that turn the job's effective keep into ``keep``."""
+    from . import handedit, trim, wording
+
+    fixes = job.read("fixes.json") if job.has("fixes.json") else None
+    info, edl = job.read("probe.json"), job.read("edl.json")
+    target = handedit.normalize(keep, info["duration"])
+    current = handedit.effective_keep(edl, fixes, float(info["duration"]))
+    cuts, restores = handedit.diff(current, target)
+    had_off = any(i.get("kind") == "hook_off" for i in handedit.hand_items(fixes))
+    hook_changed = bool(hook_off) and not had_off
+    stale = (job.has("fixes.json")
+             and job.path("edl.json").stat().st_mtime < job.path("fixes.json").stat().st_mtime)
+    if not (cuts or restores or hook_changed):
+        return {"changed": stale, "hook_changed": False, "edits": handedit.hand_items(fixes)}
+    plan = job.read("wording.json") if job.has("wording.json") else None
+    cap = notefix.caption_transcript(wording.apply(job.read("transcript.json"), plan), fixes)
+    new = handedit.merge(fixes, cuts, restores, trim.all_words(cap), hook_off=hook_off)
+    job.write("fixes.json", new)
+    return {"changed": True, "hook_changed": hook_changed, "edits": handedit.hand_items(new)}
+
+
 def _timeline_cmd(a: argparse.Namespace) -> int:
     import os
 
-    from . import handedit, media, trim, wording
+    from . import handedit, media
 
     job = open_job(a.job)
     fixes = job.read("fixes.json") if job.has("fixes.json") else None
@@ -40,23 +62,8 @@ def _timeline_cmd(a: argparse.Namespace) -> int:
             info, job.read("transcript.json"), job.read("edl.json"), fixes, plan, levels,
             Path(info["path"]).exists()))
     elif a.cmd == "timeline-save":
-        info, edl = job.read("probe.json"), job.read("edl.json")
-        target = handedit.normalize(
-            json.loads(a.keep_file.read_text(encoding="utf-8"))["keep"], info["duration"])
-        current = handedit.normalize(s["src"] for s in edl["segments"] if s["role"] != "hook")
-        cuts, restores = handedit.diff(current, target)
-        hook_changed = bool(a.hook_off) and not has_hook_off(fixes)
-        if not (cuts or restores or hook_changed):
-            _print({"changed": False, "hook_changed": False,
-                    "edits": handedit.hand_items(fixes)})
-            return 0
-        plan = job.read("wording.json") if job.has("wording.json") else None
-        cap = notefix.caption_transcript(
-            wording.apply(job.read("transcript.json"), plan), fixes)
-        new = handedit.merge(fixes, cuts, restores, trim.all_words(cap), hook_off=a.hook_off)
-        job.write("fixes.json", new)
-        _print({"changed": True, "hook_changed": hook_changed,
-                "edits": handedit.hand_items(new)})
+        keep = json.loads(a.keep_file.read_text(encoding="utf-8"))["keep"]
+        _print(timeline_save(job, keep, a.hook_off))
     elif a.cmd == "timeline-reset":
         new = handedit.reset(fixes)
         changed = bool(handedit.hand_items(fixes))

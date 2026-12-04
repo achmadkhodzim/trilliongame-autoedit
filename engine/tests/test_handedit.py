@@ -82,3 +82,10 @@ def test_timeline_data_shape_and_caption_words():
 def test_timeline_data_without_audio_or_source():
     d = he.timeline_data({**INFO, "has_audio": False}, TR, EDL, None, None, None, False)
     assert d["levels"] == [] and d["source_missing"] is True and d["has_audio"] is False
+
+
+def test_timeline_data_uses_effective_keep_when_edl_is_stale():
+    fx = he.merge(None, [(0.5, 1.8)], [(8.5, 10.0)], [])
+    d = he.timeline_data(INFO, TR, EDL, fx, None, None, True)
+    assert d["keep"] == [[0.0, 0.5], [1.8, 5.0], [8.5, 10.0]]
+    assert [w["kept"] for w in d["words"]] == [False, True, True]

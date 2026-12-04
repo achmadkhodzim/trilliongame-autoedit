@@ -139,6 +139,12 @@ def reset(fixes: dict | None) -> dict:
     return base
 
 
+def effective_keep(edl: dict, fixes: dict | None, duration: float) -> list[Interval]:
+    """The EDL's main keep with the hand edits applied (right even when the EDL is stale)."""
+    main = [s["src"] for s in edl["segments"] if s["role"] != "hook"]
+    return normalize(apply(main, fixes, duration), duration)
+
+
 def timeline_data(info: dict, transcript: dict, edl: dict, fixes: dict | None,
                   wording_plan: dict | None, levels: list[float] | None,
                   source_exists: bool) -> dict:
@@ -146,9 +152,10 @@ def timeline_data(info: dict, transcript: dict, edl: dict, fixes: dict | None,
     from . import notefix, wording
 
     cap = notefix.caption_transcript(wording.apply(transcript, wording_plan), fixes)
-    words = [{"i": i, "w": w["w"], "s": w["s"], "e": w["e"], "kept": bool(w["kept"])}
+    keep = effective_keep(edl, fixes, float(info["duration"]))
+    words = [{"i": i, "w": w["w"], "s": w["s"], "e": w["e"],
+              "kept": any(a <= (w["s"] + w["e"]) / 2 < b for a, b in keep)}
              for i, w in enumerate(notefix.timeline(cap, edl))]
-    keep = normalize(s["src"] for s in edl["segments"] if s["role"] != "hook")
     hook = notefix.hook_info(edl, cap)
     has_audio = bool(info.get("has_audio", True))
     return {
@@ -159,7 +166,7 @@ def timeline_data(info: dict, transcript: dict, edl: dict, fixes: dict | None,
         "hop": 0.05,
         "levels": [round(float(v), 1) for v in levels] if has_audio and levels else [],
         "words": words,
-        "keep": [[round(s, 3), round(e, 3)] for s, e in keep],
+        "keep": [[round(a, 3), round(b, 3)] for a, b in keep],
         "hook": {"src": hook["src"], "text": hook["text"]} if hook else None,
         "hook_off": any(i.get("kind") == "hook_off" for i in hand_items(fixes)),
         "edits": hand_items(fixes),
