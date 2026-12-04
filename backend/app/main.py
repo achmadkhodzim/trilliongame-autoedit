@@ -155,9 +155,62 @@ def _resolve_product(s: str) -> tuple[str | None, str]:
     return None, s  # plain product name
 
 
+_stats_cache: dict[str, tuple[float, dict[str, Any] | None]] = {}
+
+
+def _job_stats(jid: str) -> dict[str, Any] | None:
+    """Small per-job numbers for the list view, read from the step JSON files.
+
+    Step files rather than summary.json: a partial re-run marks earlier steps as
+    "skipped" in the summary but their files keep the numbers. Cached by mtime.
+    """
+    d = work_dir() / jid
+    names = ("silences", "render", "hook", "edl", "review", "summary")
+    paths = {n: d / f"{n}.json" for n in names}
+    try:
+        key = sum(p.stat().st_mtime for p in paths.values() if p.exists())
+    except OSError:
+        return None
+    if not key:
+        return None
+    hit = _stats_cache.get(jid)
+    if hit and hit[0] == key:
+        return hit[1]
+
+    def read(n: str) -> dict[str, Any]:
+        try:
+            v = json.loads(paths[n].read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return {}
+        return v if isinstance(v, dict) else {}
+
+    trim, render, hook, review = read("silences"), read("render"), read("hook"), read("review")
+    edl_sum = (read("summary").get("steps") or {}).get("edl") or {}
+    zooms = edl_sum.get("zoomed")
+    if zooms is None:
+        segs = read("edl").get("segments") or []
+        zooms = sum(1 for g in segs if isinstance(g, dict) and (g.get("zoom") or 1) > 1)
+    out = {
+        "duration_in": trim.get("duration_in"),
+        "duration_out": render.get("duration"),
+        "removed": trim.get("removed"),
+        "size_mb": render.get("size_mb"),
+        "hook": bool(hook.get("chosen")),
+        "zooms": zooms,
+        "review_fixes": review.get("n_applied"),
+    }
+    _stats_cache[jid] = (key, out)
+    return out
+
+
 @app.get("/api/jobs")
 def list_jobs() -> list[dict[str, Any]]:
-    return [_job_public(j) for j in db.list_jobs()]
+    out = []
+    for j in db.list_jobs():
+        p = _job_public(j)
+        p["stats"] = _job_stats(j["id"])
+        out.append(p)
+    return out
 
 
 @app.post("/api/jobs")
@@ -651,6 +704,29 @@ def put_settings(body: SettingsBody) -> dict[str, Any]:
 @app.get("/api/health")
 def health() -> dict[str, Any]:
     return {"ok": True}
+
+
+@app.get("/api/files")
+def files_list(path: str = "") -> dict[str, Any]:
+    from . import files
+    try:
+        return files.listing(path)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    except FileNotFoundError as e:
+        raise HTTPException(404, "folder not found") from e
+
+
+@app.get("/api/files/raw")
+def files_raw(path: str, download: bool = False) -> FileResponse:
+    from . import files
+    try:
+        p = files.safe_path(path)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    if not p.is_file():
+        raise HTTPException(404, "file not found")
+    return FileResponse(p, filename=p.name if download else None)
 
 
 @app.get("/api/system")

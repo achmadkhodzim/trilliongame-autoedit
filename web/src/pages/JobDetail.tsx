@@ -11,7 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { api, fmtSec, STEP_LABEL, STEPS, timeAgo, type CutReview, type Job, type Template } from '@/lib/api'
+import { api, fmtSec, jobTitle, STEP_LABEL, STEPS, timeAgo, type CutReview, type Job, type Template } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 export default function JobDetail() {
@@ -89,7 +89,7 @@ export default function JobDetail() {
 
   return (
     <>
-      <PageHeader title={job.product_name || 'Edit'} sub={`${job.video_name}, ${timeAgo(job.created)}`}>
+      <PageHeader title={jobTitle(job)} sub={`${job.product_name || 'Matching product…'} · ${job.video_name}, ${timeAgo(job.created)}`}>
         <Button variant="ghost" size="icon" onClick={() => nav('/')} aria-label="Back">
           <ArrowLeft />
         </Button>

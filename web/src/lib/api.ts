@@ -20,6 +20,7 @@ export interface Job {
   created: number
   updated: number
   started: number | null
+  stats?: JobStats | null
   finished: number | null
   has_output: boolean
   n_thumbs: number
@@ -33,6 +34,21 @@ export interface Job {
     render?: { size_mb: number; duration: number; seconds: number }
     transcript?: string
   }
+}
+
+export interface JobStats {
+  duration_in: number | null
+  duration_out: number | null
+  removed: number | null
+  size_mb: number | null
+  hook: boolean
+  zooms: number | null
+  review_fixes: number | null
+}
+
+/** Jobs are titled by their source file name (without extension). */
+export function jobTitle(j: Pick<Job, 'video_name'>): string {
+  return j.video_name.replace(/\.[^.]+$/, '')
 }
 
 export interface ReviewItem { kind: string; action?: string; text: string | null; reason: string | null; sec?: number }

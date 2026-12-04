@@ -1,8 +1,9 @@
-import { Activity as ActivityIcon, Clapperboard, Package, Palette, Plus, Settings as SettingsIcon } from 'lucide-react'
+import { Activity as ActivityIcon, Clapperboard, FolderOpen, Package, Palette, Plus, Settings as SettingsIcon } from 'lucide-react'
 import { NavLink, Route, Routes, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import Activity from '@/pages/Activity'
+import Files from '@/pages/Files'
 import JobDetail from '@/pages/JobDetail'
 import Jobs from '@/pages/Jobs'
 import NewJob from '@/pages/NewJob'
@@ -13,6 +14,7 @@ import Templates from '@/pages/Templates'
 const NAV = [
   { to: '/', label: 'Jobs', icon: Clapperboard, end: true },
   { to: '/activity', label: 'Activity', icon: ActivityIcon },
+  { to: '/files', label: 'Files', icon: FolderOpen },
   { to: '/products', label: 'Products', icon: Package },
   { to: '/templates', label: 'Templates', icon: Palette },
   { to: '/settings', label: 'Settings', icon: SettingsIcon },
@@ -52,6 +54,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Jobs />} />
           <Route path="/activity" element={<Activity />} />
+          <Route path="/files" element={<Files />} />
           <Route path="/new" element={<NewJob />} />
           <Route path="/jobs/:id" element={<JobDetail />} />
           <Route path="/products" element={<Products />} />
@@ -62,8 +65,8 @@ export default function App() {
 
       {/* mobile bottom nav */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t bg-background/95 backdrop-blur pb-[env(safe-area-inset-bottom)]">
-        <div className="grid grid-cols-6">
-          {NAV.slice(0, 2).map((n) => <MobileTab key={n.to} {...n} />)}
+        <div className="grid grid-cols-7">
+          {NAV.slice(0, 3).map((n) => <MobileTab key={n.to} {...n} />)}
           <button
             onClick={() => nav('/new')}
             className="flex items-center justify-center"
@@ -73,7 +76,7 @@ export default function App() {
               <Plus className="size-6" />
             </span>
           </button>
-          {NAV.slice(2).map((n) => <MobileTab key={n.to} {...n} />)}
+          {NAV.slice(3).map((n) => <MobileTab key={n.to} {...n} />)}
         </div>
       </nav>
     </div>

@@ -7,7 +7,7 @@ import { Empty, Page, PageHeader, StatusBadge } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
-import { api, fmtSec, STEP_LABEL, timeAgo, type Job, type StepTime, type Timeline } from '@/lib/api'
+import { api, fmtSec, jobTitle, STEP_LABEL, timeAgo, type Job, type StepTime, type Timeline } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { useJobs } from '@/pages/Jobs'
 
@@ -29,7 +29,7 @@ function useTimeline(id: string, live: boolean, enabled = true) {
   })
 }
 
-const name = (j: Job) => j.product_name || 'Matching product…'
+const name = (j: Job) => jobTitle(j)
 
 export default function Activity() {
   const { data: jobs = [], isLoading } = useJobs()
@@ -76,7 +76,7 @@ export default function Activity() {
                     <Link to={`/jobs/${j.id}`} className="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-accent/50">
                       <span className="w-6 text-center font-mono text-xs text-muted-foreground">#{i + 1}</span>
                       <span className="min-w-0 flex-1 truncate">
-                        {name(j)} <span className="text-muted-foreground">· {j.video_name}</span>
+                        {name(j)} <span className="text-muted-foreground">· {j.product_name || 'Matching product…'}</span>
                       </span>
                       <span className="hidden text-xs text-muted-foreground sm:inline">{j.from_step ? `redo from ${STEP_LABEL[j.from_step] || j.from_step}` : j.template}</span>
                       <span className="text-xs text-muted-foreground">queued {timeAgo(j.created)}</span>
@@ -125,7 +125,7 @@ function RunningCard({ job }: { job: Job }) {
       <CardContent className="grid gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <Link to={`/jobs/${job.id}`} className="min-w-0 flex-1 truncate font-medium hover:underline">
-            {name(job)} <span className="font-normal text-muted-foreground">· {job.video_name}</span>
+            {name(job)} <span className="font-normal text-muted-foreground">· {job.product_name || 'Matching product…'}</span>
           </Link>
           <StatusBadge job={job} />
           <span className="font-mono text-xs tabular-nums text-muted-foreground">{fmtSec(elapsed)}</span>
@@ -153,7 +153,7 @@ function HistoryRow({ job }: { job: Job }) {
       <button onClick={() => setOpen((o) => !o)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-accent/50">
         <ChevronRight className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} />
         <span className="min-w-0 flex-1 truncate">
-          {name(job)} <span className="text-muted-foreground">· {job.video_name}</span>
+          {name(job)} <span className="text-muted-foreground">· {job.product_name || 'Matching product…'}</span>
         </span>
         <StatusBadge job={job} />
         <span className="w-12 text-right font-mono text-xs tabular-nums text-muted-foreground" title="Total time of the last run">

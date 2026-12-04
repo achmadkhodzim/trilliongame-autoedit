@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import { Clapperboard, Plus } from 'lucide-react'
+import { Clapperboard, LayoutGrid, List, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Empty, jobThumbUrl, Page, PageHeader, StatusBadge, Thumb } from '@/components/common'
 import { Button } from '@/components/ui/button'
-import { api, timeAgo, type Job } from '@/lib/api'
+import { api, fmtSec, jobTitle, timeAgo, type Job } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 const FILTERS = [
@@ -26,6 +26,11 @@ export function useJobs() {
 export default function Jobs() {
   const { data: jobs = [], isLoading } = useJobs()
   const [f, setF] = useState<(typeof FILTERS)[number]['k']>('all')
+  const [view, setViewState] = useState<'grid' | 'list'>(() => (localStorage.getItem('jobs-view') === 'grid' ? 'grid' : 'list'))
+  const setView = (v: 'grid' | 'list') => {
+    localStorage.setItem('jobs-view', v)
+    setViewState(v)
+  }
   const nav = useNavigate()
   const active = jobs.filter((j) => j.status === 'running' || j.status === 'queued')
   const shown = jobs.filter((j) =>
@@ -43,7 +48,8 @@ export default function Jobs() {
         </Button>
       </PageHeader>
       <Page>
-        <div className="mb-4 flex gap-2 overflow-x-auto no-scrollbar">
+        <div className="mb-4 flex items-center gap-2">
+        <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto no-scrollbar">
           {FILTERS.map((x) => (
             <button
               key={x.k}
@@ -58,6 +64,19 @@ export default function Jobs() {
             </button>
           ))}
         </div>
+          <div className="flex shrink-0 rounded-md border p-0.5">
+            {(['list', 'grid'] as const).map((v) => (
+              <button
+                key={v}
+                onClick={() => setView(v)}
+                aria-label={v === 'list' ? 'List view' : 'Grid view'}
+                className={cn('rounded p-1.5 text-muted-foreground', view === v && 'bg-accent text-foreground')}
+              >
+                {v === 'list' ? <List className="size-4" /> : <LayoutGrid className="size-4" />}
+              </button>
+            ))}
+          </div>
+        </div>
 
         {!isLoading && shown.length === 0 && (
           <Empty icon={<Clapperboard className="size-8" />} title={jobs.length ? 'Nothing here' : 'No edits yet'}>
@@ -67,11 +86,32 @@ export default function Jobs() {
           </Empty>
         )}
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {shown.map((j) => (
-            <JobCard key={j.id} job={j} />
-          ))}
-        </div>
+        {view === 'grid' ? (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {shown.map((j) => (
+              <JobCard key={j.id} job={j} />
+            ))}
+          </div>
+        ) : (
+          shown.length > 0 && (
+            <div className="overflow-hidden rounded-xl border bg-card">
+              <div className="hidden grid-cols-[48px_minmax(0,1fr)_120px_110px_70px_70px_80px] gap-3 border-b px-3 py-2 text-xs text-muted-foreground lg:grid">
+                <span />
+                <span>Video</span>
+                <span>Status</span>
+                <span>Length</span>
+                <span>Cut</span>
+                <span>Size</span>
+                <span className="text-right">Created</span>
+              </div>
+              <ul className="divide-y">
+                {shown.map((j) => (
+                  <JobRow key={j.id} job={j} />
+                ))}
+              </ul>
+            </div>
+          )
+        )}
       </Page>
     </>
   )
@@ -102,14 +142,60 @@ function JobCard({ job }: { job: Job }) {
         )}
       </div>
       <div className="p-2.5">
-        <p className="line-clamp-2 text-sm font-semibold leading-tight">
-          {job.product_name || (job.candidates ? 'Matching product…' : 'Unknown product')}
-        </p>
+        <p className="truncate text-sm font-semibold leading-tight">{jobTitle(job)}</p>
         <p className="mt-1 flex justify-between gap-2 text-xs text-muted-foreground">
-          <span className="truncate">{job.video_name}</span>
+          <span className="truncate">{productLabel(job)}</span>
           <span className="shrink-0">{timeAgo(job.created)}</span>
         </p>
       </div>
     </Link>
+  )
+}
+
+function productLabel(job: Job) {
+  return job.product_name || (job.candidates ? 'Matching product…' : 'Unknown product')
+}
+
+function JobRow({ job }: { job: Job }) {
+  const st = job.stats
+  const active = job.status === 'running' || job.status === 'queued'
+  const length = st?.duration_in ? `${fmtSec(st.duration_in)} → ${fmtSec(st.duration_out)}` : '–'
+  const extras = [
+    st?.hook && 'hook',
+    st?.zooms ? `${st.zooms} zooms` : null,
+    st?.review_fixes ? `${st.review_fixes} review fix${st.review_fixes > 1 ? 'es' : ''}` : null,
+    job.template !== 'default' && job.template,
+  ].filter(Boolean)
+  return (
+    <li>
+      <Link
+        to={`/jobs/${job.id}`}
+        className="grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 hover:bg-accent/40 lg:grid-cols-[48px_minmax(0,1fr)_120px_110px_70px_70px_80px]"
+      >
+        <Thumb src={jobThumbUrl(job)} className="aspect-[9/16] w-12 rounded-md" />
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold">{jobTitle(job)}</p>
+          <p className="truncate text-xs text-muted-foreground">{productLabel(job)}</p>
+          {extras.length > 0 && <p className="truncate text-[11px] text-muted-foreground/80">{extras.join(' · ')}</p>}
+          {/* compact details for narrow screens */}
+          <p className="mt-0.5 truncate text-xs text-muted-foreground lg:hidden">
+            {length}
+            {st?.size_mb ? ` · ${Math.round(st.size_mb)} MB` : ''} · {timeAgo(job.created)}
+          </p>
+          {active && (
+            <div className="mt-1 h-1 overflow-hidden rounded-full bg-muted">
+              <div className="h-full bg-primary transition-all duration-700" style={{ width: `${Math.max(3, Math.round(job.progress * 100))}%` }} />
+            </div>
+          )}
+        </div>
+        <div className="justify-self-end lg:justify-self-start">
+          <StatusBadge job={job} />
+        </div>
+        <span className="hidden font-mono text-xs tabular-nums lg:block">{length}</span>
+        <span className="hidden font-mono text-xs tabular-nums text-muted-foreground lg:block">{st?.removed ? `-${fmtSec(st.removed)}` : '–'}</span>
+        <span className="hidden font-mono text-xs tabular-nums text-muted-foreground lg:block">{st?.size_mb ? `${Math.round(st.size_mb)} MB` : '–'}</span>
+        <span className="hidden text-right text-xs text-muted-foreground lg:block">{timeAgo(job.created)}</span>
+      </Link>
+    </li>
   )
 }
