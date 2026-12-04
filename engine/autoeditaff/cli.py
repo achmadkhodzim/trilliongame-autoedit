@@ -44,6 +44,18 @@ def _prompt_for(name: str, tpl: dict) -> str:
         return "product."
 
 
+def _match_prompt(prods: list[dict], tpl: dict) -> str:
+    """Detector prompt covering every candidate's category (cached in the catalog entry)."""
+    cats: list[str] = []
+    for p in prods:
+        if not p.get("detect_prompt"):
+            p["detect_prompt"] = _prompt_for(p["name"], tpl)
+            catalog.save(p)
+        if p["detect_prompt"] not in cats:
+            cats.append(p["detect_prompt"])
+    return " ".join(cats)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="autoeditaff", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -80,6 +92,10 @@ def main(argv: list[str] | None = None) -> int:
     m = sub.add_parser("match", help="sort videos by product (compares with catalog photos)")
     m.add_argument("inputs", nargs="+", type=Path, help="video files or folders")
     m.add_argument("--products", nargs="+", required=True, help="catalog ids or Shopee links")
+    m.add_argument("--crops-dir", type=Path, help="save each video's clearest product crop here")
+
+    gp = sub.add_parser("guess-product", help="which product a job's take talks about")
+    gp.add_argument("--job", required=True)
 
     b = sub.add_parser("batch", help="match a folder of takes to products, then edit each")
     b.add_argument("inputs", nargs="+", type=Path)
@@ -125,8 +141,9 @@ def main(argv: list[str] | None = None) -> int:
         if missing:
             ap.error(f"products without a reference photo: {missing} (use `product --ref`)")
         videos = _videos(a.inputs)
-        prompt = tpl["detect"].get("prompt") or _prompt_for(prods[0]["name"], tpl)
-        matches = catalog.match_videos(videos, prods, prompt, tpl["detect"])
+        prompt = tpl["detect"].get("prompt") or _match_prompt(prods, tpl)
+        matches = catalog.match_videos(videos, prods, prompt, tpl["detect"],
+                                       crops_dir=getattr(a, "crops_dir", None))
         (catalog.catalog_dir() / "last_match.json").write_text(
             json.dumps(matches, ensure_ascii=False, indent=1), encoding="utf-8")
         if a.cmd == "match":
@@ -150,6 +167,13 @@ def main(argv: list[str] | None = None) -> int:
             except Exception as e:  # keep going; report per video
                 results.append({"video": mt["video"], "job": job.job_id, "error": str(e)[:300]})
         _print(results)
+        return 0
+
+    if a.cmd == "guess-product":
+        job = open_job(a.job)
+        g = catalog.guess_product(job.read("transcript.json"), tpl["llm"])
+        job.write("product_guess.json", g)
+        _print(g)
         return 0
 
     if a.cmd == "run":

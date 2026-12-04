@@ -1,4 +1,4 @@
-export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'canceled'
+export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'canceled' | 'needs_product'
 
 export interface Job {
   id: string
@@ -16,7 +16,8 @@ export interface Job {
   output: string | null
   thumbnails: string[] | null
   chosen_thumb: number | null
-  match_info: { confident?: boolean; margin?: number } | null
+  match_info: { confident?: boolean; margin?: number; found?: boolean; name?: string; scores?: number[]; guess?: { name?: string; brand?: string; search?: string } } | null
+  product_seen?: boolean
   created: number
   updated: number
   started: number | null
@@ -144,6 +145,7 @@ export function upload(url: string, files: File[], field: string, onProgress?: (
 export const STEPS = ['probe', 'transcribe', 'retakes', 'trim', 'detect', 'hook', 'edl', 'review', 'captions', 'render', 'thumbnails', 'cover']
 export const STEP_LABEL: Record<string, string> = {
   match: 'Matching product',
+  guess: 'Naming product',
   probe: 'Reading video',
   transcribe: 'Transcribing',
   trim: 'Cutting silences',

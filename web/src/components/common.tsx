@@ -1,4 +1,4 @@
-import { CheckCircle2, CircleDashed, Loader2, XCircle, Ban, ImageOff } from 'lucide-react'
+import { CheckCircle2, CircleDashed, Loader2, XCircle, Ban, ImageOff, PackageSearch } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { STEP_LABEL, type Job } from '@/lib/api'
@@ -41,6 +41,12 @@ export function StatusBadge({ job }: { job: Job }) {
     return (
       <Badge className="gap-1 bg-ok/15 text-ok border-ok/30">
         <CheckCircle2 className="size-3" /> Done
+      </Badge>
+    )
+  if (s === 'needs_product')
+    return (
+      <Badge className="gap-1 bg-amber-500/15 text-amber-300 border-amber-500/30">
+        <PackageSearch className="size-3" /> Needs link
       </Badge>
     )
   if (s === 'failed')

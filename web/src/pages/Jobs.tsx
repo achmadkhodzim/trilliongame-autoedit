@@ -11,7 +11,7 @@ const FILTERS = [
   { k: 'all', label: 'All' },
   { k: 'active', label: 'In progress' },
   { k: 'done', label: 'Done' },
-  { k: 'failed', label: 'Failed' },
+  { k: 'failed', label: 'Needs attention' },
 ] as const
 
 export function useJobs() {
@@ -34,7 +34,7 @@ export default function Jobs() {
   const nav = useNavigate()
   const active = jobs.filter((j) => j.status === 'running' || j.status === 'queued')
   const shown = jobs.filter((j) =>
-    f === 'all' ? true : f === 'active' ? active.includes(j) : f === 'done' ? j.status === 'done' : j.status === 'failed' || j.status === 'canceled',
+    f === 'all' ? true : f === 'active' ? active.includes(j) : f === 'done' ? j.status === 'done' : j.status === 'failed' || j.status === 'canceled' || j.status === 'needs_product',
   )
 
   return (

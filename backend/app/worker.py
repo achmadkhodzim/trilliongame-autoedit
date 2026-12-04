@@ -200,11 +200,17 @@ def run_match(jobs: list[dict[str, Any]]) -> None:
     for j in jobs:
         groups.setdefault(tuple(j["candidates"]), []).append(j)
     for cands, js in groups.items():
+        if not cands:  # empty library: nothing to match against
+            for j in js:
+                _needs_product(j, None)
+            continue
         for j in js:
             db.update_job(j["id"], status="running", step="match", progress=0)
         out = work_dir() / f"_match_{int(time.time())}.json"
+        crops = work_dir() / "_match_crops"
         try:
-            proc = _popen(["match", *[j["video"] for j in js], "--products", *cands], out)
+            proc = _popen(["match", *[j["video"] for j in js], "--products", *cands,
+                           "--crops-dir", str(crops)], out)
             _current.update(job=js[0]["id"], proc=proc)
             assert proc.stderr
             err = proc.stderr.read()
@@ -223,12 +229,50 @@ def run_match(jobs: list[dict[str, Any]]) -> None:
         for j in js:
             m = res.get(str(Path(j["video"]).resolve()))
             if not m or not m.get("product"):
-                db.update_job(j["id"], status="failed", step=None, match_info=m,
-                              error="auto-match: no product seen in this video")
+                _needs_product(j, m)
                 continue
             p = prod.get(m["product"])
             db.update_job(j["id"], status="queued", step=None, product_id=m["product"],
                           product_name=p["name"] if p else m.get("name"), match_info=m)
+
+
+def _needs_product(j: dict[str, Any], m: dict[str, Any] | None) -> None:
+    """The video's product is not in the library: transcribe it, guess the product from
+    what is said, and stop at "needs_product" until the user pastes its link."""
+    jid = j["id"]
+    jdir = work_dir() / jid
+    jdir.mkdir(parents=True, exist_ok=True)
+    if m and m.get("seen") and Path(m["seen"]).exists():
+        os.replace(m["seen"], jdir / "product_seen.jpg")
+    guess: dict[str, Any] = {}
+    try:
+        template, bgm = tpl.write_job_template(jdir, j["template"])
+        args = ["run", j["video"], "--product", "produk", "--template", str(template),
+                "--job-id", jid, "--steps", "probe,transcribe"]
+        if bgm:
+            args += ["--bgm", str(bgm)]
+        db.update_job(jid, status="running", step="transcribe", progress=0, error=None)
+        log = jdir / "dashboard.log"
+        log.write_text(f"$ autoeditaff {' '.join(args)}\n", encoding="utf-8")
+        proc = _popen(args, jdir / "dashboard.out.json")
+        _current.update(job=jid, proc=proc)
+        try:
+            _stream(jid, proc, log)
+        finally:
+            _current.update(job=None, proc=None)
+        if jid in _cancel:
+            _cancel.discard(jid)
+            db.update_job(jid, status="canceled", step=None)
+            return
+        if proc.returncode == 0:
+            db.update_job(jid, step="guess")
+            guess = run_engine_sync(["guess-product", "--job", jid], timeout=300)
+    except Exception:  # noqa: BLE001 - still ask for the link
+        traceback.print_exc()
+    info = {**(m or {}), "guess": guess}
+    db.update_job(jid, status="needs_product", step=None, progress=0, match_info=info,
+                  error="Product not found in your library. Paste its Shopee link.")
+    notify.job_finished(db.get_job(jid))
 
 
 def _loop() -> None:
@@ -237,7 +281,8 @@ def _loop() -> None:
         _wake.clear()
         try:
             jobs = db.queued_jobs()
-            unmatched = [j for j in jobs if not j["product_id"] and j.get("candidates")]
+            unmatched = [j for j in jobs
+                         if not j["product_id"] and j.get("candidates") is not None]
             if unmatched:
                 run_match(unmatched)
                 continue

@@ -93,6 +93,29 @@ def find(product_id: str | None, name: str) -> dict[str, Any] | None:
     return None
 
 
+GUESS_SCHEMA = {"type": "object", "properties": {
+    "name": {"type": "string"}, "brand": {"type": "string"}, "search": {"type": "string"}},
+    "required": ["name", "brand", "search"]}
+
+
+def guess_product(transcript: dict[str, Any], llm_cfg: dict[str, Any]) -> dict[str, Any]:
+    """The product a take promotes, from what the speaker says: {name, brand, search}.
+    For a product that is not in the catalog yet, so the user knows which link to find."""
+    from .llm import chat_json
+
+    text = " ".join(s.get("text", "").strip() for s in transcript.get("segments", []))
+    if not text.strip():
+        return {"name": "", "brand": "", "search": ""}
+    system = ("Kamu membaca transkrip video promosi affiliate (TikTok/Shopee) berbahasa "
+              "Indonesia. Jawab hanya dalam JSON.")
+    user = ("Produk apa yang dipromosikan di video ini? Tulis nama produk seperti yang "
+            "disebut pembicara (merek + nama/varian + jenis produk), merek saja, dan kata "
+            "kunci pencarian Shopee yang singkat (3-6 kata). Kalau tidak disebut, kosongkan."
+            f"\n\nTranskrip:\n{text[:5000]}")
+    res = chat_json(llm_cfg, system, user, GUESS_SCHEMA, unload=True)
+    return {k: str(res.get(k) or "").strip() for k in ("name", "brand", "search")}
+
+
 def cover_title(entry: dict[str, Any] | None, fallback_name: str) -> str:
     """Cover title for a product; initialises `cover_title` from `name` on first use."""
     if not entry:
@@ -110,8 +133,14 @@ def cover_title(entry: dict[str, Any] | None, fallback_name: str) -> str:
 
 
 def match_videos(videos: list[Path], products: list[dict[str, Any]], prompt: str,
-                 detect_cfg: dict[str, Any], fps: float = 0.5) -> list[dict[str, Any]]:
-    """Assign each video to the catalog product whose photo best matches its object crops."""
+                 detect_cfg: dict[str, Any], fps: float = 0.5,
+                 crops_dir: Path | None = None) -> list[dict[str, Any]]:
+    """Assign each video to the catalog product whose photo best matches its object crops.
+
+    `found` is False when even the best product scores below detect.match_min: the video
+    shows a product that is not in the catalog (HEURA takes: own product >= 0.635, other
+    products <= 0.52). With `crops_dir`, the clearest detection is saved as <stem>.jpg so
+    the user can see what was in the video."""
     from .media import iter_frames
     from .vision import Detector, Similarity, _crop
 
@@ -124,22 +153,36 @@ def match_videos(videos: list[Path], products: list[dict[str, Any]], prompt: str
     for v in videos:
         frames = [f for _, f in iter_frames(v, fps, detect_cfg["analysis_width"])]
         crops = []
+        best_crop, best_det = None, -1.0
         for i in range(0, len(frames), 8):
             batch = frames[i:i + 8]
             for im, ds in zip(batch, det(batch, prompt, detect_cfg["box_threshold"],
                                          detect_cfg["text_threshold"]), strict=True):
-                crops += [_crop(im, b) for b, _, _ in ds[:1]]
+                for b, sc, _ in ds[:1]:
+                    crops.append(_crop(im, b))
+                    if sc > best_det:
+                        best_crop, best_det = crops[-1], sc
+        seen = None
+        if crops_dir and best_crop is not None:
+            crops_dir.mkdir(parents=True, exist_ok=True)
+            seen = crops_dir / f"{v.stem}.jpg"
+            im = best_crop if isinstance(best_crop, Image.Image) else Image.fromarray(best_crop)
+            im.convert("RGB").save(seen, quality=88)
         if not crops:
-            out.append({"video": str(v), "product": None, "scores": [], "crops": 0})
+            out.append({"video": str(v), "product": None, "scores": [], "crops": 0,
+                        "found": False, "seen": None})
             continue
         s = (sim.image_emb(crops) @ refs.T).float().cpu().numpy()  # crops x products
         # Top-quartile similarity per product: robust to frames where the hand hides it.
         q = [float(np.percentile(s[:, j], 75)) for j in range(len(products))]
         best = int(np.argmax(q))
         margin = sorted(q)[-1] - (sorted(q)[-2] if len(q) > 1 else 0.0)
-        out.append({"video": str(v), "product": products[best]["id"],
-                    "name": products[best]["name"], "scores": [round(x, 3) for x in q],
-                    "margin": round(margin, 3), "crops": len(crops),
-                    "confident": margin >= 0.03})  # GUESS threshold
+        found = q[best] >= float(detect_cfg.get("match_min", 0.58))
+        out.append({"video": str(v), "product": products[best]["id"] if found else None,
+                    "best": products[best]["id"], "name": products[best]["name"],
+                    "scores": [round(x, 3) for x in q], "margin": round(margin, 3),
+                    "crops": len(crops), "found": found,
+                    "confident": found and (len(q) == 1 or margin >= 0.03),  # GUESS margin
+                    "seen": str(seen) if seen else None})
     gpu.free()
     return out

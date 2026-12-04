@@ -55,7 +55,7 @@ export default function NewJob() {
     onSuccess: (jobs) => {
       qc.invalidateQueries({ queryKey: ['jobs'] })
       qc.invalidateQueries({ queryKey: ['products'] })
-      toast.success(`${jobs.length} edit${jobs.length > 1 ? 's' : ''} queued`)
+      toast.success(`${jobs.length} edit${jobs.length > 1 ? 's' : ''} queued${!link.trim() && !prods.length ? ', detecting products' : ''}`)
       nav(jobs.length === 1 ? `/jobs/${jobs[0].id}` : '/')
     },
     onError: (e) => toast.error((e as Error).message),
@@ -64,7 +64,8 @@ export default function NewJob() {
   const list = (inputs.data || []).filter((v) => showUsed || v.jobs === 0 || videos.includes(v.name))
   const hiddenUsed = (inputs.data || []).filter((v) => v.jobs > 0).length
   const autoMatch = !link.trim() && prods.length > 1
-  const ready = videos.length > 0 && (link.trim() || prods.length > 0)
+  const autoDetect = !link.trim() && prods.length === 0
+  const ready = videos.length > 0
 
   return (
     <>
@@ -164,7 +165,7 @@ export default function NewJob() {
               <p className="text-xs text-muted-foreground">
                 {link.trim()
                   ? 'The product is added to your library automatically.'
-                  : 'Or pick from your library. Pick several and each video is matched to its product by photo.'}
+                  : 'Optional. Leave it empty and each video is matched to a product in your library by photo. If the product is not in your library, the edit stops and asks you for its link.'}
               </p>
               {!link.trim() && (
                 <div className="grid grid-cols-2 gap-2">
@@ -190,6 +191,11 @@ export default function NewJob() {
                     )
                   })}
                 </div>
+              )}
+              {autoDetect && (
+                <p className="flex items-center gap-1.5 rounded-md bg-primary/10 px-2.5 py-1.5 text-xs text-primary">
+                  <Sparkles className="size-3.5" /> Auto-detect: each video gets the product it shows
+                </p>
               )}
               {autoMatch && (
                 <p className="flex items-center gap-1.5 rounded-md bg-primary/10 px-2.5 py-1.5 text-xs text-primary">

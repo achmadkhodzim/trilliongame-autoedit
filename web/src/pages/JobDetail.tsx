@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Check, CheckCircle2, Circle, Download, Loader2, RotateCcw, Square, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, CheckCircle2, Circle, Download, ExternalLink, Loader2, PackageSearch, RotateCcw, Square, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -11,7 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { api, fmtSec, jobTitle, STEP_LABEL, STEPS, timeAgo, type CutReview, type Job, type Template } from '@/lib/api'
+import { api, fmtSec, jobTitle, STEP_LABEL, STEPS, timeAgo, type CutReview, type Job, type Product, type Template } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 export default function JobDetail() {
@@ -88,7 +88,7 @@ export default function JobDetail() {
   const chosen = job.chosen_thumb ?? 0
   const stepIdx = STEPS.indexOf(job.step || '')
   const tabs = [
-    { key: 'overview', label: 'Overview', show: true, dot: job.status === 'failed' },
+    { key: 'overview', label: 'Overview', show: true, dot: job.status === 'failed' || job.status === 'needs_product' },
     { key: 'review', label: 'Edit review', show: !!job.review, dot: false },
     { key: 'thumbnail', label: 'Thumbnail', show: job.n_thumbs > 0, dot: false },
     { key: 'cover', label: 'Cover', show: !!job.cover, dot: !!job.cover?.needs_review },
@@ -98,14 +98,14 @@ export default function JobDetail() {
 
   return (
     <>
-      <PageHeader title={jobTitle(job)} sub={`${job.product_name || 'Matching product…'} · ${job.video_name}, ${timeAgo(job.created)}`}>
+      <PageHeader title={jobTitle(job)} sub={`${job.product_name || (job.status === 'needs_product' ? 'Product link needed' : 'Matching product…')} · ${job.video_name}, ${timeAgo(job.created)}`}>
         <Button variant="ghost" size="icon" onClick={() => nav('/')} aria-label="Back">
           <ArrowLeft />
         </Button>
       </PageHeader>
       <Page className="grid gap-4 md:grid-cols-[minmax(0,360px)_1fr] md:items-start">
         {/* video */}
-        <div className="grid gap-3 md:sticky md:top-20">
+        <div className={cn('grid gap-3 md:sticky md:top-20', job.status === 'needs_product' && !job.has_output && 'hidden md:grid')}>
           <div className="relative mx-auto aspect-[9/16] w-full max-w-[360px] overflow-hidden rounded-xl border bg-black">
             {job.has_output ? (
               <video
@@ -159,6 +159,7 @@ export default function JobDetail() {
 
           {cur === 'overview' && (
             <>
+              {job.status === 'needs_product' && <NeedsProduct job={job} onDone={refresh} />}
               <Card>
                 <CardHeader className="flex-row items-center justify-between gap-2">
                   <CardTitle className="text-base">Status</CardTitle>
@@ -184,7 +185,7 @@ export default function JobDetail() {
                   {job.status === 'queued' && stepIdx < 0 && (
                     <p className="text-sm text-muted-foreground">Waiting for the GPU (one edit at a time).</p>
                   )}
-                  {job.error && (
+                  {job.error && job.status !== 'needs_product' && (
                     <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-md bg-bad/10 p-3 text-xs text-bad">{job.error}</pre>
                   )}
                   {d && (
@@ -410,6 +411,85 @@ function ReviewCard({ r }: { r: CutReview }) {
           </details>
         )}
         {r.note && <p className="text-xs text-muted-foreground">{r.note}</p>}
+      </CardContent>
+    </Card>
+  )
+}
+
+function NeedsProduct({ job, onDone }: { job: Job; onDone: () => void }) {
+  const [link, setLink] = useState('')
+  const products = useQuery({ queryKey: ['products'], queryFn: () => api.get<Product[]>('/api/products') })
+  const m = job.match_info
+  const g = m?.guess
+  const query = g?.name || g?.search || ''
+  const closest = m?.scores?.length ? Math.max(...m.scores) : null
+  const save = useMutation({
+    mutationFn: (product: string) => api.post<Job>(`/api/jobs/${job.id}/product`, { product }),
+    onSuccess: (j) => {
+      toast.success(`Product set: ${j.product_name}. The edit continues.`)
+      setLink('')
+      onDone()
+    },
+    onError: (e) => toast.error((e as Error).message),
+  })
+  return (
+    <Card className="border-amber-500/40 bg-amber-500/5">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <PackageSearch className="size-4 text-amber-400" /> Product not found in your library
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        <div className="flex gap-3">
+          {job.product_seen && (
+            <img
+              src={`/api/jobs/${job.id}/product-seen?v=${Math.floor(job.updated)}`}
+              alt="Product seen in the video"
+              className="h-36 w-28 shrink-0 rounded-md border bg-black object-contain"
+            />
+          )}
+          <div className="grid min-w-0 content-start gap-1.5 text-sm">
+            <p className="text-xs text-muted-foreground">{job.product_seen ? 'Seen in the video' : 'No product was clearly visible'}{g?.name ? ', and the speaker calls it' : ''}</p>
+            {g?.name ? <p className="text-base font-semibold">{g.name}</p> : <p className="text-muted-foreground">The name wasn't clear from the speech.</p>}
+            {query && (
+              <a href={`https://shopee.co.id/search?keyword=${encodeURIComponent(query)}`} target="_blank" rel="noreferrer" className="inline-flex w-fit items-center gap-1 text-xs text-primary hover:underline">
+                <ExternalLink className="size-3" /> Search "{query}" on Shopee
+              </a>
+            )}
+            {m?.name && closest !== null && (
+              <p className="text-xs text-muted-foreground">
+                Closest in your library: {m.name} ({Math.round(closest * 100)}% match, too low to be sure)
+              </p>
+            )}
+          </div>
+        </div>
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (link.trim()) save.mutate(link.trim())
+          }}
+        >
+          <Input value={link} onChange={(e) => setLink(e.target.value)} placeholder="Paste the Shopee link…" inputMode="url" />
+          <Button type="submit" disabled={!link.trim() || save.isPending}>
+            {save.isPending ? <Loader2 className="animate-spin" /> : null}
+            {save.isPending ? 'Reading link…' : 'Continue edit'}
+          </Button>
+        </form>
+        {(products.data || []).length > 0 && (
+          <Select value="" onValueChange={(v) => save.mutate(v)} disabled={save.isPending}>
+            <SelectTrigger className="w-full text-muted-foreground">
+              <SelectValue placeholder="Or it's a product already in your library…" />
+            </SelectTrigger>
+            <SelectContent>
+              {(products.data || []).map((p) => (
+                <SelectItem key={p.id} value={p.id}>
+                  {p.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
       </CardContent>
     </Card>
   )

@@ -59,6 +59,7 @@ detect:
   prompt: null              # English detector prompt; null = ask the LLM for a category
   box_threshold: 0.30
   text_threshold: 0.25
+  match_min: 0.58           # auto-detect: best catalog photo score below this = product not in library
   sample_fps: 2
   analysis_width: 640
   similarity_model: google/siglip2-base-patch16-224

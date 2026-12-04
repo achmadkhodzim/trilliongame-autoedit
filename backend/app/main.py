@@ -114,6 +114,7 @@ def _job_public(j: dict[str, Any]) -> dict[str, Any]:
     out["video_name"] = Path(j["video"]).name
     out["has_output"] = bool(j.get("output") and Path(j["output"]).exists())
     out["n_thumbs"] = len(j.get("thumbnails") or [])
+    out["product_seen"] = (work_dir() / j["id"] / "product_seen.jpg").exists()
     return out
 
 
@@ -129,6 +130,10 @@ class JobCreate(BaseModel):
 class JobRerun(BaseModel):
     from_step: str | None = "edl"
     template: str | None = None
+
+
+class JobProduct(BaseModel):
+    product: str                      # Shopee link or catalog id
 
 
 class JobPatch(BaseModel):
@@ -230,10 +235,16 @@ def create_jobs(body: JobCreate) -> list[dict[str, Any]]:
     cands = [x for x in (body.products or []) if x.strip()]
     if body.product and body.product.strip():
         cands = [body.product]
-    if not cands:
-        raise HTTPException(400, "pick a product or paste a Shopee link")
-    resolved = [_resolve_product(c) for c in cands]
     created = []
+    if not cands:  # auto-detect: match against the whole library, ask for a link if absent
+        lib = [p["id"] for p in prod.list_products()
+               if p.get("ref_photo") and Path(p["ref_photo"]).exists()]
+        for v in vids:
+            created.append(db.insert_job(id=_new_job_id(v), video=str(v), candidates=lib,
+                                         template=body.template, status="queued"))
+        worker.wake()
+        return [_job_public(j) for j in created]
+    resolved = [_resolve_product(c) for c in cands]
     if len(resolved) == 1 or len(vids) == 0:
         pid, name = resolved[0]
         for v in vids:
@@ -396,6 +407,34 @@ def job_video(jid: str, download: bool = False) -> FileResponse:
     p = _in_media(j["output"])
     return FileResponse(p, media_type="video/mp4",
                         filename=p.name if download else None)
+
+
+@app.post("/api/jobs/{jid}/product")
+def set_job_product(jid: str, body: JobProduct) -> dict[str, Any]:
+    """Give a job that stopped at "needs_product" its product, then continue the edit."""
+    j = _job_or_404(jid)
+    if j["status"] in ("running", "queued"):
+        raise HTTPException(409, "job is running or queued")
+    pid, name = _resolve_product(body.product)
+    if not pid:
+        raise HTTPException(400, "paste a Shopee product link")
+    p = prod.get(pid) or {}
+    meta_path = work_dir() / jid / "job.json"
+    if meta_path.exists():
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        meta.update(product=name, product_id=pid, ref_photo=p.get("ref_photo"))
+        meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    db.update_job(jid, product_id=pid, product_name=name, status="queued", step=None,
+                  error=None, from_step=None, progress=0)
+    worker.wake()
+    return _job_public(db.get_job(jid))  # type: ignore[arg-type]
+
+
+@app.get("/api/jobs/{jid}/product-seen")
+def job_product_seen(jid: str) -> FileResponse:
+    _job_or_404(jid)
+    return FileResponse(_in_media(work_dir() / jid / "product_seen.jpg"),
+                        media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/jobs/{jid}/thumb/{n}")
