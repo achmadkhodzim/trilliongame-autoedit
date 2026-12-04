@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Film, Loader2, PackageSearch, Scissors } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Eye, Film, Loader2, PackageSearch, Scissors, Upload } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ScrollRow } from '@/components/ScrollRow'
@@ -58,7 +58,11 @@ export default function Dashboard() {
     .filter((j) => j.status === 'done')
     .sort((a, b) => (b.finished ?? b.updated) - (a.finished ?? a.updated))
     .slice(0, 6)
-  const caughtUp = !takes.unedited.length && !needsLink.length && !failed.length
+  // one-by-one review, oldest first (same order as the job page's "next to review")
+  const finished = jobs.filter((j) => j.status === 'done')
+  const toReview = finished.filter((j) => !j.ready).sort((a, b) => a.created - b.created)
+  const ready = finished.filter((j) => j.ready)
+  const caughtUp = !takes.unedited.length && !needsLink.length && !failed.length && !toReview.length
 
   return (
     <>
@@ -107,6 +111,43 @@ export default function Dashboard() {
                   {takes.unedited.length > 8 && (
                     <Link to="/files?path=input" className="flex aspect-[9/16] w-16 shrink-0 items-center justify-center rounded-md border text-xs text-muted-foreground hover:bg-accent">
                       +{takes.unedited.length - 8}
+                    </Link>
+                  )}
+                </ScrollRow>
+              </div>
+            )}
+            {toReview.length > 0 && (
+              <div className="grid gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Eye className="size-4 text-primary" />
+                  <span className="text-sm font-medium">
+                    {toReview.length} edit{toReview.length > 1 ? 's' : ''} to review
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    · {ready.length} of {finished.length} ready to upload
+                  </span>
+                  <div className="ml-auto flex gap-2">
+                    <Button size="sm" variant="outline" asChild>
+                      <Link to="/jobs?filter=review">List</Link>
+                    </Button>
+                    <Button size="sm" onClick={() => nav(`/jobs/${toReview[0].id}`)}>
+                      <Eye /> Start reviewing
+                    </Button>
+                  </div>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-muted" title={`${ready.length} of ${finished.length} finished edits marked ready to upload`}>
+                  <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${finished.length ? (ready.length / finished.length) * 100 : 0}%` }} />
+                </div>
+                <ScrollRow innerClassName="gap-2">
+                  {toReview.slice(0, 8).map((j) => (
+                    <Link key={j.id} to={`/jobs/${j.id}`} title={`${jobTitle(j)}${j.product_name ? ` · ${j.product_name}` : ''}`} className="w-16 shrink-0">
+                      <Thumb src={jobThumbUrl(j)} className="aspect-[9/16] w-16 rounded-md" />
+                      <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">{jobTitle(j)}</span>
+                    </Link>
+                  ))}
+                  {toReview.length > 8 && (
+                    <Link to="/jobs?filter=review" className="flex aspect-[9/16] w-16 shrink-0 items-center justify-center rounded-md border text-xs text-muted-foreground hover:bg-accent">
+                      +{toReview.length - 8}
                     </Link>
                   )}
                 </ScrollRow>
@@ -169,6 +210,17 @@ export default function Dashboard() {
             <ResourceMonitor />
           </section>
         </div>
+
+        {/* review */}
+        <section className="grid gap-2">
+          <h2 className="text-sm font-semibold">Review</h2>
+          <div className="grid grid-cols-2 gap-3 @3xl/main:grid-cols-4">
+            <Tile label="To review" value={String(toReview.length)} hint={toReview.length ? 'finished, not checked yet' : 'all checked'} to="/jobs?filter=review" icon={<Eye className="size-3.5" />} />
+            <Tile label="Ready to upload" value={String(ready.length)} hint="watched and approved" to="/jobs?filter=ready" icon={<Upload className="size-3.5" />} />
+            <Tile label="Reviewed" value={finished.length ? `${Math.round((ready.length / finished.length) * 100)}%` : '–'} hint={`of ${finished.length} finished edits`} />
+            <Tile label="Marked ready, 7 days" value={String(ready.filter((j) => (j.ready ?? 0) > now - 7 * 86400).length)} hint="approved this week" />
+          </div>
+        </section>
 
         {/* stats */}
         <section className="grid gap-2">
@@ -246,13 +298,24 @@ function AttentionRow({ icon, text, action }: { icon: ReactNode; text: string; a
   )
 }
 
-function Tile({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <div className="rounded-xl border bg-card px-4 py-3">
-      <p className="text-xs text-muted-foreground">{label}</p>
+function Tile({ label, value, hint, to, icon }: { label: string; value: string; hint?: string; to?: string; icon?: ReactNode }) {
+  const body = (
+    <>
+      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        {icon}
+        {label}
+        {to && <span className="ml-auto text-primary opacity-0 transition group-hover:opacity-100">→</span>}
+      </p>
       <p className="mt-1 font-mono text-xl font-semibold tabular-nums">{value}</p>
       {hint && <p className="text-[11px] text-muted-foreground">{hint}</p>}
-    </div>
+    </>
+  )
+  return to ? (
+    <Link to={to} className="group rounded-xl border bg-card px-4 py-3 transition hover:border-primary/60">
+      {body}
+    </Link>
+  ) : (
+    <div className="rounded-xl border bg-card px-4 py-3">{body}</div>
   )
 }
 
