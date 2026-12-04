@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, Clapperboard, Scissors, Download, ExternalLink, File as FileIcon, FileVideo, Folder, FolderOpen, Plus, Search } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Clapperboard, Scissors, Download, ExternalLink, File as FileIcon, FileVideo, Folder, FolderOpen, LayoutGrid, List, Plus, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Empty, Page, PageHeader, StatusBadge } from '@/components/common'
@@ -28,6 +28,11 @@ export default function Files() {
   const path = sp.get('path') || ''
   const [q, setQ] = useState('')
   const [type, setType] = useState<'all' | 'video' | 'image'>('all')
+  const [view, setViewState] = useState<'list' | 'grid'>(() => (localStorage.getItem('files.view') === 'grid' ? 'grid' : 'list'))
+  const setView = (v: 'list' | 'grid') => {
+    localStorage.setItem('files.view', v)
+    setViewState(v)
+  }
   const nav = useNavigate()
   const list = useQuery({
     queryKey: ['files', path],
@@ -96,6 +101,13 @@ export default function Files() {
                 </button>
               ))}
             </div>
+            <div className="flex rounded-md border p-0.5">
+              {([['list', List, 'List'], ['grid', LayoutGrid, 'Large icons']] as const).map(([v, Icon, label]) => (
+                <button key={v} onClick={() => setView(v)} title={label} aria-label={label} className={cn('rounded px-2 py-1 text-muted-foreground', view === v && 'bg-accent text-foreground')}>
+                  <Icon className="size-4" />
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
@@ -129,7 +141,35 @@ export default function Files() {
           <Empty icon={<FolderOpen className="size-8" />} title={q ? 'No matching files' : 'This folder is empty'} />
         )}
 
-        {entries.length > 0 && (
+        {entries.length > 0 && path && view === 'grid' && (
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
+            {entries.map((e) =>
+              e.dir ? (
+                <li key={e.path}>
+                  <button onClick={() => go(e.path)} className="grid w-full justify-items-center gap-1.5 rounded-xl border bg-card p-3 text-center hover:bg-accent/40">
+                    <span className="flex aspect-[3/4] w-full items-center justify-center rounded-lg bg-muted">
+                      <Folder className="size-12 text-primary" />
+                    </span>
+                    <span className="w-full truncate text-sm font-medium">{e.name}</span>
+                    <span className="text-xs text-muted-foreground">{e.files} files</span>
+                  </button>
+                </li>
+              ) : (
+                <FileTile
+                  key={e.path}
+                  e={e}
+                  canEdit={selectable && e.kind === 'video'}
+                  checked={sel.has(e.name)}
+                  onCheck={() => toggle(e.name)}
+                  onEdit={() => edit([e.name])}
+                  onOpen={() => setPreview(e.path)}
+                />
+              ),
+            )}
+          </ul>
+        )}
+
+        {entries.length > 0 && (!path || view === 'list') && (
           <div className="overflow-hidden rounded-xl border bg-card">
             {path && (
               <div className={cn('hidden gap-3 border-b px-3 py-2 text-xs text-muted-foreground lg:grid', selectable ? 'grid-cols-[20px_40px_minmax(0,1fr)_160px_80px_90px_150px]' : 'grid-cols-[40px_minmax(0,1fr)_160px_80px_90px_96px]')}>
@@ -332,6 +372,58 @@ function FileRow({ e, selectable, canEdit, checked, onCheck, onEdit, onOpen }: {
         <a href={raw(e.path)} target="_blank" rel="noreferrer" className="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" title="Open">
           <ExternalLink className="size-4" />
         </a>
+        <a href={raw(e.path, true)} className="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" title="Download">
+          <Download className="size-4" />
+        </a>
+      </div>
+    </li>
+  )
+}
+
+function FileTile({ e, canEdit, checked, onCheck, onEdit, onOpen }: { e: Entry; canEdit: boolean; checked: boolean; onCheck: () => void; onEdit: () => void; onOpen: () => void }) {
+  const jobs = e.jobs || []
+  const latest = jobs[0]
+  return (
+    <li className={cn('grid content-start gap-1.5 rounded-xl border bg-card p-1.5', checked && 'border-primary bg-primary/5 ring-1 ring-primary')}>
+      <div className="relative">
+        <button onClick={onOpen} title={`Preview ${e.name}`} className="flex aspect-[3/4] w-full items-center justify-center overflow-hidden rounded-lg bg-muted ring-primary hover:ring-2">
+          {e.kind === 'image' ? (
+            <img src={raw(e.path)} alt="" loading="lazy" className="size-full object-cover" />
+          ) : e.kind === 'video' ? (
+            <VideoThumb path={e.path} />
+          ) : (
+            <FileIcon className="size-10 text-muted-foreground" />
+          )}
+        </button>
+        {canEdit && (
+          <label className="absolute left-1.5 top-1.5 flex size-7 cursor-pointer items-center justify-center rounded-md bg-black/55 backdrop-blur">
+            <input type="checkbox" className="size-4 accent-[var(--primary)]" checked={checked} onChange={onCheck} aria-label={`Select ${e.name}`} />
+          </label>
+        )}
+        {e.kind === 'video' && <FileVideo className="pointer-events-none absolute bottom-1.5 right-1.5 size-4 text-white drop-shadow" />}
+      </div>
+      <div className="min-w-0 px-0.5">
+        <button onClick={onOpen} className="block w-full truncate text-left text-sm font-medium hover:underline" title={e.name}>
+          {e.name}
+        </button>
+        <p className="truncate text-xs text-muted-foreground">
+          {e.size_mb} MB · {e.modified ? timeAgo(e.modified) : ''}
+        </p>
+      </div>
+      <div className="flex min-h-7 items-center gap-1 px-0.5">
+        <div className="min-w-0 flex-1">
+          <JobCell jobs={jobs} isInput={e.path.startsWith('input/')} onNew={onEdit} />
+        </div>
+        {canEdit && (
+          <Button size="sm" variant="outline" className="h-7 px-2" onClick={onEdit} title="Edit this video">
+            <Scissors />
+          </Button>
+        )}
+        {latest && (
+          <Link to={`/jobs/${latest.id}`} className="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" title="Open job">
+            <Clapperboard className="size-4" />
+          </Link>
+        )}
         <a href={raw(e.path, true)} className="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" title="Download">
           <Download className="size-4" />
         </a>
