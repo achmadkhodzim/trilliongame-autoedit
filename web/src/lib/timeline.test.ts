@@ -74,3 +74,11 @@ test('sameKeep is false for a real difference', () => {
   assert.equal(T.sameKeep([[0, 5]], [[0, 5.5]]), false)
   assert.equal(T.sameKeep([[0, 5]], [[0, 5], [6, 7]]), false)
 })
+
+test('playStep: a frame time just below a keep start counts as inside it (no endless re-seek)', () => {
+  const k: [number, number][] = [[0, 5], [8, 10]]
+  assert.deepEqual(T.playStep(k, 7.9995, false, 12), { inCutMode: false })
+  assert.deepEqual(T.playStep(k, 7.998, false, 12), { inCutMode: false })
+  assert.deepEqual(T.playStep(k, 7.99, false, 12), { seek: 8, inCutMode: false })
+  assert.deepEqual(T.playStep(k, 7.9995, true, 12), { inCutMode: false })
+})

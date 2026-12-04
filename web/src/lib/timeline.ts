@@ -13,6 +13,7 @@ export interface TimelineData {
   words: TLWord[]
   keep: Range[]
   hook: { src: Range; text: string } | null
+  out_offset: number // finished-video time where the take starts (hook + its flash)
   hook_off: boolean
   edits: Edit[]
   preview: { state: 'none' | 'making' | 'ready' | 'failed' | 'no_source'; error: string | null }
@@ -125,9 +126,12 @@ export function toFrame(t: number, fps: number): number {
   return Math.round(t * fps) / fps
 }
 
+/** Playback tolerance (s): a seek to a keep start may report a frame time just below it. */
+export const PLAY_EPS = 0.002
+
 export function playStep(keep: Range[], t: number, inCutMode: boolean, duration: number): { seek?: number; stop?: boolean; inCutMode: boolean } {
-  if (keep.some(([s, e]) => t >= s && t <= e)) return { inCutMode: false }
-  const next = keep.find(([s]) => s > t)
+  if (keep.some(([s, e]) => t >= s - PLAY_EPS && t <= e)) return { inCutMode: false }
+  const next = keep.find(([s]) => s - PLAY_EPS > t)
   if (inCutMode) return t >= duration ? { stop: true, inCutMode: false } : { inCutMode: true }
   if (!next) return { stop: true, inCutMode: false }
   return { seek: next[0], inCutMode: false }

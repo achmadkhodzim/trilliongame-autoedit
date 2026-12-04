@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shutil
@@ -154,8 +155,16 @@ class FixPick(BaseModel):
 
 
 class TimelineSave(BaseModel):
-    keep: list[list[float]]
+    keep: list[list[float]]  # checked by _kept_ranges (a 422 body cannot hold NaN/inf)
     hook_off: bool = False
+
+
+def _kept_ranges(keep: list[list[float]]) -> list[list[float]]:
+    """[start, end] pairs of finite seconds with start < end, else 422."""
+    for r in keep:
+        if len(r) != 2 or not all(math.isfinite(x) for x in r) or not r[0] < r[1]:
+            raise HTTPException(422, "each kept range must be [start, end] with start < end")
+    return keep
 
 
 class ReadyBody(BaseModel):
@@ -379,8 +388,14 @@ def _read_cover(jid: str) -> dict[str, Any] | None:
     return d if isinstance(d, dict) else None
 
 
-def _queue_job(jid: str, from_step: str | None, template: str | None = None) -> None:
-    """Queue a job from `from_step`; a job without a work dir falls back to a full run."""
+def _queue_job(jid: str, from_step: str | None, template: str | None = None,
+               skip_review: bool = False) -> None:
+    """Queue a job from `from_step`; a job without a work dir falls back to a full run.
+
+    `skip_review`: this run rebuilds a cut the user already saw on the timeline, so the cut
+    review is skipped once. Any other run removes a marker a run before it left behind."""
+    if (work_dir() / jid).is_dir():
+        worker.set_skip_review(jid, skip_review)
     f: dict[str, Any] = {"status": "queued", "from_step": from_step, "error": None,
                          "progress": 0}
     if template:
@@ -527,8 +542,8 @@ def remove_fix(jid: str, fid: str) -> dict[str, Any]:
     cur["items"] = items
     _write_json(path, cur)
     if removed.get("by") == "timeline":  # the user already saw this cut: no review
-        _write_json(work_dir() / jid / "skip_review.json", {"by": "timeline"})
-        _queue_job(jid, "hook" if removed.get("kind") == "hook_off" else "edl")
+        _queue_job(jid, "hook" if removed.get("kind") == "hook_off" else "edl",
+                   skip_review=True)
     else:
         _queue_job(jid, "trim")
     worker.wake()
@@ -552,12 +567,32 @@ def _engine(args: list[str]) -> dict[str, Any]:
         raise HTTPException(502, re.sub(r"^\w+(Error|Exception): ", "", msg)[:300]) from e
 
 
-def _timeline_requeue(jid: str, res: dict[str, Any]) -> dict[str, Any]:
+def _snapshot(path: Path) -> tuple[bytes, int] | None:
+    """Bytes and mtime of a file (None when it does not exist), to put it back as it was."""
+    return (path.read_bytes(), path.stat().st_mtime_ns) if path.exists() else None
+
+
+def _put_back(path: Path, snap: tuple[bytes, int] | None) -> None:
+    if snap is None:
+        path.unlink(missing_ok=True)
+        return
+    path.write_bytes(snap[0])
+    os.utime(path, ns=(snap[1], snap[1]))  # an EDL older than fixes.json counts as stale
+
+
+def _timeline_run(jid: str, args: list[str]) -> dict[str, Any]:
+    """Run a timeline engine command that may change fixes.json and queue the rebuild."""
+    fx = work_dir() / jid / "fixes.json"
+    before = _snapshot(fx)
+    res = _engine(args)
     changed = bool(res.get("changed"))
     if changed:
-        _timeline_idle(jid)  # the engine call is slow: a run may have started meanwhile
-        _write_json(work_dir() / jid / "skip_review.json", {"by": "timeline"})
-        _queue_job(jid, "hook" if res.get("hook_changed") else "edl")
+        try:
+            _timeline_idle(jid)  # the engine call is slow: a run may have started meanwhile
+        except HTTPException:
+            _put_back(fx, before)  # nothing gets queued: leave the edit as it was
+            raise
+        _queue_job(jid, "hook" if res.get("hook_changed") else "edl", skip_review=True)
         worker.wake()
     return {"changed": changed, "job": _job_public(db.get_job(jid))}  # type: ignore[arg-type]
 
@@ -590,19 +625,20 @@ def get_preview(jid: str) -> FileResponse:
 
 @app.post("/api/jobs/{jid}/timeline")
 def save_timeline(jid: str, body: TimelineSave) -> dict[str, Any]:
+    keep = _kept_ranges(body.keep)
     _timeline_idle(jid)
     kf = work_dir() / jid / "timeline_target.json"
-    _write_json(kf, {"keep": body.keep})
+    _write_json(kf, {"keep": keep})
     args = ["timeline-save", "--job", jid, "--keep-file", str(kf)]
     if body.hook_off:
         args.append("--hook-off")
-    return _timeline_requeue(jid, _engine(args))
+    return _timeline_run(jid, args)
 
 
 @app.delete("/api/jobs/{jid}/timeline")
 def reset_timeline(jid: str) -> dict[str, Any]:
     _timeline_idle(jid)
-    return _timeline_requeue(jid, _engine(["timeline-reset", "--job", jid]))
+    return _timeline_run(jid, ["timeline-reset", "--job", jid])
 
 
 @app.post("/api/jobs/{jid}/cancel")
@@ -610,6 +646,7 @@ def cancel_job(jid: str) -> dict[str, Any]:
     j = _job_or_404(jid)
     if j["status"] == "queued":
         db.update_job(jid, status="canceled")
+        worker.set_skip_review(jid, False)  # the timeline save it was for will not run
     elif j["status"] == "running":
         worker.kill(jid)
     return _job_public(db.get_job(jid))  # type: ignore[arg-type]
@@ -656,6 +693,7 @@ def set_job_product(jid: str, body: JobProduct) -> dict[str, Any]:
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
         meta.update(product=name, product_id=pid, ref_photo=p.get("ref_photo"))
         meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    worker.set_skip_review(jid, False)
     db.update_job(jid, product_id=pid, product_name=name, status="queued", step=None,
                   error=None, from_step=None, progress=0)
     worker.wake()

@@ -46,6 +46,19 @@ def wake() -> None:
     _wake.set()
 
 
+SKIP_REVIEW = "skip_review.json"  # engine pipeline.SKIP_REVIEW: skip the cut review once
+
+
+def set_skip_review(jid: str, skip: bool) -> None:
+    """Write the one-shot "skip the cut review" marker for the queued run, or remove a stale
+    one (a timeline save whose run never reached the review must not skip a later review)."""
+    p = work_dir() / jid / SKIP_REVIEW
+    if skip:
+        p.write_text(json.dumps({"by": "timeline"}), encoding="utf-8")
+    else:
+        p.unlink(missing_ok=True)
+
+
 def _env() -> dict[str, str]:
     env = os.environ.copy()
     env["PYTHONIOENCODING"] = "utf-8"
@@ -170,6 +183,7 @@ def run_job(job: dict[str, Any]) -> None:
         tail = _stream(jid, proc, log)
     finally:
         _current.update(job=None, proc=None)
+        set_skip_review(jid, False)  # the review consumed it, or this run never reached it
     if jid in _cancel:
         _cancel.discard(jid)
         db.update_job(jid, status="canceled", step=None)

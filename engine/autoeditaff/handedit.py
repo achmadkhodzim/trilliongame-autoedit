@@ -158,6 +158,9 @@ def timeline_data(info: dict, transcript: dict, edl: dict, fixes: dict | None,
              for i, w in enumerate(notefix.timeline(cap, edl))]
     hook = notefix.hook_info(edl, cap)
     has_audio = bool(info.get("has_audio", True))
+    # finished-video time of the first main piece: the hook plus its flash play before it
+    main = [s for s in edl["segments"] if s["role"] != "hook" and s.get("out")]
+    out_offset = float(main[0]["out"][0]) if main else 0.0
     return {
         "duration": float(info["duration"]),
         "fps": float(info["fps"]),
@@ -168,6 +171,7 @@ def timeline_data(info: dict, transcript: dict, edl: dict, fixes: dict | None,
         "words": words,
         "keep": [[round(a, 3), round(b, 3)] for a, b in keep],
         "hook": {"src": hook["src"], "text": hook["text"]} if hook else None,
+        "out_offset": round(out_offset, 3),
         "hook_off": any(i.get("kind") == "hook_off" for i in hand_items(fixes)),
         "edits": hand_items(fixes),
     }

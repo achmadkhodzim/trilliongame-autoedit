@@ -236,7 +236,10 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
   const busy = data.busy || jobActive
   const pending = save.isPending || reset.isPending || removeFix.isPending
   const preview = data.preview
-  const outOffset = data.hook && !hookOff ? data.hook.src[1] - data.hook.src[0] : 0
+  // the POST that starts the preview failed: nothing is being made, offer to try again
+  const postFailed = preview.state === 'none' && makePreview.isError
+  // the hook and its flash play first (out_offset is where the take starts in the video)
+  const outOffset = data.hook && !hookOff ? data.out_offset : 0
   const tOut = toOut(keep, player.time) ?? toOut(keep, player.time + EPS) ?? toOut(keep, player.time - EPS)
   const total = outDuration(keep) + outOffset
   const cw = currentWord(words, player.time)
@@ -269,13 +272,17 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
               />
             ) : (
               <div className="flex size-full flex-col items-center justify-center gap-2 p-3 text-center text-xs text-muted-foreground">
-                {preview.state === 'making' || preview.state === 'none' ? (
+                {preview.state === 'making' || (preview.state === 'none' && !postFailed) ? (
                   <>
                     <Loader2 className="size-5 animate-spin" /> Making a preview of the take…
                   </>
-                ) : preview.state === 'failed' ? (
+                ) : preview.state === 'failed' || postFailed ? (
                   <>
-                    <span className="text-bad">Preview failed{preview.error ? `: ${preview.error}` : ''}</span>
+                    <span className="text-bad">
+                      {postFailed
+                        ? `Could not start the preview: ${(makePreview.error as Error).message}`
+                        : `Preview failed${preview.error ? `: ${preview.error}` : ''}`}
+                    </span>
                     <Button size="xs" variant="outline" disabled={makePreview.isPending} onClick={() => makePreview.mutate()}>
                       Try again
                     </Button>

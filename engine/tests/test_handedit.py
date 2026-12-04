@@ -73,10 +73,18 @@ def test_timeline_data_shape_and_caption_words():
     plan = {"key": wording.key(TR), "fixes": [FIX_OCARIN]}
     d = he.timeline_data(INFO, TR, EDL, None, plan, [-40.0, -12.3], True)
     assert set(d) == {"duration", "fps", "has_audio", "source_missing", "hop", "levels", "words",
-                      "keep", "hook", "hook_off", "edits"}
+                      "keep", "hook", "out_offset", "hook_off", "edits"}
     assert any(w["w"] == "Octarine" for w in d["words"]) and d["levels"] == [-40.0, -12.3]
     assert [w["kept"] for w in d["words"]] == [True, True, False]
     assert d["keep"] == [[0.0, 5.0]] and d["hook"] is None and d["hook_off"] is False
+    assert d["out_offset"] == 0.0
+
+
+def test_timeline_data_out_offset_includes_the_hook_flash():
+    edl = {"segments": [{"role": "hook", "src": [9.0, 9.4], "out": [0.0, 0.4]},
+                        {"role": "main", "src": [0.0, 5.0], "out": [0.52, 5.52]}]}
+    d = he.timeline_data(INFO, TR, edl, None, None, None, True)
+    assert d["out_offset"] == 0.52 and d["keep"] == [[0.0, 5.0]]
 
 
 def test_timeline_data_without_audio_or_source():

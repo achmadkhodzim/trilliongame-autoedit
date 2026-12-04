@@ -99,3 +99,119 @@ def test_run_started_during_engine_call_is_409(env, monkeypatch):
     r = env["client"].post("/api/jobs/j1/timeline", json={"keep": [[0, 1]]})
     assert r.status_code == 409
     assert env["updates"] == [] and not (env["dir"] / "skip_review.json").exists()
+
+
+# ---- skip_review.json never outlives the run it was written for ----
+
+def _marker(env):
+    return env["dir"] / "skip_review.json"
+
+
+def test_an_unrelated_rerun_removes_a_stale_skip_review_marker(env):
+    _marker(env).write_text("{}", encoding="utf-8")
+    r = env["client"].post("/api/jobs/j1/rerun", json={"from_step": "edl"})
+    assert r.status_code == 200 and not _marker(env).exists()
+
+
+def test_a_note_fix_removal_removes_a_stale_skip_review_marker(env):
+    fx = {"notes": [], "items": [{"id": "n1", "kind": "cut", "src": [1, 2]}]}
+    (env["dir"] / "fixes.json").write_text(json.dumps(fx), encoding="utf-8")
+    _marker(env).write_text("{}", encoding="utf-8")
+    env["client"].delete("/api/jobs/j1/fixes/n1")
+    assert not _marker(env).exists() and env["updates"][0]["from_step"] == "trim"
+
+
+def test_canceling_a_queued_timeline_run_removes_the_marker(env):
+    env["engine"] = {"changed": True, "hook_changed": False}
+    env["client"].post("/api/jobs/j1/timeline", json={"keep": [[0, 1]]})
+    assert _marker(env).exists()
+    env["job"]["status"] = "queued"
+    env["client"].post("/api/jobs/j1/cancel")
+    assert not _marker(env).exists()
+
+
+@pytest.mark.parametrize("outcome", ["failed", "canceled", "done"])
+def test_the_worker_removes_the_marker_when_a_run_ends(env, monkeypatch, outcome):
+    from app import notify
+    from app import templates as tpl
+
+    class Proc:
+        returncode = 1 if outcome == "failed" else 0
+
+    monkeypatch.setattr(tpl, "write_job_template", lambda d, t: (d / "t.yaml", None))
+    monkeypatch.setattr(worker, "_patch_job_json", lambda *a: None)
+    monkeypatch.setattr(worker, "_popen", lambda args, out: Proc())
+    monkeypatch.setattr(worker, "_stream", lambda jid, proc, log: ["boom"])
+    monkeypatch.setattr(notify, "job_finished", lambda j: None)
+    if outcome == "canceled":
+        worker._cancel.add("j1")
+    _marker(env).write_text("{}", encoding="utf-8")
+    worker.run_job({"id": "j1", "template": "default", "from_step": "edl"})
+    assert not _marker(env).exists()
+    assert env["updates"][-1].get("status") == outcome
+
+
+# ---- a run that starts during the engine call: fixes.json is put back ----
+
+def test_409_after_the_engine_call_puts_fixes_back(env, monkeypatch):
+    fx = env["dir"] / "fixes.json"
+    fx.write_text('{"items": []}', encoding="utf-8")
+    before = fx.stat().st_mtime_ns
+
+    def run(args, timeout=0):
+        fx.write_text('{"items": [{"id": "t", "by": "timeline"}]}', encoding="utf-8")
+        return {"changed": True, "hook_changed": False}
+
+    monkeypatch.setattr(worker, "run_engine_sync", run)
+    seq = iter([{"id": "j1", "status": "done"}, {"id": "j1", "status": "queued"}])
+    monkeypatch.setattr(db, "get_job", lambda jid: next(seq))
+    r = env["client"].post("/api/jobs/j1/timeline", json={"keep": [[0, 1]]})
+    assert r.status_code == 409 and env["updates"] == []
+    assert fx.read_text(encoding="utf-8") == '{"items": []}'
+    assert fx.stat().st_mtime_ns == before
+
+
+def test_409_after_the_engine_call_removes_a_fixes_file_it_created(env, monkeypatch):
+    fx = env["dir"] / "fixes.json"
+
+    def run(args, timeout=0):
+        fx.write_text('{"items": []}', encoding="utf-8")
+        return {"changed": True, "hook_changed": True}
+
+    monkeypatch.setattr(worker, "run_engine_sync", run)
+    seq = iter([{"id": "j1", "status": "done"}, {"id": "j1", "status": "running"}])
+    monkeypatch.setattr(db, "get_job", lambda jid: next(seq))
+    r = env["client"].delete("/api/jobs/j1/timeline")
+    assert r.status_code == 409 and not fx.exists() and not _marker(env).exists()
+
+
+# ---- the kept ranges are validated ----
+
+@pytest.mark.parametrize("body", [
+    '{"keep": [[0, 1, 2]]}', '{"keep": [[1]]}', '{"keep": [[2, 1]]}', '{"keep": [[1, 1]]}',
+    '{"keep": [[0, NaN]]}', '{"keep": [[0, Infinity]]}', '{"keep": [["a", 1]]}',
+])
+def test_bad_kept_ranges_are_422(env, body):
+    r = env["client"].post("/api/jobs/j1/timeline", content=body,
+                           headers={"content-type": "application/json"})
+    assert r.status_code == 422 and env["calls"] == []
+
+
+# ---- a note fix only trims a timeline hand edit ----
+
+def test_a_note_cut_keeps_the_rest_of_a_timeline_put_back(env):
+    fx = {"notes": [], "items": [{"id": "tr", "kind": "restore", "src": [10.0, 13.0],
+                                  "text": "", "new_text": None, "label": "x",
+                                  "by": "timeline"}]}
+    (env["dir"] / "fixes.json").write_text(json.dumps(fx), encoding="utf-8")
+    prop = {"note": "cut that", "fixes": [{"id": "n1", "kind": "cut", "src": [11.0, 11.5],
+                                           "text": "eh", "new_text": None, "label": "Cut"}]}
+    (env["dir"] / "note_fixes.json").write_text(json.dumps(prop), encoding="utf-8")
+    _marker(env).write_text("{}", encoding="utf-8")
+    r = env["client"].post("/api/jobs/j1/fixes/apply", json={"ids": ["n1"]})
+    assert r.status_code == 200
+    items = json.loads((env["dir"] / "fixes.json").read_text(encoding="utf-8"))["items"]
+    assert [(i["kind"], i["src"], i.get("by")) for i in items] == [
+        ("restore", [10.0, 11.0], "timeline"), ("restore", [11.5, 13.0], "timeline"),
+        ("cut", [11.0, 11.5], None)]
+    assert not _marker(env).exists() and env["updates"][0]["from_step"] == "trim"
