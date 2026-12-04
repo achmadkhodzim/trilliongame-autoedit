@@ -702,7 +702,8 @@ def patch_product(pid: str, body: ProductPatch) -> dict[str, Any]:
 
 @app.post("/api/products/{pid}/suggest-title")
 def suggest_title(pid: str) -> dict[str, Any]:
-    """Short cover title suggestion (LLM split + rules). Not saved; the page fills the field."""
+    """Cover title options (the LLM writes them from what the product is; checked to fit
+    the cover frame in 2 lines). Not saved; the page fills the field."""
     if not prod.get(pid):
         raise HTTPException(404, "product not found")
     try:

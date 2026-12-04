@@ -31,7 +31,8 @@ def _incomplete() -> list[dict[str, Any]]:
     out = []
     for p in prod.list_products():
         photo = p.get("ref_photo") and Path(p["ref_photo"]).exists()
-        if not p.get("name") or not photo:
+        # the Shopee title too: the cover title suggestion reads the product type from it
+        if not p.get("name") or not photo or (p.get("shop_id") and not p.get("title")):
             out.append(p)
     return out
 

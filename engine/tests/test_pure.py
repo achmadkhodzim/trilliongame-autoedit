@@ -286,3 +286,19 @@ def test_fill_from_page_rejects_bad_ids(monkeypatch, tmp_path):
         catalog.fill_from_page("../x", None, "t", None, {})
     with pytest.raises(ValueError):
         catalog.fill_from_page("123456", "1/2", "t", None, {})
+
+
+def test_relinking_keeps_what_the_product_page_gave(monkeypatch, tmp_path):
+    from autoeditaff import catalog, shopee
+    monkeypatch.setenv("MEDIA_ROOT", str(tmp_path))
+    photo = tmp_path / "p.jpg"
+    photo.write_bytes(b"x")
+    catalog.save({"id": "28240256107", "shop_id": "62579622", "name": "L'Oreal Lip",
+                  "title": "L'Oreal Paris Infallible Lip Cream", "ref_photo": str(photo),
+                  "cover_title": "L'OREAL LIP CREAM", "filled_from": "page"})
+    monkeypatch.setattr(shopee, "fetch_product", lambda *a, **k: {
+        "item_id": "28240256107", "shop_id": None, "name": None, "title": None, "url": "u",
+        "ref_photo": None, "note": "link has no image_ids; pass --ref"})
+    e = catalog.add_from_link("https://s.shopee.co.id/8VB0yFSaMC", {})
+    assert e["title"] == "L'Oreal Paris Infallible Lip Cream" and e["shop_id"] == "62579622"
+    assert e["incomplete"] is False and not e["note"] and e["name"] == "L'Oreal Lip"

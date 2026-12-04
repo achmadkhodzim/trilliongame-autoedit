@@ -51,7 +51,12 @@ def add_from_link(url: str, llm_cfg: dict[str, Any], name: str | None = None,
             entry["name"] = prev["name"]
         if prev.get("ref_photo") and not ref and Path(prev["ref_photo"]).exists():
             entry["ref_photo"] = prev["ref_photo"]
+        for k in ("title", "shop_id", "filled_from"):  # read from the product page earlier
+            if prev.get(k) and not entry.get(k):
+                entry[k] = prev[k]
     entry["incomplete"] = not entry.get("name") or not entry.get("ref_photo")
+    if not entry["incomplete"] and entry.get("note", "").startswith("link has no image_ids"):
+        entry["note"] = None
     if entry["incomplete"] and not info.get("slug_name"):
         entry["note"] = ("This kind of link has no product name or photo in it. Add a name "
                          "and a photo here (or paste the long link from the product page).")
@@ -99,7 +104,8 @@ def fill_from_page(item_id: str, shop_id: str | None, title: str | None,
     if not entry.get("url") and entry.get("shop_id"):
         entry["url"] = f"https://shopee.co.id/product/{entry['shop_id']}/{item_id}"
     title = re.sub(r"\s+", " ", title or "").strip()[:300] or None
-    if title and not entry.get("title"):
+    new_title = bool(title and not entry.get("title"))
+    if new_title:
         entry["title"] = title
     if title and not entry.get("name"):
         entry["name"] = shopee.short_name(llm_cfg, title)
@@ -118,7 +124,9 @@ def fill_from_page(item_id: str, shop_id: str | None, title: str | None,
     entry["incomplete"] = not entry.get("name") or not entry.get("ref_photo")
     entry["note"] = "; ".join(notes) or (None if not entry["incomplete"] else entry.get("note"))
     entry["filled_from"] = "page"
-    if not entry.get("cover_title") and entry.get("name"):
+    # a suggestion made without the Shopee title is redone now that the type is known
+    resuggest = new_title and entry.get("cover_title_source") == "suggested"
+    if (not entry.get("cover_title") or resuggest) and entry.get("name"):
         from . import titles
 
         sug = titles.suggest(entry["name"], entry.get("title") or "", llm_cfg)

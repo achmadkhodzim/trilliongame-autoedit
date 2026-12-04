@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Progress } from '@/components/ui/progress'
 import { api, upload, type Product, type ProductImport, type ShopeeHelper } from '@/lib/api'
+import { COMFORT_PX, coverFitPx } from '@/lib/coverFit'
 import { cn } from '@/lib/utils'
 
 /** Every http(s) link in pasted text, in order, without duplicates. */
@@ -166,6 +167,24 @@ export default function Products() {
   )
 }
 
+/** Other suggested cover titles; clicking one puts it in the field (still needs Save). */
+function TitleOptions({ options, value, onPick }: { options: string[]; value: string; onPick: (t: string) => void }) {
+  if (options.length < 2) return null
+  return (
+    <div className="flex flex-wrap gap-1">
+      {options.map((o) => (
+        <button
+          key={o}
+          className={cn('rounded-md border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground', o === value.trim() && 'border-primary text-foreground')}
+          onClick={() => onPick(o)}
+        >
+          {o}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 /** Status of the Chrome extension that fills names and photos from Shopee pages. */
 function ChromeHelper({ incomplete }: { incomplete: number }) {
   const qc = useQueryClient()
@@ -245,15 +264,18 @@ function useProduct(p: Product) {
     },
     onError: (e) => toast.error((e as Error).message),
   })
+  const [options, setOptions] = useState<string[]>([])
   const suggest = useMutation({
-    mutationFn: () => api.post<{ title: string; source: 'llm' | 'rules' }>(`/api/products/${p.id}/suggest-title`),
+    mutationFn: () => api.post<{ title: string; source: 'llm' | 'rules'; options?: string[] }>(`/api/products/${p.id}/suggest-title`),
     onSuccess: (r) => {
       setCoverTitle(r.title)
-      toast.success(`Suggested “${r.title}”. Save to use it.`)
+      setOptions(r.options || [])
+      toast.success(`Suggested “${r.title}”. Pick another below or Save to use it.`)
     },
     onError: (e) => toast.error((e as Error).message),
   })
-  const len = coverTitle.trim().length
+  const fitPx = coverFitPx(coverTitle.trim() || p.name || '')
+  const fit = fitPx === null ? 'long' : fitPx >= COMFORT_PX ? 'big' : 'small'
   const rerender = useMutation({
     mutationFn: () => api.post<{ queued: number }>(`/api/products/${p.id}/rerender-covers`),
     onSuccess: (r) => toast.success(`${r.queued} videos queued`),
@@ -272,11 +294,11 @@ function useProduct(p: Product) {
       toast.error((e as Error).message)
     }
   }
-  return { edit, setEdit, name, setName, ver, fileRef, save, coverTitle, setCoverTitle, saveCover, suggest, len, rerender, del, onPhoto }
+  return { edit, setEdit, name, setName, ver, fileRef, save, coverTitle, setCoverTitle, saveCover, suggest, options, fit, rerender, del, onPhoto }
 }
 
 function ProductCard({ p }: { p: Product }) {
-  const { edit, setEdit, name, setName, ver, fileRef, save, coverTitle, setCoverTitle, saveCover, suggest, len, rerender, del, onPhoto } = useProduct(p)
+  const { edit, setEdit, name, setName, ver, fileRef, save, coverTitle, setCoverTitle, saveCover, suggest, options, fit, rerender, del, onPhoto } = useProduct(p)
   return (
     <div className="overflow-hidden rounded-xl border bg-card">
       <div className="relative">
@@ -307,7 +329,7 @@ function ProductCard({ p }: { p: Product }) {
         <div className="grid gap-1.5">
           <label className="flex justify-between text-[11px] text-muted-foreground">
             Cover title
-            <span className={cn('tabular-nums', len > 22 && 'text-amber-300')}>{len}/22</span>
+            <span className={cn(fit === 'long' && 'text-amber-300')}>{fit === 'long' ? 'Too long for 2 lines' : fit === 'small' ? '2 lines, smaller text' : 'Fits in 2 lines'}</span>
           </label>
           <Input
             value={coverTitle}
@@ -317,7 +339,8 @@ function ProductCard({ p }: { p: Product }) {
             className="h-8"
             aria-label="Cover title"
           />
-          {len > 22 && <p className="text-[11px] text-amber-300">Long titles shrink on the cover. Try brand + product name.</p>}
+          {fit === 'long' && <p className="text-[11px] text-amber-300">It won't fit the cover frame in 2 lines. Shorten it, e.g. brand + product type.</p>}
+          <TitleOptions options={options} value={coverTitle} onPick={setCoverTitle} />
           <div className="flex gap-1">
             <Button
               size="sm"
@@ -366,7 +389,7 @@ function ProductCard({ p }: { p: Product }) {
 }
 
 function ProductRow({ p }: { p: Product }) {
-  const { edit, setEdit, name, setName, ver, fileRef, save, coverTitle, setCoverTitle, saveCover, suggest, len, rerender, del, onPhoto } = useProduct(p)
+  const { edit, setEdit, name, setName, ver, fileRef, save, coverTitle, setCoverTitle, saveCover, suggest, options, fit, rerender, del, onPhoto } = useProduct(p)
   return (
     <li className="grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 lg:grid-cols-[48px_minmax(0,1fr)_minmax(0,320px)_auto]">
       <button onClick={() => fileRef.current?.click()} title="Replace photo" className="relative overflow-hidden rounded-md ring-primary hover:ring-2">
@@ -390,7 +413,7 @@ function ProductRow({ p }: { p: Product }) {
       </div>
       <div className="col-span-3 row-start-2 flex items-center gap-1 lg:col-span-1 lg:row-start-1 lg:col-start-3">
         <Input value={coverTitle} onChange={(e) => setCoverTitle(e.target.value)} placeholder={p.name || 'Cover title'} maxLength={60} className="h-8" aria-label="Cover title" title="Cover title" />
-        <span className={cn('w-10 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground', len > 22 && 'text-amber-300')}>{len}/22</span>
+        <span className={cn('w-14 shrink-0 text-right text-[11px] text-muted-foreground', fit === 'long' && 'text-amber-300')} title="Fits the cover frame in 2 lines?">{fit === 'long' ? 'Too long' : fit === 'small' ? 'Smaller' : 'Fits'}</span>
         <Button size="icon" variant="ghost" className="size-8 shrink-0" title="Suggest a short title" disabled={suggest.isPending} onClick={() => suggest.mutate()}>
           {suggest.isPending ? <Loader2 className="animate-spin" /> : <Sparkles />}
         </Button>
@@ -398,6 +421,11 @@ function ProductRow({ p }: { p: Product }) {
           Save
         </Button>
       </div>
+      {options.length > 1 && (
+        <div className="col-span-3 lg:col-span-2 lg:col-start-3">
+          <TitleOptions options={options} value={coverTitle} onPick={setCoverTitle} />
+        </div>
+      )}
       <div className="col-start-3 row-start-1 flex items-center gap-0.5 lg:col-start-4">
         <Button size="icon" variant="ghost" className="size-8" title="Re-render covers of this product's videos" disabled={rerender.isPending} onClick={() => rerender.mutate()}>
           <RotateCcw />

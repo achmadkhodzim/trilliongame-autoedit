@@ -75,8 +75,8 @@ def test_rule_title_trims_type_and_filler():
         titles.rule_title("HEURA Way Back Home Extrait de Parfum", HEURA_WBH)
         == "HEURA WAY BACK HOME"
     )
-    assert titles.rule_title(RAK, RAK) == "RAK PIRING STAINLESS 2"
-    assert len(titles.rule_title(TUMBLER, TUMBLER)) <= titles.MAX_CHARS
+    assert titles.rule_title(RAK, RAK) == "RAK PIRING STAINLESS 2 SUSUN"
+    assert titles.fit_px(titles.rule_title(TUMBLER, TUMBLER)) >= titles.COMFORT_PX
 
 
 def test_suggest_falls_back_to_rules_when_llm_fails(monkeypatch):
@@ -87,7 +87,7 @@ def test_suggest_falls_back_to_rules_when_llm_fails(monkeypatch):
     r = titles.suggest(
         "HEURA Her Extrait de Parfum", "HEURA Her Extrait de Parfum Aroma Fresh", {"model": "x"}
     )
-    assert r == {"title": "HEURA HER", "source": "rules", "parts": None}
+    assert r == {"title": "HEURA HER", "source": "rules", "parts": None, "options": ["HEURA HER"]}
 
 
 def test_suggest_uses_llm_parts(monkeypatch):
@@ -121,7 +121,7 @@ def test_compose_drops_type_words_from_the_name():
         "key_spec": "16oz",
     }
     src = ["Corkcicle Classic Tumbler 16oz Stainless Steel Original"]
-    assert titles.compose(parts, src) == "CORKCICLE CLASSIC"
+    assert titles.compose(parts, src) == "CORKCICLE CLASSIC TUMBLER"  # says what it is
 
 
 def test_compose_without_brand_ignores_material_as_name():
@@ -132,3 +132,90 @@ def test_compose_without_brand_ignores_material_as_name():
         "key_spec": "1 Liter",
     }
     assert titles.compose(parts, [TUMBLER]) == "TUMBLER 1L"
+
+
+LOREAL = ("[BARU] L'Oreal Paris Infallible Laque Resistance - Lip Cream Glossy Pigmented Nyaman "
+          "Lipstik Transferproof Longlasting hingga 16 Jam")
+
+
+def test_compose_names_the_product_type_not_just_the_brand():
+    parts = {"brand": "L'Oreal Paris", "product_name": "Infallible Laque Resistance",
+             "product_type": "Lip Cream", "key_spec": "hingga 16 Jam"}
+    # the full name + type only fits at 46px: the bold one wins
+    assert titles.compose(parts, [LOREAL]) == "L'OREAL PARIS LIP CREAM"
+    parts = {"brand": "Wardah", "product_name": "Colorfit", "product_type": "Lip Mousse",
+             "key_spec": ""}
+    src = ["Wardah Colorfit Velvet Matte Lip Mousse Lipstik"]
+    assert titles.compose(parts, src) == "WARDAH COLORFIT LIP MOUSSE"
+
+
+def test_compose_never_returns_the_brand_alone():
+    parts = {"brand": "L'Oreal Paris", "product_name": "", "product_type": "", "key_spec": ""}
+    assert titles.compose(parts, [LOREAL]) is None
+
+
+def test_compose_takes_the_titles_spelling_of_a_corrected_word():
+    parts = {"brand": "L'Oreal Paris", "product_name": "Infallible Laque Resistance",
+             "product_type": "Lipstick", "key_spec": ""}
+    assert titles.compose(parts, [LOREAL]) == "L'OREAL PARIS LIPSTIK"
+    parts = {"brand": "Foo", "product_name": "", "product_type": "Lipgloss", "key_spec": ""}
+    assert titles.compose(parts, [LOREAL]) is None  # not close to any title word
+
+
+def test_compose_uses_the_short_type_when_the_type_is_long():
+    src = ["L'Oreal Paris Glycolic Bright 8% ANTI-DARK SPOT BRIGHTENING SERUM"]
+    parts = {"brand": "L'Oreal Paris", "product_name": "Glycolic Bright 8%",
+             "product_type": "Brightening Serum", "short_type": "Serum", "key_spec": "8%"}
+    assert titles.compose(parts, src) == "L'OREAL PARIS GLYCOLIC SERUM"
+    src = ["Imboost Bone Effervescent Suplemen Tulang dan Gigi Rasa Jeruk @8 Tablet"]
+    parts = {"brand": "Imboost", "product_name": "Bone Effervescent",
+             "product_type": "Suplemen Tulang dan Gigi", "short_type": "Suplemen",
+             "key_spec": "@8 Tablet"}
+    assert titles.compose(parts, src) == "IMBOOST BONE SUPLEMEN"
+
+
+def test_compose_reads_curly_apostrophes_and_accents():
+    src = ["L’Oréal Paris Infallible Matte Resistance Liquid Lipstick for 16H"]
+    parts = {"brand": "L’Oréal Paris", "product_name": "Infallible Matte Resistance",
+             "product_type": "Liquid Lipstick", "short_type": "Lipstick", "key_spec": "16H"}
+    assert titles.compose(parts, src) == "L'OREAL PARIS LIQUID LIPSTICK"
+
+
+def test_compose_skips_a_single_piece_spec():
+    parts = {"brand": "Rider", "product_name": "Vest", "product_type": "Singlet",
+             "short_type": "Singlet", "key_spec": "isi 1 Pc"}
+    src = ["Rider Vest - Singlet Pria R224BWH Warna Hitam isi 1 Pc"]
+    assert titles.compose(parts, src) == "RIDER VEST SINGLET"
+
+
+def test_cover_fit_follows_the_frame_not_a_character_count():
+    assert titles.fit_px("HEURA HER") == titles.TITLE_MAX_PX
+    assert titles.cover_lines("HEURA HER", 98) == ["HEURA", "HER"]  # brand on its own line
+    long = "L'OREAL PARIS INFALLIBLE LAQUE RESISTANCE LIP CREAM"
+    assert titles.TITLE_MIN_PX <= titles.fit_px(long) < titles.COMFORT_PX
+    assert titles.fit_px(long + " TRANSFERPROOF LONGLASTING HINGGA 16 JAM") is None
+
+
+RIDER = "Rider Vest - Singlet Pria R224BWH Warna Hitam isi 1 Pc"
+
+
+def test_check_pitch_keeps_the_brand_and_the_listings_facts():
+    assert titles.check_pitch("Rider singlet cowok viral", "Rider", [RIDER]) == (
+        "RIDER SINGLET COWOK VIRAL", titles.fit_px("RIDER SINGLET COWOK VIRAL"))
+    assert titles.check_pitch("Singlet cowok viral", "Rider", [RIDER]) is None  # no brand
+    assert titles.check_pitch("Rider singlet terbaik no.1", "Rider", [RIDER]) is None  # claim
+    assert titles.check_pitch("Rider 🔥", "Rider", [RIDER]) is None  # one word left
+    long = "Rider singlet cowok hitam paling nyaman buat sehari hari"
+    assert titles.check_pitch(long, "Rider", [RIDER]) is None
+
+
+def test_suggest_writes_catchy_options_from_the_parts(monkeypatch):
+    answers = iter([
+        {"brand": "Rider", "product_name": "Vest", "product_type": "Singlet",
+         "short_type": "Singlet", "key_spec": "isi 1 Pc"},
+        {"titles": ["Singlet cowok viral", "Rider singlet cowok viral", "Rider vest hitam"]},
+    ])
+    monkeypatch.setattr(titles.llm, "chat_json", lambda *a, **k: next(answers))
+    r = titles.suggest("Rider Vest Singlet", RIDER, {"model": "x"})
+    assert r["title"] == "RIDER SINGLET COWOK VIRAL" and r["source"] == "llm"
+    assert r["options"] == ["RIDER SINGLET COWOK VIRAL", "RIDER VEST HITAM", "RIDER VEST SINGLET"]
