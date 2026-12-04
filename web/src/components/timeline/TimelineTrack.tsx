@@ -1,0 +1,351 @@
+import { ZoomIn, ZoomOut } from 'lucide-react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { Slider } from '@/components/ui/slider'
+import { dragEdge, pauseEdges, snap, toFrame, toOut, type Range, type TimelineData, type TLWord } from '@/lib/timeline'
+import { cn } from '@/lib/utils'
+import { fmtT, inKeep } from './fmt'
+
+const MAX_PPS = 400 // px per source second at full zoom (a frame is ~13 px at 30 fps)
+const START_PPS = 100
+const SNAP_PX = 8
+const LABEL_PX = 72
+const STEPS = [0.5, 1, 2, 5, 10, 15, 30, 60, 120]
+
+export type Sel = { a: number; b: number } | null
+
+interface Props {
+  data: TimelineData
+  keep: Range[]
+  words: TLWord[] // kept state from `keep`
+  time: number
+  playing: boolean
+  sel: Sel
+  editable: boolean
+  outOffset: number // the hook plays first: finished-video time starts after it
+  hookSrc: Range | null
+  onSeek: (t: number) => void
+  onSelect: (sel: Sel) => void
+  onEdit: (keep: Range[]) => void
+}
+
+/** Lanes on the source take's time axis: finished-video time labels, clips (kept solid, cut
+ * faded, kept edges draggable), loudness, words (click / shift-click / drag to select) and the
+ * playhead. Horizontally zoomable and scrollable. */
+export function TimelineTrack({ data, keep, words, time, playing, sel, editable, outOffset, hookSrc, onSeek, onSelect, onEdit }: Props) {
+  const { duration, fps } = data
+  const scroller = useRef<HTMLDivElement>(null)
+  const inner = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth))
+    ro.observe(el)
+    setWidth(el.clientWidth)
+    return () => ro.disconnect()
+  }, [])
+  const fit = width > 0 ? width / duration : 1
+  const maxPps = Math.max(MAX_PPS, fit)
+  // zoom slider 0..100, logarithmic between "whole take fits" and MAX_PPS
+  const [zoom, setZoom] = useState<number | null>(null)
+  const zoomFor = (pps: number) => (maxPps > fit ? (100 * Math.log(pps / fit)) / Math.log(maxPps / fit) : 0)
+  const z = zoom ?? Math.min(100, Math.max(0, zoomFor(START_PPS)))
+  const pps = width > 0 ? fit * (maxPps / fit) ** (z / 100) : START_PPS
+  const W = Math.max(1, duration * pps)
+
+  // keep the view's centre in place when zooming
+  const centre = useRef<number | null>(null)
+  const setZoomKeepCentre = (v: number) => {
+    const el = scroller.current
+    if (el) centre.current = (el.scrollLeft + el.clientWidth / 2) / pps
+    setZoom(v)
+  }
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (!el || centre.current == null) return
+    el.scrollLeft = centre.current * pps - el.clientWidth / 2
+    centre.current = null
+  }, [pps])
+
+  // follow the playhead while playing
+  useEffect(() => {
+    const el = scroller.current
+    if (!el || !playing) return
+    const x = time * pps
+    if (x < el.scrollLeft || x > el.scrollLeft + el.clientWidth - 24) el.scrollLeft = x - 24
+  }, [time, playing, pps])
+
+  const tAt = (clientX: number) => {
+    const r = inner.current?.getBoundingClientRect()
+    return r ? Math.min(Math.max((clientX - r.left) / pps, 0), duration) : 0
+  }
+
+  // ---- edge drag ----
+  const [draft, setDraft] = useState<{ keep: Range[]; t: number } | null>(null)
+  const drag = useRef<{ piece: number; side: 'start' | 'end'; base: Range[] } | null>(null)
+  const targets = useMemo(
+    () => [...words.flatMap((w) => [w.s, w.e]), ...pauseEdges(data.levels, data.hop)],
+    [words, data.levels, data.hop],
+  )
+  const shown = draft?.keep ?? keep
+  const edgeDown = (e: PointerEvent, piece: number, side: 'start' | 'end') => {
+    if (!editable || e.button !== 0) return
+    e.stopPropagation()
+    e.preventDefault()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    drag.current = { piece, side, base: keep }
+  }
+  const edgeMove = (e: PointerEvent) => {
+    const d = drag.current
+    if (!d) return
+    let t = tAt(e.clientX)
+    if (!e.altKey) t = snap(t, targets, SNAP_PX / pps)
+    t = Math.min(Math.max(toFrame(t, fps), 0), duration)
+    setDraft({ keep: dragEdge(d.base, d.piece, d.side, t, duration), t })
+    onSeek(d.side === 'start' ? t : Math.max(0, t - 1 / fps)) // show the first / last kept frame
+  }
+  const edgeUp = () => {
+    if (!drag.current) return
+    drag.current = null
+    if (draft) onEdit(draft.keep)
+    setDraft(null)
+  }
+  const edgeCancel = () => {
+    drag.current = null
+    setDraft(null)
+  }
+
+  // ---- seeking by click / scrub on the axis, clips and level lanes ----
+  const scrubbing = useRef(false)
+  const scrubDown = (e: PointerEvent) => {
+    if (e.button !== 0) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    scrubbing.current = true
+    onSeek(tAt(e.clientX))
+  }
+  const scrubMove = (e: PointerEvent) => {
+    if (scrubbing.current) onSeek(tAt(e.clientX))
+  }
+  const scrubUp = () => {
+    scrubbing.current = false
+  }
+
+  // ---- word selection ----
+  const anchor = useRef<number | null>(null)
+  const selecting = useRef(false)
+  const wordAt = (t: number, tolSec: number): number | null => {
+    let best: number | null = null
+    let bd = Infinity
+    for (const w of words) {
+      const d = t < w.s ? w.s - t : t > w.e ? t - w.e : 0
+      if (d < bd) {
+        bd = d
+        best = w.i
+      }
+      if (w.s > t + tolSec) break
+    }
+    return bd <= tolSec ? best : null
+  }
+  const idx = (i: number) => words.findIndex((w) => w.i === i)
+  const wordDown = (e: PointerEvent) => {
+    if (e.button !== 0) return
+    const t = tAt(e.clientX)
+    const i = wordAt(t, 4 / pps)
+    if (i == null || !editable) {
+      onSelect(null)
+      onSeek(t)
+      return
+    }
+    const k = idx(i)
+    e.currentTarget.setPointerCapture(e.pointerId)
+    selecting.current = true
+    if (e.shiftKey && anchor.current != null) {
+      onSelect({ a: Math.min(anchor.current, k), b: Math.max(anchor.current, k) })
+    } else {
+      anchor.current = k
+      onSelect({ a: k, b: k })
+      onSeek(words[k].s)
+    }
+  }
+  const wordMove = (e: PointerEvent) => {
+    if (!selecting.current || anchor.current == null) return
+    const i = wordAt(tAt(e.clientX), Infinity)
+    if (i == null) return
+    const k = idx(i)
+    onSelect({ a: Math.min(anchor.current, k), b: Math.max(anchor.current, k) })
+  }
+  const wordUp = () => {
+    selecting.current = false
+  }
+
+  // ---- lanes ----
+  const cuts = useMemo(() => {
+    const out: Range[] = []
+    let at = 0
+    for (const [s, e] of shown) {
+      if (s > at) out.push([at, s])
+      at = e
+    }
+    if (at < duration) out.push([at, duration])
+    return out
+  }, [shown, duration])
+
+  const axis = useMemo(() => {
+    const step = STEPS.find((s) => s * pps >= LABEL_PX) ?? 300
+    const dec = step < 1 ? 1 : 0
+    const ticks: { x: number; label: string }[] = []
+    let o = 0
+    for (const [s, e] of shown) {
+      for (let k = Math.ceil((o + outOffset) / step) * step; k <= o + outOffset + (e - s) + 1e-9; k += step) {
+        ticks.push({ x: (s + k - o - outOffset) * pps, label: fmtT(k, dec) })
+      }
+      o += e - s
+    }
+    return ticks
+  }, [shown, pps, outOffset])
+
+  const levelPath = useMemo(() => {
+    const L = data.levels
+    if (!L.length) return ''
+    const y = (db: number) => (1 - Math.min(Math.max((db + 60) / 60, 0), 1)).toFixed(3)
+    let p = 'M0 1'
+    for (let k = 0; k < L.length; k++) p += `L${(k * data.hop).toFixed(3)} ${y(L[k])}H${((k + 1) * data.hop).toFixed(3)}`
+    return `${p}L${(L.length * data.hop).toFixed(3)} 1Z`
+  }, [data.levels, data.hop])
+
+  const wordEls = useMemo(
+    () =>
+      words.map((w, k) => {
+        const selected = !!sel && k >= sel.a && k <= sel.b
+        return (
+          <span
+            key={w.i}
+            title={`${w.w} (take ${fmtT(w.s)})${w.kept ? '' : ' · cut'}`}
+            style={{ left: w.s * pps, width: Math.max((w.e - w.s) * pps, 3) }}
+            className={cn(
+              'absolute top-1 bottom-1 overflow-hidden rounded-sm px-0.5 text-xs leading-5 whitespace-nowrap',
+              w.kept ? 'bg-secondary/70 text-foreground' : 'text-muted-foreground/70 line-through',
+              selected && 'bg-primary/30 ring-1 ring-primary',
+            )}
+          >
+            {w.w}
+          </span>
+        )
+      }),
+    [words, sel, pps],
+  )
+
+  const x = (t: number) => t * pps
+  const inCut = !inKeep(keep, time)
+  const lane = 'relative border-b border-border/60'
+  return (
+    <div className="grid gap-2">
+      <div className="flex items-center gap-2 text-muted-foreground">
+        <button type="button" aria-label="Zoom out" onClick={() => setZoomKeepCentre(Math.max(0, z - 10))} className="rounded p-1 hover:bg-accent">
+          <ZoomOut className="size-4" />
+        </button>
+        <Slider value={[z]} min={0} max={100} step={1} onValueChange={(v) => setZoomKeepCentre(v[0])} className="max-w-56" aria-label="Zoom" />
+        <button type="button" aria-label="Zoom in" onClick={() => setZoomKeepCentre(Math.min(100, z + 10))} className="rounded p-1 hover:bg-accent">
+          <ZoomIn className="size-4" />
+        </button>
+        <span className="ml-auto flex items-center gap-3 text-xs">
+          <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-4 rounded-sm bg-primary" /> kept</span>
+          <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-4 rounded-sm bg-muted-foreground/25" /> cut</span>
+        </span>
+      </div>
+      <div ref={scroller} className="overflow-x-auto overflow-y-hidden rounded-md border bg-muted/20 select-none">
+        <div ref={inner} className="relative" style={{ width: W }}>
+          {/* axis: finished-video time */}
+          <div className={cn(lane, 'h-6 cursor-pointer touch-none')} onPointerDown={scrubDown} onPointerMove={scrubMove} onPointerUp={scrubUp} onPointerCancel={scrubUp}>
+            {hookSrc && (
+              <div
+                title="This part also plays first, as the hook"
+                className="absolute top-0 h-1 rounded-b bg-amber-400/80"
+                style={{ left: x(hookSrc[0]), width: x(hookSrc[1] - hookSrc[0]) }}
+              />
+            )}
+            {axis.map((tk) => (
+              <span key={tk.x} className="absolute top-0 h-full border-l border-border pl-1 text-[10px] leading-6 text-muted-foreground tabular-nums" style={{ left: tk.x }}>
+                {tk.label}
+              </span>
+            ))}
+          </div>
+          {/* clips */}
+          <div className={cn(lane, 'h-9 cursor-pointer touch-none')} onPointerDown={scrubDown} onPointerMove={scrubMove} onPointerUp={scrubUp} onPointerCancel={scrubUp}>
+            {cuts.map(([s, e]) => (
+              <div
+                key={`c${s}`}
+                className="absolute top-1.5 bottom-1.5 rounded-sm bg-muted-foreground/20 bg-[repeating-linear-gradient(135deg,transparent_0_4px,rgb(0_0_0/0.18)_4px_8px)]"
+                style={{ left: x(s), width: x(e - s) }}
+              />
+            ))}
+            {shown.map(([s, e], piece) => (
+              <div key={`k${s}`} className="absolute top-1 bottom-1 rounded-sm bg-primary/85" style={{ left: x(s), width: Math.max(x(e - s), 2) }}>
+                {editable && (
+                  <>
+                    <div
+                      role="slider"
+                      aria-label={`Start of kept part ${piece + 1}`}
+                      aria-valuenow={s}
+                      title="Drag to move this start (Alt: no snapping)"
+                      className="absolute -left-1.5 top-0 bottom-0 z-10 w-3 cursor-ew-resize touch-none rounded-l-sm before:absolute before:inset-y-0 before:left-1.5 before:w-1 before:bg-primary-foreground/70 hover:before:bg-primary-foreground"
+                      onPointerDown={(e) => edgeDown(e, piece, 'start')}
+                      onPointerMove={edgeMove}
+                      onPointerUp={edgeUp}
+                      onPointerCancel={edgeCancel}
+                    />
+                    <div
+                      role="slider"
+                      aria-label={`End of kept part ${piece + 1}`}
+                      aria-valuenow={e}
+                      title="Drag to move this end (Alt: no snapping)"
+                      className="absolute -right-1.5 top-0 bottom-0 z-10 w-3 cursor-ew-resize touch-none rounded-r-sm before:absolute before:inset-y-0 before:right-1.5 before:w-1 before:bg-primary-foreground/70 hover:before:bg-primary-foreground"
+                      onPointerDown={(ev) => edgeDown(ev, piece, 'end')}
+                      onPointerMove={edgeMove}
+                      onPointerUp={edgeUp}
+                      onPointerCancel={edgeCancel}
+                    />
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+          {/* loudness */}
+          {data.has_audio && (
+            <div className={cn(lane, 'h-9 cursor-pointer touch-none')} onPointerDown={scrubDown} onPointerMove={scrubMove} onPointerUp={scrubUp} onPointerCancel={scrubUp}>
+              <svg className="absolute inset-0 size-full" viewBox={`0 0 ${duration} 1`} preserveAspectRatio="none" aria-hidden>
+                <path d={levelPath} className="fill-muted-foreground/60" />
+              </svg>
+              {cuts.map(([s, e]) => (
+                <div key={`l${s}`} className="absolute inset-y-0 bg-background/55" style={{ left: x(s), width: x(e - s) }} />
+              ))}
+            </div>
+          )}
+          {/* words */}
+          <div
+            className={cn('relative h-8 touch-none', editable ? 'cursor-text' : 'cursor-pointer')}
+            onPointerDown={wordDown}
+            onPointerMove={wordMove}
+            onPointerUp={wordUp}
+            onPointerCancel={wordUp}
+          >
+            {wordEls}
+          </div>
+          {/* playhead */}
+          <div
+            className={cn('pointer-events-none absolute top-0 bottom-0 z-20 w-0.5 -translate-x-1/2', inCut ? 'bg-amber-400' : 'bg-red-500')}
+            style={{ left: x(time) }}
+          />
+          {draft && (
+            <div className="pointer-events-none absolute top-6 z-30 -translate-x-1/2 rounded bg-popover px-1.5 py-0.5 text-[10px] text-popover-foreground shadow tabular-nums" style={{ left: x(draft.t) }}>
+              {(() => {
+                const o = toOut(draft.keep, draft.t)
+                return o == null ? `take ${fmtT(draft.t, 2)}` : fmtT(o + outOffset, 2)
+              })()}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
