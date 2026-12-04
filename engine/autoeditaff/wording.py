@@ -49,6 +49,48 @@ def _norm(w: str) -> str:
     return re.sub(r"[^\w]", "", w.lower())
 
 
+# Numbers carry the claims ("70 kali prebiotik", "diskon 50%"): a caption fix never touches one.
+_NUM_WORD = re.compile(
+    r"^(?:ke)?(nol|satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh|sebelas|"
+    r"belas|puluh|ratus|seratus|ribu|seribu|juta|sejuta|miliar|milyar|triliun|setengah|"
+    r"perempat|seperempat)(?:an|nya)?$")
+
+
+def _numbers(text: str) -> list[str]:
+    """The numbers in `text`, in order: digit runs (thousand separators dropped) and
+    Indonesian number words."""
+    out = []
+    for tok in re.findall(r"\d[\d.,]*|[^\W\d_]+", text.lower()):
+        if tok[0].isdigit():
+            out.append(re.sub(r"[.,]", "", tok))
+        elif m := _NUM_WORD.match(tok):
+            out.append(m.group(1))
+    return out
+
+
+# Very common words whisper hears correctly almost always. Claude sometimes rewrites one into a
+# brand or a different word ("dari" -> "Arkala", "yang" -> "kuning"), which changes what was
+# said. Only the two known mishearings of the call to action may replace one of them.
+STOP = frozenset({
+    "dari", "yang", "kalian", "makan", "di", "ke", "dan", "ini", "itu", "aku", "kamu", "kita",
+    "dia", "mereka", "ada", "juga", "sama", "buat", "untuk", "jadi", "kalau", "tapi", "atau",
+    "ya", "aja", "saja", "lagi", "udah", "sudah", "bisa", "mau", "banget", "terus", "gitu",
+    "gini", "nih", "sih", "deh", "dong", "kok", "kan", "pakai", "pake", "dengan", "punya",
+    "enggak", "nggak", "gak", "tidak", "bukan", "karena", "biar", "masih", "cuma", "lebih",
+    "paling", "apa", "kayak", "dalam", "atas", "bawah", "sini", "situ"})
+_BASKET_CUE = {"aku", "bawah", "dibawah", "dibawa", "kuning"}
+
+
+def _stop_word_ok(i: int, to: str, words: list[dict[str, Any]]) -> bool:
+    """A stop word may become "keranjang" when "aku"/"bawah"/"kuning" follows ("dari kalian aku
+    di bawah"), or "amankan" when "dari sekarang" follows ("makan dari sekarang")."""
+    nxt = [_norm(w["w"]) for w in words[i + 1:i + 4]]
+    target = _norm(to)
+    if target.startswith("keranjang"):
+        return bool(_BASKET_CUE & set(nxt))
+    return target == "amankan" and nxt[:2] == ["dari", "sekarang"]
+
+
 def key(transcript: dict[str, Any]) -> str:
     """Changes whenever the words or their timing change (a new transcription)."""
     words = all_words(transcript)
@@ -75,7 +117,8 @@ def vet(raw: list[dict[str, Any]], words: list[dict[str, Any]], product: str,
         min_sound: float = 0.34, max_share: float = 0.15,
         ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """(fixes, rejected). A fix must name a real word, change it, keep to 1-3 words and sound
-    like it (or be a word of the product name)."""
+    like it (or be a word of the product name). It may not change, add or remove a number, and
+    a very common word (STOP) only becomes "keranjang" or "amankan" in their CTA phrases."""
     brand = {_norm(t) for t in product.split()}
     fixes, rejected, seen = [], [], set()
     for f in raw:
@@ -87,6 +130,12 @@ def vet(raw: list[dict[str, Any]], words: list[dict[str, Any]], product: str,
         frm = words[i]["w"]
         if not to or len(to.split()) > 3 or _norm(to) == _norm(frm):
             rejected.append({**f, "from": frm, "reason": "empty, too long or unchanged"})
+            continue
+        if _numbers(frm) != _numbers(to):
+            rejected.append({**f, "from": frm, "reason": "changes a number"})
+            continue
+        if _norm(frm) in STOP and not _stop_word_ok(i, to, words):
+            rejected.append({**f, "from": frm, "reason": "rewrites a common word"})
             continue
         sound = difflib.SequenceMatcher(None, _norm(frm), _norm(to).replace(" ", "")).ratio()
         if sound < min_sound and not ({_norm(t) for t in to.split()} & brand):
