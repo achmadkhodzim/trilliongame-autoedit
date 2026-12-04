@@ -243,8 +243,11 @@ def run(job: Job, steps: list[str] | None = None, force: bool = False,
     summary: dict[str, Any] = {"job_id": job.job_id, "work_dir": str(job.dir), "steps": {}}
     for name in steps:
         if not force and job.has(OUTPUTS[name]) and name not in ("edl", "captions"):
-            summary["steps"][name] = {"skipped": "exists"}
             log(f"[{name}] exists, skipped")
+            prev = (job.read("summary.json").get("steps", {}).get(name)
+                    if job.has("summary.json") else None)
+            if not prev:
+                summary["steps"][name] = {"skipped": "exists"}
             continue
         t0 = time.time()
         log(f"[{name}] ...")

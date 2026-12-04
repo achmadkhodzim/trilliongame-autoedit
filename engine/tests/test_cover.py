@@ -282,3 +282,17 @@ def test_step_cover_pick_raises_still_renders(tmp_path, monkeypatch):
     pipeline.step_cover(job)
     c = job.read("cover.json")
     assert c["needs_review"] is True and c["source"] == "none" and calls["tagline"] is None
+
+
+def test_skipped_step_keeps_prior_summary_details(tmp_path):
+    from autoeditaff import pipeline
+    from autoeditaff.job import Job
+    job = Job("j1", tmp_path)
+    job.write(pipeline.OUTPUTS["probe"], {})
+    job.write("summary.json", {"steps": {"probe": {"duration": 12.5, "sec": 0.3}}})
+    out = pipeline.run(job, steps=["probe"])
+    assert out["steps"]["probe"] == {"duration": 12.5, "sec": 0.3}
+    job2 = Job("j2", tmp_path / "x")
+    job2.dir.mkdir()
+    job2.write(pipeline.OUTPUTS["probe"], {})
+    assert pipeline.run(job2, steps=["probe"])["steps"]["probe"] == {"skipped": "exists"}
