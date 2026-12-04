@@ -8,7 +8,20 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import align, catalog, gpu, llm, media, notefix, render, retakes, transcribe, trim, vision
+from . import (
+    align,
+    catalog,
+    gpu,
+    llm,
+    media,
+    notefix,
+    render,
+    retakes,
+    transcribe,
+    trim,
+    vision,
+    wording,
+)
 from . import captions as cap
 from . import cover as cover_mod
 from . import edl as edl_mod
@@ -308,8 +321,16 @@ def step_review(job: Job) -> dict[str, Any]:
 def step_captions(job: Job) -> dict[str, Any]:
     meta, tpl = _ctx(job)
     e = job.read("edl.json")
-    words = edl_mod.out_words(e, notefix.caption_transcript(job.read("transcript.json"),
-                                                            _fixes(job)))
+    tr = job.read("transcript.json")
+    fw = tpl["captions"].get("fix_words") or {}
+    if fw.get("enabled"):
+        plan = job.read("wording.json") if job.has("wording.json") else None
+        if not plan or plan.get("key") != wording.key(tr):  # once per transcript
+            plan = wording.propose(tr, meta["product"], fw)
+            job.write("wording.json", plan)
+        tr = wording.apply(tr, plan)
+    # the user's own caption fixes (redo notes) go on top
+    words = edl_mod.out_words(e, notefix.caption_transcript(tr, _fixes(job)))
     ass = cap.build_ass(words, e, tpl["captions"], tpl["cta"], meta["product"])
     job.path("captions.ass").write_text(ass, encoding="utf-8")
     return {"words": len(words), "events": ass.count("\nDialogue:")}

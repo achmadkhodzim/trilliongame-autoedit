@@ -109,6 +109,10 @@ captions:
   uppercase: true
   max_words: 3
   max_chars: 18
+  fix_words:                # Claude fixes words whisper misheard, in the captions only
+    enabled: true           # ("kerennya aku di bawah" -> keranjang, "Ocarin" -> Octarine)
+    provider: claude-cli    # on your Claude plan; if unavailable the captions keep whisper's words
+    model: sonnet
   primary_color: "#FFFFFF"
   highlight_color: "#FFE600"  # current word
   emphasis_color: "#00E5FF"   # product words, prices, numbers
