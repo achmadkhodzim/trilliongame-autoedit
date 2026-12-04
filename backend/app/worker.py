@@ -86,6 +86,33 @@ def kill(job_id: str) -> bool:
     return False
 
 
+LOG_STEP_RE = re.compile(r"^\[(\w+)\] (\.\.\.|done in ([\d.]+)s|exists, skipped|(.*))$")
+
+
+def parse_log(text: str) -> list[dict[str, Any]]:
+    """Step timeline from dashboard.log: [{step, status, sec}] in run order.
+
+    status: done | skipped | running (started, no "done" line yet). Other lines
+    tagged with the step are kept as notes.
+    """
+    steps: dict[str, dict[str, Any]] = {}
+    for line in text.splitlines():
+        m = LOG_STEP_RE.match(line.strip())
+        if not m:
+            continue
+        step, what, sec = m.group(1), m.group(2), m.group(3)
+        if what == "...":
+            steps[step] = {"step": step, "status": "running", "sec": None}
+        elif sec is not None:
+            steps[step] = {"step": step, "status": "done", "sec": float(sec)}
+        elif what == "exists, skipped":
+            steps[step] = {"step": step, "status": "skipped", "sec": None}
+        else:
+            steps.setdefault(step, {"step": step, "status": "running", "sec": None})
+            steps[step].setdefault("notes", []).append(what)
+    return list(steps.values())
+
+
 def _stream(job_id: str, proc: subprocess.Popen[str], log: Path) -> list[str]:
     done: set[str] = set()
     tail: list[str] = []

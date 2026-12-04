@@ -19,6 +19,8 @@ export interface Job {
   match_info: { confident?: boolean; margin?: number } | null
   created: number
   updated: number
+  started: number | null
+  finished: number | null
   has_output: boolean
   n_thumbs: number
   cover?: { title: string; tagline: string | null; source: 'transcript' | 'generated' | 'none'; needs_review: boolean; edited: boolean } | null
@@ -45,6 +47,9 @@ export interface CutReview {
   unfixed: ReviewItem[]
   rejected: ReviewItem[]
 }
+
+export interface StepTime { step: string; status: 'done' | 'skipped' | 'running' | 'failed' | 'stopped'; sec: number | null; notes?: string[] }
+export interface Timeline { steps: StepTime[]; log: string; truncated: boolean }
 
 export interface InputVideo { name: string; size_mb: number; modified: number; jobs: number }
 

@@ -389,6 +389,21 @@ def job_log(jid: str) -> str:
     return "\n".join(p.read_text(encoding="utf-8", errors="replace").splitlines()[-60:])
 
 
+@app.get("/api/jobs/{jid}/timeline")
+def job_timeline(jid: str) -> dict[str, Any]:
+    """Steps of the last run with their times, plus the full engine log (capped)."""
+    j = _job_or_404(jid)
+    p = work_dir() / jid / "dashboard.log"
+    text = p.read_text(encoding="utf-8", errors="replace") if p.exists() else ""
+    steps = worker.parse_log(text)
+    if j["status"] != "running":  # a step that started but never finished stopped the run
+        for s in steps:
+            if s["status"] == "running":
+                s["status"] = "failed" if j["status"] == "failed" else "stopped"
+    lines = text.splitlines()
+    return {"steps": steps, "log": "\n".join(lines[-400:]), "truncated": len(lines) > 400}
+
+
 # ---------- input videos ----------
 
 @app.get("/api/inputs")

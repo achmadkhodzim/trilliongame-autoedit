@@ -31,6 +31,8 @@ CREATE TABLE IF NOT EXISTS jobs (
   thumbnails TEXT,          -- JSON list of paths
   chosen_thumb INTEGER,
   match_info TEXT,          -- JSON from engine `match`
+  started REAL,             -- last run start (running)
+  finished REAL,            -- last run end (done | failed | canceled)
   created REAL NOT NULL,
   updated REAL NOT NULL
 );
@@ -55,6 +57,10 @@ def conn() -> Iterator[sqlite3.Connection]:
 def init() -> None:
     with conn() as c:
         c.executescript(SCHEMA)
+        have = {r[1] for r in c.execute("PRAGMA table_info(jobs)")}
+        for col in ("started", "finished"):
+            if col not in have:
+                c.execute(f"ALTER TABLE jobs ADD COLUMN {col} REAL")
 
 
 def _row(r: sqlite3.Row | None) -> dict[str, Any] | None:
@@ -83,7 +89,16 @@ def insert_job(**f: Any) -> dict[str, Any]:
 
 
 def update_job(job_id: str, **f: Any) -> None:
-    f["updated"] = time.time()
+    f["updated"] = now = time.time()
+    st = f.get("status")
+    if st == "running":
+        f.setdefault("started", now)
+        f.setdefault("finished", None)
+    elif st == "queued":
+        f.setdefault("started", None)
+        f.setdefault("finished", None)
+    elif st in ("done", "failed", "canceled"):
+        f.setdefault("finished", now)
     sets = ",".join(f"{k}=?" for k in f)
     with conn() as c:
         c.execute(f"UPDATE jobs SET {sets} WHERE id=?", [*(_enc(v) for v in f.values()), job_id])
