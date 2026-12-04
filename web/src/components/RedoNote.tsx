@@ -1,14 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Loader2, MessageSquareText, MessageSquareWarning, SlidersHorizontal, X } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { AlertTriangle, Loader2, MessageSquareWarning, SlidersHorizontal, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
 import { useNow } from '@/components/jobActivity'
-import { TimelineEditor } from '@/components/timeline/TimelineEditor'
 import { api, fmtSec, type Job } from '@/lib/api'
-import { cn } from '@/lib/utils'
 
 interface Fix {
   id: string
@@ -23,59 +22,22 @@ interface FixState {
   reading: { state: 'reading' | 'failed'; note: string; started: number; error: string | null } | null
 }
 
-type Mode = 'note' | 'timeline'
-
 /** Redo tab, two ways to fix the cut: describe what is wrong (a note the LLM turns into fixes
- * the user ticks), or fix it by hand on the timeline. */
-export function RedoNote({ job, onDirtyChange }: { job: Job; onDirtyChange?: (dirty: boolean) => void }) {
-  // the choice survives switching tabs and reloads (the timeline is opened only when chosen)
-  const modeKey = `redo-mode-${job.id}`
-  const [mode, setModeState] = useState<Mode>(() => (sessionStorage.getItem(modeKey) === 'timeline' ? 'timeline' : 'note'))
-  const [tlDirty, setTlDirty] = useState(false)
-  const onDirty = useCallback(
-    (d: boolean) => {
-      setTlDirty(d)
-      onDirtyChange?.(d)
-    },
-    [onDirtyChange],
-  )
-  const setMode = (m: Mode) => {
-    if (m === mode) return
-    if (mode === 'timeline' && tlDirty && !confirm('Discard unsaved timeline changes?')) return
-    sessionStorage.setItem(modeKey, m)
-    setModeState(m)
-  }
+ * the user ticks), or fix it by hand on the timeline (its own page). */
+export function RedoNote({ job }: { job: Job }) {
+  const nav = useNavigate()
   return (
     <Card>
-      <CardHeader className="grid gap-3">
+      <CardHeader className="flex flex-wrap items-center justify-between gap-3">
         <CardTitle className="flex items-center gap-2 text-base">
           <MessageSquareWarning className="size-4" /> Something wrong in the video?
         </CardTitle>
-        <div className="flex w-fit gap-1 rounded-lg border p-1" role="tablist" aria-label="How to fix it">
-          {(
-            [
-              ['note', "Describe what's wrong", MessageSquareText],
-              ['timeline', 'Fix on the timeline', SlidersHorizontal],
-            ] as const
-          ).map(([m, label, Icon]) => (
-            <button
-              key={m}
-              type="button"
-              role="tab"
-              aria-selected={mode === m}
-              onClick={() => setMode(m)}
-              className={cn(
-                'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm',
-                mode === m ? 'bg-accent font-medium text-foreground' : 'text-muted-foreground hover:text-foreground',
-              )}
-            >
-              <Icon className="size-4" /> {label}
-            </button>
-          ))}
-        </div>
+        <Button size="sm" variant="outline" onClick={() => nav(`/jobs/${job.id}/timeline`, { state: { fromJob: true } })}>
+          <SlidersHorizontal /> Fix on the timeline
+        </Button>
       </CardHeader>
       <CardContent className="grid gap-3">
-        {mode === 'note' ? <NoteFixes job={job} /> : <TimelineEditor job={job} onDirtyChange={onDirty} />}
+        <NoteFixes job={job} />
       </CardContent>
     </Card>
   )

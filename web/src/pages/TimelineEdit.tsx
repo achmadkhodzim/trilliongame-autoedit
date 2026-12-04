@@ -1,0 +1,60 @@
+import { useQuery } from '@tanstack/react-query'
+import { ArrowLeft, Loader2 } from 'lucide-react'
+import { useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { TimelineEditor } from '@/components/timeline/TimelineEditor'
+import { Button } from '@/components/ui/button'
+import { api, jobTitle, type Job } from '@/lib/api'
+import { useUnsavedGuard } from '@/lib/useUnsavedGuard'
+
+/** Fix on the timeline: the editor on a page of its own (opened from the job's Redo tab). */
+export default function TimelineEdit() {
+  const { id = '' } = useParams()
+  const nav = useNavigate()
+  const loc = useLocation()
+  const fromJob = !!(loc.state as { fromJob?: boolean } | null)?.fromJob
+  const [dirty, setDirty] = useState(false)
+  const { allowLeave } = useUnsavedGuard(dirty)
+  const { data: job, isLoading, error } = useQuery({
+    queryKey: ['job', id],
+    queryFn: () => api.get<Job>(`/api/jobs/${id}`),
+    refetchInterval: (q) => (['running', 'queued'].includes(q.state.data?.status || '') ? 1500 : false),
+  })
+  // back where it was opened from (the job page), else to the job page itself
+  const back = () => (fromJob ? nav(-1) : nav(`/jobs/${id}`, { replace: true }))
+  // a render was queued: the edits are saved, go and watch it on the job page
+  const leave = () => {
+    allowLeave()
+    back()
+  }
+
+  if (isLoading) {
+    return (
+      <p className="flex items-center gap-2 p-6 text-sm text-muted-foreground">
+        <Loader2 className="size-4 animate-spin" /> Loading the job…
+      </p>
+    )
+  }
+  if (error || !job) {
+    return (
+      <div className="grid gap-2 p-6 text-sm">
+        <p className="text-muted-foreground">{(error as Error | null)?.message || 'Job not found.'}</p>
+        <Link to="/jobs" className="underline">
+          Back to jobs
+        </Link>
+      </div>
+    )
+  }
+  const header = (
+    <>
+      <Button size="sm" variant="outline" onClick={back}>
+        <ArrowLeft /> Back to job
+      </Button>
+      <div className="min-w-0">
+        <p className="truncate font-semibold">{jobTitle(job)}</p>
+        <p className="truncate text-xs text-muted-foreground">Fix on the timeline{job.product_name ? ` · ${job.product_name}` : ''}</p>
+      </div>
+    </>
+  )
+  return <TimelineEditor key={job.id} job={job} header={header} onDirtyChange={setDirty} onRendering={leave} />
+}

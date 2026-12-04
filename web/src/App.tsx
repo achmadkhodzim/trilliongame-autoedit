@@ -13,6 +13,7 @@ import NewJob from '@/pages/NewJob'
 import Products from '@/pages/Products'
 import Settings from '@/pages/Settings'
 import Templates from '@/pages/Templates'
+import TimelineEdit from '@/pages/TimelineEdit'
 
 const NAV = [
   { to: '/', label: 'Dashboard', short: 'Home', icon: LayoutDashboard, end: true },
@@ -80,7 +81,7 @@ export default function App() {
         </button>
       </aside>
 
-      <main className="@container/main flex-1 min-w-0 pb-24 md:pb-8">
+      <main className={cn('@container/main flex-1 min-w-0 pb-24', /^\/jobs\/[^/]+\/timeline$/.test(path) ? 'md:pb-0' : 'md:pb-8')}>
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/jobs" element={<Jobs />} />
@@ -88,6 +89,7 @@ export default function App() {
           <Route path="/files" element={<Files />} />
           <Route path="/new" element={<NewJob />} />
           <Route path="/jobs/:id" element={<JobDetail />} />
+          <Route path="/jobs/:id/timeline" element={<TimelineEdit />} />
           <Route path="/products" element={<Products />} />
           <Route path="/templates" element={<Templates />} />
           <Route path="/settings" element={<Settings />} />

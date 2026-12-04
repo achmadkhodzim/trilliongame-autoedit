@@ -25,37 +25,9 @@ export default function JobDetail() {
   const qc = useQueryClient()
   const nav = useNavigate()
   const loc = useLocation()
-  // the Redo tab's timeline has unsaved edits: leaving the tab or the page asks first
-  const [tlDirty, setTlDirty] = useState(false)
-  const canLeave = () => !tlDirty || confirm('Discard unsaved timeline changes?')
-  useEffect(() => {
-    if (!tlDirty) return
-    const h = (e: BeforeUnloadEvent) => {
-      e.preventDefault()
-      e.returnValue = ''
-    }
-    window.addEventListener('beforeunload', h)
-    // in-app links (sidebar, activity pop-ups) leave this page without a reload: ask first too
-    const onLink = (e: MouseEvent) => {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-      const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
-      if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return
-      const u = new URL(a.href, window.location.href)
-      if (u.origin !== window.location.origin || u.pathname === window.location.pathname) return
-      if (!confirm('Discard unsaved timeline changes?')) {
-        e.preventDefault()
-        e.stopPropagation()
-      }
-    }
-    document.addEventListener('click', onLink, true)
-    return () => {
-      window.removeEventListener('beforeunload', h)
-      document.removeEventListener('click', onLink, true)
-    }
-  }, [tlDirty])
   // Back to where the job was opened from (a filtered list, the dashboard...); a job page
   // opened directly (bookmark, new tab) has no in-app history: go to Jobs.
-  const goBack = () => canLeave() && (loc.key !== 'default' ? nav(-1) : nav('/jobs'))
+  const goBack = () => (loc.key !== 'default' ? nav(-1) : nav('/jobs'))
   const { data: job, isLoading, error } = useQuery({
     queryKey: ['job', id],
     queryFn: () => api.get<Job>(`/api/jobs/${id}`),
@@ -74,13 +46,13 @@ export default function JobDetail() {
   const [tab, setTab] = useState(urlTab || 'overview')
   // a pop-up's "Open" can point at a tab (?tab=redo), also when this job is already open
   const openUrlTab = useEffectEvent((t: string) => {
-    if (t !== tab && canLeave()) setTab(t)
+    if (t !== tab) setTab(t)
   })
   useEffect(() => {
     if (urlTab) openUrlTab(urlTab)
   }, [urlTab, loc.key])
   const switchTab = (k: string) => {
-    if (k === tab || !canLeave()) return
+    if (k === tab) return
     setTab(k)
   }
 
@@ -188,7 +160,7 @@ export default function JobDetail() {
               </Button>
             </div>
           )}
-          {job.status === 'done' && job.has_output && <ReviewBar job={job} canLeave={canLeave} />}
+          {job.status === 'done' && job.has_output && <ReviewBar job={job} />}
         </div>
 
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
@@ -352,7 +324,7 @@ export default function JobDetail() {
               </CardContent>
             </Card>
           )}
-          {cur === 'redo' && <RedoNote key={job.id} job={job} onDirtyChange={setTlDirty} />}
+          {cur === 'redo' && <RedoNote key={job.id} job={job} />}
           {cur === 'redo' && (
             <Card>
               <CardHeader>
@@ -631,14 +603,14 @@ function StepTimings({ id, total }: { id: string; total: number | null }) {
 
 /** One-by-one review: mark the edit ready to upload and go to the next one to review
  *  (oldest first), or skip it for now. */
-function ReviewBar({ job, canLeave }: { job: Job; canLeave: () => boolean }) {
+function ReviewBar({ job }: { job: Job }) {
   const qc = useQueryClient()
   const nav = useNavigate()
   const all = useJobs()
   const queue = (all.data || []).filter((j) => j.status === 'done' && !j.ready && j.has_output !== false).sort((a, b) => a.created - b.created)
   const others = queue.filter((j) => j.id !== job.id)
   const next = others.find((j) => j.created > job.created) || others[0]
-  const goNext = () => next && canLeave() && nav(`/jobs/${next.id}`, { replace: true })
+  const goNext = () => next && nav(`/jobs/${next.id}`, { replace: true })
   const mark = useMutation({
     mutationFn: (ready: boolean) => api.post<Job>(`/api/jobs/${job.id}/ready`, { ready }),
     onSuccess: (j, ready) => {

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Loader2, Pause, PenLine, Play, Redo2, RotateCcw, Scissors, Undo2, Undo, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { api, type Job } from '@/lib/api'
@@ -32,7 +32,17 @@ type EditState = { keep: Range[]; caps: Caps }
 
 /** Redo tab > Fix on the timeline: the whole take with kept and cut parts, edited by words and
  * by dragging clip edges, played instantly from the preview copy. Save renders exactly that. */
-export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange: (dirty: boolean) => void }) {
+export function TimelineEditor({
+  job,
+  header,
+  onDirtyChange,
+  onRendering,
+}: {
+  job: Job
+  header?: ReactNode
+  onDirtyChange: (dirty: boolean) => void
+  onRendering?: () => void
+}) {
   const qc = useQueryClient()
   const key = useMemo(() => ['timeline-data', job.id], [job.id])
   const q = useQuery({
@@ -308,6 +318,7 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
       if (!r.changed) toast('Nothing changed')
       else toast.success(cutDirty ? 'Saved. Rendering your edit…' : 'Saved. Rendering the captions…')
       refresh(r)
+      if (r.changed) onRendering?.()
     },
     onError: (e) => toast.error((e as Error).message),
   })
@@ -317,6 +328,7 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
       if (!r.changed) toast('Nothing changed')
       else toast.success('Back to the automatic cut. Rendering…')
       refresh(r)
+      if (r.changed) onRendering?.()
     },
     onError: (e) => toast.error((e as Error).message),
   })
@@ -325,6 +337,7 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
     onSuccess: () => {
       toast.success('Change removed. Rendering again…')
       refresh()
+      if (!dirty) onRendering?.()
     },
     onError: (e) => toast.error((e as Error).message),
   })
@@ -367,6 +380,7 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
 
   return (
     <div className="grid gap-4">
+      {header && <div className="flex items-center gap-3">{header}</div>}
       {!editable && (
         <div className="flex items-start gap-2 rounded-md border border-bad/40 bg-bad/10 p-3 text-sm">
           <AlertTriangle className="mt-0.5 size-4 shrink-0 text-bad" />
