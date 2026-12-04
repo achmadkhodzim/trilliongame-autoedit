@@ -101,6 +101,8 @@ def parse_log(text: str) -> list[dict[str, Any]]:
         if not m:
             continue
         step, what, sec = m.group(1), m.group(2), m.group(3)
+        if step not in STEPS:  # e.g. "[transformers] ..." from a library, not a step
+            continue
         if what == "...":
             steps[step] = {"step": step, "status": "running", "sec": None}
         elif sec is not None:
