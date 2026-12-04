@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import wave
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -102,6 +103,21 @@ def detect_silences(media: Path, noise_db: float, min_dur: float,
     if start is not None:
         out.append((start, duration))
     return out
+
+
+def audio_levels(wav: Path, hop: float = 0.05) -> list[float]:
+    """RMS level in dBFS per `hop` seconds of a mono PCM16 wav (e.g. audio16k.wav)."""
+    with wave.open(str(wav), "rb") as w:
+        sr, ch = w.getframerate(), w.getnchannels()
+        x = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768.0
+    if ch > 1:
+        x = x.reshape(-1, ch).mean(axis=1)
+    n = int(round(sr * hop))
+    k = len(x) // n
+    if k == 0:
+        return []
+    rms = np.sqrt(np.mean(x[:k * n].reshape(k, n) ** 2, axis=1)) + 1e-9
+    return [round(float(v), 1) for v in 20 * np.log10(rms)]
 
 
 def iter_frames(video: Path, fps: float, width: int) -> Iterator[tuple[float, np.ndarray]]:

@@ -76,7 +76,9 @@ def step_trim(job: Job) -> dict[str, Any]:
         if info["has_audio"] else []
     tr = job.read("transcript.json")
     drops = retakes.cut_intervals(job.read("retakes.json"), tr) if job.has("retakes.json") else []
-    plan = trim.plan_trim(tr, sil, info["duration"], c, drops)
+    # word edges follow the audio level (same threshold as the silence detection)
+    levels = media.audio_levels(wav) if info["has_audio"] else None
+    plan = trim.plan_trim(tr, sil, info["duration"], c, drops, levels=levels)
     job.write("silences.json", plan)
     return {k: plan[k] for k in ("duration_in", "duration_kept", "removed", "n_silences_cut",
                                  "n_fillers_cut", "n_retake_cuts", "retake_sec")} | {

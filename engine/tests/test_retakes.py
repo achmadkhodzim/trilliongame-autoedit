@@ -1,0 +1,43 @@
+from autoeditaff.retakes import cut_intervals, restarts
+from autoeditaff.trim import all_words
+
+
+def _tr(words):
+    return {"segments": [{"words": words}]}
+
+
+def _w(spec):
+    """Words as plan_retakes sees them (all_words clips stretched whisper words)."""
+    return all_words(_tr([{"w": w, "s": s, "e": e, "p": p} for w, s, e, p in spec]))
+
+
+BLOOPER = [("lainnya,", 30.9, 31.4, 0.9), ("kalian", 31.47, 31.61, 0.9),
+           ("bisa", 31.61, 31.83, 0.9), ("sniff", 31.83, 32.15, 0.8), ("aja", 32.15, 32.55, 0.9),
+           ("dari", 32.55, 32.91, 0.9), ("part", 32.91, 33.13, 0.5),
+           ("kalian", 33.13, 33.47, 0.06), ("bisa", 33.47, 35.39, 0.7),
+           ("cium", 35.39, 35.73, 0.9), ("aja", 35.73, 35.93, 0.9), ("dari", 35.93, 36.29, 0.9),
+           ("testernya.", 36.29, 36.97, 0.9)]
+
+
+def test_restart_with_mumbled_prefix_drops_the_prefix_too():
+    words = _w(BLOOPER)
+    r = restarts(words)
+    assert len(r) == 1
+    assert (r[0]["i0"], r[0]["i1"]) == (1, 8)                    # through the mumbled "bisa"
+    cuts = cut_intervals({"stutters": [], "drops": [], "restarts": r}, _tr(words))
+    assert min(s for s, _ in cuts) >= 31.39
+    assert max(e for _, e in cuts) == 35.39                     # up to the good take
+
+
+def test_restart_with_paused_prefix_drops_the_prefix_too():
+    spec = [(w, s, e, 0.9) for w, s, e, _ in BLOOPER]
+    r = restarts(_w(spec))
+    assert (r[0]["i0"], r[0]["i1"]) == (1, 8)                    # 1.3 s pause after "bisa"
+
+
+def test_clean_restart_keeps_repeated_prefix():
+    spec = [("kalian", 1.0, 1.2, 0.9), ("bisa", 1.2, 1.4, 0.9), ("sniff", 1.4, 1.7, 0.9),
+            ("kalian", 1.9, 2.1, 0.9), ("bisa", 2.1, 2.3, 0.9), ("cium", 2.3, 2.6, 0.9),
+            ("aja.", 2.6, 2.9, 0.9)]
+    r = restarts(_w(spec))
+    assert (r[0]["i0"], r[0]["i1"]) == (0, 2)

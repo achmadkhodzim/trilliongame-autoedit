@@ -65,9 +65,13 @@ def stutters(words: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return drops
 
 
-def restarts(words: list[dict[str, Any]], window: int = 10) -> list[dict[str, Any]]:
+def restarts(words: list[dict[str, Any]], window: int = 10, min_p: float = 0.3,
+             pause: float = 0.7) -> list[dict[str, Any]]:
     """Mid-sentence restarts: "kalian bisa sniff aja dari part kalian bisa cium aja ..."
-    The speaker repeats a 2-word opening within `window` words; drop the abandoned span."""
+    The speaker repeats a 2-word opening within `window` words; drop the abandoned span.
+    If the repeated opening is itself mumbled (word probability < min_p) or trails off
+    into a long pause before the continuation, it belongs to the blooper too: drop it and
+    everything up to where the good take resumes ("until")."""
     out = []
     norm = [_n(w["w"]) for w in words]
     taken: set[int] = set()
@@ -80,10 +84,17 @@ def restarts(words: list[dict[str, Any]], window: int = 10) -> list[dict[str, An
                 span = list(range(i, j))
                 if any(_SENT_END.search(words[k]["w"]) for k in span):
                     break  # a finished sentence in between: new sentence, not a restart
-                if not taken.intersection(span):
-                    taken.update(span)
-                    out.append({"i0": i, "i1": j - 1, "kind": "restart",
-                                "text": " ".join(words[k]["w"] for k in span)})
+                if taken.intersection(span):
+                    break
+                r: dict[str, Any] = {"i0": i, "i1": j - 1, "kind": "restart"}
+                if j + 2 < len(words):
+                    mumbled = min(words[k].get("p", 1.0) for k in (j, j + 1)) < min_p
+                    paused = words[j + 2]["s"] - words[j + 1]["e"] > pause
+                    if mumbled or paused:
+                        span = list(range(i, j + 2))
+                        r.update(i1=j + 1, until=words[j + 2]["s"])
+                taken.update(span)
+                out.append({**r, "text": " ".join(words[k]["w"] for k in span)})
                 break
     return out
 
@@ -245,4 +256,7 @@ def cut_intervals(plan: dict[str, Any], transcript: dict[str, Any]) -> list[tupl
             # inside a dropped run, bridge the gap; at its end, stop just before the next word
             e = words[i + 1]["s"] if i + 1 in idx else min(words[i + 1]["s"], e + 0.08)
         out.append((round(s, 3), round(e, 3)))
+    for r in plan.get("restarts", []):
+        if "until" in r:  # mumbled restart: cut the pause up to the good take as well
+            out.append((round(words[r["i1"]]["s"], 3), round(r["until"], 3)))
     return out

@@ -66,3 +66,44 @@ def test_shopee_formats():
     assert a["slug_name"] == "HEURA Her Extrait de Parfum" and a["image_ids"] == ["id-11134207-abc"]
     b = parse_link("https://shopee.co.id/product/676595853/28863593119?x=1")
     assert b["format"] == "product" and b["shop_id"] == "676595853" and b["slug_name"] is None
+
+
+def _levels(spans, duration, hop=0.05, loud=-15.0, quiet=-55.0):
+    """dB per hop: `loud` inside any (start, end) span, `quiet` elsewhere."""
+    n = int(round(duration / hop))
+    return [loud if any(s <= k * hop < e for s, e in spans) else quiet for k in range(n)]
+
+
+def test_trim_keeps_drawn_out_word_ending_heard_in_audio():
+    # "aja." per whisper ends at 21.24, but the speaker drags "ajaaa" on until 21.6;
+    # the next word comes 3 s later, so the wordless gap gets cut.
+    t = _tr([("segini", 20.5, 21.0), ("aja.", 21.04, 21.24), ("Terus", 24.39, 24.7)])
+    lv = _levels([(20.5, 21.6), (24.39, 24.7)], 26.0)
+    cfg = {**TRIM, "silence_db": -35, "max_wordless_gap": 1.2}
+    keep = plan_trim(t, [(21.6, 24.39)], 26.0, cfg, levels=lv)["keep"]
+    first = next(k for k in keep if k[0] <= 21.04 < k[1])
+    assert first[1] >= 21.6                                       # whole "ajaaa" kept
+    assert not any(s < 22.5 < e for s, e in keep)                 # pause still cut
+    # without levels the old behaviour stands (cut right after whisper's word end)
+    old = plan_trim(t, [(21.6, 24.39)], 26.0, cfg)["keep"]
+    assert next(k for k in old if k[0] <= 21.04 < k[1])[1] < 21.5
+
+
+def test_trim_audio_extension_stops_at_next_word_and_cap():
+    # loud audio runs on for 3 s after "aja" (handling noise): extension capped at 1 s
+    t = _tr([("aja", 1.0, 1.3), ("lagi", 6.0, 6.4)])
+    lv = _levels([(1.0, 4.3), (6.0, 6.4)], 8.0)
+    cfg = {**TRIM, "silence_db": -35, "max_wordless_gap": 1.2}
+    keep = plan_trim(t, [], 8.0, cfg, levels=lv)["keep"]
+    first = next(k for k in keep if k[0] <= 1.0 < k[1])
+    assert 2.2 <= first[1] <= 2.45
+
+
+def test_trim_long_whisper_word_does_not_protect_silence():
+    # whisper stretches "bisa" over 33.47-35.39 but the audio is silent 33.55-35.1
+    t = _tr([("kalian", 33.13, 33.47), ("bisa", 33.47, 35.39), ("cium", 35.39, 35.73)])
+    lv = _levels([(33.0, 33.55), (35.1, 35.8)], 37.0)
+    cfg = {**TRIM, "silence_db": -35, "max_wordless_gap": 1.2}
+    keep = plan_trim(t, [(33.55, 35.1)], 37.0, cfg, levels=lv)["keep"]
+    assert not any(s < 34.3 < e for s, e in keep)
+    assert any(s <= 35.1 and e >= 35.73 for s, e in keep)        # "cium" kept from its onset
