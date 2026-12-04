@@ -35,7 +35,8 @@ export default function TimelineEdit() {
       </p>
     )
   }
-  if (error || !job) {
+  // a failed refetch keeps the job (and the unsaved edits on screen): only no job at all is an error
+  if (!job) {
     return (
       <div className="grid gap-2 p-6 text-sm">
         <p className="text-muted-foreground">{(error as Error | null)?.message || 'Job not found.'}</p>

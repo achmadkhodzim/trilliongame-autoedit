@@ -318,7 +318,6 @@ export function TimelineEditor({
       if (!r.changed) toast('Nothing changed')
       else toast.success(cutDirty ? 'Saved. Rendering your edit…' : 'Saved. Rendering the captions…')
       refresh(r)
-      if (r.changed) onRendering()
     },
     onError: (e) => toast.error((e as Error).message),
   })
@@ -328,7 +327,6 @@ export function TimelineEditor({
       if (!r.changed) toast('Nothing changed')
       else toast.success('Back to the automatic cut. Rendering…')
       refresh(r)
-      if (r.changed) onRendering()
     },
     onError: (e) => toast.error((e as Error).message),
   })
@@ -337,10 +335,13 @@ export function TimelineEditor({
     onSuccess: () => {
       toast.success('Change removed. Rendering again…')
       refresh()
-      if (!dirty) onRendering()
     },
     onError: (e) => toast.error((e as Error).message),
   })
+  // reset and take-out re-render too: leave only when no other edit is unsaved (it would be lost)
+  const leaveIfClean = (changed: boolean) => {
+    if (changed && !dirty) onRendering()
+  }
   const discard = () => {
     if (!data) return
     if (dirty && (capCount || !sameKeep(keep, data.keep))) push({ keep: data.keep, caps: {} })
@@ -411,7 +412,8 @@ export function TimelineEditor({
           <Button
             size="sm"
             disabled={!dirty || busy || pending}
-            onClick={() => save.mutate()}
+            // leave once it is queued; a mutate-level callback is skipped if the page was already left
+            onClick={() => save.mutate(undefined, { onSuccess: (r) => r.changed && onRendering() })}
             // a half-transparent yellow on violet turns olive: show "not yet" as a plain grey button
             className="disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100"
           >
@@ -629,7 +631,7 @@ export function TimelineEditor({
                   title="Take this change out (re-renders)"
                   aria-label={`Take out: ${f.label}`}
                   disabled={busy || pending || !editable}
-                  onClick={() => removeFix.mutate(f.id)}
+                  onClick={() => removeFix.mutate(f.id, { onSuccess: () => leaveIfClean(true) })}
                   className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40"
                 >
                   <X className="size-3.5" />
@@ -643,7 +645,7 @@ export function TimelineEditor({
                 variant="ghost"
                 className="justify-self-start text-bad"
                 disabled={busy || pending}
-                onClick={() => confirm('Remove your cut changes from the timeline and render the automatic cut again? Caption fixes stay.') && reset.mutate()}
+                onClick={() => confirm('Remove your cut changes from the timeline and render the automatic cut again? Caption fixes stay.') && reset.mutate(undefined, { onSuccess: (r) => leaveIfClean(r.changed) })}
               >
                 {reset.isPending ? <Loader2 className="animate-spin" /> : <RotateCcw />} Reset to automatic cut
               </Button>
