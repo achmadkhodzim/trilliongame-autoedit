@@ -296,8 +296,11 @@ SCHEMA = {
 
 PITCH_SYSTEM = (
     "You write the title text for the cover of a short Indonesian affiliate video (TikTok / "
-    "Shopee Video) that sells one product. Write 6 different title options in casual "
-    "Indonesian, the way shoppers talk.\n"
+    "Shopee Video) that sells one product. Write 6 different title options the way "
+    "Indonesian shoppers talk: casual, freely mixing Indonesian and English. Keep a "
+    "product word in English when that is what people say ('sunscreen', 'body lotion', "
+    "'lip cream', 'exfoliating serum', 'cushion'); never force a translation that sounds "
+    "odd or that people rarely use.\n"
     "Rules for every option:\n"
     "- If the product has a brand, the brand name is in it.\n"
     "- It is clear what the product is (its type in everyday words).\n"
