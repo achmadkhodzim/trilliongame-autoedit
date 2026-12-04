@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Clapperboard, LayoutGrid, List, Loader2, Plus, Square, Trash2 } from 'lucide-react'
+import { Clapperboard, LayoutGrid, List, Loader2, MoreVertical, Plus, RotateCcw, Square, Trash2 } from 'lucide-react'
+import { DropdownMenu } from 'radix-ui'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Empty, jobThumbUrl, Page, PageHeader, StatusBadge, Thumb } from '@/components/common'
 import { Button } from '@/components/ui/button'
-import { api, fmtSec, jobTitle, timeAgo, type Job } from '@/lib/api'
+import { api, fmtSec, jobTitle, timeAgo, type Job, type Template } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 const FILTERS = [
@@ -211,18 +212,29 @@ function JobRow({ job }: { job: Job }) {
   )
 }
 
-/** Stop a running/queued job, or delete a finished one (with its output files). */
+/** Stop a running/queued job; otherwise a menu to re-render, redo or delete it. */
 function JobActions({ job, overlay }: { job: Job; overlay?: boolean }) {
   const qc = useQueryClient()
   const active = job.status === 'running' || job.status === 'queued'
+  const templates = useQuery({ queryKey: ['templates'], queryFn: () => api.get<Template[]>('/api/templates'), enabled: !active })
   const done = () => qc.invalidateQueries({ queryKey: ['jobs'] })
+  const fail = (e: Error) => toast.error(e.message)
   const stop = useMutation({
     mutationFn: () => api.post(`/api/jobs/${job.id}/cancel`),
     onSuccess: () => {
       toast.success(`Stopped ${jobTitle(job)}`)
       done()
     },
-    onError: (e) => toast.error((e as Error).message),
+    onError: fail,
+  })
+  const rerun = useMutation({
+    mutationFn: (v: { from: string; template?: string }) => api.post<Job>(`/api/jobs/${job.id}/rerun`, { from_step: v.from, template: v.template ?? job.template }),
+    onSuccess: () => {
+      toast.success(`${jobTitle(job)} queued again`)
+      qc.invalidateQueries({ queryKey: ['job', job.id] })
+      done()
+    },
+    onError: fail,
   })
   const del = useMutation({
     mutationFn: () => api.del(`/api/jobs/${job.id}?files=true`),
@@ -231,29 +243,86 @@ function JobActions({ job, overlay }: { job: Job; overlay?: boolean }) {
       qc.removeQueries({ queryKey: ['job', job.id] })
       done()
     },
-    onError: (e) => toast.error((e as Error).message),
+    onError: fail,
   })
-  const busy = stop.isPending || del.isPending || (job.status === 'running' && stop.isSuccess)
-  const label = active ? 'Stop this edit' : 'Delete this edit'
+  const busy = stop.isPending || del.isPending || rerun.isPending || (job.status === 'running' && stop.isSuccess)
+  const btn = cn(
+    'flex size-7 items-center justify-center rounded-md transition disabled:opacity-50',
+    overlay ? 'bg-black/55 text-white backdrop-blur hover:bg-black/75' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+  )
+  const halt = (e: { preventDefault: () => void; stopPropagation: () => void }) => {
+    e.preventDefault()
+    e.stopPropagation()
+  }
+  if (active)
+    return (
+      <button type="button" title="Stop this edit" aria-label="Stop this edit" disabled={busy} onClick={(e) => (halt(e), stop.mutate())} className={cn(btn, 'hover:text-amber-300')}>
+        {busy ? <Loader2 className="size-4 animate-spin" /> : <Square className="size-3.5 fill-current" />}
+      </button>
+    )
+  const canRedo = job.status !== 'needs_product'
+  const others = (templates.data || []).filter((t) => t.name !== job.template)
+  const item = 'flex cursor-pointer select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-accent'
+  const name = (t: string) => (t === 'default' ? 'Default' : t)
   return (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      disabled={busy}
-      onClick={(e) => {
-        e.preventDefault()
-        e.stopPropagation()
-        if (active) stop.mutate()
-        else if (confirm(`Delete ${jobTitle(job)} and its edited video and thumbnails? The original video stays in input.`)) del.mutate()
-      }}
-      className={cn(
-        'flex size-7 items-center justify-center rounded-md transition disabled:opacity-50',
-        overlay ? 'bg-black/55 text-white backdrop-blur hover:bg-black/75' : 'text-muted-foreground hover:bg-accent',
-        active ? 'hover:text-amber-300' : 'hover:text-bad',
-      )}
-    >
-      {busy ? <Loader2 className="size-4 animate-spin" /> : active ? <Square className="size-3.5 fill-current" /> : <Trash2 className="size-4" />}
-    </button>
+    <DropdownMenu.Root modal={false}>
+      <DropdownMenu.Trigger asChild>
+        <button type="button" title="Redo or delete" aria-label="Redo or delete" disabled={busy} onClick={halt} className={btn}>
+          {busy ? <Loader2 className="size-4 animate-spin" /> : <MoreVertical className="size-4" />}
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          align="end"
+          sideOffset={4}
+          onClick={(e) => e.stopPropagation()}
+          className="z-50 min-w-56 rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+        >
+          {canRedo && (
+            <>
+              <DropdownMenu.Item className={item} onSelect={() => rerun.mutate({ from: 'edl' })}>
+                <RotateCcw className="size-4" />
+                <span className="grid">
+                  Re-render
+                  <span className="text-xs text-muted-foreground">Same style ({name(job.template)}), keeps the transcript</span>
+                </span>
+              </DropdownMenu.Item>
+              {others.length > 0 && (
+                <DropdownMenu.Sub>
+                  <DropdownMenu.SubTrigger className={item}>
+                    <RotateCcw className="size-4" /> Re-render with style…
+                  </DropdownMenu.SubTrigger>
+                  <DropdownMenu.Portal>
+                    <DropdownMenu.SubContent onClick={(e) => e.stopPropagation()} className="z-50 min-w-40 rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
+                      {others.map((t) => (
+                        <DropdownMenu.Item key={t.name} className={item} onSelect={() => rerun.mutate({ from: 'edl', template: t.name })}>
+                          {name(t.name)}
+                        </DropdownMenu.Item>
+                      ))}
+                    </DropdownMenu.SubContent>
+                  </DropdownMenu.Portal>
+                </DropdownMenu.Sub>
+              )}
+              <DropdownMenu.Item className={item} onSelect={() => rerun.mutate({ from: 'transcribe' })}>
+                <RotateCcw className="size-4" />
+                <span className="grid">
+                  Redo everything
+                  <span className="text-xs text-muted-foreground">From the transcript on (slower)</span>
+                </span>
+              </DropdownMenu.Item>
+              <DropdownMenu.Separator className="-mx-1 my-1 h-px bg-border" />
+            </>
+          )}
+          <DropdownMenu.Item
+            className={cn(item, 'text-bad')}
+            onSelect={() => {
+              if (confirm(`Delete ${jobTitle(job)} and its edited video and thumbnails? The original video stays in input.`)) del.mutate()
+            }}
+          >
+            <Trash2 className="size-4" /> Delete
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
   )
 }
