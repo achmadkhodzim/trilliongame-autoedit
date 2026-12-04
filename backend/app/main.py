@@ -227,18 +227,26 @@ def _read_cover(jid: str) -> dict[str, Any] | None:
     return d if isinstance(d, dict) else None
 
 
-def _queue_cover(jid: str) -> None:
-    f: dict[str, Any] = {"status": "queued", "from_step": "cover", "error": None, "progress": 0}
+def _queue_job(jid: str, from_step: str | None, template: str | None = None) -> None:
+    """Queue a job from `from_step`; a job without a work dir falls back to a full run."""
+    f: dict[str, Any] = {"status": "queued", "from_step": from_step, "error": None,
+                         "progress": 0}
+    if template:
+        f["template"] = template
     if not (work_dir() / jid / "job.json").exists():
         f["from_step"] = None
     db.update_job(jid, **f)
 
 
+def _queue_cover(jid: str) -> None:
+    _queue_job(jid, "cover")
+
+
 @app.put("/api/jobs/{jid}/cover")
 def edit_cover(jid: str, body: CoverEdit) -> dict[str, Any]:
     j = _job_or_404(jid)
-    if j["status"] == "running":
-        raise HTTPException(409, "job is running")
+    if j["status"] in ("running", "queued"):
+        raise HTTPException(409, "job is running or queued")
     cov = _read_cover(jid)
     if cov is None:
         raise HTTPException(404, "no cover yet")
@@ -272,13 +280,7 @@ def rerun_job(jid: str, body: JobRerun) -> dict[str, Any]:
         raise HTTPException(409, "job is running")
     if body.from_step and body.from_step not in worker.STEPS:
         raise HTTPException(400, "unknown step")
-    f: dict[str, Any] = {"status": "queued", "from_step": body.from_step, "error": None,
-                         "progress": 0}
-    if body.template:
-        f["template"] = body.template
-    if not (work_dir() / jid / "job.json").exists():
-        f["from_step"] = None
-    db.update_job(jid, **f)
+    _queue_job(jid, body.from_step, body.template)
     worker.wake()
     return _job_public(db.get_job(jid))  # type: ignore[arg-type]
 
@@ -419,7 +421,9 @@ def rerender_covers(pid: str) -> dict[str, int]:
         raise HTTPException(404, "product not found")
     n = 0
     for j in db.list_jobs(100000):
-        if j.get("product_id") == pid and j["status"] != "running":
+        wd = work_dir() / j["id"]
+        if (j.get("product_id") == pid and j["status"] == "done"
+                and ((wd / "cover.json").exists() or (wd / "thumbnails.json").exists())):
             _queue_cover(j["id"])
             n += 1
     if n:
