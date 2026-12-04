@@ -9,7 +9,12 @@ const MAX_PPS = 400 // px per source second at full zoom (a frame is ~13 px at 3
 const START_PPS = 100
 const SNAP_PX = 8
 const LABEL_PX = 72
+const WORD_LABEL_PX = 18
 const STEPS = [0.5, 1, 2, 5, 10, 15, 30, 60, 120]
+
+// cut footage: an outlined, lightly hatched gap rather than a grey block
+const CUT =
+  'border border-dashed border-muted-foreground/35 bg-[repeating-linear-gradient(135deg,rgb(255_255_255/0.07)_0_3px,transparent_3px_7px)]'
 
 export type Sel = { a: number; b: number } | null
 
@@ -255,22 +260,40 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
     () =>
       words.map((w, k) => {
         const selected = !!sel && k >= sel.a && k <= sel.b
+        const px = Math.max((w.e - w.s) * pps, 3)
+        // the label may run on into the pause after the word, up to the next word
+        const room = ((words[k + 1]?.s ?? duration) - w.s) * pps - 3
+        // too little room to read at this zoom: a small mark instead of a clipped word
+        const label = room >= WORD_LABEL_PX
         return (
           <span
             key={w.i}
-            title={`${w.w} (take ${fmtT(w.s)})${w.kept ? '' : ' · cut'}`}
-            style={{ left: w.s * pps, width: Math.max((w.e - w.s) * pps, 3) }}
+            title={`${w.w} (take ${fmtT(w.s)})${w.kept ? '' : ', cut'}`}
+            style={{ left: w.s * pps, width: px }}
             className={cn(
-              'absolute top-1 bottom-1 overflow-hidden rounded-sm px-0.5 text-xs leading-5 whitespace-nowrap',
-              w.kept ? 'bg-secondary/70 text-foreground' : 'text-muted-foreground/70 line-through',
-              selected && 'bg-primary/30 ring-1 ring-primary',
+              'absolute top-1.5 bottom-1.5 rounded-sm',
+              !label && 'top-3.5 bottom-3.5 rounded-full',
+              !label && (w.kept ? 'bg-foreground/40' : 'bg-muted-foreground/30'),
+              selected && 'bg-primary/20 ring-1 ring-primary',
+              selected && !label && 'bg-primary',
             )}
           >
-            {w.w}
+            {label && (
+              <span
+                style={{ width: Math.max(room, px) }}
+                className={cn(
+                  'absolute inset-y-0 left-0 overflow-hidden px-0.5 text-xs leading-5 text-ellipsis whitespace-nowrap',
+                  w.kept || selected ? 'text-foreground' : 'text-muted-foreground',
+                  !w.kept && 'line-through decoration-bad/80',
+                )}
+              >
+                {w.w}
+              </span>
+            )}
           </span>
         )
       }),
-    [words, sel, pps],
+    [words, sel, pps, duration],
   )
 
   const x = (t: number) => t * pps
@@ -287,18 +310,19 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
           <ZoomIn className="size-4" />
         </button>
         <span className="ml-auto flex items-center gap-3 text-xs">
-          <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-4 rounded-sm bg-primary" /> kept</span>
-          <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-4 rounded-sm bg-muted-foreground/25" /> cut</span>
+          <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-4 rounded-sm bg-clip" /> Kept</span>
+          <span className="flex items-center gap-1.5"><span className={cn('inline-block h-2.5 w-4 rounded-sm', CUT)} /> Cut</span>
+          {hookSrc && <span className="flex items-center gap-1.5"><span className="inline-block h-1 w-4 rounded-full bg-hook" /> Hook</span>}
         </span>
       </div>
-      <div ref={scroller} className="overflow-x-auto overflow-y-hidden rounded-md border bg-muted/20 select-none">
+      <div ref={scroller} className="overflow-x-auto overflow-y-hidden rounded-md border bg-background select-none">
         <div ref={inner} className="relative" style={{ width: W }}>
           {/* axis: finished-video time */}
           <div className={cn(lane, 'h-6 cursor-pointer touch-none')} onPointerDown={scrubDown} onPointerMove={scrubMove} onPointerUp={scrubUp} onPointerCancel={scrubUp}>
             {hookSrc && (
               <div
                 title="This part also plays first, as the hook"
-                className="absolute top-0 h-1 rounded-b bg-amber-400/80"
+                className="absolute top-0 h-1 rounded-b bg-hook"
                 style={{ left: x(hookSrc[0]), width: x(hookSrc[1] - hookSrc[0]) }}
               />
             )}
@@ -313,12 +337,16 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
             {cuts.map(([s, e]) => (
               <div
                 key={`c${s}`}
-                className="absolute top-1.5 bottom-1.5 rounded-sm bg-muted-foreground/20 bg-[repeating-linear-gradient(135deg,transparent_0_4px,rgb(0_0_0/0.18)_4px_8px)]"
+                className={cn('absolute top-2 bottom-2 rounded-sm', CUT)}
                 style={{ left: x(s), width: x(e - s) }}
               />
             ))}
             {shown.map(([s, e], piece) => (
-              <div key={piece} className="absolute top-1 bottom-1 rounded-sm bg-primary/85" style={{ left: x(s), width: Math.max(x(e - s), 2) }}>
+              <div
+                key={piece}
+                className="absolute top-1 bottom-1 rounded-sm border border-clip-edge/60 bg-clip shadow-[inset_0_1px_0_rgb(255_255_255/0.18)]"
+                style={{ left: x(s), width: Math.max(x(e - s), 2) }}
+              >
                 {editable && (
                   <>
                     <div
@@ -326,7 +354,7 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
                       aria-label={`Start of kept part ${piece + 1}`}
                       aria-valuenow={s}
                       title="Drag to move this start (Alt: no snapping)"
-                      className="absolute -left-1.5 top-0 bottom-0 z-10 w-3 cursor-ew-resize touch-none rounded-l-sm before:absolute before:inset-y-0 before:left-1.5 before:w-1 before:bg-primary-foreground/70 hover:before:bg-primary-foreground"
+                      className="absolute -left-1.5 top-0 bottom-0 z-10 w-3 cursor-ew-resize touch-none before:absolute before:inset-y-1 before:left-1.5 before:w-[3px] before:rounded-full before:bg-white/85 hover:before:inset-y-0 hover:before:bg-white"
                       onPointerDown={(e) => edgeDown(e, piece, 'start')}
                     />
                     <div
@@ -334,7 +362,7 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
                       aria-label={`End of kept part ${piece + 1}`}
                       aria-valuenow={e}
                       title="Drag to move this end (Alt: no snapping)"
-                      className="absolute -right-1.5 top-0 bottom-0 z-10 w-3 cursor-ew-resize touch-none rounded-r-sm before:absolute before:inset-y-0 before:right-1.5 before:w-1 before:bg-primary-foreground/70 hover:before:bg-primary-foreground"
+                      className="absolute -right-1.5 top-0 bottom-0 z-10 w-3 cursor-ew-resize touch-none before:absolute before:inset-y-1 before:right-1.5 before:w-[3px] before:rounded-full before:bg-white/85 hover:before:inset-y-0 hover:before:bg-white"
                       onPointerDown={(ev) => edgeDown(ev, piece, 'end')}
                     />
                   </>
@@ -346,10 +374,11 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
           {data.has_audio && (
             <div className={cn(lane, 'h-9 cursor-pointer touch-none')} onPointerDown={scrubDown} onPointerMove={scrubMove} onPointerUp={scrubUp} onPointerCancel={scrubUp}>
               <svg className="absolute inset-0 size-full" viewBox={`0 0 ${duration} 1`} preserveAspectRatio="none" aria-hidden>
-                <path d={levelPath} className="fill-muted-foreground/60" />
+                <path d={levelPath} className="fill-clip-edge/70" />
               </svg>
+              {/* cut parts: the loudness stays visible but quieter */}
               {cuts.map(([s, e]) => (
-                <div key={`l${s}`} className="absolute inset-y-0 bg-background/55" style={{ left: x(s), width: x(e - s) }} />
+                <div key={`l${s}`} className="absolute inset-y-0 bg-background/70" style={{ left: x(s), width: x(e - s) }} />
               ))}
             </div>
           )}
@@ -361,11 +390,19 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
             onPointerUp={wordUp}
             onPointerCancel={wordUp}
           >
+            {/* a faint band under kept words ties them to the clips above */}
+            {shown.map(([s, e]) => (
+              <div key={`w${s}`} className="absolute inset-y-0 bg-clip/10" style={{ left: x(s), width: x(e - s) }} />
+            ))}
             {wordEls}
           </div>
-          {/* playhead */}
+          {/* playhead: white over kept footage, coral while it is inside a cut part */}
           <div
-            className={cn('pointer-events-none absolute top-0 bottom-0 z-20 w-0.5 -translate-x-1/2', inCut ? 'bg-amber-400' : 'bg-red-500')}
+            className={cn(
+              'pointer-events-none absolute top-0 bottom-0 z-20 w-0.5 -translate-x-1/2',
+              'after:absolute after:top-0 after:left-1/2 after:size-2.5 after:-translate-x-1/2 after:rotate-45 after:-translate-y-1/2 after:rounded-[2px]',
+              inCut ? 'bg-bad after:bg-bad' : 'bg-foreground after:bg-foreground',
+            )}
             style={{ left: x(time) }}
           />
           {draft && (

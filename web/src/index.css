@@ -155,6 +155,10 @@
   --color-ok: #3ddbb0;
   --color-bad: #ff6b6b;
   --color-run: #8fb4ff;
+  /* timeline editor: kept footage is lilac (yellow stays the action color), the hook sky blue */
+  --color-clip: #7b6ff0;
+  --color-clip-edge: #b8afff;
+  --color-hook: #7cc8ff;
 }
 
 html {

@@ -248,10 +248,10 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
   return (
     <div className="grid gap-4">
       {!editable && (
-        <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-400" />
+        <div className="flex items-start gap-2 rounded-md border border-bad/40 bg-bad/10 p-3 text-sm">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-bad" />
           <div>
-            <p className="font-medium text-amber-300">Original take not found</p>
+            <p className="font-medium text-bad">Original take not found</p>
             <p className="text-xs text-muted-foreground">The timeline is view-only: put the original video back in its folder to edit here.</p>
           </div>
         </div>
@@ -293,7 +293,7 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
               </div>
             )}
             {preview.state === 'ready' && tOut == null && (
-              <span className="pointer-events-none absolute top-1.5 left-1.5 rounded bg-amber-500/90 px-1.5 py-0.5 text-[10px] font-medium text-black">CUT PART</span>
+              <span className="pointer-events-none absolute top-1.5 left-1.5 rounded bg-bad px-1.5 py-0.5 text-[11px] font-semibold text-[#2a0808]">Cut part</span>
             )}
           </div>
           <p className={cn('min-h-5 truncate text-center text-sm', cw && !cw.kept && 'text-muted-foreground line-through')} title={cw?.w}>
@@ -307,8 +307,8 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
             <Button size="icon-sm" variant="secondary" disabled={!player.ready} onClick={player.toggle} aria-label={player.playing ? 'Pause' : 'Play'} title="Play / pause (Space)">
               {player.playing ? <Pause /> : <Play />}
             </Button>
-            <span className="font-mono text-sm tabular-nums">
-              {tOut != null ? fmtT(tOut + outOffset) : <span className="text-amber-300">cut part, take {fmtT(player.time)}</span>}
+            <span className="text-sm font-medium tabular-nums">
+              {tOut != null ? fmtT(tOut + outOffset) : <span className="text-bad">Cut part, take {fmtT(player.time)}</span>}
               <span className="text-muted-foreground"> / {fmtT(total)}</span>
             </span>
           </div>
@@ -323,7 +323,13 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
           {editable && (
             <div className="grid gap-1.5">
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" disabled={!dirty || busy || pending} onClick={() => save.mutate()}>
+                <Button
+                  size="sm"
+                  disabled={!dirty || busy || pending}
+                  onClick={() => save.mutate()}
+                  // a half-transparent yellow on violet turns olive: show "not yet" as a plain grey button
+                  className="disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100"
+                >
                   {save.isPending && <Loader2 className="animate-spin" />}
                   Save & render
                 </Button>
@@ -331,7 +337,7 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
                   Discard
                 </Button>
               </div>
-              {busy && <p className="text-xs text-amber-300">Wait for the current run to finish</p>}
+              {busy && <p className="text-xs text-run">Wait for the current run to finish</p>}
             </div>
           )}
           {editable && (
@@ -366,8 +372,8 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
 
       {/* hook */}
       {(data.hook || data.hook_off) && (
-        <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-sm">
-          <span className="text-xs font-medium text-amber-300">Hook</span>
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-hook/30 bg-hook/5 px-3 py-2 text-sm">
+          <span className="text-xs font-semibold text-hook">Hook</span>
           {data.hook ? (
             <>
               <span className={cn('min-w-0 flex-1 truncate', hookOff && 'text-muted-foreground line-through')}>
@@ -418,7 +424,7 @@ export function TimelineEditor({ job, onDirtyChange }: { job: Job; onDirtyChange
             </button>
           </div>
         ))}
-        {dirty && <p className="text-sm text-amber-300">Unsaved changes</p>}
+        {dirty && <p className="text-sm text-primary">Unsaved changes</p>}
         {!timelineEdits.length && !dirty && <p className="text-sm text-muted-foreground">None yet.</p>}
         {editable && timelineEdits.length > 0 && (
           <Button
