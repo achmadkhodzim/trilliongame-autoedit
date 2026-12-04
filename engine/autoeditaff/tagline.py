@@ -46,6 +46,13 @@ def mentions_offer(text: str) -> bool:
     return bool(_OFFER.search(text))
 
 
+_CTA = re.compile(r"\b(?:keranjang|checkout|klik|amankan|beli sekarang|link)\b", re.IGNORECASE)
+
+
+def is_cta(text: str) -> bool:
+    return bool(_CTA.search(text))
+
+
 def _n_words(text: str) -> int:
     return len(text.split())
 
@@ -54,18 +61,35 @@ _SYSTEM = ("Kamu editor video TikTok/Shopee affiliate berbahasa Indonesia. "
            "Jawab hanya dalam JSON.")
 
 
-def _ask_transcript(spoken: str, product: str, llm_cfg: dict[str, Any]) -> dict[str, Any]:
+def _ask_transcript(spoken: str, product: str, llm_cfg: dict[str, Any],
+                    feedback: str | None = None) -> dict[str, Any]:
     schema = {"type": "object",
               "properties": {"text": {"type": "string"}, "start": {"type": "number"},
                              "end": {"type": "number"}},
               "required": ["text", "start", "end"]}
     user = (f"Produk: {product}\n"
-            "Berikut ucapan pembicara di video review satu take. Pilih SATU tagline pendek "
-            "(3-7 kata) untuk sampul video, diambil dari kata-kata pembicara sendiri, dengan "
-            "susunan kata sedekat mungkin dengan ucapannya. Soroti hal yang ditonjolkan video "
-            "(promo, fitur, manfaat, atau cara pakai). Beri juga detik mulai (start) dan "
-            "selesai (end) kalimat itu diucapkan.\n\n" + spoken)
+            "Berikut ucapan pembicara di video review satu take. Tugasmu: pilih hal UTAMA yang "
+            "ditonjolkan video (promo, fitur produk seperti ketahanan atau wangi, manfaat, atau "
+            "cara pakai), lalu ringkas jadi SATU tagline sampul sepanjang 3-7 kata, memakai "
+            "kata-kata pembicara sendiri; JANGAN menyalin kalimat panjang, ringkas dan buang kata "
+            "pengisi. Tagline BUKAN ajakan beli: jangan memuat kata "
+            "keranjang, checkout, klik, link, beli sekarang, atau amankan. Contoh: ucapan "
+            "\"promonya jangan sampai kehabisan\" -> tagline \"jangan kehabisan promonya\". "
+            "Beri juga detik mulai (start) dan selesai (end) bagian itu diucapkan.\n\n" + spoken)
+    if feedback:
+        user += f"\n\nKoreksi: {feedback}"
     return chat_json(llm_cfg, _SYSTEM, user, schema, unload=True)
+
+
+def _transcript_problem(text: str, spoken: str) -> str | None:
+    n = _n_words(text)
+    if not 3 <= n <= 7:
+        return f"jawabanmu {n} kata; harus 3-7 kata"
+    if is_cta(text):
+        return "jawabanmu ajakan beli; pilih promo/fitur/manfaat, bukan ajakan beli"
+    if not is_spoken(text, spoken):
+        return "jawabanmu memuat kata yang tidak diucapkan; pakai kata pembicara"
+    return None
 
 
 def _ask_generated(product: str, llm_cfg: dict[str, Any]) -> dict[str, Any]:
@@ -91,10 +115,12 @@ def pick_tagline(transcript: dict[str, Any], edl: dict[str, Any], product: str,
         raise ValueError(f"cover provider {provider} not implemented")
     spoken = spoken_text(transcript, edl)
     try:
-        if spoken:
-            data = _ask_transcript(spoken, product, llm_cfg)
+        feedback = None
+        for _ in range(3 if spoken else 0):
+            data = _ask_transcript(spoken, product, llm_cfg, feedback)
             text = str(data.get("text", "")).strip()
-            if 3 <= _n_words(text) <= 7 and is_spoken(text, spoken):
+            feedback = _transcript_problem(text, spoken)
+            if feedback is None:
                 return _result(text, "transcript", data.get("start"), data.get("end"),
                                needs_review=False)
         text = str(_ask_generated(product, llm_cfg).get("text", "")).strip()

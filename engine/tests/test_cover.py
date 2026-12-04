@@ -92,6 +92,8 @@ def test_pick_transcript_ok(monkeypatch):
 
 def test_pick_falls_back_to_generated(monkeypatch):
     _fake(monkeypatch, {"text": "kualitas premium garansi", "start": 0, "end": 1},
+          {"text": "kualitas premium garansi", "start": 0, "end": 1},
+          {"text": "kualitas premium garansi", "start": 0, "end": 1},
           {"text": "wangi mewah seharian"})
     r = _pick()
     assert r["source"] == "generated" and r["needs_review"] is True
@@ -100,14 +102,42 @@ def test_pick_falls_back_to_generated(monkeypatch):
 
 def test_generated_with_offer_rejected(monkeypatch):
     _fake(monkeypatch, {"text": "kualitas premium garansi", "start": 0, "end": 1},
+          {"text": "kualitas premium garansi", "start": 0, "end": 1},
+          {"text": "kualitas premium garansi", "start": 0, "end": 1},
           {"text": "diskon gede hari ini"})
     assert _pick()["source"] == "none"
 
 
 def test_generated_too_short_rejected(monkeypatch):
     _fake(monkeypatch, {"text": "kualitas premium garansi", "start": 0, "end": 1},
+          {"text": "kualitas premium garansi", "start": 0, "end": 1},
+          {"text": "kualitas premium garansi", "start": 0, "end": 1},
           {"text": "wangi mewah"})
     assert _pick()["source"] == "none"
+
+
+def test_cta_then_valid_retry_gives_transcript(monkeypatch):
+    seen = []
+    replies = iter([{"text": "mending langsung amankan deh dari keranjang aku", "start": 0,
+                     "end": 1},
+                    {"text": "jangan kehabisan promonya", "start": 0.0, "end": 1.5}])
+
+    def fake(cfg, system, user, schema, unload=True):
+        seen.append(user)
+        return next(replies)
+
+    monkeypatch.setattr(tagline, "chat_json", fake)
+    r = _pick()
+    assert r["source"] == "transcript" and r["text"] == "jangan kehabisan promonya"
+    assert "7 kata" in seen[1] or "ajakan" in seen[1]
+
+
+def test_is_cta():
+    assert tagline.is_cta("amankan dari keranjang aku")
+    assert tagline.is_cta("Klik link di bio")
+    assert tagline.is_cta("beli sekarang juga")
+    assert not tagline.is_cta("jangan kehabisan promonya")
+    assert not tagline.is_cta("wangi tahan lama")
 
 
 def test_llm_down(monkeypatch):
@@ -229,3 +259,26 @@ def test_cover_in_steps():
     from autoeditaff import pipeline
 
     assert pipeline.STEPS[-1] == "cover" and "cover" in pipeline.OUTPUTS
+
+
+def test_step_cover_pick_raises_still_renders(tmp_path, monkeypatch):
+    from autoeditaff import pipeline
+
+    job = _fake_job(tmp_path, monkeypatch)
+    calls = {}
+
+    def fake_render(frames, title, tagline, template, out_paths, quality=92):
+        calls["tagline"] = tagline
+        for p in out_paths:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(b"c")
+        return list(out_paths)
+
+    def boom(*a, **k):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(pipeline.tagline_mod, "pick_tagline", boom)
+    monkeypatch.setattr(pipeline.cover_mod, "render_covers", fake_render)
+    pipeline.step_cover(job)
+    c = job.read("cover.json")
+    assert c["needs_review"] is True and c["source"] == "none" and calls["tagline"] is None

@@ -207,8 +207,13 @@ def step_cover(job: Job) -> dict[str, Any]:
         if old and old.get("edited"):
             picked: dict[str, Any] = {}
         else:
-            picked = tagline_mod.pick_tagline(job.read("transcript.json"), job.read("edl.json"),
-                                              meta["product"], cfg, tpl["llm"])
+            try:
+                picked = tagline_mod.pick_tagline(job.read("transcript.json"),
+                                                  job.read("edl.json"), meta["product"], cfg,
+                                                  tpl["llm"])
+            except Exception as exc:  # never fail the job on tagline problems
+                print(f"[cover] tagline failed: {exc!r}")
+                picked = {"text": None, "source": "none", "needs_review": True}
         state = merge_cover_state(old, picked)
         cover_mod.render_covers(frames, title, state["tagline"], cfg["template"], outs,
                                 cfg.get("quality", 92))
