@@ -2,20 +2,23 @@
 
 from __future__ import annotations
 
+import shutil
 import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from . import captions as cap
+from . import catalog, gpu, llm, media, render, retakes, transcribe, trim, vision
+from . import cover as cover_mod
 from . import edl as edl_mod
-from . import gpu, llm, media, render, retakes, transcribe, trim, vision
 from . import hook as hook_mod
+from . import tagline as tagline_mod
 from .config import get_settings, load_template
 from .job import Job, open_job
 
 STEPS = ["probe", "transcribe", "retakes", "trim", "detect", "hook", "edl", "captions", "render",
-         "thumbnails"]
+         "thumbnails", "cover"]
 
 
 def create_job(video: Path, product: str, ref: Path | None = None, bgm: Path | None = None,
@@ -168,22 +171,65 @@ def step_render(job: Job) -> dict[str, Any]:
 def step_thumbnails(job: Job) -> dict[str, Any]:
     meta, tpl = _ctx(job)
     products = job.read("products.json") if job.has("products.json") else None
+    frames_dir = job.dir / "frames"
     th = render.thumbnails(Path(meta["video"]), job.read("probe.json"), products, tpl,
-                           get_settings().output_root, _out_stem(job))
+                           frames_dir, "frame")
     job.write("thumbnails.json", th)
     return {"thumbnails": th}
+
+
+def merge_cover_state(old: dict[str, Any] | None, picked: dict[str, Any]) -> dict[str, Any]:
+    """Combine a fresh tagline pick with any previous cover.json; user edits always win."""
+    if old and old.get("edited"):
+        return {"tagline": old.get("tagline"), "source": old.get("source"), "edited": True,
+                "start": old.get("start"), "end": old.get("end"), "needs_review": False}
+    return {"tagline": picked.get("text"), "source": picked["source"], "edited": False,
+            "start": picked.get("start"), "end": picked.get("end"),
+            "needs_review": bool(picked.get("needs_review", picked["source"] == "none"))}
+
+
+def step_cover(job: Job) -> dict[str, Any]:
+    meta, tpl = _ctx(job)
+    cfg = tpl["cover"]
+    frames = [Path(t["path"]) for t in job.read("thumbnails.json")]
+    out_dir = get_settings().output_root
+    outs = [out_dir / f"{_out_stem(job)}_thumb{k}.jpg" for k in range(1, len(frames) + 1)]
+    entry = catalog.find(meta.get("product_id"), meta["product"])
+    title = catalog.cover_title(entry, meta["product"])
+    old = job.read("cover.json") if job.has("cover.json") else None
+    if not cfg.get("enabled", True):
+        out_dir.mkdir(parents=True, exist_ok=True)
+        for src, dst in zip(frames, outs, strict=True):
+            shutil.copyfile(src, dst)
+        state = merge_cover_state(old, {"text": None, "source": "none", "needs_review": False})
+        state["template"] = None
+    else:
+        if old and old.get("edited"):
+            picked: dict[str, Any] = {}
+        else:
+            picked = tagline_mod.pick_tagline(job.read("transcript.json"), job.read("edl.json"),
+                                              meta["product"], cfg, tpl["llm"])
+        state = merge_cover_state(old, picked)
+        cover_mod.render_covers(frames, title, state["tagline"], cfg["template"], outs,
+                                cfg.get("quality", 92))
+        state["template"] = cfg["template"]
+    state["title"] = title
+    state["covers"] = [str(p) for p in outs]
+    job.write("cover.json", state)
+    return {k: state[k] for k in ("title", "tagline", "source", "needs_review")}
 
 
 RUNNERS: dict[str, Callable[[Job], dict[str, Any]]] = {
     "probe": step_probe, "transcribe": step_transcribe, "retakes": step_retakes,
     "trim": step_trim,
     "detect": step_detect, "hook": step_hook, "edl": step_edl, "captions": step_captions,
-    "render": step_render, "thumbnails": step_thumbnails,
+    "render": step_render, "thumbnails": step_thumbnails, "cover": step_cover,
 }
 OUTPUTS = {"probe": "probe.json", "transcribe": "transcript.json", "retakes": "retakes.json",
            "trim": "silences.json",
            "detect": "products.json", "hook": "hook.json", "edl": "edl.json",
-           "captions": "captions.ass", "render": "render.json", "thumbnails": "thumbnails.json"}
+           "captions": "captions.ass", "render": "render.json", "thumbnails": "thumbnails.json",
+           "cover": "cover.json"}
 
 
 def run(job: Job, steps: list[str] | None = None, force: bool = False,
@@ -206,7 +252,9 @@ def run(job: Job, steps: list[str] | None = None, force: bool = False,
     full.setdefault("steps", {}).update(summary["steps"])
     if job.has("render.json"):
         full["output"] = job.read("render.json")["path"]
-    if job.has("thumbnails.json"):
+    if job.has("cover.json"):
+        full["thumbnails"] = job.read("cover.json")["covers"]
+    elif job.has("thumbnails.json"):
         full["thumbnails"] = [t["path"] for t in job.read("thumbnails.json")]
     job.write("summary.json", full)
     return full

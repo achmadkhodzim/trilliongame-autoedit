@@ -163,3 +163,69 @@ def test_render_escapes_text(tmp_path):
 def test_template_dir_unknown():
     with pytest.raises(KeyError):
         cover.template_dir("nope")
+
+
+def test_merge_cover_state_keeps_edit():
+    from autoeditaff import pipeline
+
+    old = {"tagline": "wangi mewah seharian", "edited": True, "source": "transcript"}
+    m = pipeline.merge_cover_state(old, {"text": "lain", "source": "generated"})
+    assert m["tagline"] == "wangi mewah seharian"
+    assert m["edited"] is True and m["needs_review"] is False
+    assert m["source"] == "transcript"
+
+
+def test_merge_cover_state_fresh():
+    from autoeditaff import pipeline
+
+    m = pipeline.merge_cover_state(None, {"text": "baru", "source": "generated",
+                                          "needs_review": True})
+    assert m["tagline"] == "baru" and m["edited"] is False
+    assert m["source"] == "generated" and m["needs_review"] is True
+
+
+def _fake_job(tmp_path, monkeypatch):
+    from autoeditaff.job import Job
+
+    monkeypatch.setenv("MEDIA_ROOT", str(tmp_path))
+    d = tmp_path / "work" / "j1"
+    d.mkdir(parents=True)
+    job = Job("j1", d)
+    job.write("job.json", {"job_id": "j1", "video": "v.mp4", "product": "Parfum X"})
+    job.write("transcript.json", {"segments": [], "words": []})
+    job.write("edl.json", {"segments": []})
+    frames = []
+    for k in (1, 2):
+        p = d / f"f{k}.jpg"
+        p.write_bytes(b"x")
+        frames.append({"path": str(p), "t": k, "vis": 1.0})
+    job.write("thumbnails.json", frames)
+    return job
+
+
+def test_step_cover_llm_down_still_renders(tmp_path, monkeypatch):
+    from autoeditaff import pipeline
+
+    job = _fake_job(tmp_path, monkeypatch)
+    calls = {}
+
+    def fake_render(frames, title, tagline, template, out_paths, quality=92):
+        calls.update(title=title, tagline=tagline, n=len(out_paths))
+        for p in out_paths:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(b"c")
+        return list(out_paths)
+
+    monkeypatch.setattr(pipeline.tagline_mod, "pick_tagline", lambda *a, **k: {
+        "text": None, "source": "none", "start": None, "end": None, "needs_review": True})
+    monkeypatch.setattr(pipeline.cover_mod, "render_covers", fake_render)
+    pipeline.step_cover(job)
+    c = job.read("cover.json")
+    assert c["needs_review"] is True and calls["tagline"] is None and calls["n"] == 2
+    assert calls["title"] == "Parfum X" and len(c["covers"]) == 2
+
+
+def test_cover_in_steps():
+    from autoeditaff import pipeline
+
+    assert pipeline.STEPS[-1] == "cover" and "cover" in pipeline.OUTPUTS

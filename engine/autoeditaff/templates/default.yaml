@@ -119,5 +119,10 @@ bgm:
 thumbnails:
   count: 3
   min_gap: 2.0              # seconds between chosen frames
-  title: null               # optional text drawn on thumbnails, e.g. product name
   quality: 2                # ffmpeg -q:v for JPEG
+
+cover:
+  enabled: true
+  template: cover-frame
+  provider: ollama          # only ollama for now; a cloud model can plug in here later
+  quality: 92

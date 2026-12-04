@@ -151,10 +151,6 @@ def thumbnails(source: Path, info: dict[str, Any], products: dict[str, Any] | No
             crop = zoom_crop(base, info, z, (cx, (box[1] + box[3]) / 2))
         vf = (f"{sdr_prefix(info)}crop={crop['w']}:{crop['h']}:{crop['x']}:{crop['y']},"
               f"scale={out['width']}:{out['height']}:flags=lanczos")
-        if cfg.get("title"):
-            title = str(cfg["title"]).replace("'", "").replace(":", " ")
-            vf += (f",drawtext=text='{title}':font='{tpl['captions']['font']}':fontsize=96:"
-                   "fontcolor=white:borderw=8:bordercolor=black:x=(w-tw)/2:y=h*0.12")
         p = out_dir / f"{stem}_thumb{k}.jpg"
         run_ffmpeg(["-v", "error", "-ss", f"{fr['t']:.2f}", "-i", str(source), "-frames:v", "1",
                     "-vf", vf, "-q:v", str(cfg["quality"]), str(p)])
