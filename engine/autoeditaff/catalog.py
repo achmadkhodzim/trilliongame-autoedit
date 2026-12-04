@@ -58,6 +58,37 @@ def get(key_or_url: str, llm_cfg: dict[str, Any]) -> dict[str, Any]:
     return json.loads(p.read_text(encoding="utf-8"))
 
 
+def save(entry: dict[str, Any]) -> None:
+    (catalog_dir() / f"{entry['id']}.json").write_text(
+        json.dumps(entry, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def find(product_id: str | None, name: str) -> dict[str, Any] | None:
+    """Catalog entry by id, else the first entry whose name equals `name`."""
+    if product_id:
+        p = catalog_dir() / f"{product_id}.json"
+        if p.exists():
+            return json.loads(p.read_text(encoding="utf-8"))
+    for p in sorted(catalog_dir().glob("*.json")):
+        e = json.loads(p.read_text(encoding="utf-8"))
+        if e.get("name") == name:
+            return e
+    return None
+
+
+def cover_title(entry: dict[str, Any] | None, fallback_name: str) -> str:
+    """Cover title for a product; initialises `cover_title` from `name` on first use."""
+    if not entry:
+        return fallback_name
+    if entry.get("cover_title"):
+        return entry["cover_title"]
+    if entry.get("name"):
+        entry["cover_title"] = entry["name"]
+        save(entry)
+        return entry["name"]
+    return fallback_name
+
+
 def match_videos(videos: list[Path], products: list[dict[str, Any]], prompt: str,
                  detect_cfg: dict[str, Any], fps: float = 0.5) -> list[dict[str, Any]]:
     """Assign each video to the catalog product whose photo best matches its object crops."""

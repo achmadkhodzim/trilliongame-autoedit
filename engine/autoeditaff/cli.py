@@ -132,7 +132,7 @@ def main(argv: list[str] | None = None) -> int:
             p = byid[mt["product"]]
             log(f"== {Path(mt['video']).name} -> {p['name']}")
             job = pipeline.create_job(Path(mt["video"]), p["name"], Path(p["ref_photo"]),
-                                      a.bgm, a.template)
+                                      a.bgm, a.template, product_id=p["id"])
             try:
                 res = pipeline.run(job, log=log)
                 results.append({"video": mt["video"], "product": p["name"],
@@ -151,12 +151,14 @@ def main(argv: list[str] | None = None) -> int:
         else:
             if not a.video or not a.product:
                 ap.error("a new job needs VIDEO and --product (a name, catalog id or Shopee link)")
-            name, ref = a.product, a.ref
+            name, ref, pid = a.product, a.ref, None
             if shopee.is_shopee(a.product) or catalog.has(a.product):
                 p = catalog.get(a.product, tpl["llm"])
+                pid = p["id"]
                 name = p["name"] or ap.error("link has no product name; use `product --name`")
                 ref = ref or (Path(p["ref_photo"]) if p.get("ref_photo") else None)
-            job = pipeline.create_job(a.video, name, ref, a.bgm, a.template, a.job_id)
+            job = pipeline.create_job(a.video, name, ref, a.bgm, a.template, a.job_id,
+                                      product_id=pid)
         steps = a.steps.split(",") if a.steps else list(pipeline.STEPS)
         if a.from_step:
             idx = pipeline.STEPS.index(a.from_step)

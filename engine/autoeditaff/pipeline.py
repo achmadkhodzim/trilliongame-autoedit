@@ -19,7 +19,8 @@ STEPS = ["probe", "transcribe", "retakes", "trim", "detect", "hook", "edl", "cap
 
 
 def create_job(video: Path, product: str, ref: Path | None = None, bgm: Path | None = None,
-               template: Path | None = None, job_id: str | None = None) -> Job:
+               template: Path | None = None, job_id: str | None = None,
+               product_id: str | None = None) -> Job:
     video = video.resolve()
     if not video.exists():
         raise FileNotFoundError(video)
@@ -28,6 +29,7 @@ def create_job(video: Path, product: str, ref: Path | None = None, bgm: Path | N
         "job_id": job.job_id,
         "video": str(video),
         "product": product,
+        "product_id": product_id,
         "ref_photo": str(ref.resolve()) if ref else None,
         "bgm": str(bgm.resolve()) if bgm else None,
         "template": str(template.resolve()) if template else None,
