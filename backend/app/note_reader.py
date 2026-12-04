@@ -24,6 +24,12 @@ def status(jid: str) -> dict[str, Any] | None:
         return dict(s) if s else None
 
 
+def reading() -> list[str]:
+    """Jobs whose note is being read right now."""
+    with _lock:
+        return [j for j, s in _state.items() if s.get("state") == "reading"]
+
+
 def start(jid: str, note: str) -> bool:
     """Start reading; False when this job's note is already being read."""
     with _lock:

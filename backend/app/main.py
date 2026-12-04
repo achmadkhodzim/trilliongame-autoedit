@@ -830,6 +830,28 @@ def get_events(after: int | None = None) -> dict[str, Any]:
     return events.since(after)
 
 
+@app.get("/api/activity")
+def activity() -> dict[str, Any]:
+    """What is going on right now, for the top bar: the edit being made, the queue, redo
+    notes being read, product links being added, cover titles being written."""
+    running, queued = [], 0
+    for j in db.list_jobs(1000):
+        if j["status"] == "running":
+            running.append({"id": j["id"], "video": Path(j["video"]).stem,
+                            "product": j.get("product_name"), "step": j.get("step"),
+                            "progress": j.get("progress") or 0, "started": j.get("started")})
+        elif j["status"] == "queued":
+            queued += 1
+    notes = []
+    for jid in note_reader.reading():
+        j = db.get_job(jid)
+        notes.append({"id": jid, "video": Path(j["video"]).stem if j else jid})
+    imp = [i for i in imports.items() if i["state"] in ("waiting", "adding")]
+    tit = [i for i in title_queue.items() if i["state"] in ("waiting", "working")]
+    return {"running": running, "queued": queued, "notes": notes,
+            "imports": len(imp), "titles": len(tit)}
+
+
 @app.get("/api/events/recent")
 def recent_events(limit: int = 30) -> list[dict[str, Any]]:
     """The bell's list, newest first."""

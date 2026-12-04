@@ -1,5 +1,6 @@
 import { CheckCircle2, CircleDashed, Loader2, XCircle, Ban, ImageOff, PackageSearch, Upload } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { ActivityPill } from '@/components/ActivityPill'
 import { NotificationBell } from '@/components/NotificationBell'
 import { Badge } from '@/components/ui/badge'
 import { STEP_LABEL, type Job } from '@/lib/api'
@@ -14,6 +15,7 @@ export function PageHeader({ title, sub, children, className }: { title: string;
           {sub && <p className="truncate text-xs text-muted-foreground">{sub}</p>}
         </div>
         {children}
+        <ActivityPill />
         <NotificationBell />
       </div>
     </header>

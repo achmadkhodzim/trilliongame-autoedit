@@ -43,7 +43,7 @@ export default function Jobs() {
     })
   const fromUrl = (): (typeof FILTERS)[number]['k'] => {
     const v = sp.get('filter')
-    return v === 'attention' ? 'failed' : v === 'done' || v === 'review' || v === 'ready' ? v : 'all'
+    return v === 'attention' ? 'failed' : v === 'done' || v === 'review' || v === 'ready' || v === 'active' ? v : 'all'
   }
   const [f, setF] = useState(fromUrl)
   // follow the URL when it changes (e.g. the Jobs menu item after ?filter=attention)
