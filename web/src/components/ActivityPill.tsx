@@ -1,12 +1,14 @@
 // Top bar, next to the bell: what is going on right now (the edit being made, the queue, redo
-// notes being read, product links being added, cover titles being written). Hidden when idle.
+// notes being read, product links being added, cover titles being written), and the last few
+// finished tasks. Shows "Idle" when nothing runs.
 import { useQuery } from '@tanstack/react-query'
-import { FileText, Link2, ListOrdered, Loader2, Type } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, CircleDot, FileText, Info, Link2, ListOrdered, Loader2, Type, XCircle } from 'lucide-react'
 import { Popover } from 'radix-ui'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useNow } from '@/components/jobActivity'
-import { api, fmtSec, STEP_LABEL } from '@/lib/api'
+import { api, fmtSec, STEP_LABEL, timeAgo } from '@/lib/api'
+import type { TaskEvent } from '@/lib/taskAlerts'
 
 interface Activity {
   running: { id: string; video: string; product: string | null; step: string | null; progress: number; started: number | null }[]
@@ -25,7 +27,11 @@ export function ActivityPill() {
     queryFn: () => api.get<Activity>('/api/activity'),
     refetchInterval: (q) => (busy(q.state.data) ? 2000 : 5000),
   })
-  if (!data || !busy(data)) return null
+  // same list as the bell (one request for both)
+  const recent = useQuery({ queryKey: ['events-recent'], queryFn: () => api.get<TaskEvent[]>('/api/events/recent?limit=30'), refetchInterval: 30000 })
+  const last = (recent.data || []).slice(0, 5)
+  if (!data) return null
+  const on = busy(data)
   const job = data.running[0]
   const others = data.queued + data.notes.length + (data.imports ? 1 : 0) + (data.titles ? 1 : 0) + Math.max(0, data.running.length - 1)
   const label = job
@@ -42,6 +48,16 @@ export function ActivityPill() {
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
+        {!on ? (
+          <button
+            className="flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+            aria-label="Nothing running; recent tasks"
+            title="Nothing running. Click for the last tasks."
+          >
+            <CircleDot className="size-3.5" />
+            <span className="hidden @xl/main:inline">Idle</span>
+          </button>
+        ) : (
         <button
           className="flex h-8 min-w-0 max-w-[11rem] shrink items-center gap-1.5 rounded-full border border-run/30 bg-run/10 pl-2.5 pr-2 text-xs text-run hover:bg-run/20 @3xl/main:max-w-[20rem]"
           aria-label="What's running now"
@@ -52,10 +68,12 @@ export function ActivityPill() {
           {job && job.progress > 0 && <span className="hidden shrink-0 font-mono tabular-nums @3xl/main:inline">{Math.round(job.progress * 100)}%</span>}
           {others > 0 && <span className="shrink-0 rounded-full bg-run/20 px-1.5 font-mono text-[10px] tabular-nums">+{others}</span>}
         </button>
+        )}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content align="end" sideOffset={6} collisionPadding={8} className="z-50 w-80 max-w-[calc(100vw-1rem)] rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg">
           <p className="px-3 pb-1 pt-2 text-xs font-medium text-muted-foreground">Running now</p>
+          {!on && <p className="px-3 pb-2 text-sm text-muted-foreground">Nothing running. The queue is empty.</p>}
           {data.running.map((j) => (
             <RunningRow key={j.id} job={j} onPick={() => setOpen(false)} />
           ))}
@@ -65,6 +83,21 @@ export function ActivityPill() {
           {data.imports > 0 && <Row to="/products" icon={<Link2 className="size-4" />} onPick={() => setOpen(false)} title={`Adding ${plural(data.imports, 'product link')}`} sub="Products" spin />}
           {data.titles > 0 && <Row to="/products" icon={<Type className="size-4" />} onPick={() => setOpen(false)} title={`Writing ${plural(data.titles, 'cover title')}`} sub="Products" spin />}
           {data.queued > 0 && <Row to="/jobs?filter=active" icon={<ListOrdered className="size-4" />} onPick={() => setOpen(false)} title={`${plural(data.queued, 'edit')} waiting in the queue`} sub="Edits run one at a time, oldest first" />}
+          <div className="mt-1 border-t pt-1">
+            <p className="px-3 pb-1 pt-1.5 text-xs font-medium text-muted-foreground">Last finished</p>
+            {last.length === 0 && <p className="px-3 pb-2 text-sm text-muted-foreground">Nothing yet.</p>}
+            {last.map((e) => (
+              <Row
+                key={e.id}
+                to={e.link || '/'}
+                icon={DONE_ICON[e.level] || DONE_ICON.info}
+                onPick={() => setOpen(false)}
+                title={e.title}
+                sub={e.body}
+                right={timeAgo(e.t)}
+              />
+            ))}
+          </div>
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
@@ -98,7 +131,14 @@ function RunningRow({ job, onPick }: { job: Activity['running'][number]; onPick:
   )
 }
 
-function Row({ to, icon, title, sub, spin, onPick }: { to: string; icon: ReactNode; title: string; sub: string; spin?: boolean; onPick: () => void }) {
+const DONE_ICON: Record<string, ReactNode> = {
+  success: <CheckCircle2 className="size-4 text-ok" />,
+  error: <XCircle className="size-4 text-bad" />,
+  warning: <AlertTriangle className="size-4 text-amber-400" />,
+  info: <Info className="size-4" />,
+}
+
+function Row({ to, icon, title, sub, spin, right, onPick }: { to: string; icon: ReactNode; title: string; sub: string; spin?: boolean; right?: string; onPick: () => void }) {
   return (
     <Link to={to} onClick={onPick} className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-accent">
       <span className="shrink-0 text-muted-foreground">{spin ? <Loader2 className="size-4 animate-spin text-run" /> : icon}</span>
@@ -106,6 +146,7 @@ function Row({ to, icon, title, sub, spin, onPick }: { to: string; icon: ReactNo
         <span className="block truncate text-sm">{title}</span>
         <span className="block truncate text-xs text-muted-foreground">{sub}</span>
       </span>
+      {right && <span className="shrink-0 self-start text-[11px] text-muted-foreground">{right}</span>}
     </Link>
   )
 }
