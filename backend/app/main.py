@@ -234,9 +234,11 @@ def _read_review(jid: str) -> dict[str, Any] | None:
     out["applied"] = [{k: a.get(k) for k in ("kind", "action", "text", "reason", "sec")}
                       for a in (r.get("applied") or [])][:20]
     out["unfixed"] = [{"kind": e.get("kind"), "text": e.get("word"), "reason": e.get("fix")}
-                      for e in (r.get("edges") or []) if not e.get("applied")][:20]
+                      for e in (r.get("edges") or [])
+                      if not e.get("applied") and not e.get("removed")][:20]
     out["rejected"] = [{"kind": x.get("kind"), "text": x.get("text"),
-                        "reason": x.get("rejected")} for x in (r.get("rejected") or [])][:20]
+                        "reason": x.get("rejected")} for x in (r.get("rejected") or [])
+                       if x.get("rejected") != "already removed"][:20]
     return out
 
 
