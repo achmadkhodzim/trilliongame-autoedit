@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import socket
@@ -133,6 +134,11 @@ class JobPatch(BaseModel):
     chosen_thumb: int | None = None
 
 
+class CoverEdit(BaseModel):
+    tagline: str | None = None
+    reset: bool = False
+
+
 def _resolve_product(s: str) -> tuple[str | None, str]:
     s = s.strip()
     if p := prod.get(s):
@@ -204,7 +210,52 @@ def job_detail(jid: str) -> dict[str, Any]:
             "edl": st.get("edl"), "render": st.get("render"),
             "transcript": (st.get("transcribe") or {}).get("preview"),
         }
+    cov = _read_cover(jid)
+    j["cover"] = ({k: cov.get(k) for k in ("title", "tagline", "source", "needs_review", "edited")}
+                  if cov else None)
     return j
+
+
+def _read_cover(jid: str) -> dict[str, Any] | None:
+    p = work_dir() / jid / "cover.json"
+    if not p.exists():
+        return None
+    try:
+        d = json.loads(p.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return None
+    return d if isinstance(d, dict) else None
+
+
+def _queue_cover(jid: str) -> None:
+    f: dict[str, Any] = {"status": "queued", "from_step": "cover", "error": None, "progress": 0}
+    if not (work_dir() / jid / "job.json").exists():
+        f["from_step"] = None
+    db.update_job(jid, **f)
+
+
+@app.put("/api/jobs/{jid}/cover")
+def edit_cover(jid: str, body: CoverEdit) -> dict[str, Any]:
+    j = _job_or_404(jid)
+    if j["status"] == "running":
+        raise HTTPException(409, "job is running")
+    cov = _read_cover(jid)
+    if cov is None:
+        raise HTTPException(404, "no cover yet")
+    if body.reset:
+        cov["edited"] = False
+    else:
+        tag = (body.tagline or "").strip()
+        if not tag:
+            raise HTTPException(400, "tagline is empty")
+        cov.update(tagline=tag, edited=True, needs_review=False)
+    path = work_dir() / jid / "cover.json"
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(cov, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, path)
+    _queue_cover(jid)
+    worker.wake()
+    return _job_public(db.get_job(jid))  # type: ignore[arg-type]
 
 
 @app.patch("/api/jobs/{jid}")
@@ -321,6 +372,7 @@ class ProductCreate(BaseModel):
 
 class ProductPatch(BaseModel):
     name: str | None = None
+    cover_title: str | None = None
 
 
 @app.get("/api/products")
@@ -352,8 +404,27 @@ def patch_product(pid: str, body: ProductPatch) -> dict[str, Any]:
         raise HTTPException(404, "product not found")
     if body.name is not None:
         p["name"] = body.name.strip()
+    if body.cover_title is not None:
+        title = body.cover_title.strip()
+        if not 1 <= len(title) <= 60:
+            raise HTTPException(400, "cover_title must be 1-60 characters")
+        p["cover_title"] = title
     prod.save(p)
     return p
+
+
+@app.post("/api/products/{pid}/rerender-covers")
+def rerender_covers(pid: str) -> dict[str, int]:
+    if not prod.get(pid):
+        raise HTTPException(404, "product not found")
+    n = 0
+    for j in db.list_jobs(100000):
+        if j.get("product_id") == pid and j["status"] != "running":
+            _queue_cover(j["id"])
+            n += 1
+    if n:
+        worker.wake()
+    return {"queued": n}
 
 
 @app.delete("/api/products/{pid}")
