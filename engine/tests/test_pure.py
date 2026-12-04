@@ -28,6 +28,18 @@ def test_trim_cuts_silence_and_fillers_but_not_words():
     assert keep == sorted(keep)                                   # never reordered
 
 
+def test_trim_retake_drops_cut_spoken_words_and_padding_never_reopens_them():
+    # "ini" at 2.0-2.4 is a spoken restart: retakes marked 1.9-2.5 as a drop.
+    t = _tr([("halo", 1.0, 1.5), ("ini", 2.0, 2.4), ("ini", 3.0, 3.4), ("bagus", 3.6, 4.0)])
+    plan = plan_trim(t, [], 6.0, TRIM, drops=[(1.9, 2.5)])
+    keep = plan["keep"]
+    assert plan["n_retake_cuts"] == 1 and plan["retake_sec"] == 0.6
+    assert not any(s < 2.5 and e > 1.9 for s, e in keep)         # drop cut despite heard word
+    assert any(s <= 1.0 and e >= 1.5 for s, e in keep)           # words around it kept
+    assert any(s <= 3.0 and e >= 4.0 for s, e in keep)
+    assert keep == sorted(keep)                                   # never reordered
+
+
 def test_crops_are_9x16_and_inside_frame():
     info = {"width": 1920, "height": 1080}
     b = base_crop(info, 1080, 1920, cx=0.9)
