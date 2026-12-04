@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, Cpu, FolderOpen, Loader2, Smartphone, XCircle } from 'lucide-react'
+import { Bell, CheckCircle2, Cpu, FolderOpen, Loader2, Smartphone, XCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Field, Page, PageHeader } from '@/components/common'
@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { api, type Settings as S } from '@/lib/api'
+import { disableSystem, enableSystem, systemSupported, useSystemEnabled } from '@/lib/taskAlerts'
 
 const WHISPER = ['large-v3', 'large-v3-turbo', 'medium', 'small']
 
@@ -129,6 +130,8 @@ export default function Settings() {
           </CardContent>
         </Card>
 
+        <NotifyCard />
+
         <Card className="md:col-span-2">
           <CardHeader className="flex-row items-start justify-between gap-3">
             <div>
@@ -148,6 +151,43 @@ export default function Settings() {
         </Card>
       </Page>
     </>
+  )
+}
+
+function NotifyCard() {
+  const on = useSystemEnabled()
+  const ok = systemSupported()
+  const blocked = ok && Notification.permission === 'denied'
+  const toggle = async (v: boolean) => {
+    if (!v) return disableSystem()
+    if (!(await enableSystem())) toast.error('The browser blocked notifications. Allow them in the site settings (lock icon in the address bar).')
+  }
+  return (
+    <Card className="md:col-span-2">
+      <CardHeader className="flex-row items-start justify-between gap-3">
+        <div>
+          <CardTitle className="flex items-center gap-2 text-base"><Bell className="size-4" /> Notifications</CardTitle>
+          <CardDescription>
+            A pop-up shows in the app whenever a task finishes: an edit done, failed or waiting for its product, a redo note read, a product added, a cover title ready.
+            {' '}Switch on to also get a system notification while this tab is in the background.
+          </CardDescription>
+        </div>
+        <Switch checked={on} disabled={!ok || blocked} onCheckedChange={(v) => void toggle(v)} />
+      </CardHeader>
+      <CardContent className="grid gap-3 text-sm text-muted-foreground">
+        {(!ok || blocked) && (
+          <p>
+            {!ok
+              ? 'System notifications only work when the dashboard is opened on this PC at http://localhost:8000 (browsers block them on LAN addresses). In-app pop-ups work everywhere.'
+              : 'Blocked by the browser: allow notifications for this site (lock icon in the address bar), then switch on.'}
+          </p>
+        )}
+        <div>
+          <Button variant="outline" size="sm" onClick={() => void api.post('/api/events/test', {})}>Send a test</Button>
+          <span className="ml-2 text-xs">Shows up within a few seconds (switch to another tab first to test the system one).</span>
+        </div>
+      </CardContent>
+    </Card>
   )
 }
 

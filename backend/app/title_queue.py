@@ -12,7 +12,7 @@ import threading
 import time
 from typing import Any
 
-from . import worker
+from . import events, products, worker
 
 _items: list[dict[str, Any]] = []
 _lock = threading.Lock()
@@ -79,3 +79,9 @@ def _run() -> None:
             upd = {"state": "failed", "error": re.sub(r"^\w+(Error|Exception): ", "", msg)[:300]}
         with _lock:
             item.update(upd)
+        p = products.get(item["id"]) or {}
+        name = (p.get("name") or item["id"])[:80]
+        if upd["state"] == "ready":
+            events.emit("success", "Cover title ready", f"{name} — pick one", "/products")
+        else:
+            events.emit("error", "Cover title failed", f"{name} — {upd['error']}", "/products")

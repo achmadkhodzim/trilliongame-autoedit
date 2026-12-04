@@ -40,7 +40,12 @@ export default function JobDetail() {
   })
   const templates = useQuery({ queryKey: ['templates'], queryFn: () => api.get<Template[]>('/api/templates') })
   const [tpl, setTpl] = useState<string | null>(null)
-  const [tab, setTab] = useState('overview')
+  const urlTab = new URLSearchParams(loc.search).get('tab')
+  const [tab, setTab] = useState(urlTab || 'overview')
+  // a pop-up's "Open" can point at a tab (?tab=redo), also when this job is already open
+  useEffect(() => {
+    if (urlTab) setTab(urlTab)
+  }, [urlTab, loc.key])
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['job', id] })

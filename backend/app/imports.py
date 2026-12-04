@@ -11,7 +11,7 @@ import threading
 import time
 from typing import Any
 
-from . import worker
+from . import events, worker
 
 _items: list[dict[str, Any]] = []
 _lock = threading.Lock()
@@ -73,3 +73,10 @@ def _run() -> None:
             upd = {"state": "failed", "error": msg[:300]}
         with _lock:
             item.update(upd)
+        if upd["state"] == "added":
+            events.emit("warning" if upd["incomplete"] else "success", "Product added",
+                        (upd["name"] or upd["id"] or item["url"])[:120]
+                        + (" — name or photo missing" if upd["incomplete"] else ""), "/products")
+        else:
+            events.emit("error", "Couldn't add product", f"{item['url'][:80]} — {upd['error']}",
+                        "/products")

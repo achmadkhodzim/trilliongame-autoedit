@@ -5,12 +5,13 @@ Kept in memory: a backend restart forgets a note being read (the user sends it a
 
 from __future__ import annotations
 
+import json
 import re
 import threading
 import time
 from typing import Any
 
-from . import worker
+from . import db, events, worker
 
 _state: dict[str, dict[str, Any]] = {}
 _lock = threading.Lock()
@@ -45,8 +46,29 @@ def _run(jid: str, note: str) -> None:
         worker.run_engine_sync(["note-fixes", "--job", jid, "--note", note], timeout=600)
         with _lock:
             _state.pop(jid, None)
+        _done(jid, None)
     except Exception as e:  # noqa: BLE001 - shown on the Redo tab
         msg = str(e).strip().splitlines()[-1] if str(e).strip() else "failed"
         with _lock:
             _state[jid] = {"state": "failed", "note": note, "started": time.time(),
                            "error": re.sub(r"^\w+(Error|Exception): ", "", msg)[:300]}
+        _done(jid, _state[jid]["error"])
+
+
+def _done(jid: str, error: str | None) -> None:
+    job = db.get_job(jid) or {"id": jid}
+    link = f"/jobs/{jid}?tab=redo"
+    if error:
+        events.emit("error", "Couldn't read your redo note", f"{events.job_label(job)} — {error}",
+                    link)
+        return
+    try:
+        p = worker.work_dir() / jid / "note_fixes.json"
+        n = len(json.loads(p.read_text(encoding="utf-8")).get("fixes") or [])
+    except Exception:  # noqa: BLE001
+        n = -1
+    what = ("no fixes found — open it to see why" if n == 0
+            else "fixes ready to check" if n < 0
+            else f"{n} fix{'es' if n != 1 else ''} ready to check")
+    events.emit("success" if n else "warning", "Redo note read",
+                f"{events.job_label(job)} — {what}", link)

@@ -2,6 +2,7 @@ import { Clapperboard, FolderOpen, LayoutDashboard, Package, Palette, Plus, Sett
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { useNewTakeAlerts } from '@/lib/newTakes'
+import { useTaskAlerts } from '@/lib/taskAlerts'
 import { cn } from '@/lib/utils'
 import Dashboard from '@/pages/Dashboard'
 import Files from '@/pages/Files'
@@ -24,6 +25,7 @@ const NAV = [
 export default function App() {
   const nav = useNavigate()
   const path = useLocation().pathname
+  useTaskAlerts((link) => nav(link))
   const fresh = useNewTakeAlerts(path === '/new' || path === '/files', () => nav('/'))
   const badge = (to: string) => (to === '/' && fresh > 0 && path !== '/' ? fresh : 0)
   return (

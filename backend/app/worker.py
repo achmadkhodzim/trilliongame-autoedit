@@ -224,6 +224,7 @@ def run_match(jobs: list[dict[str, Any]]) -> None:
         except Exception as e:  # noqa: BLE001
             for j in js:
                 db.update_job(j["id"], status="failed", step=None, error=f"match: {e}"[:1500])
+                notify.job_finished(db.get_job(j["id"]))
             continue
         finally:
             _current.update(job=None, proc=None)

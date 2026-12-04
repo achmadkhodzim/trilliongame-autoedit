@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import db
+from . import db, events
 
 
 def telegram_settings() -> dict[str, Any]:
@@ -18,6 +18,7 @@ def telegram_settings() -> dict[str, Any]:
 def job_finished(job: dict[str, Any] | None) -> None:
     if not job:
         return
+    events.job_event(job)
     cfg = telegram_settings()
     if not cfg.get("enabled") or not cfg.get("token"):
         return

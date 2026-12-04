@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import db, imports, note_reader, notify, shopee_ext, title_queue, worker
+from . import db, events, imports, note_reader, notify, shopee_ext, title_queue, worker
 from . import products as prod
 from . import templates as tpl
 from .config import (
@@ -807,6 +807,20 @@ class ShopeeStatus(BaseModel):
     version: str | None = None
 
 
+@app.get("/api/events")
+def get_events(after: int | None = None, boot: str | None = None) -> dict[str, Any]:
+    """Finished background tasks for the pop-ups. Call without `after` to get where to
+    start, then with the last id seen (and the `boot` it came with)."""
+    return events.since(after, boot)
+
+
+@app.post("/api/events/test")
+def test_event() -> dict[str, Any]:
+    """Settings > Notifications > Send a test."""
+    events.emit("success", "Test notification", "Pop-ups are working.", "/settings")
+    return {"ok": True}
+
+
 @app.get("/api/shopee/pending")
 def shopee_pending() -> dict[str, Any]:
     """For the Chrome extension: the next product page to read (name/photo missing)."""
@@ -830,6 +844,8 @@ def shopee_product(body: ShopeePage) -> dict[str, Any]:
         shopee_ext.done(body.item_id, None, msg)
         raise HTTPException(400, msg) from e
     shopee_ext.done(body.item_id, entry)
+    events.emit("warning" if entry.get("incomplete") else "success", "Product details read",
+                str(entry.get("name") or entry.get("id"))[:120], "/products")
     return {"id": entry.get("id"), "name": entry.get("name"),
             "incomplete": bool(entry.get("incomplete")), "note": entry.get("note")}
 
