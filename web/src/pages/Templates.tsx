@@ -197,21 +197,13 @@ export default function Templates() {
             </div>
           </Section>
     ) },
-    { key: 'trim', label: 'Cutting', on: get('trim.enabled'), node: (
-          <Section title="Silence & filler cutting" on={get('trim.enabled')} onToggle={(v) => set('trim.enabled', v)}>
-            <div className="grid gap-4 @md:grid-cols-2">
-              <Num label="Cut pauses longer than" path="trim.min_silence" min={0.2} max={1.5} step={0.05} get={get} set={set} fmt={(v) => `${v.toFixed(2)}s`} />
-              <Toggle label="Remove fillers (eee, hmm)" path="trim.remove_fillers" get={get} set={set} />
-            </div>
-          </Section>
-    ) },
   ]
   const active = sections.find((x) => x.key === tab) ?? sections[0]
 
 
   return (
     <>
-      <PageHeader title="Templates" sub="Caption look, zoom, hook, call-to-action and music">
+      <PageHeader title="Templates" sub="Caption look, zoom, hook, call-to-action and music. Cutting is automatic.">
         {dirty && (
           <Button size="sm" disabled={save.isPending} onClick={() => save.mutate(name)}>
             {save.isPending ? <Loader2 className="animate-spin" /> : <Save />} Save
@@ -284,6 +276,7 @@ export default function Templates() {
             onMode={setMode}
             cta={cta}
             onCta={setCta}
+            zoom={tab === 'zoom'}
             width={pw}
             bg={sample ? `/api/jobs/${sample.id}/frame/${sample.chosen_thumb ?? 0}` : null}
             cover={{ title: sample?.cover?.title || 'HEURA HER', tagline: sample?.cover ? sample.cover.tagline : 'jangan kehabisan promonya' }}
@@ -444,7 +437,7 @@ function BgmSelect({ value, files, onChange, onUploaded }: { value: string; file
 }
 
 /** 9:16 phone preview with TikTok/Reels UI safe zones. Sizes are in 1080x1920 output pixels. */
-function Preview({ t, bg, cover, mode, onMode, cta, onCta, width }: { t: Dict; bg: string | null; cover: { title: string; tagline: string | null }; mode: 'video' | 'cover'; onMode: (m: 'video' | 'cover') => void; cta: boolean; onCta: (v: boolean) => void; width: number }) {
+function Preview({ t, bg, cover, mode, onMode, cta, onCta, zoom, width }: { t: Dict; bg: string | null; cover: { title: string; tagline: string | null }; mode: 'video' | 'cover'; onMode: (m: 'video' | 'cover') => void; cta: boolean; onCta: (v: boolean) => void; zoom?: boolean; width: number }) {
   const [zones, setZones] = useState(true)
   const W = width
   const s = W / 1080
@@ -467,6 +460,30 @@ function Preview({ t, bg, cover, mode, onMode, cta, onCta, width }: { t: Dict; b
     const id = setTimeout(() => setGuides(false), 1500)
     return () => clearTimeout(id)
   }, [margin])
+  // Zoom tab: a jump-cut loop over the sample frame, zooming every Nth cut like the engine.
+  const z = t.zoom || {}
+  const every = Math.max(1, Number(z.every ?? 2))
+  const amount = Number(z.amount ?? 1.12)
+  const nCuts = Math.max(4, every * 2)
+  const [cut, setCut] = useState(0)
+  const [hold, setHold] = useState(false)
+  const firstZoom = useRef(true)
+  useEffect(() => {
+    if (firstZoom.current) {
+      firstZoom.current = false
+      return
+    }
+    setCut(every - 1) // show a zoomed cut while the sliders move
+    setHold(true)
+    const id = setTimeout(() => setHold(false), 1500)
+    return () => clearTimeout(id)
+  }, [amount, every])
+  useEffect(() => {
+    if (!zoom || hold) return
+    const id = setInterval(() => setCut((k) => (k + 1) % nCuts), 1000)
+    return () => clearInterval(id)
+  }, [zoom, hold, nCuts])
+  const zoomed = !!zoom && z.enabled && (cut + 1) % every === 0
   const stroke = Math.max(0, c.outline * s * 1.4)
   const textStyle = {
     fontFamily: `"${c.font}", Arial Black, sans-serif`,
@@ -501,7 +518,12 @@ function Preview({ t, bg, cover, mode, onMode, cta, onCta, width }: { t: Dict; b
     <div className="mx-auto grid gap-2" style={{ width: Math.max(W, 220) }}>
       {tabs}
       <div className="relative mx-auto overflow-hidden rounded-2xl border bg-gradient-to-b from-zinc-700 to-zinc-900" style={{ width: W, height: W * (16 / 9) }}>
-        {bg && <img src={bg} className="absolute inset-0 size-full object-cover" alt="" />}
+        {bg && <img src={bg} className="absolute inset-0 size-full object-cover" style={{ transform: `scale(${zoomed ? amount : 1})`, transformOrigin: '50% 45%' }} alt="" />}
+        {zoom && (
+          <span className="absolute left-2 top-[10%] z-10 rounded bg-black/70 px-1.5 py-0.5 text-[10px] text-white">
+            Cut {cut + 1} · {zoomed ? `zoom +${Math.round((amount - 1) * 100)}%` : 'no zoom'}
+          </span>
+        )}
         {zones && !cta && (
           <>
             <div className="absolute inset-x-0 top-0 flex items-start justify-center bg-red-500/25 pt-1 text-[9px] text-white/80" style={{ height: '9%' }}>top bar</div>
@@ -544,6 +566,22 @@ function Preview({ t, bg, cover, mode, onMode, cta, onCta, width }: { t: Dict; b
           )
         )}
       </div>
+      {zoom && (
+        <div className="flex justify-center gap-1">
+          {Array.from({ length: nCuts }).map((_, k) => {
+            const zk = z.enabled && (k + 1) % every === 0
+            return (
+              <span
+                key={k}
+                className={cn('flex h-6 w-7 items-center justify-center rounded text-[10px]', zk ? 'bg-primary/25 text-primary' : 'bg-muted text-muted-foreground', k === cut && 'ring-2 ring-foreground')}
+                title={zk ? 'zoomed cut' : 'cut'}
+              >
+                {zk ? 'Z' : k + 1}
+              </span>
+            )
+          })}
+        </div>
+      )}
       <div className="flex justify-center gap-2">
         <Button variant="ghost" size="sm" onClick={() => setZones(!zones)}>
           {zones ? <EyeOff /> : <Eye />} Safe zones
