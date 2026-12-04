@@ -1,27 +1,30 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Film, Loader2, Package, Sparkles, Upload } from 'lucide-react'
+import { Check, Film, Loader2, Package, Sparkles, Upload, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Page, PageHeader, Thumb } from '@/components/common'
+import { ProductSearch, type ProductHit } from '@/components/ProductSearch'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { api, timeAgo, upload, type InputVideo, type Job, type Product, type Template } from '@/lib/api'
+import { api, timeAgo, upload, type InputVideo, type Job, type Template } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 export default function NewJob() {
   const qc = useQueryClient()
   const nav = useNavigate()
   const inputs = useQuery({ queryKey: ['inputs'], queryFn: () => api.get<InputVideo[]>('/api/inputs') })
-  const products = useQuery({ queryKey: ['products'], queryFn: () => api.get<Product[]>('/api/products') })
   const templates = useQuery({ queryKey: ['templates'], queryFn: () => api.get<Template[]>('/api/templates') })
 
   const preset = (useLocation().state as { videos?: string[] } | null)?.videos
   const [videos, setVideos] = useState<string[]>(() => preset ?? [])
-  const [prods, setProds] = useState<string[]>([])
+  const [picked, setPicked] = useState<ProductHit[]>([])
+  const prods = picked.map((p) => p.id)
+  const togglePick = (p: ProductHit) =>
+    setPicked((cur) => (cur.some((x) => x.id === p.id) ? cur.filter((x) => x.id !== p.id) : [...cur, p]))
   const [link, setLink] = useState('')
   const [template, setTemplate] = useState('default')
   const [up, setUp] = useState<number | null>(null)
@@ -168,28 +171,21 @@ export default function NewJob() {
                   : 'Optional. Leave it empty and each video is matched to a product in your library by photo. If the product is not in your library, the edit stops and asks you for its link.'}
               </p>
               {!link.trim() && (
-                <div className="grid grid-cols-2 gap-2">
-                  {(products.data || []).map((p) => {
-                    const on = prods.includes(p.id)
-                    return (
-                      <button
-                        key={p.id}
-                        onClick={() => setProds(on ? prods.filter((x) => x !== p.id) : [...prods, p.id])}
-                        className={cn(
-                          'relative overflow-hidden rounded-lg border text-left',
-                          on ? 'border-primary ring-2 ring-primary' : 'hover:border-foreground/40',
-                        )}
-                      >
-                        <Thumb src={p.has_photo ? `/api/products/${p.id}/photo` : null} className="aspect-square w-full" />
-                        <p className="line-clamp-2 p-2 text-xs font-medium">{p.name}</p>
-                        {on && (
-                          <span className="absolute right-1.5 top-1.5 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                            <Check className="size-3.5" />
-                          </span>
-                        )}
-                      </button>
-                    )
-                  })}
+                <div className="grid gap-2">
+                  {picked.length > 0 && (
+                    <ul className="flex flex-wrap gap-1.5">
+                      {picked.map((p) => (
+                        <li key={p.id} className="flex items-center gap-1.5 rounded-md border border-primary bg-primary/10 py-1 pr-1 pl-1 text-xs">
+                          <Thumb src={p.has_photo ? `/api/products/${p.id}/photo` : null} className="size-6 rounded" />
+                          <span className="max-w-40 truncate font-medium">{p.name || p.id}</span>
+                          <button type="button" aria-label={`Remove ${p.name}`} onClick={() => togglePick(p)} className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
+                            <X className="size-3.5" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <ProductSearch onPick={togglePick} selected={prods} placeholder="Or pick from your products…" />
                 </div>
               )}
               {autoDetect && (

@@ -12,6 +12,7 @@ import shutil
 import socket
 import subprocess
 import time
+import unicodedata
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -563,6 +564,39 @@ def set_job_product(jid: str, body: JobProduct) -> dict[str, Any]:
     return _job_public(db.get_job(jid))  # type: ignore[arg-type]
 
 
+@app.post("/api/jobs/{jid}/change-product")
+def change_job_product(jid: str, body: JobProduct) -> dict[str, Any]:
+    """A finished edit got the wrong product: switch it and redo only what shows the
+    product (captions: brand spelling and highlighted words; the video they are burned
+    into; the cover title and tagline). The cut, hook and redo-note fixes are kept."""
+    j = _job_or_404(jid)
+    if j["status"] in ("running", "queued"):
+        raise HTTPException(409, "job is running or queued")
+    if j["status"] == "needs_product":
+        return set_job_product(jid, body)
+    pid, name = _resolve_product(body.product)
+    if not pid:
+        raise HTTPException(400, "pick a product or paste its Shopee link")
+    if pid == j.get("product_id"):
+        raise HTTPException(400, "that is already the product of this edit")
+    p = prod.get(pid) or {}
+    d = work_dir() / jid
+    meta_path = d / "job.json"
+    if meta_path.exists():
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        meta.update(product=name, product_id=pid, ref_photo=p.get("ref_photo"))
+        meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    # The cover title follows the product. An auto-picked tagline is picked again (it was
+    # written with the wrong product's name); one the user typed is kept.
+    cov = d / "cover.json"
+    if cov.exists() and not json.loads(cov.read_text(encoding="utf-8")).get("edited"):
+        cov.unlink()
+    db.update_job(jid, product_id=pid, product_name=name)
+    _queue_job(jid, "captions" if (d / "edl.json").exists() else None)
+    worker.wake()
+    return _job_public(db.get_job(jid))  # type: ignore[arg-type]
+
+
 @app.get("/api/jobs/{jid}/product-seen")
 def job_product_seen(jid: str) -> FileResponse:
     _job_or_404(jid)
@@ -667,6 +701,56 @@ class ProductCreate(BaseModel):
 class ProductPatch(BaseModel):
     name: str | None = None
     cover_title: str | None = None
+
+
+def _norm_text(text: str) -> str:
+    text = unicodedata.normalize("NFKD", text or "")
+    text = "".join(ch for ch in text if not unicodedata.combining(ch)).lower()
+    text = re.sub(r"['’‘`]", "", text)  # "L'Oréal" -> "loreal", as shoppers type it
+    return re.sub(r"[^\w%]+", " ", text).strip()
+
+
+def _hit(p: dict[str, Any]) -> dict[str, Any]:
+    return {"id": p["id"], "name": p.get("name") or "", "cover_title": p.get("cover_title"),
+            "title": (p.get("title") or "")[:140], "has_photo": _has_photo(p)}
+
+
+@app.get("/api/products/search")
+def search_products(q: str = "", limit: int = 20) -> list[dict[str, Any]]:
+    """Products whose name, cover title, Shopee title or id contain every word typed
+    (accents and case ignored). Name matches first. Needs 2 characters or more."""
+    words = _norm_text(q).split()
+    if len("".join(words)) < 2:
+        return []
+    ranked: list[tuple[int, str, dict[str, Any]]] = []
+    for p in prod.list_products():
+        name = _norm_text(p.get("name") or "")
+        hay = " ".join([name, _norm_text(p.get("cover_title") or ""),
+                        _norm_text(p.get("title") or ""), str(p["id"])])
+        if not all(w in hay for w in words):
+            continue
+        rank = 0 if name.startswith(words[0]) else 1 if all(w in name for w in words) else 2
+        ranked.append((rank, name, p))
+    ranked.sort(key=lambda r: (r[0], r[1]))
+    return [_hit(p) for _, _, p in ranked[:max(1, min(limit, 50))]]
+
+
+@app.get("/api/products/recent")
+def recent_products(limit: int = 5) -> list[dict[str, Any]]:
+    """Products of the most recent edits (newest first), shown before the user types."""
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for j in db.list_jobs(500):
+        pid = j.get("product_id")
+        if not pid or pid in seen:
+            continue
+        seen.add(pid)
+        p = prod.get(pid)
+        if p:
+            out.append(_hit(p))
+        if len(out) >= limit:
+            break
+    return out
 
 
 @app.get("/api/products")

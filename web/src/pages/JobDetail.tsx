@@ -3,7 +3,8 @@ import { ArrowLeft, Check, CheckCircle2, Circle, Download, ExternalLink, Loader2
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { Page, PageHeader, StatusBadge } from '@/components/common'
+import { Page, PageHeader, StatusBadge, Thumb } from '@/components/common'
+import { ProductSearch, type ProductHit } from '@/components/ProductSearch'
 import { ResourceMonitor } from '@/components/ResourceMonitor'
 import { StepList, useTimeline } from '@/components/jobActivity'
 import { RedoNote } from '@/components/RedoNote'
@@ -13,7 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { api, fmtSec, jobTitle, STEP_LABEL, STEPS, timeAgo, type CutReview, type Job, type Product, type Template } from '@/lib/api'
+import { api, fmtSec, jobTitle, STEP_LABEL, STEPS, timeAgo, type CutReview, type Job, type Template } from '@/lib/api'
 import { TAG_COMFORT_PX, taglineFitPx } from '@/lib/coverFit'
 import { cn } from '@/lib/utils'
 
@@ -163,6 +164,7 @@ export default function JobDetail() {
           {cur === 'overview' && (
             <>
               {job.status === 'needs_product' && <NeedsProduct job={job} onDone={refresh} />}
+              {job.status !== 'needs_product' && job.product_id && !active && <ChangeProduct job={job} onDone={refresh} />}
               <Card>
                 <CardHeader className="flex-row items-center justify-between gap-2">
                   <CardTitle className="text-base">Status</CardTitle>
@@ -431,7 +433,6 @@ function ReviewCard({ r }: { r: CutReview }) {
 
 function NeedsProduct({ job, onDone }: { job: Job; onDone: () => void }) {
   const [link, setLink] = useState('')
-  const products = useQuery({ queryKey: ['products'], queryFn: () => api.get<Product[]>('/api/products') })
   const m = job.match_info
   const g = m?.guess
   const query = g?.name || g?.search || ''
@@ -489,19 +490,68 @@ function NeedsProduct({ job, onDone }: { job: Job; onDone: () => void }) {
             {save.isPending ? 'Reading link…' : 'Continue edit'}
           </Button>
         </form>
-        {(products.data || []).length > 0 && (
-          <Select value="" onValueChange={(v) => save.mutate(v)} disabled={save.isPending}>
-            <SelectTrigger className="w-full text-muted-foreground">
-              <SelectValue placeholder="Or it's a product already in your library…" />
-            </SelectTrigger>
-            <SelectContent>
-              {(products.data || []).map((p) => (
-                <SelectItem key={p.id} value={p.id}>
-                  {p.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <div className="grid gap-1.5">
+          <p className="text-xs text-muted-foreground">Or it's a product already in your library:</p>
+          <ProductSearch onPick={(p) => save.mutate(p.id)} disabled={save.isPending} />
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+/** A finished edit with the wrong product: pick the right one; captions, video and cover
+ * are redone with it (the cut, hook and redo-note fixes stay). */
+function ChangeProduct({ job, onDone }: { job: Job; onDone: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [pick, setPick] = useState<ProductHit | null>(null)
+  const busy = job.status === 'running' || job.status === 'queued'
+  const save = useMutation({
+    mutationFn: (product: string) => api.post<Job>(`/api/jobs/${job.id}/change-product`, { product }),
+    onSuccess: (j) => {
+      toast.success(`Product changed to ${j.product_name}. Redoing captions, video and cover.`)
+      setOpen(false)
+      setPick(null)
+      onDone()
+    },
+    onError: (e) => toast.error((e as Error).message),
+  })
+  return (
+    <Card>
+      <CardContent className="grid gap-3">
+        <div className="flex items-center gap-3">
+          <Thumb src={job.product_id ? `/api/products/${job.product_id}/photo` : null} className="size-12 shrink-0 rounded-md" />
+          <div className="min-w-0 flex-1">
+            <p className="text-xs text-muted-foreground">Product</p>
+            <p className="truncate text-sm font-medium">{job.product_name || '–'}</p>
+          </div>
+          {!open && (
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setOpen(true)}>
+              Wrong product?
+            </Button>
+          )}
+        </div>
+        {open && !pick && (
+          <div className="grid gap-2">
+            <ProductSearch onPick={setPick} exclude={job.product_id ? [job.product_id] : []} placeholder="Search the right product…" autoFocus />
+            <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+          </div>
+        )}
+        {pick && (
+          <div className="grid gap-2 rounded-md border border-primary/40 bg-primary/5 p-3 text-sm">
+            <p>
+              Switch to <span className="font-medium">{pick.name}</span>? The captions, video and cover are made again with it (about 15 seconds). The cut, hook and your fixes stay.
+            </p>
+            <div className="flex gap-2">
+              <Button size="sm" disabled={save.isPending || busy} onClick={() => save.mutate(pick.id)}>
+                {save.isPending && <Loader2 className="animate-spin" />} Switch product
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setPick(null)}>
+                Pick another
+              </Button>
+            </div>
+          </div>
         )}
       </CardContent>
     </Card>
