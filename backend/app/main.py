@@ -544,9 +544,18 @@ def _timeline_idle(jid: str) -> dict[str, Any]:
     return j
 
 
+def _engine(args: list[str]) -> dict[str, Any]:
+    try:
+        return worker.run_engine_sync(args, timeout=120)
+    except Exception as e:  # noqa: BLE001 - RuntimeError, TimeoutExpired, bad JSON
+        msg = str(e).strip().splitlines()[-1] if str(e).strip() else "failed"
+        raise HTTPException(502, re.sub(r"^\w+(Error|Exception): ", "", msg)[:300]) from e
+
+
 def _timeline_requeue(jid: str, res: dict[str, Any]) -> dict[str, Any]:
     changed = bool(res.get("changed"))
     if changed:
+        _timeline_idle(jid)  # the engine call is slow: a run may have started meanwhile
         _write_json(work_dir() / jid / "skip_review.json", {"by": "timeline"})
         _queue_job(jid, "hook" if res.get("hook_changed") else "edl")
         worker.wake()
@@ -558,7 +567,7 @@ def timeline_data(jid: str) -> dict[str, Any]:
     j = _job_or_404(jid)
     if not (work_dir() / jid / "edl.json").exists():
         raise HTTPException(409, "this job has no finished cut yet")
-    data = worker.run_engine_sync(["timeline-data", "--job", jid], timeout=120)
+    data = _engine(["timeline-data", "--job", jid])
     data["preview"] = preview_maker.status(jid)
     data["busy"] = j["status"] in ("queued", "running")
     return data
@@ -587,14 +596,13 @@ def save_timeline(jid: str, body: TimelineSave) -> dict[str, Any]:
     args = ["timeline-save", "--job", jid, "--keep-file", str(kf)]
     if body.hook_off:
         args.append("--hook-off")
-    return _timeline_requeue(jid, worker.run_engine_sync(args, timeout=120))
+    return _timeline_requeue(jid, _engine(args))
 
 
 @app.delete("/api/jobs/{jid}/timeline")
 def reset_timeline(jid: str) -> dict[str, Any]:
     _timeline_idle(jid)
-    return _timeline_requeue(jid, worker.run_engine_sync(["timeline-reset", "--job", jid],
-                                                          timeout=120))
+    return _timeline_requeue(jid, _engine(["timeline-reset", "--job", jid]))
 
 
 @app.post("/api/jobs/{jid}/cancel")

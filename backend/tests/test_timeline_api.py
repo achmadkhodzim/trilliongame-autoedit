@@ -80,3 +80,22 @@ def test_preview_is_served_with_range(env, tmp_path):
     (d / "preview.json").write_text(json.dumps({"mtime": src.stat().st_mtime}), encoding="utf-8")
     r = env["client"].get("/api/jobs/j1/preview", headers={"Range": "bytes=0-99"})
     assert r.status_code == 206 and len(r.content) == 100
+
+
+def test_engine_failure_is_502_and_queues_nothing(env, monkeypatch):
+    def boom(args, timeout=0):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(worker, "run_engine_sync", boom)
+    r = env["client"].post("/api/jobs/j1/timeline", json={"keep": [[0, 1]]})
+    assert r.status_code == 502 and "boom" in r.json()["detail"]
+    assert env["updates"] == [] and not (env["dir"] / "skip_review.json").exists()
+
+
+def test_run_started_during_engine_call_is_409(env, monkeypatch):
+    env["engine"] = {"changed": True, "hook_changed": False}
+    seq = iter([{"id": "j1", "status": "done"}, {"id": "j1", "status": "running"}])
+    monkeypatch.setattr(db, "get_job", lambda jid: next(seq))
+    r = env["client"].post("/api/jobs/j1/timeline", json={"keep": [[0, 1]]})
+    assert r.status_code == 409
+    assert env["updates"] == [] and not (env["dir"] / "skip_review.json").exists()
