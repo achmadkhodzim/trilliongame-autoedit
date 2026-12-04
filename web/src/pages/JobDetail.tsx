@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, CheckCircle2, Circle, Download, ExternalLink, Loader2, PackageSearch, RotateCcw, Square, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Page, PageHeader, StatusBadge, Thumb } from '@/components/common'
 import { ProductSearch, type ProductHit } from '@/components/ProductSearch'
@@ -22,6 +22,10 @@ export default function JobDetail() {
   const { id = '' } = useParams()
   const qc = useQueryClient()
   const nav = useNavigate()
+  const loc = useLocation()
+  // Back to where the job was opened from (a filtered list, the dashboard...); a job page
+  // opened directly (bookmark, new tab) has no in-app history: go to Jobs.
+  const goBack = () => (loc.key !== 'default' ? nav(-1) : nav('/jobs'))
   const { data: job, isLoading, error } = useQuery({
     queryKey: ['job', id],
     queryFn: () => api.get<Job>(`/api/jobs/${id}`),
@@ -72,7 +76,7 @@ export default function JobDetail() {
     mutationFn: (files: boolean) => api.del(`/api/jobs/${id}?files=${files}`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['jobs'] })
-      nav('/jobs')
+      goBack()
     },
   })
 
@@ -103,7 +107,7 @@ export default function JobDetail() {
   return (
     <>
       <PageHeader title={jobTitle(job)} sub={`${job.product_name || (job.status === 'needs_product' ? 'Product link needed' : 'Matching product…')} · ${job.video_name}, ${timeAgo(job.created)}`}>
-        <Button variant="ghost" size="icon" onClick={() => nav('/jobs')} aria-label="Back">
+        <Button variant="ghost" size="icon" onClick={goBack} aria-label="Back">
           <ArrowLeft />
         </Button>
       </PageHeader>
