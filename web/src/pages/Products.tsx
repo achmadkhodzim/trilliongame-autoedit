@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Camera, ExternalLink, Loader2, Package, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Camera, ExternalLink, Loader2, Package, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Empty, Page, PageHeader, Thumb } from '@/components/common'
@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { api, upload, type Product } from '@/lib/api'
+import { cn } from '@/lib/utils'
 
 export default function Products() {
   const qc = useQueryClient()
@@ -79,6 +80,15 @@ function ProductCard({ p }: { p: Product }) {
     },
     onError: (e) => toast.error((e as Error).message),
   })
+  const suggest = useMutation({
+    mutationFn: () => api.post<{ title: string; source: 'llm' | 'rules' }>(`/api/products/${p.id}/suggest-title`),
+    onSuccess: (r) => {
+      setCoverTitle(r.title)
+      toast.success(`Suggested “${r.title}”. Save to use it.`)
+    },
+    onError: (e) => toast.error((e as Error).message),
+  })
+  const len = coverTitle.trim().length
   const rerender = useMutation({
     mutationFn: () => api.post<{ queued: number }>(`/api/products/${p.id}/rerender-covers`),
     onSuccess: (r) => toast.success(`${r.queued} videos queued`),
@@ -126,18 +136,34 @@ function ProductCard({ p }: { p: Product }) {
           </button>
         )}
         <div className="grid gap-1.5">
+          <label className="flex justify-between text-[11px] text-muted-foreground">
+            Cover title
+            <span className={cn('tabular-nums', len > 22 && 'text-amber-300')}>{len}/22</span>
+          </label>
+          <Input
+            value={coverTitle}
+            onChange={(e) => setCoverTitle(e.target.value)}
+            placeholder={p.name}
+            maxLength={60}
+            className="h-8"
+            aria-label="Cover title"
+          />
+          {len > 22 && <p className="text-[11px] text-amber-300">Long titles shrink on the cover. Try brand + product name.</p>}
           <div className="flex gap-1">
-            <Input
-              value={coverTitle}
-              onChange={(e) => setCoverTitle(e.target.value)}
-              placeholder={p.name}
-              maxLength={60}
-              className="h-8"
-              aria-label="Cover title"
-            />
+            <Button
+              size="sm"
+              variant="ghost"
+              className="flex-1"
+              title="Suggest a short title"
+              disabled={suggest.isPending}
+              onClick={() => suggest.mutate()}
+            >
+              {suggest.isPending ? <Loader2 className="animate-spin" /> : <Sparkles />} Suggest
+            </Button>
             <Button
               size="sm"
               variant="secondary"
+              className="flex-1"
               disabled={!coverTitle.trim() || coverTitle.trim() === (p.cover_title ?? '') || saveCover.isPending}
               onClick={() => saveCover.mutate()}
             >

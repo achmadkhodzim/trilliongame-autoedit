@@ -74,6 +74,9 @@ def main(argv: list[str] | None = None) -> int:
     pa.add_argument("--name", help="override the product name")
     pa.add_argument("--ref", type=Path, help="use this photo instead of the link's image")
 
+    ti = sub.add_parser("title", help="suggest a short cover title for a catalog product")
+    ti.add_argument("product", help="catalog id")
+
     m = sub.add_parser("match", help="sort videos by product (compares with catalog photos)")
     m.add_argument("inputs", nargs="+", type=Path, help="video files or folders")
     m.add_argument("--products", nargs="+", required=True, help="catalog ids or Shopee links")
@@ -106,6 +109,12 @@ def main(argv: list[str] | None = None) -> int:
                                  job.read("silences.json")["keep"])
         job.write("reference_compare.json", res)
         _print({k: v for k, v in res.items() if k != "clauses"})
+        return 0
+    if a.cmd == "title":
+        from . import titles
+
+        p = catalog.get(a.product, tpl["llm"])
+        _print(titles.suggest(p.get("name") or "", p.get("title") or "", tpl["llm"]))
         return 0
     if a.cmd == "product":
         _print(catalog.add_from_link(a.url, tpl["llm"], a.name, a.ref))

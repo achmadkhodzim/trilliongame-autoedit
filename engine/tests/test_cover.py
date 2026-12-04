@@ -24,9 +24,9 @@ def test_find_by_id_then_name(tmp_path, monkeypatch):
 
 def test_cover_title_initialised_and_kept(tmp_path, monkeypatch):
     f = _setup(tmp_path, monkeypatch)
-    assert catalog.cover_title(catalog.find("41632673240", "x"), "x") == "HEURA Way Back Home"
+    assert catalog.cover_title(catalog.find("41632673240", "x"), "x") == "HEURA WAY BACK HOME"
     data = json.loads(f.read_text(encoding="utf-8"))
-    assert data["cover_title"] == "HEURA Way Back Home"
+    assert data["cover_title"] == "HEURA WAY BACK HOME"
     data["cover_title"] = "HEURA HER"
     f.write_text(json.dumps(data), encoding="utf-8")
     assert catalog.cover_title(catalog.find("41632673240", "x"), "x") == "HEURA HER"

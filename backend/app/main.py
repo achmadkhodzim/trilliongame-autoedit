@@ -531,8 +531,20 @@ def patch_product(pid: str, body: ProductPatch) -> dict[str, Any]:
         if not 1 <= len(title) <= 60:
             raise HTTPException(400, "cover_title must be 1-60 characters")
         p["cover_title"] = title
+        p["cover_title_source"] = "user"
     prod.save(p)
     return p
+
+
+@app.post("/api/products/{pid}/suggest-title")
+def suggest_title(pid: str) -> dict[str, Any]:
+    """Short cover title suggestion (LLM split + rules). Not saved; the page fills the field."""
+    if not prod.get(pid):
+        raise HTTPException(404, "product not found")
+    try:
+        return worker.run_engine_sync(["title", pid], timeout=120)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"could not suggest a title: {e}") from e
 
 
 @app.post("/api/products/{pid}/rerender-covers")

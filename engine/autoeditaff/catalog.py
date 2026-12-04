@@ -47,6 +47,12 @@ def add_from_link(url: str, llm_cfg: dict[str, Any], name: str | None = None,
             entry["name"] = prev["name"]
         if prev.get("ref_photo") and not ref and Path(prev["ref_photo"]).exists():
             entry["ref_photo"] = prev["ref_photo"]
+    if not entry.get("cover_title"):
+        from . import titles
+
+        sug = titles.suggest(entry["name"], entry.get("title") or "", llm_cfg)
+        entry["cover_title"] = sug["title"]
+        entry["cover_title_source"] = "suggested"
     path.write_text(json.dumps(entry, ensure_ascii=False, indent=1), encoding="utf-8")
     return entry
 
@@ -94,9 +100,12 @@ def cover_title(entry: dict[str, Any] | None, fallback_name: str) -> str:
     if entry.get("cover_title"):
         return entry["cover_title"]
     if entry.get("name"):
-        entry["cover_title"] = entry["name"]
+        from . import titles
+
+        entry["cover_title"] = titles.rule_title(entry["name"], entry.get("title") or "")
+        entry["cover_title_source"] = "suggested"
         save(entry)
-        return entry["name"]
+        return entry["cover_title"]
     return fallback_name
 
 
