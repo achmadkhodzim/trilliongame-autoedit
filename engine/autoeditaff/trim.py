@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from typing import Any
 
@@ -212,6 +213,26 @@ def snap_edges(keep: list[Interval], levels: list[float], hop: float, silence_db
     return [(round(s, 3), round(e, 3)) for s, e in out]
 
 
+def quiet_gaps(speech: list[Interval], levels: list[float], hop: float, db: float,
+               min_len: float) -> list[Interval]:
+    """Runs of at least `min_len` s between words where the level stays under `db`.
+    ffmpeg's silence detection goes by sample peaks, so a glass clink or a tap on the table
+    in a pause hides the whole pause from it; the 50 ms level does not."""
+    out: list[Interval] = []
+    for (_, a), (b, _) in zip(speech, speech[1:], strict=False):
+        k, k1 = int(math.ceil(a / hop - 1e-6)), int(b / hop + 1e-6)
+        start = None
+        for i in range(k, min(k1, len(levels)) + 1):
+            quiet = i < min(k1, len(levels)) and levels[i] < db
+            if quiet and start is None:
+                start = i
+            elif not quiet and start is not None:
+                if (i - start) * hop >= min_len:
+                    out.append((start * hop, i * hop))
+                start = None
+    return out
+
+
 def plan_trim(transcript: dict[str, Any], silences: list[Interval], duration: float,
               cfg: dict[str, Any], drops: list[Interval] | None = None,
               levels: list[float] | None = None, hop: float = 0.05,
@@ -279,6 +300,9 @@ def plan_trim(transcript: dict[str, Any], silences: list[Interval], duration: fl
         elif not d:
             speech_iv.append((w["s"], w["e"]))
     speech_iv = merge(speech_iv)
+    if levels:
+        silences = list(silences) + quiet_gaps(speech_iv, levels, hop,
+                                               cfg.get("silence_db", -35.0), cfg["min_silence"])
     # Never cut where whisper heard a real word, even if the level is low.
     sil = subtract(merge(silences), speech_iv)
     sil = [(s, e) for s, e in sil if e - s >= cfg["min_silence"]]
@@ -309,8 +333,9 @@ def plan_trim(transcript: dict[str, Any], silences: list[Interval], duration: fl
     if keep and speech_iv:
         first = speech_iv[0][0]
         lead = max(0.0, first - pad - cfg["head_keep"])
-        if keep[0][0] < lead:
-            keep[0] = (lead, keep[0][1])
+        # nothing before the first word: not just the first piece (a click between two
+        # silences left a piece of the speaker getting ready)
+        keep = [(max(s, lead), e) for s, e in keep if e > lead]
         # ...but never before a put-back the user asked for
         tail = min(duration, max([speech_iv[-1][1] + pad] + [e for _, e in keeps or []]))
         keep = [(s, min(e, tail)) for s, e in keep if s < tail]

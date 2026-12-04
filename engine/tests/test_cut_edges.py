@@ -154,3 +154,22 @@ def test_a_put_back_after_the_last_word_survives_the_tail_clamp():
     keep = plan_trim(t, [(2.25, 4.0)], 4.0, TRIM, drops=[(1.8, 2.2)],
                      keeps=[(1.8, 2.2)])["keep"]
     assert keep[-1][1] >= 2.2
+
+
+def test_a_pause_with_glass_clinks_is_still_cut():
+    # IMG_6327 "cara | minumnya": 1.1 s pause the speaker spends pulling the glass closer.
+    # Its clinks peak over the threshold, so ffmpeg finds no silence, but the level stays low.
+    t = _tr([("cara", 1.0, 1.6), ("minumnya", 2.5, 2.9)])   # whisper stretched "cara"
+    lv = _levels(4.0, [(1.0, 1.25), (2.5, 2.9)], {1.6: -37.0, 1.9: -36.0, 2.2: -42.0})
+    keep = plan_trim(t, [], 4.0, TRIM, levels=lv)["keep"]
+    assert len(keep) == 2 and keep[0][1] <= 1.45 and keep[1][0] >= 2.35
+
+
+def test_a_noise_blip_before_the_first_word_is_not_kept():
+    # IMG_6327 opening: a click between two silences made a 0.33 s piece of the speaker
+    # getting ready before "Mendekati"
+    t = _tr([("Mendekati", 3.4, 3.8), ("usia", 3.9, 4.1)])
+    # sound at the very start, a silence, a click, a silence, then speech
+    lv = _levels(5.0, [(0.0, 1.2), (2.65, 2.8), (3.4, 4.1)])
+    keep = plan_trim(t, [(1.2, 2.65), (2.8, 3.4)], 5.0, TRIM, levels=lv)["keep"]
+    assert keep[0][0] >= 3.25
