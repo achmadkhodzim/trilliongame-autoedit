@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Empty, Page, PageHeader, Thumb } from '@/components/common'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -167,6 +168,36 @@ export default function Products() {
   )
 }
 
+/** The product photo, large; replacing it happens from here (or the camera button). */
+function PhotoPreview({ p, ver, open, onClose, onReplace }: { p: Product; ver: number; open: boolean; onClose: () => void; onReplace: () => void }) {
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[92dvh] gap-3 overflow-y-auto p-4 sm:max-w-xl">
+        <DialogTitle className="truncate pr-8 text-base">{label(p)}</DialogTitle>
+        {open && <img src={`/api/products/${p.id}/photo?v=${ver}`} alt="" className="max-h-[70dvh] w-full rounded-md object-contain" />}
+        <div className="flex gap-2">
+          <Button
+            variant="secondary"
+            onClick={() => {
+              onClose()
+              onReplace()
+            }}
+          >
+            <Camera /> Replace photo
+          </Button>
+          {p.url && (
+            <Button asChild variant="ghost">
+              <a href={p.url} target="_blank" rel="noreferrer">
+                <ExternalLink /> Open on Shopee
+              </a>
+            </Button>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 /** Other suggested cover titles; clicking one puts it in the field (still needs Save). */
 function TitleOptions({ options, value, onPick }: { options: string[]; value: string; onPick: (t: string) => void }) {
   if (options.length < 2) return null
@@ -299,10 +330,14 @@ function useProduct(p: Product) {
 
 function ProductCard({ p }: { p: Product }) {
   const { edit, setEdit, name, setName, ver, fileRef, save, coverTitle, setCoverTitle, saveCover, suggest, options, fit, rerender, del, onPhoto } = useProduct(p)
+  const [showPhoto, setShowPhoto] = useState(false)
   return (
     <div className="overflow-hidden rounded-xl border bg-card">
       <div className="relative">
-        <Thumb src={p.has_photo ? `/api/products/${p.id}/photo?v=${ver}` : null} className="aspect-square w-full" />
+        <button className="block w-full cursor-zoom-in" title={p.has_photo ? 'View photo' : 'Add a photo'} onClick={() => (p.has_photo ? setShowPhoto(true) : fileRef.current?.click())}>
+          <Thumb src={p.has_photo ? `/api/products/${p.id}/photo?v=${ver}` : null} className="aspect-square w-full" />
+        </button>
+        <PhotoPreview p={p} ver={ver} open={showPhoto} onClose={() => setShowPhoto(false)} onReplace={() => fileRef.current?.click()} />
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => onPhoto(e.target.files?.[0])} />
         <Button
           size="icon"
@@ -390,9 +425,11 @@ function ProductCard({ p }: { p: Product }) {
 
 function ProductRow({ p }: { p: Product }) {
   const { edit, setEdit, name, setName, ver, fileRef, save, coverTitle, setCoverTitle, saveCover, suggest, options, fit, rerender, del, onPhoto } = useProduct(p)
+  const [showPhoto, setShowPhoto] = useState(false)
   return (
     <li className="grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 lg:grid-cols-[48px_minmax(0,1fr)_minmax(0,320px)_auto]">
-      <button onClick={() => fileRef.current?.click()} title="Replace photo" className="relative overflow-hidden rounded-md ring-primary hover:ring-2">
+      <PhotoPreview p={p} ver={ver} open={showPhoto} onClose={() => setShowPhoto(false)} onReplace={() => fileRef.current?.click()} />
+      <button onClick={() => (p.has_photo ? setShowPhoto(true) : fileRef.current?.click())} title={p.has_photo ? 'View photo' : 'Add a photo'} className="relative cursor-zoom-in overflow-hidden rounded-md ring-primary hover:ring-2">
         <Thumb src={p.has_photo ? `/api/products/${p.id}/photo?v=${ver}` : null} className="aspect-square w-12" />
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => onPhoto(e.target.files?.[0])} />
       </button>
