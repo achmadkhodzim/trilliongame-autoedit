@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Page, PageHeader, StatusBadge } from '@/components/common'
+import { ResourceMonitor } from '@/components/ResourceMonitor'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -152,6 +153,7 @@ export default function JobDetail() {
                   })}
                 </ol>
               )}
+              {job.status === 'running' && <ResourceMonitor compact />}
               {job.status === 'queued' && stepIdx < 0 && (
                 <p className="text-sm text-muted-foreground">Waiting for the GPU (one edit at a time).</p>
               )}

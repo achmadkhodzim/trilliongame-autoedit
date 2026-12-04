@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Activity as ActivityIcon, CheckCircle2, ChevronRight, CircleDashed, Loader2, MinusCircle, XCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { ResourceMonitor } from '@/components/ResourceMonitor'
 import { Empty, Page, PageHeader, StatusBadge } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -48,6 +49,11 @@ export default function Activity() {
             Start a new edit and it shows up here.
           </Empty>
         )}
+
+        <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
+          <h2 className="text-sm font-semibold">Machine</h2>
+          <ResourceMonitor />
+        </section>
 
         <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
           <h2 className="text-sm font-semibold">Running now</h2>

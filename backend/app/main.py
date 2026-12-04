@@ -653,6 +653,12 @@ def health() -> dict[str, Any]:
     return {"ok": True}
 
 
+@app.get("/api/system")
+def system_stats() -> dict[str, Any]:
+    from . import system
+    return system.snapshot()
+
+
 # ---------- PWA ----------
 
 if WEB_DIST.exists():
