@@ -12,7 +12,10 @@ Success: a small error is fixed in under a minute, and the rendered video matche
 timeline preview showed.
 
 ## Goals
-- A Timeline tab on the job page showing the whole original take: kept parts and cut parts.
+- A second way to redo a job, in the Redo tab: "Fix on the timeline" next to "Describe what's
+  wrong" (the note). It opens the timeline editor showing the whole original take: kept parts
+  and cut parts. Decided with the user: the timeline is a redo option for the few jobs with
+  errors, not a step every job goes through.
 - Edit by words (select words, cut or put them back) and by edges (drag a clip edge to
   fine-tune to the frame). Decided with the user: both ("C").
 - Instant preview of the edit in the browser, including parts that are put back, with no
@@ -21,6 +24,8 @@ timeline preview showed.
 - Edits survive later re-runs of the job (re-judged retakes, bulk re-render).
 
 ## Non-goals
+- No change to the automatic edit. Jobs that came out right are never touched; nothing is
+  made for a job (not even the preview copy) until the user opens its timeline.
 - No reordering, no splitting into new scenes, no multi-track, no transitions. One take, in
   filmed order (project rule: never reorder scenes).
 - No editing of captions styling, zooms, music, cover or hook position in this tab. (Caption
@@ -44,7 +49,7 @@ timeline preview showed.
 3. Quick server render after each change. Rejected: exact, but 10-30 s per tweak is the
    slowness this tool exists to remove.
 
-## What the user sees (Timeline tab)
+## What the user sees (Redo tab > Fix on the timeline)
 
 ```
  ┌──────────────── video (preview copy, 9:16) ───────────────┐   ▶ 0:16.4 / 0:34.2
@@ -84,7 +89,8 @@ timeline preview showed.
 - Save & render: stores the edits and renders the job in the background (job goes to
   queued/running like any rerun; the "ready" mark is cleared as today).
 - Discard: drops unsaved edits.
-- Leaving the tab with unsaved edits asks first.
+- Leaving the timeline (closing it, switching tabs, leaving the page) with unsaved edits
+  asks first.
 
 ## How it works
 
@@ -95,7 +101,7 @@ timeline preview showed.
   judges what the viewer will see. Constant frame rate at the probed fps (VFR phone footage
   is forced to CFR) so preview time = source time and "whole frames" is well defined.
   Rotation is applied as ffmpeg does by default. (Our call.)
-- Made on first open of the Timeline tab (a small background task with progress shown,
+- Made on first open of the job's timeline (a small background task with progress shown,
   outside the job queue so it never blocks renders), and remade if the source file changes.
   Not made in the main pipeline. If the original take is missing, the tab says "Original
   take not found" and stays view-only. The copy is kept until the job is deleted.
