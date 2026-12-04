@@ -175,3 +175,32 @@ def test_a_fluent_retry_still_replaces_the_whole_failed_take():
     kept = " ".join(w["w"] for w in words
                     if not any(s <= (w["s"] + w["e"]) / 2 <= e for s, e in cuts))
     assert kept == "cara minumnya juga gampang tinggal kalian siapkan ini dan juga air"
+
+
+def _kept(spec):
+    from autoeditaff.retakes import plan_retakes
+
+    words = _w(spec)
+    cuts = cut_intervals(plan_retakes(_tr(words), "X", {}, NO_LLM), _tr(words))
+    return " ".join(w["w"] for w in words
+                    if not any(s <= (w["s"] + w["e"]) / 2 <= e for s, e in cuts))
+
+
+def test_talk_after_the_closing_is_cut():
+    # IMG_6339: "... lagi ada harga promo amankan dari sekarang", 7 s later the speaker
+    # practises the product name: "bangket bangket ini katanya bangket blooming banquet"
+    spec = (_spec("lagi ada harga promo amankan dari sekarang", 60.0)
+            + _spec("bangket bangket ini katanya bangket blooming banquet", 70.0))
+    assert _kept(spec) == "lagi ada harga promo amankan dari sekarang"
+
+
+def test_a_late_call_to_action_after_the_closing_stays():
+    spec = (_spec("lagi ada harga promo amankan dari sekarang", 60.0)
+            + _spec("linknya ada di keranjang kuning ya", 66.0))
+    assert _kept(spec).endswith("keranjang kuning ya")
+
+
+def test_a_long_pause_mid_video_is_not_an_ending():
+    spec = (_spec("ini wanginya enak banget", 10.0)
+            + _spec("terus tahan lama juga", 20.0))
+    assert _kept(spec) == "ini wanginya enak banget terus tahan lama juga"

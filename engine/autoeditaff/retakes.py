@@ -27,6 +27,23 @@ _STOP = {"yang", "ini", "itu", "aku", "kalian", "tuh", "nih", "dan", "di", "ke",
          "jadi", "terus", "tapi", "kan", "sih", "deh", "gitu", "juga", "banget", "untuk", "buat"}
 
 
+_CLOSING = {"sekarang", "checkout"}
+_CTA = re.compile(r"\b(beli|keranjang|checkout|amankan|link\w*|promo\w*|diskon|cek|klik)\b",
+                  re.I)
+
+
+def after_closing(words: list[dict[str, Any]], gap: float = 2.5,
+                  max_words: int = 12) -> list[int]:
+    """Words said after the take is over: the closing line ends on "... dari sekarang", a long
+    pause, then a few words with no call to action (practising the product name, "apa
+    tung?", whisper hearing a last "Sekarang." over the silence). Indices to cut."""
+    for i in range(max(1, len(words) - max_words), len(words)):
+        if (words[i]["s"] - words[i - 1]["e"] >= gap and _n(words[i - 1]["w"]) in _CLOSING
+                and not any(_CTA.search(w["w"]) for w in words[i:])):
+            return list(range(i, len(words)))
+    return []
+
+
 def _chat(cfg: dict[str, Any], system: str, user: str, schema: dict[str, Any],
           ) -> tuple[Any, str]:
     """(answer, who answered). provider "claude-cli" asks Claude on the user's plan and
@@ -378,8 +395,11 @@ def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any]
             have.add(c["id"])
             drops.append({**{x: c[x] for x in ("id", "start", "end", "text")},
                           "kind": kind, "reason": why})
+    tail = after_closing(words, cfg.get("end_gap", 2.5), cfg.get("end_words", 12))
+    if tail:
+        result["after_closing"] = " ".join(words[i]["w"] for i in tail)
     result["drops"] = sorted(drops, key=lambda d: d["start"])
-    result["word_drops"] = sorted(word_drops)
+    result["word_drops"] = sorted(word_drops | set(tail))
     result["rejected"] = rejected
     result["restarts"] = restarts(words) if cfg.get("restarts", True) else []
     return result
