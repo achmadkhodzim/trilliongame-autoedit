@@ -35,8 +35,19 @@ def add_from_link(url: str, llm_cfg: dict[str, Any], name: str | None = None,
         "ref_photo": str(ref.resolve()) if ref else info["ref_photo"],
         "note": info["note"],
     }
-    (catalog_dir() / f"{key}.json").write_text(json.dumps(entry, ensure_ascii=False, indent=1),
-                                               encoding="utf-8")
+    path = catalog_dir() / f"{key}.json"
+    if path.exists():  # user edits win over a re-fetch
+        try:
+            prev = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            prev = {}
+        if prev.get("cover_title"):
+            entry["cover_title"] = prev["cover_title"]
+        if prev.get("name") and not name:
+            entry["name"] = prev["name"]
+        if prev.get("ref_photo") and not ref and Path(prev["ref_photo"]).exists():
+            entry["ref_photo"] = prev["ref_photo"]
+    path.write_text(json.dumps(entry, ensure_ascii=False, indent=1), encoding="utf-8")
     return entry
 
 

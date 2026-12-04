@@ -67,8 +67,14 @@ def _render(frames: list[Path], title: str, tagline: str | None, template: str,
 def render_covers(frames: list[Path], title: str, tagline: str | None, template: str,
                   out_paths: list[Path], quality: int = 92) -> list[Path]:
     """Render one 1080x1920 JPEG per frame using a single browser."""
-    _render(frames, title, tagline, template, list(out_paths), quality)
+    render_covers_info(frames, title, tagline, template, out_paths, quality)
     return [Path(o) for o in out_paths]
+
+
+def render_covers_info(frames: list[Path], title: str, tagline: str | None, template: str,
+                       out_paths: list[Path], quality: int = 92) -> list[dict[str, Any]]:
+    """Like render_covers but returns the per-cover template info (incl. `overflow`)."""
+    return _render(frames, title, tagline, template, list(out_paths), quality)
 
 
 def render_info(frame: Path, title: str, tagline: str | None, template: str) -> dict[str, Any]:

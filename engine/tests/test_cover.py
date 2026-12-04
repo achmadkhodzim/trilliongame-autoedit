@@ -72,6 +72,9 @@ def test_is_spoken():
     assert tagline.is_spoken("jangan kehabisan promonya", "promonya jangan sampai kehabisan ya")
     assert not tagline.is_spoken("wangi tahan 12 jam", "wanginya enak banget")
     assert not tagline.is_spoken("", "x")
+    assert not tagline.is_spoken("diskon 70% hari ini", "diskon 50% hari ini aja")
+    assert not tagline.is_spoken("tahan 24 jam", "wanginya tahan 8 jam")
+    assert tagline.is_spoken("tahan 8 jam", "wanginya tahan 8 jam")
 
 
 def test_mentions_offer():
@@ -226,7 +229,8 @@ def _fake_job(tmp_path, monkeypatch):
     job.write("edl.json", {"segments": []})
     frames = []
     for k in (1, 2):
-        p = d / f"f{k}.jpg"
+        (d / "frames").mkdir(exist_ok=True)
+        p = d / "frames" / f"frame_thumb{k}.jpg"
         p.write_bytes(b"x")
         frames.append({"path": str(p), "t": k, "vis": 1.0})
     job.write("thumbnails.json", frames)
@@ -244,11 +248,11 @@ def test_step_cover_llm_down_still_renders(tmp_path, monkeypatch):
         for p in out_paths:
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_bytes(b"c")
-        return list(out_paths)
+        return [{"overflow": False} for _ in out_paths]
 
     monkeypatch.setattr(pipeline.tagline_mod, "pick_tagline", lambda *a, **k: {
         "text": None, "source": "none", "start": None, "end": None, "needs_review": True})
-    monkeypatch.setattr(pipeline.cover_mod, "render_covers", fake_render)
+    monkeypatch.setattr(pipeline.cover_mod, "render_covers_info", fake_render)
     pipeline.step_cover(job)
     c = job.read("cover.json")
     assert c["needs_review"] is True and calls["tagline"] is None and calls["n"] == 2
@@ -272,13 +276,13 @@ def test_step_cover_pick_raises_still_renders(tmp_path, monkeypatch):
         for p in out_paths:
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_bytes(b"c")
-        return list(out_paths)
+        return [{"overflow": False} for _ in out_paths]
 
     def boom(*a, **k):
         raise RuntimeError("boom")
 
     monkeypatch.setattr(pipeline.tagline_mod, "pick_tagline", boom)
-    monkeypatch.setattr(pipeline.cover_mod, "render_covers", fake_render)
+    monkeypatch.setattr(pipeline.cover_mod, "render_covers_info", fake_render)
     pipeline.step_cover(job)
     c = job.read("cover.json")
     assert c["needs_review"] is True and c["source"] == "none" and calls["tagline"] is None
@@ -296,3 +300,77 @@ def test_skipped_step_keeps_prior_summary_details(tmp_path):
     job2.dir.mkdir()
     job2.write(pipeline.OUTPUTS["probe"], {})
     assert pipeline.run(job2, steps=["probe"])["steps"]["probe"] == {"skipped": "exists"}
+
+
+def test_step_cover_legacy_frames_regenerated(tmp_path, monkeypatch):
+    from autoeditaff import pipeline
+
+    job = _fake_job(tmp_path, monkeypatch)
+    out = tmp_path / "output"
+    legacy = [{"path": str(out / f"j1_thumb{k}.jpg"), "t": k, "vis": 1.0} for k in (1, 2)]
+    job.write("thumbnails.json", legacy)
+    seen = {}
+
+    def fake_thumbs(j):
+        plain = [{"path": str(j.dir / "frames" / f"frame_thumb{k}.jpg"), "t": k, "vis": 1.0}
+                 for k in (1, 2)]
+        j.write("thumbnails.json", plain)
+        seen["regen"] = True
+        return {"thumbnails": plain}
+
+    def fake_render(frames, title, tagline, template, out_paths, quality=92):
+        seen["frames"] = [str(f) for f in frames]
+        return [{"overflow": False} for _ in out_paths]
+
+    monkeypatch.setattr(pipeline, "step_thumbnails", fake_thumbs)
+    monkeypatch.setattr(pipeline.tagline_mod, "pick_tagline", lambda *a, **k: {
+        "text": "x", "source": "transcript", "needs_review": False})
+    monkeypatch.setattr(pipeline.cover_mod, "render_covers_info", fake_render)
+    pipeline.step_cover(job)
+    assert seen["regen"] and all("frames" in f for f in seen["frames"])
+
+
+def test_step_cover_overflow_flags_review(tmp_path, monkeypatch):
+    from autoeditaff import pipeline
+
+    job = _fake_job(tmp_path, monkeypatch)
+    monkeypatch.setattr(pipeline.tagline_mod, "pick_tagline", lambda *a, **k: {
+        "text": "x", "source": "transcript", "needs_review": False})
+    monkeypatch.setattr(pipeline.cover_mod, "render_covers_info",
+                        lambda *a, **k: [{"overflow": False}, {"overflow": True}])
+    pipeline.step_cover(job)
+    c = job.read("cover.json")
+    assert c["needs_review"] is True and c["overflow"] == [False, True]
+
+
+def test_step_cover_chromium_missing_copies_plain(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from autoeditaff import pipeline
+
+    job = _fake_job(tmp_path, monkeypatch)
+    monkeypatch.setattr(pipeline.tagline_mod, "pick_tagline", lambda *a, **k: {
+        "text": "x", "source": "transcript", "needs_review": False})
+
+    def boom(*a, **k):
+        raise RuntimeError("no chromium")
+
+    monkeypatch.setattr(pipeline.cover_mod, "render_covers_info", boom)
+    pipeline.step_cover(job)
+    c = job.read("cover.json")
+    assert c["needs_review"] is True and all(Path(p).exists() for p in c["covers"])
+
+
+def test_add_from_link_preserves_user_edits(tmp_path, monkeypatch):
+    from autoeditaff import shopee
+
+    monkeypatch.setenv("MEDIA_ROOT", str(tmp_path))
+    (catalog.catalog_dir() / "99.json").write_text(json.dumps({
+        "id": "99", "name": "My Name", "cover_title": "HEURA HER"}), encoding="utf-8")
+    monkeypatch.setattr(shopee, "fetch_product", lambda *a, **k: {
+        "item_id": "99", "name": "Scraped", "title": "t", "url": "u", "ref_photo": "r.jpg",
+        "note": "n"})
+    e = catalog.add_from_link("https://shopee.co.id/x-i.1.99", {})
+    assert e["cover_title"] == "HEURA HER" and e["name"] == "My Name"
+    saved = json.loads((catalog.catalog_dir() / "99.json").read_text(encoding="utf-8"))
+    assert saved["cover_title"] == "HEURA HER"

@@ -34,11 +34,19 @@ def spoken_text(transcript: dict[str, Any], edl: dict[str, Any]) -> str:
     return " ".join(out)
 
 
+_OFFER_TOKENS = {"rp", "rb", "ribu", "diskon", "promo", "gratis", "cashback", "voucher"}
+
+
 def is_spoken(tagline: str, spoken: str, min_share: float = 0.8) -> bool:
     content = [w for w in _words(tagline) if len(w) >= 3]
     if not content:
         return False
     have = set(_words(spoken))
+    for w in _words(tagline):
+        if (any(c.isdigit() for c in w) or w in _OFFER_TOKENS) and w not in have:
+            return False
+    if "%" in tagline and "%" not in spoken and "persen" not in have:
+        return False
     return sum(w in have for w in content) / len(content) >= min_share
 
 

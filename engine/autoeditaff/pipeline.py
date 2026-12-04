@@ -188,19 +188,39 @@ def merge_cover_state(old: dict[str, Any] | None, picked: dict[str, Any]) -> dic
             "needs_review": bool(picked.get("needs_review", picked["source"] == "none"))}
 
 
+def _frames_are_plain(job: Job, frames: list[Path], outs: list[Path]) -> bool:
+    root = (job.dir / "frames").resolve()
+    out_set = {o.resolve() for o in outs}
+    for f in frames:
+        r = f.resolve()
+        if r in out_set or root not in r.parents:
+            return False
+    return True
+
+
 def step_cover(job: Job) -> dict[str, Any]:
     meta, tpl = _ctx(job)
     cfg = tpl["cover"]
-    frames = [Path(t["path"]) for t in job.read("thumbnails.json")]
     out_dir = get_settings().output_root
+    frames = [Path(t["path"]) for t in job.read("thumbnails.json")]
     outs = [out_dir / f"{_out_stem(job)}_thumb{k}.jpg" for k in range(1, len(frames) + 1)]
+    if not _frames_are_plain(job, frames, outs):
+        # legacy job: thumbnails.json points at finished covers; redraw plain frames first
+        print("[cover] thumbnails are not plain frames, regenerating")
+        step_thumbnails(job)
+        frames = [Path(t["path"]) for t in job.read("thumbnails.json")]
+        outs = [out_dir / f"{_out_stem(job)}_thumb{k}.jpg" for k in range(1, len(frames) + 1)]
     entry = catalog.find(meta.get("product_id"), meta["product"])
     title = catalog.cover_title(entry, meta["product"])
     old = job.read("cover.json") if job.has("cover.json") else None
-    if not cfg.get("enabled", True):
+
+    def copy_plain() -> None:
         out_dir.mkdir(parents=True, exist_ok=True)
         for src, dst in zip(frames, outs, strict=True):
             shutil.copyfile(src, dst)
+
+    if not cfg.get("enabled", True):
+        copy_plain()
         state = merge_cover_state(old, {"text": None, "source": "none", "needs_review": False})
         state["template"] = None
     else:
@@ -215,9 +235,20 @@ def step_cover(job: Job) -> dict[str, Any]:
                 print(f"[cover] tagline failed: {exc!r}")
                 picked = {"text": None, "source": "none", "needs_review": True}
         state = merge_cover_state(old, picked)
-        cover_mod.render_covers(frames, title, state["tagline"], cfg["template"], outs,
-                                cfg.get("quality", 92))
-        state["template"] = cfg["template"]
+        try:
+            infos = cover_mod.render_covers_info(frames, title, state["tagline"],
+                                                 cfg["template"], outs, cfg.get("quality", 92))
+            state["template"] = cfg["template"]
+            state["overflow"] = [bool(i.get("overflow")) for i in infos]
+            if any(state["overflow"]):
+                print("[cover] template text overflowed on some covers")
+                state["needs_review"] = True
+        except Exception as exc:  # e.g. Chromium missing: ship plain frames, flag for review
+            print(f"[cover] render failed, using plain frames: {exc!r}")
+            copy_plain()
+            state["template"] = None
+            state["overflow"] = []
+            state["needs_review"] = True
     state["title"] = title
     state["covers"] = [str(p) for p in outs]
     job.write("cover.json", state)
