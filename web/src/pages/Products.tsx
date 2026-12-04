@@ -74,14 +74,14 @@ function ProductCard({ p }: { p: Product }) {
   const saveCover = useMutation({
     mutationFn: () => api.patch(`/api/products/${p.id}`, { cover_title: coverTitle.trim() }),
     onSuccess: () => {
-      toast.success('Judul cover disimpan')
+      toast.success('Cover title saved')
       refresh()
     },
     onError: (e) => toast.error((e as Error).message),
   })
   const rerender = useMutation({
     mutationFn: () => api.post<{ queued: number }>(`/api/products/${p.id}/rerender-covers`),
-    onSuccess: (r) => toast.success(`${r.queued} video diantrikan`),
+    onSuccess: (r) => toast.success(`${r.queued} videos queued`),
     onError: (e) => toast.error((e as Error).message),
   })
   const del = useMutation({ mutationFn: () => api.del(`/api/products/${p.id}`), onSuccess: refresh })
@@ -133,7 +133,7 @@ function ProductCard({ p }: { p: Product }) {
               placeholder={p.name}
               maxLength={60}
               className="h-8"
-              aria-label="Judul cover"
+              aria-label="Cover title"
             />
             <Button
               size="sm"
@@ -141,11 +141,11 @@ function ProductCard({ p }: { p: Product }) {
               disabled={!coverTitle.trim() || coverTitle.trim() === (p.cover_title ?? '') || saveCover.isPending}
               onClick={() => saveCover.mutate()}
             >
-              Simpan
+              Save
             </Button>
           </div>
           <Button size="sm" variant="outline" disabled={rerender.isPending} onClick={() => rerender.mutate()}>
-            Render ulang cover
+            Re-render covers
           </Button>
         </div>
         {p.note && <p className="text-xs text-amber-300">{p.note}</p>}

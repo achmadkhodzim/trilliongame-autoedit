@@ -56,7 +56,7 @@ export default function JobDetail() {
   const saveCover = useMutation({
     mutationFn: (b: { tagline: string | null; reset?: boolean }) => api.put<Job>(`/api/jobs/${id}/cover`, b),
     onSuccess: () => {
-      toast.success('Cover diantrikan')
+      toast.success('Cover queued')
       refresh()
     },
     onError: (e) => toast.error((e as Error).message),
@@ -213,17 +213,17 @@ export default function JobDetail() {
                 <CardTitle className="text-base">Cover</CardTitle>
                 <div className="flex gap-1.5">
                   {job.cover.source === 'generated' && <Badge variant="outline">generated</Badge>}
-                  {job.cover.needs_review && <Badge className="bg-amber-500/15 text-amber-300 border-amber-500/30">Perlu dicek</Badge>}
+                  {job.cover.needs_review && <Badge className="bg-amber-500/15 text-amber-300 border-amber-500/30">Needs review</Badge>}
                 </div>
               </CardHeader>
               <CardContent className="grid gap-3">
                 <div className="flex items-baseline justify-between gap-2 text-sm">
                   <p>
-                    <span className="text-xs text-muted-foreground">Judul: </span>
+                    <span className="text-xs text-muted-foreground">Title: </span>
                     <span className="font-medium">{job.cover.title || '–'}</span>
                   </p>
                   {job.product_id && (
-                    <Link to="/products" className="shrink-0 text-xs underline">Edit di Products</Link>
+                    <Link to="/products" className="shrink-0 text-xs underline">Edit in Products</Link>
                   )}
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -238,10 +238,10 @@ export default function JobDetail() {
                     disabled={!!active || saveCover.isPending || !tagline.trim() || tagline.trim() === job.cover.tagline}
                     onClick={() => saveCover.mutate({ tagline: tagline.trim() })}
                   >
-                    Simpan
+                    Save
                   </Button>
                   <Button variant="outline" disabled={!!active || saveCover.isPending} onClick={() => saveCover.mutate({ tagline: null, reset: true })}>
-                    <RotateCcw /> Generate ulang
+                    <RotateCcw /> Regenerate
                   </Button>
                 </div>
               </CardContent>
