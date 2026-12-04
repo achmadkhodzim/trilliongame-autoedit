@@ -79,12 +79,14 @@ export function perDay(jobs: Job[], now: number, days = 14): DayCount[] {
 }
 
 /** Done edits per product, most first. */
-export function perProduct(jobs: Job[]): { name: string; n: number }[] {
-  const m = new Map<string, number>()
+export function perProduct(jobs: Job[]): { id: string | null; name: string; n: number }[] {
+  const m = new Map<string, { id: string | null; name: string; n: number }>()
   for (const j of jobs) {
     if (j.status !== 'done') continue
-    const k = j.product_name || 'Unknown product'
-    m.set(k, (m.get(k) || 0) + 1)
+    const k = j.product_id || `name:${j.product_name || ''}`
+    const row = m.get(k) || { id: j.product_id || null, name: j.product_name || 'Unknown product', n: 0 }
+    row.n += 1
+    m.set(k, row)
   }
-  return [...m].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name))
+  return [...m.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name))
 }

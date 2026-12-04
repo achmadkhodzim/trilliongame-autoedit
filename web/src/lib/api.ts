@@ -79,6 +79,7 @@ export interface Product {
   note?: string | null
   has_photo: boolean
   incomplete?: boolean
+  n_done?: number
 }
 
 export interface ProductImport { url: string; state: 'waiting' | 'adding' | 'added' | 'failed'; id: string | null; name: string | null; incomplete: boolean; error: string | null; queued: number }

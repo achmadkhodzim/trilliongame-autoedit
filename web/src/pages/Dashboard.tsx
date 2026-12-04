@@ -329,23 +329,30 @@ function DayBars({ days }: { days: DayCount[] }) {
 }
 
 /** Horizontal bars, one per product (top 6, the rest folded into "Other"). */
-function ProductBars({ rows }: { rows: { name: string; n: number }[] }) {
+/** Finished edits per product; a row opens that product's videos on the Jobs page. */
+function ProductBars({ rows }: { rows: { id: string | null; name: string; n: number }[] }) {
   if (!rows.length) return <p className="text-sm text-muted-foreground">No finished edits yet.</p>
   const top = rows.slice(0, 6)
   const rest = rows.slice(6).reduce((a, r) => a + r.n, 0)
-  const list = rest ? [...top, { name: 'Other', n: rest }] : top
+  const list = rest ? [...top, { id: null, name: 'Other', n: rest }] : top
   const max = Math.max(...list.map((r) => r.n))
   return (
-    <ul className="grid gap-2.5">
+    <ul className="grid gap-1">
       {list.map((r) => (
-        <li key={r.name} className="grid gap-1" title={`${r.name}: ${r.n} finished`}>
-          <div className="flex justify-between gap-2 text-xs">
-            <span className="truncate">{r.name}</span>
-            <span className="font-mono tabular-nums text-muted-foreground">{r.n}</span>
-          </div>
-          <div className="h-2.5 w-full">
-            <div className="h-full rounded-r-[4px]" style={{ width: `${(r.n / max) * 100}%`, background: DONE }} />
-          </div>
+        <li key={r.id || r.name}>
+          <Link
+            to={r.id ? `/jobs?product=${encodeURIComponent(r.id)}&filter=done` : '/jobs?filter=done'}
+            title={`${r.name}: ${r.n} finished — show the videos`}
+            className="group grid gap-1 rounded-md px-1.5 py-1 hover:bg-accent/50"
+          >
+            <div className="flex justify-between gap-2 text-xs">
+              <span className="truncate group-hover:underline">{r.name}</span>
+              <span className="font-mono tabular-nums text-muted-foreground">{r.n}</span>
+            </div>
+            <div className="h-2.5 w-full">
+              <div className="h-full rounded-r-[4px]" style={{ width: `${(r.n / max) * 100}%`, background: DONE }} />
+            </div>
+          </Link>
         </li>
       ))}
     </ul>

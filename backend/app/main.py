@@ -249,9 +249,10 @@ def _job_stats(jid: str) -> dict[str, Any] | None:
 
 
 @app.get("/api/jobs")
-def list_jobs() -> list[dict[str, Any]]:
+def list_jobs(product: str | None = None) -> list[dict[str, Any]]:
+    """The newest 200 edits, or every edit of one product (?product=<id>)."""
     out = []
-    for j in db.list_jobs():
+    for j in (db.list_jobs(5000, product) if product else db.list_jobs()):
         p = _job_public(j)
         p["stats"] = _job_stats(j["id"])
         out.append(p)
@@ -756,10 +757,12 @@ def recent_products(limit: int = 5) -> list[dict[str, Any]]:
 @app.get("/api/products")
 def list_products() -> list[dict[str, Any]]:
     out = []
+    done = db.done_counts()
     for p in prod.list_products():
         p = dict(p)
         p["has_photo"] = _has_photo(p)
         p["incomplete"] = not p.get("name") or not p["has_photo"]
+        p["n_done"] = done.get(p["id"], 0)
         p.pop("ref_photo", None)
         out.append(p)
     return out

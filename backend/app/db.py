@@ -109,10 +109,23 @@ def get_job(job_id: str) -> dict[str, Any] | None:
         return _row(c.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone())
 
 
-def list_jobs(limit: int = 200) -> list[dict[str, Any]]:
+def list_jobs(limit: int = 200, product_id: str | None = None) -> list[dict[str, Any]]:
     with conn() as c:
-        rows = c.execute("SELECT * FROM jobs ORDER BY created DESC LIMIT ?", (limit,)).fetchall()
+        if product_id:
+            rows = c.execute("SELECT * FROM jobs WHERE product_id=? ORDER BY created DESC LIMIT ?",
+                             (product_id, limit)).fetchall()
+        else:
+            rows = c.execute("SELECT * FROM jobs ORDER BY created DESC LIMIT ?",
+                             (limit,)).fetchall()
     return [_row(r) for r in rows]  # type: ignore[misc]
+
+
+def done_counts() -> dict[str, int]:
+    """Finished edits per product id."""
+    with conn() as c:
+        rows = c.execute("SELECT product_id, COUNT(*) FROM jobs WHERE status='done' AND "
+                         "product_id IS NOT NULL GROUP BY product_id").fetchall()
+    return {r[0]: r[1] for r in rows}
 
 
 def queued_jobs() -> list[dict[str, Any]]:

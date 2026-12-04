@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Clapperboard, LayoutGrid, List, Loader2, MoreVertical, Plus, RotateCcw, Square, Trash2 } from 'lucide-react'
-import { DropdownMenu } from 'radix-ui'
+import { Clapperboard, LayoutGrid, List, Loader2, MoreVertical, Package, Plus, RotateCcw, Square, Trash2, X } from 'lucide-react'
+import { DropdownMenu, Popover } from 'radix-ui'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Empty, jobThumbUrl, Page, PageHeader, StatusBadge, Thumb } from '@/components/common'
+import { ProductSearch } from '@/components/ProductSearch'
 import { Button } from '@/components/ui/button'
 import { api, fmtSec, jobTitle, timeAgo, type Job, type Template } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -16,19 +17,31 @@ const FILTERS = [
   { k: 'failed', label: 'Needs attention' },
 ] as const
 
-export function useJobs() {
+/** The newest 200 edits, or every edit of one product. */
+export function useJobs(product?: string | null) {
   return useQuery({
-    queryKey: ['jobs'],
-    queryFn: () => api.get<Job[]>('/api/jobs'),
+    queryKey: product ? ['jobs', { product }] : ['jobs'],
+    queryFn: () => api.get<Job[]>(product ? `/api/jobs?product=${encodeURIComponent(product)}` : '/api/jobs'),
     refetchInterval: (q) =>
       (q.state.data || []).some((j) => j.status === 'running' || j.status === 'queued') ? 1500 : 8000,
   })
 }
 
 export default function Jobs() {
-  const { data: jobs = [], isLoading } = useJobs()
-  const [sp] = useSearchParams()
-  const fromUrl = () => (sp.get('filter') === 'attention' ? 'failed' : 'all') as (typeof FILTERS)[number]['k']
+  const [sp, setSp] = useSearchParams()
+  const product = sp.get('product')
+  const { data: jobs = [], isLoading } = useJobs(product)
+  const setProduct = (id: string | null) =>
+    setSp((cur) => {
+      const n = new URLSearchParams(cur)
+      if (id) n.set('product', id)
+      else n.delete('product')
+      return n
+    })
+  const fromUrl = (): (typeof FILTERS)[number]['k'] => {
+    const v = sp.get('filter')
+    return v === 'attention' ? 'failed' : v === 'done' ? 'done' : 'all'
+  }
   const [f, setF] = useState(fromUrl)
   // follow the URL when it changes (e.g. the Jobs menu item after ?filter=attention)
   const [urlFilter, setUrlFilter] = useState(sp.get('filter'))
@@ -51,7 +64,13 @@ export default function Jobs() {
     <>
       <PageHeader
         title="Jobs"
-        sub={active.length ? `${active.length} in progress` : `${jobs.length} edits`}
+        sub={
+          product
+            ? `${jobs.length} edit${jobs.length === 1 ? '' : 's'} of ${jobs[0]?.product_name || 'this product'}`
+            : active.length
+              ? `${active.length} in progress`
+              : `${jobs.length} edits`
+        }
       >
         <Button size="sm" className="md:hidden" onClick={() => nav('/new')}>
           <Plus /> New
@@ -60,6 +79,7 @@ export default function Jobs() {
       <Page>
         <div className="mb-4 flex items-center gap-2">
         <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto no-scrollbar">
+          <ProductFilter product={product} name={jobs[0]?.product_name} onChange={setProduct} />
           {FILTERS.map((x) => (
             <button
               key={x.k}
@@ -332,5 +352,41 @@ function JobActions({ job, overlay }: { job: Job; overlay?: boolean }) {
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
+  )
+}
+
+/** "Product" filter: pick a product with the search box; the chip clears it. */
+function ProductFilter({ product, name, onChange }: { product: string | null; name?: string | null; onChange: (id: string | null) => void }) {
+  const [open, setOpen] = useState(false)
+  if (product)
+    return (
+      <span className="flex max-w-64 shrink-0 items-center gap-1.5 rounded-full border border-primary bg-primary/10 py-0.5 pr-1 pl-1 text-sm">
+        <Thumb src={`/api/products/${product}/photo`} className="size-6 rounded-full" />
+        <span className="truncate">{name || 'This product'}</span>
+        <button type="button" aria-label="Show all products" onClick={() => onChange(null)} className="rounded-full p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
+          <X className="size-3.5" />
+        </button>
+      </span>
+    )
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger asChild>
+        <button className="flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-sm text-muted-foreground hover:text-foreground">
+          <Package className="size-3.5" /> Product
+        </button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content align="start" sideOffset={6} className="z-50 w-80 rounded-lg border bg-popover p-2 text-popover-foreground shadow-lg">
+          <ProductSearch
+            autoFocus
+            placeholder="Show videos of…"
+            onPick={(p) => {
+              setOpen(false)
+              onChange(p.id)
+            }}
+          />
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   )
 }

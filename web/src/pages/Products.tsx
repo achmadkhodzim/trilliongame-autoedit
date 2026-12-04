@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Camera, CheckCircle2, CircleAlert, CircleDashed, ExternalLink, LayoutGrid, List, Loader2, Package, Pencil, Plus, RotateCcw, Sparkles, Trash2, XCircle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Empty, Page, PageHeader, Thumb } from '@/components/common'
 import { Button } from '@/components/ui/button'
@@ -489,6 +490,7 @@ function ProductCard({ p, selected, onSelect }: { p: Product; selected: boolean;
             <Pencil className="mt-0.5 size-3 shrink-0 text-muted-foreground" />
           </button>
         )}
+        <VideosLink p={p} />
         <div className="grid gap-1.5">
           <label className="flex justify-between text-[11px] text-muted-foreground">
             Cover title
@@ -577,6 +579,7 @@ function ProductRow({ p, selected, onSelect }: { p: Product; selected: boolean; 
             <Pencil className="size-3 shrink-0 text-muted-foreground" />
           </button>
         )}
+        <VideosLink p={p} />
         <p className="truncate text-xs text-muted-foreground lg:hidden">Cover: {p.cover_title || p.name || '–'}</p>
         {p.incomplete && <p className="truncate text-xs text-amber-300" title={p.note || ''}>{!p.name && !p.has_photo ? 'Needs a name and a photo' : !p.name ? 'Needs a name' : 'Needs a photo'}</p>}
       </div>
@@ -604,5 +607,17 @@ function ProductRow({ p, selected, onSelect }: { p: Product; selected: boolean; 
         </button>
       </div>
     </li>
+  )
+}
+
+/** "N videos →": this product's edits on the Jobs page. */
+function VideosLink({ p }: { p: Product }) {
+  const n = p.n_done || 0
+  return n ? (
+    <Link to={`/jobs?product=${encodeURIComponent(p.id)}&filter=done`} className="w-fit text-xs text-primary hover:underline">
+      {n} video{n === 1 ? '' : 's'} →
+    </Link>
+  ) : (
+    <span className="text-xs text-muted-foreground">No videos yet</span>
   )
 }
