@@ -21,6 +21,7 @@ async function refresh() {
   el.className = 'state' + (s.state === 'needs_check' ? ' warn' : s.state === 'app_offline' ? ' bad' : '')
   el.textContent = (LABEL[s.state] || s.state) + (s.message ? ' ' + s.message : '')
   $('app').value ||= s.app
+  $('key').value ||= s.key
   $('resume').disabled = !(s.paused || s.state === 'needs_check' || s.state === 'app_offline')
   $('pause').disabled = s.paused
   $('show').style.display = s.current ? '' : 'none'
@@ -101,7 +102,7 @@ $('save').onclick = async () => {
     const ok = await chrome.permissions.request({ origins: [origin + '/*'] })
     if (!ok) return
   }
-  await send({ type: 'setApp', app: url })
+  await send({ type: 'setApp', app: url, key: $('key').value })
   refresh()
 }
 $('open').onclick = async () => {

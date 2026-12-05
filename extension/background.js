@@ -9,18 +9,27 @@ const PAGE_TIMEOUT = 45_000
 
 const store = {
   async get() {
-    const s = await chrome.storage.local.get(['app', 'paused', 'state', 'message', 'current', 'watch', 'watchTab'])
-    return { app: s.app || 'http://localhost:8000', paused: !!s.paused, state: s.state || 'idle', message: s.message || null, current: s.current || null, watch: !!s.watch, watchTab: s.watchTab || null }
+    const s = await chrome.storage.local.get(['app', 'paused', 'state', 'message', 'current', 'watch', 'watchTab', 'key'])
+    return { app: s.app || 'http://localhost:8000', paused: !!s.paused, state: s.state || 'idle', message: s.message || null, current: s.current || null, watch: !!s.watch, watchTab: s.watchTab || null, key: s.key || '' }
   },
   set: (o) => chrome.storage.local.set(o),
 }
 
+const NEEDS_KEY = "Add your extension key in the helper's settings"
+
 async function api(path, body) {
-  const { app } = await store.get()
-  const r = await fetch(app.replace(/\/+$/, '') + path, body === undefined ? {} : {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  const { app, key } = await store.get()
+  const headers = key ? { 'X-Api-Key': key } : {}
+  if (body !== undefined) headers['content-type'] = 'application/json'
+  const r = await fetch(app.replace(/\/+$/, '') + path, body === undefined ? { headers } : {
+    method: 'POST', headers, body: JSON.stringify(body),
   })
   const j = await r.json().catch(() => ({}))
+  if (r.status === 401) {
+    const e = new Error(NEEDS_KEY)
+    e.status = 401
+    throw e
+  }
   if (!r.ok) throw new Error(j.detail || `app answered ${r.status}`)
   return j
 }
@@ -120,8 +129,9 @@ async function step() {
   let next
   try {
     next = await api('/api/shopee/pending')
-  } catch {
+  } catch (e) {
     if (s.watch) await stopWatch()
+    if (e.status === 401) return setState('needs_check', NEEDS_KEY)
     return setState('app_offline', `Can't reach the app at ${s.app}`)
   }
   if (!next.item) {
@@ -227,7 +237,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       return
     }
     if (msg.type === 'setApp') {
-      await store.set({ app: msg.app })
+      await store.set({ app: msg.app, key: (msg.key || '').trim() })
       await setState('idle')
       return reply({ ok: true })
     }

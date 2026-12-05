@@ -11,6 +11,12 @@ logged-in browser, so this runs in your own Chrome.
 3. Keep Chrome open and logged in to Shopee. The app must be running (default
    `http://localhost:8000`; change it in the popup, e.g. for a LAN address).
 
+4. Paste your extension key in the popup (**Extension key**, under the app address) and press
+   **Save**. Only owner and admin members have one: on the dashboard open **Your account**
+   (the owner can also use **Members**) and under **Extension key** press **Make a key**. It is
+   shown once, so copy it right away. Without a valid key the icon shows `!` and the popup
+   says to add it.
+
 After editing these files, press the reload icon on the extension's card.
 
 ## What it does
