@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowLeft, ArrowRight, Loader2, Pause, PenLine, Play, Plus, Redo2, RotateCcw, Scissors, Undo2, Undo, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, CirclePlus, Loader2, Pause, PenLine, Play, Plus, Redo2, RotateCcw, Scissors, Undo2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -451,6 +451,90 @@ export function TimelineEditor({
         : `Add ${side}: put back ${side === 'left' ? 'up to' : 'from'} the playhead (${side === 'left' ? '[' : ']'})`
       : `Nothing to ${a.kind === 'cut' ? 'cut' : 'add'} ${side} of the playhead`
   const sideIcon = (a: typeof atLeft) => (a.kind === 'cut' ? <Scissors className="size-3.5" /> : <Plus className="size-3.5" />)
+  // what is selected (words) or marked (a range), and what can be done with it
+  const selection = !editable ? null : sel && draftText != null ? (
+    <form
+      className="flex flex-wrap items-center gap-1"
+      onSubmit={(e) => {
+        e.preventDefault()
+        commitEdit()
+      }}
+    >
+      <label htmlFor="tl-caption" className="px-1 text-xs text-muted-foreground">
+        Caption for “{words[sel.a]?.w}”
+      </label>
+      <input
+        id="tl-caption"
+        autoFocus
+        maxLength={40}
+        value={draftText}
+        onChange={(e) => setDraftText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.stopPropagation()
+            setDraftText(null)
+          }
+        }}
+        className="h-7 w-40 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+      />
+      <IconButton type="submit" label="Fix" tip="Fix (Enter)">
+        <Check />
+      </IconButton>
+      <IconButton label="Cancel" tip="Cancel (Esc)" onClick={() => setDraftText(null)}>
+        <X />
+      </IconButton>
+    </form>
+  ) : range && rp ? (
+    <>
+      <span className="px-1 text-xs text-muted-foreground tabular-nums">
+        take {fmtT(range[0], 1)}–{fmtT(range[1], 1)} ({(range[1] - range[0]).toFixed(1)} s)
+      </span>
+      <IconButton label="Cut the marked part" tip="Cut the marked part (Delete)" disabled={!(rp.kept > 0)} onClick={cutMarked}>
+        <Scissors />
+      </IconButton>
+      <IconButton label="Put back the marked part" tip="Put back the marked part" disabled={!(rp.cut > 0)} onClick={putBackMarked}>
+        <CirclePlus />
+      </IconButton>
+      <IconButton label="Clear" tip="Clear (Esc)" onClick={() => setRange(null)}>
+        <X />
+      </IconButton>
+    </>
+  ) : sel ? (
+    <>
+      <span className="max-w-48 truncate px-1 text-xs" title={selWords.map((w) => w.w).join(' ')}>
+        “{selWords.map((w) => w.w).join(' ')}”
+      </span>
+      <IconButton label="Cut" tip="Cut (Delete)" disabled={!canCut} onClick={cut}>
+        <Scissors />
+      </IconButton>
+      <IconButton label="Put back" tip="Put back" disabled={!canPutBack} onClick={putBack}>
+        <CirclePlus />
+      </IconButton>
+      {one != null && (
+        <IconButton
+          label="Fix text"
+          tip={canEditText ? 'Fix the caption text (Enter or double-click)' : 'Put the word back first: cut words are not in the captions'}
+          disabled={!canEditText}
+          onClick={startEdit}
+        >
+          <PenLine />
+        </IconButton>
+      )}
+      <IconButton label="Clear" tip="Clear (Esc)" onClick={() => setSel(null)}>
+        <X />
+      </IconButton>
+      {more && (
+        <>
+          <span className="px-1 text-xs text-muted-foreground">
+            “{more.from}” is in {more.at.length} more {more.at.length === 1 ? 'place' : 'places'}.
+          </span>
+          <Button size="xs" variant="secondary" onClick={fixAll}>
+            Fix all {more.at.length}
+          </Button>
+        </>
+      )}
+    </>
+  ) : null
   const toolbar = (
     <>
       <IconButton label={player.playing ? 'Pause' : 'Play'} tip={player.playing ? 'Pause (Space)' : 'Play (Space)'} disabled={!player.ready} onClick={player.toggle}>
@@ -474,6 +558,12 @@ export function TimelineEditor({
             {sideIcon(atRight)}
             <ArrowRight className="size-3.5" />
           </IconButton>
+          {selection && (
+            <>
+              {divider}
+              {selection}
+            </>
+          )}
           {divider}
           <IconButton label="Undo" tip="Undo (Ctrl+Z)" disabled={!can.undo} onClick={undo}>
             <Undo2 />
@@ -546,106 +636,6 @@ export function TimelineEditor({
 
         {/* panels: scroll inside when the window is short, the timeline stays in view */}
         <div className="grid min-w-0 flex-1 content-start gap-3 lg:min-h-0 lg:grid-cols-2 lg:overflow-y-auto">
-          {/* selected */}
-          <section className="grid gap-1.5 rounded-lg border bg-card p-3 text-sm lg:col-span-2">
-            {!editable ? (
-              <p className="text-xs text-muted-foreground">View only.</p>
-            ) : range && rp ? (
-              <>
-                <p className="text-xs text-muted-foreground">
-                  Marked: <span className="text-foreground tabular-nums">take {fmtT(range[0], 1)}–{fmtT(range[1], 1)}</span> ({(range[1] - range[0]).toFixed(1)} s
-                  {rp.kept > 0 && rp.cut > 0 ? `, ${rp.kept.toFixed(1)} s kept and ${rp.cut.toFixed(1)} s cut` : rp.kept > 0 ? ', all kept' : ', all cut'})
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <Button size="xs" variant="outline" disabled={!(rp.kept > 0)} onClick={cutMarked} title="Cut the marked part (Delete)">
-                    <Scissors /> Cut
-                  </Button>
-                  <Button size="xs" variant="outline" disabled={!(rp.cut > 0)} onClick={putBackMarked}>
-                    <Undo /> Put back
-                  </Button>
-                  <Button size="xs" variant="ghost" onClick={() => setRange(null)}>
-                    Clear
-                  </Button>
-                </div>
-              </>
-            ) : sel && draftText != null ? (
-              <form
-                className="grid gap-1.5"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  commitEdit()
-                }}
-              >
-                <label htmlFor="tl-caption" className="text-xs text-muted-foreground">
-                  Caption text for “{words[sel.a]?.w}”
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    id="tl-caption"
-                    autoFocus
-                    maxLength={40}
-                    value={draftText}
-                    onChange={(e) => setDraftText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Escape') {
-                        e.stopPropagation()
-                        setDraftText(null)
-                      }
-                    }}
-                    className="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-                  />
-                  <Button size="xs" type="submit">
-                    Fix
-                  </Button>
-                  <Button size="xs" type="button" variant="ghost" onClick={() => setDraftText(null)}>
-                    Cancel
-                  </Button>
-                </div>
-                <p className="text-[11px] text-muted-foreground">Enter to fix, Esc to cancel. Only the captions change, not the sound.</p>
-              </form>
-            ) : sel ? (
-              <>
-                <p className="line-clamp-2 text-xs text-muted-foreground">
-                  Selected: <span className="text-foreground">“{selWords.map((w) => w.w).join(' ')}”</span>
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <Button size="xs" variant="outline" disabled={!canCut} onClick={cut} title="Cut (Delete)">
-                    <Scissors /> Cut
-                  </Button>
-                  <Button size="xs" variant="outline" disabled={!canPutBack} onClick={putBack}>
-                    <Undo /> Put back
-                  </Button>
-                  {one != null && (
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      disabled={!canEditText}
-                      onClick={startEdit}
-                      title={canEditText ? 'Fix the caption text (Enter or double-click)' : 'Put the word back first: cut words are not in the captions'}
-                    >
-                      <PenLine /> Fix text
-                    </Button>
-                  )}
-                  <Button size="xs" variant="ghost" onClick={() => setSel(null)}>
-                    Clear
-                  </Button>
-                </div>
-                {more && (
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="text-muted-foreground">
-                      “{more.from}” is in {more.at.length} more {more.at.length === 1 ? 'place' : 'places'}.
-                    </span>
-                    <Button size="xs" variant="secondary" onClick={fixAll}>
-                      Fix all {more.at.length}
-                    </Button>
-                  </div>
-                )}
-              </>
-            ) : (
-              <p className="text-xs text-muted-foreground">Nothing selected.</p>
-            )}
-          </section>
-
           {/* hook */}
           {showHook && (
             <section className="grid content-start gap-1.5 rounded-lg border border-hook/30 bg-hook/5 p-3 text-sm">
