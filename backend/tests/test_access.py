@@ -62,3 +62,30 @@ def test_talent_see_only_their_own_takes_and_edits(clients, media):
     db.insert_job(id="a", video=str(media / "input" / "mine.mp4"), status="queued")
     db.insert_job(id="b", video=str(media / "input" / "other.mp4"), status="queued")
     assert [j["id"] for j in clients["talent"].get("/api/jobs").json()] == ["a"]
+
+
+def test_uploader_cannot_upload_takes(clients):
+    r = clients["uploader"].post("/api/inputs", files=[("files", ("a.mp4", b"x", "video/mp4"))])
+    assert r.status_code == 403 and r.json()["detail"] == "Your role can't do this"
+
+
+def test_admin_and_uploader_see_every_take_and_job(clients, media):
+    (media / "input" / "other.mp4").write_bytes(b"x")
+    db.insert_job(id="z", video=str(media / "input" / "other.mp4"), status="queued")
+    for role in ("admin", "uploader"):
+        r = clients[role].get("/api/inputs")
+        assert r.status_code == 200 and [i["name"] for i in r.json()] == ["other.mp4"]
+        r = clients[role].get("/api/jobs")
+        assert r.status_code == 200 and [j["id"] for j in r.json()] == ["z"]
+
+
+def test_rows_that_must_allow_do_allow(clients):
+    assert clients["uploader"].post("/api/jobs/nope/ready", json={}).status_code != 403
+    assert clients["admin"].post("/api/products/nope/links", json={}).status_code != 403
+
+
+def test_failed_upload_keeps_the_earlier_takes_visible(clients):
+    r = clients["talent"].post("/api/inputs", files=[
+        ("files", ("good.mp4", b"x", "video/mp4")), ("files", ("bad.txt", b"x", "text/plain"))])
+    assert r.status_code == 400
+    assert [i["name"] for i in clients["talent"].get("/api/inputs").json()] == ["good.mp4"]

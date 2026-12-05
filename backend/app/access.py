@@ -52,8 +52,8 @@ _OWNER_ONLY = [
 
 RULES: list[tuple[str, str, frozenset[str]]] = (
     [("GET", "/api/me", _r("AUT")), ("POST", "/api/logout", _r("AUT"))]
-    + [(m, p, _r("UT")) for m, p in [("GET", "/api/inputs"), ("POST", "/api/inputs"),
-                                      ("GET", "/api/jobs")]]
+    + [(m, p, _r("AUT")) for m, p in [("GET", "/api/inputs"), ("GET", "/api/jobs")]]
+    + [("POST", "/api/inputs", _r("T"))]
     + [(m, p, _r("U")) for m, p in [("GET", "/api/events"), ("GET", "/api/events/recent"),
                                      ("GET", "/api/activity")]]
     + [(m, p, _r("AU")) for m, p in [

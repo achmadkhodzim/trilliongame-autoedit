@@ -960,9 +960,11 @@ def list_inputs(request: Request) -> list[dict[str, Any]]:
 
 @app.post("/api/inputs")
 def upload_inputs(request: Request, files: list[UploadFile] = File(...)) -> list[str]:
-    names = [_save_upload(f, input_dir(), VIDEO_EXT).name for f in files]
-    for n in names:
-        users.record_take(n, request.state.user["id"])
+    names = []
+    for f in files:  # record each take as soon as it is saved: a later bad file must not orphan it
+        name = _save_upload(f, input_dir(), VIDEO_EXT).name
+        users.record_take(name, request.state.user["id"])
+        names.append(name)
     return names
 
 
