@@ -35,3 +35,8 @@ export function canOpen(role: Role, path: string): boolean {
 export function homeFor(role: Role): string {
   return role === 'talent' ? '/takes' : role === 'admin' ? '/products' : '/'
 }
+
+/** Who may change products and their links (uploaders only look). The server enforces it. */
+export function canEditProducts(role: Role | undefined): boolean {
+  return role === 'owner' || role === 'admin'
+}

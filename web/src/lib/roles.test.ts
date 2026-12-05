@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { canOpen, homeFor, type Role } from './roles.ts'
+import { canEditProducts, canOpen, homeFor, type Role } from './roles.ts'
 
 test('canOpen by role', () => {
   assert.equal(canOpen('talent', '/takes'), true)
@@ -24,4 +24,12 @@ test('canOpen ignores a query string and a trailing slash', () => {
 })
 test('homeFor', () => {
   assert.deepEqual((['owner', 'admin', 'uploader', 'talent'] as Role[]).map(homeFor), ['/', '/products', '/', '/takes'])
+})
+
+test('canEditProducts: owner and admin only', () => {
+  assert.equal(canEditProducts('owner'), true)
+  assert.equal(canEditProducts('admin'), true)
+  assert.equal(canEditProducts('uploader'), false)
+  assert.equal(canEditProducts('talent'), false)
+  assert.equal(canEditProducts(undefined), false)
 })

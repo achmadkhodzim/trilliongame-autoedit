@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api, type Product, type ProductLink } from '@/lib/api'
 import { linkPlatform, splitLinks } from '@/lib/links'
+import { useCanEditProducts } from '@/lib/me'
 import { cn } from '@/lib/utils'
 
 const NAMES = { shopee: 'Shopee', tiktok: 'TikTok' } as const
@@ -14,6 +15,7 @@ const NAMES = { shopee: 'Shopee', tiktok: 'TikTok' } as const
  *  product, remove; one field to add a link of either kind. `compact` (list view) starts
  *  folded to a one-line summary. */
 export function ProductLinks({ product, compact }: { product: Product; compact?: boolean }) {
+  const canEdit = useCanEditProducts()
   const [open, setOpen] = useState(!compact)
   const links = product.links ?? []
   const { shopee, tiktok } = splitLinks(links)
@@ -32,14 +34,14 @@ export function ProductLinks({ product, compact }: { product: Product; compact?:
           Links <ChevronDown className="size-3 rotate-180" />
         </button>
       )}
-      <LinkList title="Shopee links" links={shopee} product={product} />
-      <LinkList title="TikTok links" links={tiktok} product={product} />
-      <AddLink product={product} />
+      <LinkList title="Shopee links" links={shopee} product={product} canEdit={canEdit} />
+      <LinkList title="TikTok links" links={tiktok} product={product} canEdit={canEdit} />
+      {canEdit && <AddLink product={product} />}
     </div>
   )
 }
 
-function LinkList({ title, links, product }: { title: string; links: ProductLink[]; product: Product }) {
+function LinkList({ title, links, product, canEdit }: { title: string; links: ProductLink[]; product: Product; canEdit: boolean }) {
   return (
     <div className="grid gap-1">
       <p className="text-[11px] text-muted-foreground">{title}{links.length ? ` (${links.length})` : ''}</p>
@@ -47,14 +49,14 @@ function LinkList({ title, links, product }: { title: string; links: ProductLink
         <p className="text-xs text-muted-foreground/70">None yet</p>
       ) : (
         <ul className="grid gap-1">
-          {links.map((l) => <LinkRow key={l.id} link={l} product={product} />)}
+          {links.map((l) => <LinkRow key={l.id} link={l} product={product} canEdit={canEdit} />)}
         </ul>
       )}
     </div>
   )
 }
 
-function LinkRow({ link, product }: { link: ProductLink; product: Product }) {
+function LinkRow({ link, product, canEdit }: { link: ProductLink; product: Product; canEdit: boolean }) {
   const qc = useQueryClient()
   const others = (qc.getQueryData<Product[]>(['products']) ?? []).filter((p) => p.id !== product.id)
   const refresh = () => qc.invalidateQueries({ queryKey: ['products'] })
@@ -79,6 +81,8 @@ function LinkRow({ link, product }: { link: ProductLink; product: Product }) {
         <ExternalLink className="size-3 shrink-0" />
       </a>
       <span className="shrink-0 font-mono text-[10px] text-muted-foreground">{link.id}</span>
+      {canEdit && (
+      <>
       <select
         className="h-7 w-24 shrink-0 rounded-md border bg-background px-1 text-[11px]"
         value=""
@@ -101,6 +105,8 @@ function LinkRow({ link, product }: { link: ProductLink; product: Product }) {
       >
         <Trash2 className="size-3.5" />
       </button>
+      </>
+      )}
     </li>
   )
 }

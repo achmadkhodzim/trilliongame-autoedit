@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { fmtSec, jobTitle, STEP_LABEL, timeAgo } from '@/lib/api'
 import { newTakes, perDay, perProduct, weekStats, type DayCount } from '@/lib/dashboard'
 import { markSeen, readSeen, useInputs } from '@/lib/newTakes'
+import { useMe } from '@/lib/me'
 import { cn } from '@/lib/utils'
 import { useJobs } from '@/pages/Jobs'
 
@@ -20,6 +21,7 @@ const FAILED = '#d94a4a'
 const inputThumb = (name: string) => `/api/files/thumb?path=${encodeURIComponent(`input/${name}`)}`
 
 export default function Dashboard() {
+  const isOwner = useMe().data?.role === 'owner' // /api/system is owner only
   const nav = useNavigate()
   const { data: jobs = [] } = useJobs()
   const inputs = useInputs()
@@ -205,10 +207,12 @@ export default function Dashboard() {
               </Card>
             )}
           </section>
-          <section className="grid min-w-0 gap-2">
-            <h2 className="text-sm font-semibold">Machine</h2>
-            <ResourceMonitor />
-          </section>
+          {isOwner && (
+            <section className="grid min-w-0 gap-2">
+              <h2 className="text-sm font-semibold">Machine</h2>
+              <ResourceMonitor />
+            </section>
+          )}
         </div>
 
         {/* review */}

@@ -92,3 +92,26 @@ def test_failed_upload_keeps_the_earlier_takes_visible(clients):
         ("files", ("good.mp4", b"x", "video/mp4")), ("files", ("bad.txt", b"x", "text/plain"))])
     assert r.status_code == 400
     assert [i["name"] for i in clients["talent"].get("/api/inputs").json()] == ["good.mp4"]
+
+
+def test_admin_can_read_thumbnails(clients):
+    assert clients["admin"].get("/api/jobs/j1/thumb/0").status_code != 403
+    assert clients["talent"].get("/api/jobs/j1/thumb/0").status_code == 403
+
+
+def test_head_follows_get(clients):
+    assert access.allowed("HEAD", "/api/jobs/{jid}", "uploader")
+    assert not access.allowed("HEAD", "/api/settings", "uploader")
+    assert clients["uploader"].head("/api/jobs/j1/video").status_code != 403
+
+
+def test_only_known_non_api_routes_exist():
+    others = sorted(r.path for r in main.app.routes
+                    if not r.path.startswith("/api/") and hasattr(r, "methods"))
+    mounts = sorted(r.path for r in main.app.routes if not hasattr(r, "methods")
+                    and not r.path.startswith("/api/"))
+    docs = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
+    assert set(others) - docs <= {"/{path:path}"}
+    assert set(mounts) <= {"/assets"}
+    assert not [r for r in main.app.routes if type(r).__name__ == "APIWebSocketRoute"
+                or "websocket" in type(r).__name__.lower()]

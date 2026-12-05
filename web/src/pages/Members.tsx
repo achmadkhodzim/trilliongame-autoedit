@@ -26,7 +26,10 @@ export default function Members() {
   const done = () => qc.invalidateQueries({ queryKey: ['members'] })
   const patch = useMutation({
     mutationFn: (v: { id: number; body: Record<string, unknown> }) => api.patch<Member>(`/api/users/${v.id}`, v.body),
-    onSuccess: done,
+    onSuccess: (_m, v) => {
+      done()
+      if (String(v.id) === String(meId)) qc.invalidateQueries({ queryKey: ['me'] }) // the nav follows my own change
+    },
     onError: (e) => {
       toast.error((e as Error).message)
       done() // put the controls back to what the server has

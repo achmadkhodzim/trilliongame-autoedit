@@ -144,3 +144,17 @@ def test_demotion_revokes_api_key_and_key_needs_admin_role(media):
     assert users.has_api_key(u["id"]) is False and users.user_for_api_key(key) is None
     key = users.new_api_key(u["id"])  # stale key for a non-admin role is still refused
     assert users.user_for_api_key(key) is None
+
+
+def test_has_active_owner(media):
+    assert not users.has_active_owner()
+    users.create_user("adm", "rahasia123", "admin")
+    assert not users.has_active_owner()
+    o = users.create_user("boss", "rahasia123", "owner")
+    assert users.has_active_owner()
+    users.create_user("boss2", "rahasia123", "owner")
+    users.update_user(o["id"], active=False)
+    assert users.has_active_owner()
+    with db.conn() as c:
+        c.execute("UPDATE users SET active=0 WHERE role='owner'")
+    assert not users.has_active_owner()

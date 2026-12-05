@@ -14,6 +14,7 @@ import { Progress } from '@/components/ui/progress'
 import { api, upload, type Product, type ProductImport, type ShopeeHelper, type TitleSuggestion } from '@/lib/api'
 import { COMFORT_PX, coverFitPx } from '@/lib/coverFit'
 import { foldFileName } from '@/lib/filename'
+import { useCanEditProducts } from '@/lib/me'
 import { cn } from '@/lib/utils'
 
 /** Every http(s) link in pasted text, in order, without duplicates. */
@@ -26,6 +27,7 @@ const label = (p: Product) => p.name || `Unnamed product ${p.id}`
 
 export default function Products() {
   const qc = useQueryClient()
+  const canEdit = useCanEditProducts() // uploaders only look at products and links
   const { data: products = [], isLoading } = useQuery({
     queryKey: ['products'],
     queryFn: () => api.get<Product[]>('/api/products'),
@@ -80,7 +82,8 @@ export default function Products() {
     <>
       <PageHeader className="max-w-7xl" title="Products" sub="Your Shopee products: name + photo used to find the product in videos" />
       <Page className="grid max-w-7xl gap-4">
-        <ChromeHelper incomplete={products.filter((p) => p.incomplete).length} />
+        {canEdit && <ChromeHelper incomplete={products.filter((p) => p.incomplete).length} />}
+        {canEdit && (
         <Card>
           <CardContent className="grid gap-2">
             <Textarea
@@ -149,17 +152,18 @@ export default function Products() {
             )}
           </CardContent>
         </Card>
+        )}
 
         {!isLoading && products.length === 0 && (
           <Empty icon={<Package className="size-8" />} title="No products yet">
-            <p className="text-sm text-muted-foreground">Paste Shopee links above. Name and photo are read from each link.</p>
+            <p className="text-sm text-muted-foreground">{canEdit ? 'Paste Shopee links above. Name and photo are read from each link.' : 'An owner or admin adds products.'}</p>
           </Empty>
         )}
         {products.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              <label className="flex cursor-pointer items-center gap-2 px-3">
-                <input
+              <label className={cn('flex items-center gap-2 px-3', canEdit && 'cursor-pointer')}>
+                {canEdit && <input
                   type="checkbox"
                   className="size-4 accent-primary"
                   checked={selected.size > 0 && selected.size === products.length}
@@ -168,10 +172,10 @@ export default function Products() {
                   }}
                   onChange={() => setSelected(selected.size === products.length ? new Set() : new Set(products.map((x) => x.id)))}
                   aria-label="Select all"
-                />
+                />}
                 {selected.size ? `${selected.size} of ${products.length} selected` : `${products.length} products`}
               </label>
-              {selected.size > 0 && (
+              {canEdit && selected.size > 0 && (
                 <>
                   <Button size="sm" variant="secondary" disabled={queueTitles.isPending} onClick={() => queueTitles.mutate([...selected])}>
                     <Sparkles /> Regenerate cover titles ({selected.size})
@@ -191,7 +195,7 @@ export default function Products() {
             </div>
           </div>
         )}
-        <TitleReview products={products} />
+        {canEdit && <TitleReview products={products} />}
         {view === 'grid' ? (
           <div className="grid grid-cols-2 gap-3 @2xl/main:grid-cols-3 @5xl/main:grid-cols-4">
             {products.map((p) => (
@@ -213,22 +217,24 @@ export default function Products() {
 }
 
 /** The product photo, large; replacing it happens from here (or the camera button). */
-function PhotoPreview({ p, ver, open, onClose, onReplace }: { p: Product; ver: number; open: boolean; onClose: () => void; onReplace: () => void }) {
+function PhotoPreview({ p, ver, open, onClose, onReplace, canEdit }: { p: Product; ver: number; open: boolean; onClose: () => void; onReplace: () => void; canEdit: boolean }) {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[92dvh] gap-3 overflow-y-auto p-4 sm:max-w-xl">
         <DialogTitle className="truncate pr-8 text-base">{label(p)}</DialogTitle>
         {open && <img src={`/api/products/${p.id}/photo?v=${ver}`} alt="" className="max-h-[70dvh] w-full rounded-md object-contain" />}
         <div className="flex gap-2">
-          <Button
-            variant="secondary"
-            onClick={() => {
-              onClose()
-              onReplace()
-            }}
-          >
-            <Camera /> Replace photo
-          </Button>
+          {canEdit && (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                onClose()
+                onReplace()
+              }}
+            >
+              <Camera /> Replace photo
+            </Button>
+          )}
           {p.url && (
             <Button asChild variant="ghost">
               <a href={p.url} target="_blank" rel="noreferrer">
@@ -498,30 +504,35 @@ function FileNameField({ p, compact }: { p: Product; compact?: boolean }) {
 
 function ProductCard({ p, selected, onSelect }: { p: Product; selected: boolean; onSelect: () => void }) {
   const { edit, setEdit, name, setName, ver, fileRef, save, coverTitle, setCoverTitle, saveCover, suggest, suggesting, fit, rerender, del, onPhoto } = useProduct(p)
+  const canEdit = useCanEditProducts()
   const [showPhoto, setShowPhoto] = useState(false)
   return (
     <div className="overflow-hidden rounded-xl border bg-card">
       <div className="relative">
-        <button className="block w-full cursor-zoom-in" title={p.has_photo ? 'View photo' : 'Add a photo'} onClick={() => (p.has_photo ? setShowPhoto(true) : fileRef.current?.click())}>
+        <button className="block w-full cursor-zoom-in" title={p.has_photo ? 'View photo' : canEdit ? 'Add a photo' : 'No photo'} onClick={() => (p.has_photo ? setShowPhoto(true) : canEdit && fileRef.current?.click())}>
           <Thumb src={p.has_photo ? `/api/products/${p.id}/photo?v=${ver}` : null} className="aspect-square w-full" />
         </button>
-        <PhotoPreview p={p} ver={ver} open={showPhoto} onClose={() => setShowPhoto(false)} onReplace={() => fileRef.current?.click()} />
-        <label className="absolute left-2 top-2 flex size-8 cursor-pointer items-center justify-center rounded-md bg-background/80" title="Select">
+        <PhotoPreview p={p} ver={ver} open={showPhoto} onClose={() => setShowPhoto(false)} onReplace={() => fileRef.current?.click()} canEdit={canEdit} />
+        {canEdit && <label className="absolute left-2 top-2 flex size-8 cursor-pointer items-center justify-center rounded-md bg-background/80" title="Select">
           <input type="checkbox" checked={selected} onChange={onSelect} className="size-4 accent-primary" aria-label={`Select ${label(p)}`} />
-        </label>
-        <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => onPhoto(e.target.files?.[0])} />
-        <Button
-          size="icon"
-          variant="secondary"
-          className="absolute bottom-2 right-2 size-8 opacity-90"
-          onClick={() => fileRef.current?.click()}
-          aria-label="Replace photo"
-        >
-          <Camera />
-        </Button>
+        </label>}
+        {canEdit && <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => onPhoto(e.target.files?.[0])} />}
+        {canEdit && (
+          <Button
+            size="icon"
+            variant="secondary"
+            className="absolute bottom-2 right-2 size-8 opacity-90"
+            onClick={() => fileRef.current?.click()}
+            aria-label="Replace photo"
+          >
+            <Camera />
+          </Button>
+        )}
       </div>
       <div className="grid gap-2 p-3">
-        {edit ? (
+        {!canEdit ? (
+          <span className={cn('line-clamp-2 text-sm font-medium', !p.name && 'text-muted-foreground')}>{label(p)}</span>
+        ) : edit ? (
           <div className="flex gap-1">
             <Input value={name} onChange={(e) => setName(e.target.value)} className="h-8" autoFocus />
             <Button size="sm" onClick={() => save.mutate()}>Save</Button>
@@ -533,7 +544,8 @@ function ProductCard({ p, selected, onSelect }: { p: Product; selected: boolean;
           </button>
         )}
         <VideosLink p={p} />
-        <div className="grid gap-1.5">
+        {!canEdit && <p className="text-xs text-muted-foreground">Cover: {p.cover_title || p.name || '–'}</p>}
+        {canEdit && <div className="grid gap-1.5">
           <label className="flex justify-between text-[11px] text-muted-foreground">
             Cover title
             <span className={cn(fit === 'long' && 'text-amber-300')}>{fit === 'long' ? 'Too long for 2 lines' : fit === 'small' ? '2 lines, smaller text' : 'Fits in 2 lines'}</span>
@@ -573,19 +585,21 @@ function ProductCard({ p, selected, onSelect }: { p: Product; selected: boolean;
           <Button size="sm" variant="outline" disabled={rerender.isPending} onClick={() => rerender.mutate()}>
             Re-render covers
           </Button>
-        </div>
-        <FileNameField key={p.file_name ?? ''} p={p} />
+        </div>}
+        {canEdit && <FileNameField key={p.file_name ?? ''} p={p} />}
         <ProductLinks product={p} />
         {p.incomplete && <p className="text-xs text-amber-300">{!p.name && !p.has_photo ? 'Needs a name and a photo' : !p.name ? 'Needs a name' : 'Needs a photo'}{p.note ? `. ${p.note}` : ''}</p>}
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           <span className="font-mono text-[10px]">{p.id}</span>
-          <button
-            className="hover:text-bad"
-            onClick={() => confirm(`Remove ${label(p)} from the library?`) && del.mutate()}
-            aria-label="Delete"
-          >
-            <Trash2 className="size-4" />
-          </button>
+          {canEdit && (
+            <button
+              className="hover:text-bad"
+              onClick={() => confirm(`Remove ${label(p)} from the library?`) && del.mutate()}
+              aria-label="Delete"
+            >
+              <Trash2 className="size-4" />
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -594,19 +608,22 @@ function ProductCard({ p, selected, onSelect }: { p: Product; selected: boolean;
 
 function ProductRow({ p, selected, onSelect }: { p: Product; selected: boolean; onSelect: () => void }) {
   const { edit, setEdit, name, setName, ver, fileRef, save, coverTitle, setCoverTitle, saveCover, suggest, suggesting, fit, rerender, del, onPhoto } = useProduct(p)
+  const canEdit = useCanEditProducts()
   const [showPhoto, setShowPhoto] = useState(false)
   return (
     <li className="grid grid-cols-[76px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 @5xl/main:grid-cols-[76px_minmax(0,1fr)_minmax(0,1.3fr)_auto]">
-      <PhotoPreview p={p} ver={ver} open={showPhoto} onClose={() => setShowPhoto(false)} onReplace={() => fileRef.current?.click()} />
+      <PhotoPreview p={p} ver={ver} open={showPhoto} onClose={() => setShowPhoto(false)} onReplace={() => fileRef.current?.click()} canEdit={canEdit} />
       <div className="flex items-center gap-2">
-        <input type="checkbox" checked={selected} onChange={onSelect} className="size-4 shrink-0 cursor-pointer accent-primary" aria-label={`Select ${label(p)}`} />
-        <button onClick={() => (p.has_photo ? setShowPhoto(true) : fileRef.current?.click())} title={p.has_photo ? 'View photo' : 'Add a photo'} className="relative cursor-zoom-in overflow-hidden rounded-md ring-primary hover:ring-2">
+        {canEdit && <input type="checkbox" checked={selected} onChange={onSelect} className="size-4 shrink-0 cursor-pointer accent-primary" aria-label={`Select ${label(p)}`} />}
+        <button onClick={() => (p.has_photo ? setShowPhoto(true) : canEdit && fileRef.current?.click())} title={p.has_photo ? 'View photo' : canEdit ? 'Add a photo' : 'No photo'} className="relative cursor-zoom-in overflow-hidden rounded-md ring-primary hover:ring-2">
           <Thumb src={p.has_photo ? `/api/products/${p.id}/photo?v=${ver}` : null} className="aspect-square w-12" />
-          <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => onPhoto(e.target.files?.[0])} />
+          {canEdit && <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => onPhoto(e.target.files?.[0])} />}
         </button>
       </div>
       <div className="min-w-0">
-        {edit ? (
+        {!canEdit ? (
+          <span className={cn('block truncate text-sm font-medium', !p.name && 'text-muted-foreground')}>{label(p)}</span>
+        ) : edit ? (
           <div className="flex gap-1">
             <Input value={name} onChange={(e) => setName(e.target.value)} className="h-8" autoFocus />
             <Button size="sm" onClick={() => save.mutate()}>Save</Button>
@@ -619,11 +636,11 @@ function ProductRow({ p, selected, onSelect }: { p: Product; selected: boolean; 
         )}
         <VideosLink p={p} />
         <p className="truncate text-xs text-muted-foreground @5xl/main:hidden">Cover: {p.cover_title || p.name || '–'}</p>
-        <FileNameField key={p.file_name ?? ''} p={p} compact />
+        {canEdit && <FileNameField key={p.file_name ?? ''} p={p} compact />}
         <ProductLinks product={p} compact />
         {p.incomplete && <p className="truncate text-xs text-amber-300" title={p.note || ''}>{!p.name && !p.has_photo ? 'Needs a name and a photo' : !p.name ? 'Needs a name' : 'Needs a photo'}</p>}
       </div>
-      <div className="col-span-3 row-start-2 flex items-center gap-1 @5xl/main:col-span-1 @5xl/main:row-start-1 @5xl/main:col-start-3">
+      {canEdit && <div className="col-span-3 row-start-2 flex items-center gap-1 @5xl/main:col-span-1 @5xl/main:row-start-1 @5xl/main:col-start-3">
         <Input value={coverTitle} onChange={(e) => setCoverTitle(e.target.value)} placeholder={p.name || 'Cover title'} maxLength={60} className="h-8" aria-label="Cover title" title="Cover title" />
         <span className={cn('w-14 shrink-0 text-right text-[11px] text-muted-foreground', fit === 'long' && 'text-amber-300')} title="Fits the cover frame in 2 lines?">{fit === 'long' ? 'Too long' : fit === 'small' ? 'Smaller' : 'Fits'}</span>
         <Button size="icon" variant="ghost" className="size-8 shrink-0" title="Suggest cover titles (pick one in the bar above the list)" disabled={suggesting || suggest.isPending} onClick={() => suggest.mutate()}>
@@ -632,15 +649,15 @@ function ProductRow({ p, selected, onSelect }: { p: Product; selected: boolean; 
         <Button size="sm" variant="secondary" className="h-8 shrink-0" disabled={!coverTitle.trim() || coverTitle.trim() === (p.cover_title ?? '') || saveCover.isPending} onClick={() => saveCover.mutate()}>
           Save
         </Button>
-      </div>
-      <div className="col-start-3 row-start-1 flex items-center gap-0.5 @5xl/main:col-start-4">
+      </div>}
+      {canEdit && <div className="col-start-3 row-start-1 flex items-center gap-0.5 @5xl/main:col-start-4">
         <Button size="icon" variant="ghost" className="size-8" title="Re-render covers of this product's videos" disabled={rerender.isPending} onClick={() => rerender.mutate()}>
           <RotateCcw />
         </Button>
         <button className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-bad" title="Delete" onClick={() => confirm(`Remove ${label(p)} from the library?`) && del.mutate()}>
           <Trash2 className="size-4" />
         </button>
-      </div>
+      </div>}
     </li>
   )
 }

@@ -65,6 +65,7 @@ RULES: list[tuple[str, str, frozenset[str]]] = (
         ("GET", "/api/product-imports")]]
     + [(m, p, _r("A")) for m, p in _ADMIN]
     + [(m, p, _r("U")) for m, p in _JOBS]
+    + [("GET", "/api/jobs/{jid}/thumb/{n}", _r("AU"))]
     + [(m, p, frozenset()) for m, p in _OWNER_ONLY]
 )
 
@@ -74,4 +75,7 @@ _TABLE = {(m, p): roles for m, p, roles in RULES}
 def allowed(method: str, template: str, role: str) -> bool:
     if role == "owner":
         return True
-    return role in _TABLE.get((method.upper(), template), frozenset())
+    method = method.upper()
+    if method == "HEAD":
+        method = "GET"
+    return role in _TABLE.get((method, template), frozenset())

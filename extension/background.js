@@ -36,9 +36,9 @@ async function api(path, body) {
 
 async function setState(state, message = null) {
   await store.set({ state, message })
-  const badge = { needs_check: '!', app_offline: 'off', paused: '||' }[state] || ''
+  const badge = { needs_check: '!', needs_key: '!', app_offline: 'off', paused: '||' }[state] || ''
   chrome.action.setBadgeText({ text: badge })
-  chrome.action.setBadgeBackgroundColor({ color: state === 'needs_check' ? '#d97706' : '#6b7280' })
+  chrome.action.setBadgeBackgroundColor({ color: state === 'needs_check' || state === 'needs_key' ? '#d97706' : '#6b7280' })
   api('/api/shopee/status', { state, message, version: VERSION }).catch(() => {})
 }
 
@@ -131,7 +131,7 @@ async function step() {
     next = await api('/api/shopee/pending')
   } catch (e) {
     if (s.watch) await stopWatch()
-    if (e.status === 401) return setState('needs_check', NEEDS_KEY)
+    if (e.status === 401) return setState('needs_key', NEEDS_KEY)
     return setState('app_offline', `Can't reach the app at ${s.app}`)
   }
   if (!next.item) {

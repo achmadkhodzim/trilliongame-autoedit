@@ -5,6 +5,7 @@ const LABEL = {
   working: 'Reading a product page…',
   paused: 'Paused.',
   needs_check: 'Shopee wants a login or a check.',
+  needs_key: 'Extension key needed.',
   app_offline: "Can't reach the app.",
 }
 let pageData = null
@@ -18,7 +19,7 @@ function parseLinks(text) {
 async function refresh() {
   const s = await send({ type: 'status' })
   const el = $('state')
-  el.className = 'state' + (s.state === 'needs_check' ? ' warn' : s.state === 'app_offline' ? ' bad' : '')
+  el.className = 'state' + (s.state === 'needs_check' || s.state === 'needs_key' ? ' warn' : s.state === 'app_offline' ? ' bad' : '')
   el.textContent = (LABEL[s.state] || s.state) + (s.message ? ' ' + s.message : '')
   $('app').value ||= s.app
   $('key').value ||= s.key

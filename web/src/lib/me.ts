@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { api, type Me } from './api.ts'
+import { canEditProducts } from './roles.ts'
 
 /** The logged-in user (a 401 sends the page to /login). */
 export function useMe() {
@@ -20,4 +21,9 @@ export function useLogout() {
     qc.clear()
     nav('/login', { replace: true })
   }
+}
+
+/** True when the logged-in user may edit products and links (owner, admin). */
+export function useCanEditProducts(): boolean {
+  return canEditProducts(useMe().data?.role)
 }

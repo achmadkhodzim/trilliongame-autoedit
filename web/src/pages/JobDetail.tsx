@@ -17,10 +17,12 @@ import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api, fmtSec, jobTitle, STEP_LABEL, STEPS, timeAgo, type CutReview, type Job, type Template } from '@/lib/api'
 import { TAG_COMFORT_PX, taglineFitPx } from '@/lib/coverFit'
+import { useMe } from '@/lib/me'
 import { cn } from '@/lib/utils'
 import { useJobs } from '@/pages/Jobs'
 
 export default function JobDetail() {
+  const isOwner = useMe().data?.role === 'owner' // /api/system and deleting a job are owner only
   const { id = '' } = useParams()
   const qc = useQueryClient()
   const nav = useNavigate()
@@ -196,7 +198,7 @@ export default function JobDetail() {
                       })}
                     </ol>
                   )}
-                  {job.status === 'running' && <ResourceMonitor compact />}
+                  {isOwner && job.status === 'running' && <ResourceMonitor compact />}
                   {job.status === 'queued' && stepIdx < 0 && (
                     <p className="text-sm text-muted-foreground">Waiting for the GPU (one edit at a time).</p>
                   )}
@@ -348,15 +350,17 @@ export default function JobDetail() {
                       <Square /> Stop
                     </Button>
                   )}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-bad"
-                    disabled={!!active}
-                    onClick={() => confirm('Delete this edit and its output files?') && del.mutate(true)}
-                  >
-                    <Trash2 /> Delete
-                  </Button>
+                  {isOwner && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-bad"
+                      disabled={!!active}
+                      onClick={() => confirm('Delete this edit and its output files?') && del.mutate(true)}
+                    >
+                      <Trash2 /> Delete
+                    </Button>
+                  )}
                 </div>
               </CardContent>
             </Card>

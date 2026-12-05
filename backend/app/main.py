@@ -71,6 +71,9 @@ async def lifespan(_: FastAPI):
     db.forget_unsent_file_names(lambda j: (work_dir() / j / "download.json").exists())
     worker.import_existing()
     worker.start()
+    if not users.has_active_owner():
+        print("No owner yet: run `cd backend; uv run python -m app.users create-owner <username>`",
+              flush=True)
     yield
 
 

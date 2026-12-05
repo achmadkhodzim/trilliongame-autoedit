@@ -97,6 +97,12 @@ def list_users() -> list[dict[str, Any]]:
     return [_user(r) for r in rows]  # type: ignore[misc]
 
 
+def has_active_owner() -> bool:
+    with db.conn() as c:
+        return c.execute("SELECT 1 FROM users WHERE role='owner' AND active=1 LIMIT 1"
+                         ).fetchone() is not None
+
+
 def find_username(name: str) -> dict[str, Any] | None:
     with db.conn() as c:
         return _user(c.execute(f"SELECT {_COLS} FROM users WHERE username=?",

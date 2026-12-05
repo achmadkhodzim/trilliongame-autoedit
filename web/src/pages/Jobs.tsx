@@ -272,6 +272,7 @@ function JobRow({ job, readOnly }: { job: Job; readOnly?: boolean }) {
 
 /** Stop a running/queued job; otherwise a menu to re-render, redo or delete it. */
 function JobActions({ job, overlay }: { job: Job; overlay?: boolean }) {
+  const isOwner = useMe().data?.role === 'owner' // deleting a job is owner only
   const qc = useQueryClient()
   const active = job.status === 'running' || job.status === 'queued'
   const templates = useQuery({ queryKey: ['templates'], queryFn: () => api.get<Template[]>('/api/templates'), enabled: !active })
@@ -368,17 +369,19 @@ function JobActions({ job, overlay }: { job: Job; overlay?: boolean }) {
                   <span className="text-xs text-muted-foreground">From the transcript on (slower)</span>
                 </span>
               </DropdownMenu.Item>
-              <DropdownMenu.Separator className="-mx-1 my-1 h-px bg-border" />
+              {isOwner && <DropdownMenu.Separator className="-mx-1 my-1 h-px bg-border" />}
             </>
           )}
-          <DropdownMenu.Item
-            className={cn(item, 'text-bad')}
-            onSelect={() => {
-              if (confirm(`Delete ${jobTitle(job)} and its edited video and thumbnails? The original video stays in input.`)) del.mutate()
-            }}
-          >
-            <Trash2 className="size-4" /> Delete
-          </DropdownMenu.Item>
+          {isOwner && (
+            <DropdownMenu.Item
+              className={cn(item, 'text-bad')}
+              onSelect={() => {
+                if (confirm(`Delete ${jobTitle(job)} and its edited video and thumbnails? The original video stays in input.`)) del.mutate()
+              }}
+            >
+              <Trash2 className="size-4" /> Delete
+            </DropdownMenu.Item>
+          )}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
