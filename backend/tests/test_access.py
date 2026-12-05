@@ -48,6 +48,8 @@ def test_unruled_routes_are_owner_only():
     ("uploader", "POST", "/api/products/P0001/links", 403),
     ("uploader", "DELETE", "/api/jobs/j1", 403),
     ("admin", "POST", "/api/jobs/j1/download", 403),
+    ("admin", "GET", "/api/jobs/j1/downloads", 403),
+    ("talent", "GET", "/api/jobs/j1/downloads", 403),
     ("admin", "GET", "/api/settings", 403),
     ("uploader", "GET", "/api/settings", 403),
 ])

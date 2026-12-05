@@ -42,6 +42,7 @@ def test_upload_list_states_and_filters(uploader, ready_job, ready_job2, account
     assert body["limits"]["shopee"] == 6 and len(body["accounts"]) == 2
     v = next(v for v in body["videos"] if v["id"] == ready_job)
     assert v["ready"] is True and v["has_cover"] is True and v["account_name"] == "Akun 1"
+    assert v["status"] == "done" and v["download_name"].endswith(".mp4")
     assert v["downloads"] == {"count": 0, "last_by": None, "last_at": None}
 
 
@@ -59,7 +60,7 @@ def test_posted_video_stays_after_rerun_clears_ready(uploader, ready_job, L):
     db.update_job(ready_job, ready=None, status="queued")
     v = {v["id"]: v for v in uploader.get("/api/upload").json()["videos"]}[ready_job]
     assert v["state"] == "shopee" and v["posts"]["shopee"]["video_url"].endswith("/a")
-    assert v["ready"] is False
+    assert v["ready"] is False and v["status"] == "queued"  # so Download waits for the edit
 
 
 def test_unready_unposted_job_not_listed_and_no_account_listed(uploader, ready_job, media):

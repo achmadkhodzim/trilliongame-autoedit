@@ -251,3 +251,83 @@ def test_report_deleted_mid_edit_leaves_no_orphan_links(uploader, ready_job, L, 
     with db.conn() as c:
         assert c.execute("SELECT COUNT(*) FROM post_links WHERE post_id NOT IN (SELECT id FROM posts)").fetchone()[0] == 0
     assert uploader.get(f"/api/jobs/{ready_job}/posts").json()["shopee"]["link_ids"] == [L["L2"]]
+
+
+# ---------- reports outlive later changes to their seller links ----------
+
+def _store(fn):
+    from afstore import products as store
+
+    from app import products as prod
+    with prod.db() as c:
+        return fn(store, c)
+
+
+def test_report_keeps_a_carried_link_turned_off_later(uploader, ready_job, L):
+    _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/a", ["L1", "L2"], L)
+    _store(lambda s, c: s.update_link(c, L["L1"], active=False))
+    r = _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/b", ["L1", "L2"], L)
+    assert r.status_code == 200, r.text
+    assert r.json()["link_ids"] == [L["L1"], L["L2"]] and r.json()["video_url"].endswith("/b")
+    assert _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/c", ["L1", "L2", "L4"], L).status_code == 400
+
+
+def test_report_keeps_a_carried_link_moved_to_another_product(uploader, ready_job, L):
+    _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/a", ["L1"], L)
+    q = _store(lambda s, c: s.get_link(c, L["L9"])["product_id"])
+    _store(lambda s, c: s.move_link(c, L["L1"], q))
+    r = _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/b", ["L1"], L)
+    assert r.status_code == 200, r.text
+    assert r.json()["link_ids"] == [L["L1"]]
+    # a carried link can be unticked, and once dropped it is checked like any new one
+    assert _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/b", [], L).status_code == 200
+    assert _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/b", ["L1"], L).status_code == 400
+
+
+def test_report_keeps_a_carried_link_that_no_longer_exists(uploader, ready_job, L):
+    _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/a", ["L1", "L2"], L)
+    _store(lambda s, c: s.delete_link(c, L["L1"]))
+    r = _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/b", ["L1", "L2"], L)
+    assert r.status_code == 200, r.text
+    assert r.json()["link_ids"] == [L["L1"], L["L2"]]
+
+
+def test_carried_links_still_count_toward_the_limit(owner, uploader, ready_job, L):
+    _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/a", ["L1", "L2"], L)
+    _store(lambda s, c: s.update_link(c, L["L1"], active=False))
+    owner.put("/api/settings", json={"link_limits": {"shopee": 1}})
+    assert _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/b", ["L1", "L2"], L).status_code == 400
+
+
+def test_a_carried_link_cannot_be_deleted(owner, uploader, ready_job, L):
+    _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/a", ["L1"], L)
+    r = owner.delete(f"/api/links/{L['L1']}")
+    assert r.status_code == 409 and r.json()["detail"] == "This link is on 1 upload report; turn it off instead"
+    assert _store(lambda s, c: s.get_link(c, L["L1"])) is not None
+    assert owner.delete(f"/api/links/{L['L2']}").status_code == 200  # an unposted link still goes
+
+
+def test_a_product_with_carried_links_cannot_be_deleted(owner, uploader, ready_job, L, media):
+    db.insert_job(id="r2", video="take2.mp4", status="done", ready=2.0, thumbnails=["y.jpg"],
+                  account_id=db.get_job(ready_job)["account_id"], product_id=L["P"], product_name="Vest")
+    _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/a", ["L1", "L2"], L)
+    _put(uploader, "r2", "tiktok", "https://vt.tiktok.com/ZS2/", ["L3"], L)
+    r = owner.delete(f"/api/products/{L['P']}")
+    assert r.status_code == 409 and r.json()["detail"] == "Its links are on 2 upload reports; turn them off instead"
+    assert _store(lambda s, c: s.get_product(c, L["P"])) is not None
+    assert _store(lambda s, c: s.get_link(c, L["L1"])) is not None
+    q = _store(lambda s, c: s.get_link(c, L["L9"])["product_id"])
+    assert owner.delete(f"/api/products/{q}").status_code == 200  # no reports carry its links
+
+
+# ---------- download records: Range requests ----------
+
+def test_only_whole_file_gets_are_recorded(owner_client, done_job):
+    owner_client.post(f"/api/jobs/{done_job}/download")
+    downloads.file_path(done_job).write_bytes(b"x" * 300)  # long enough for a phone's later ranges
+    assert owner_client.get(f"/api/jobs/{done_job}/download-file", headers={"Range": "bytes=100-"}).status_code == 206
+    assert owner_client.get(f"/api/jobs/{done_job}/downloads").json() == []
+    assert owner_client.get(f"/api/jobs/{done_job}/download-file").status_code == 200
+    assert len(owner_client.get(f"/api/jobs/{done_job}/downloads").json()) == 1
+    assert owner_client.get(f"/api/jobs/{done_job}/download-file", headers={"Range": "bytes=0-"}).status_code == 206
+    assert len(owner_client.get(f"/api/jobs/{done_job}/downloads").json()) == 2

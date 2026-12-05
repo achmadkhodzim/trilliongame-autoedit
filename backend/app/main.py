@@ -994,7 +994,9 @@ def download_file(jid: str, request: Request) -> FileResponse:
     p = downloads.file_path(jid)
     if not p.exists():
         raise HTTPException(404, "make the download first")
-    if request.method == "GET":  # HEAD probes never count
+    # HEAD probes never count, nor the later pieces a phone fetches with Range
+    rng = request.headers.get("range", "").replace(" ", "").lower()
+    if request.method == "GET" and (not rng or rng.startswith("bytes=0-")):
         posts.record_download(jid, request.state.user["id"], downloads.name(j))
     return FileResponse(_in_media(p), media_type="video/mp4", filename=downloads.name(j))
 
@@ -1485,9 +1487,20 @@ def rerender_covers(pid: str) -> dict[str, int]:
     return {"queued": n}
 
 
+def _reports(n: int) -> str:
+    return f"{n} upload report{'' if n == 1 else 's'}"
+
+
 @app.delete("/api/products/{pid}")
 def delete_product(pid: str) -> dict[str, str]:
-    prod.delete(pid)
+    """Refused while upload reports carry any of its links: the reports keep their record."""
+    with prod.db() as c:
+        c.execute("BEGIN IMMEDIATE")  # no report can take one of its links meanwhile
+        ids = [r["id"] for r in c.execute("SELECT id FROM product_links WHERE product_id=?",
+                                          (pid,))]
+        if n := posts.reports_carrying(c, ids):
+            raise HTTPException(409, f"Its links are on {_reports(n)}; turn them off instead")
+        afstore.delete_product(c, pid)
     return {"deleted": pid}
 
 
@@ -1580,8 +1593,12 @@ def move_link(lid: str, body: LinkMove) -> dict[str, Any]:
 
 @app.delete("/api/links/{lid}")
 def delete_link(lid: str) -> dict[str, str]:
+    """Refused while upload reports carry the link: turning it off keeps their record."""
     with prod.db() as c:
+        c.execute("BEGIN IMMEDIATE")  # no report can take the link meanwhile
         _link_or_404(c, lid)
+        if n := posts.reports_carrying(c, [lid]):
+            raise HTTPException(409, f"This link is on {_reports(n)}; turn it off instead")
         afstore.delete_link(c, lid)
     return {"deleted": lid}
 

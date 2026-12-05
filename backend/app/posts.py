@@ -1,4 +1,5 @@
-"""Download records (and, later, upload reports): who took which video."""
+"""Who took which video and where it went: download records, upload reports (one per
+video and platform, with the seller links they carried), link counts and the Upload list."""
 
 from __future__ import annotations
 
@@ -7,7 +8,7 @@ from typing import Any
 
 from afstore.products import platform_of
 
-from . import accounts, db
+from . import accounts, db, filenames
 from . import products as prod
 
 PLATFORMS = ("shopee", "tiktok")
@@ -66,6 +67,33 @@ def _is_ready(job: dict[str, Any]) -> bool:
     return bool(job.get("status") == "done" and job.get("ready") and (job.get("thumbnails") or []))
 
 
+def _link_ids(c: Any, row: Any) -> set[str]:
+    """The seller links a report carries now (none when there is no report)."""
+    if row is None:
+        return set()
+    return {r["link_id"] for r in c.execute("SELECT link_id FROM post_links WHERE post_id=?",
+                                            (row["id"],))}
+
+
+def _check_new_links(link_ids: list[str], ok: set[str], carried: set[str],
+                     platform: str) -> None:
+    """Only newly added links must be active links of the product on this platform. Links the
+    report already carries stay, even once turned off, moved to another product or gone."""
+    bad = [x for x in link_ids if x not in ok and x not in carried]
+    if bad:
+        raise ValueError(f"not an active {platform} link of this product: {bad[0]}")
+
+
+def reports_carrying(c: Any, link_ids: list[str]) -> int:
+    """How many upload reports carry any of these seller links. `c` is any connection to the
+    dashboard database (the product store shares it)."""
+    if not link_ids:
+        return 0
+    marks = ",".join("?" * len(link_ids))
+    return c.execute(f"SELECT COUNT(DISTINCT post_id) FROM post_links WHERE link_id IN ({marks})",
+                     link_ids).fetchone()[0]
+
+
 def save_post(job: dict[str, Any], platform: str, video_url: str, link_ids: list[str],
               user: dict[str, Any]) -> dict[str, Any]:
     if platform not in PLATFORMS:
@@ -76,6 +104,7 @@ def save_post(job: dict[str, Any], platform: str, video_url: str, link_ids: list
     with db.conn() as c:
         row = c.execute("SELECT id, reported_by FROM posts WHERE job_id=? AND platform=?",
                         (job["id"], platform)).fetchone()
+        carried = _link_ids(c, row)
     if row is not None and not _may_change(row, user):
         raise _denied()
     if row is None and not _is_ready(job):
@@ -89,15 +118,14 @@ def save_post(job: dict[str, Any], platform: str, video_url: str, link_ids: list
         raise ValueError(f"at most {limit} {platform} seller links")
     p = prod.get(job.get("product_id") or "") or {}
     ok = {lk["id"] for lk in p.get("links", []) if lk["active"] and lk["platform"] == platform}
-    bad = [x for x in link_ids if x not in ok]
-    if bad:
-        raise ValueError(f"not an active {platform} link of this product: {bad[0]}")
+    _check_new_links(link_ids, ok, carried, platform)
     now = time.time()
     with db.conn() as c:
         row = c.execute("SELECT id, reported_by FROM posts WHERE job_id=? AND platform=?",
                         (job["id"], platform)).fetchone()  # again, inside the write lock
         if row is not None and not _may_change(row, user):
             raise _denied()
+        _check_new_links(link_ids, ok, _link_ids(c, row), platform)
         if row is None:
             pid = c.execute(
                 "INSERT INTO posts (job_id, platform, video_url, reported_by, reported_at) "
@@ -201,6 +229,7 @@ def upload_videos(jobs: list[dict[str, Any]], account: str | None = None,
     return [{"id": j["id"], "video_id": j.get("video_id"), "product_id": j.get("product_id"),
              "product_name": j.get("product_name"), "account_id": j.get("account_id"),
              "account_name": accts.get(j.get("account_id") or ""), "state": states[j["id"]],
+             "status": j.get("status"), "download_name": filenames.download_name(j),
              "ready": bool(j.get("ready")), "has_cover": bool(j.get("thumbnails")),
              "downloads": dl.get(j["id"], {"count": 0, "last_by": None, "last_at": None}),
              "posts": get_posts(j["id"])} for j in keep]
