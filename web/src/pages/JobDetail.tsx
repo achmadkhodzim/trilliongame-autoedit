@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, Circle, Download, ExternalLink, Loader2, PackageSearch, RotateCcw, Square, Trash2, Upload } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, Circle, ExternalLink, Loader2, PackageSearch, RotateCcw, Square, Trash2, Upload } from 'lucide-react'
 import { useEffect, useEffectEvent, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
+import { DownloadButton, NeedsAccount } from '@/components/DownloadButton'
 import { ScrollRow } from '@/components/ScrollRow'
 import { Page, PageHeader, StatusBadge, Thumb } from '@/components/common'
 import { ProductSearch, type ProductHit } from '@/components/ProductSearch'
@@ -151,7 +152,7 @@ export default function JobDetail() {
               </div>
             )}
           </div>
-          {job.has_output && <DownloadButton job={job} />}
+          {job.has_output && (job.account_id ? <DownloadButton job={job} /> : <NeedsAccount className="text-center" />)}
           {job.status === 'done' && job.has_output && <ReviewBar job={job} />}
         </div>
 
@@ -647,34 +648,6 @@ function ReviewBar({ job }: { job: Job }) {
           Skip <ArrowRight />
         </Button>
       </div>
-    </div>
-  )
-}
-
-/** One download: the edit with the chosen cover as its first frames, named from the product.
- * The server makes the file on the first click (a few seconds) and keeps it. */
-function DownloadButton({ job }: { job: Job }) {
-  const dl = useMutation({
-    mutationFn: () => api.post<{ name: string; url: string }>(`/api/jobs/${job.id}/download`),
-    onSuccess: ({ name, url }) => {
-      const a = document.createElement('a')
-      a.href = url
-      a.download = name
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-    },
-    onError: (e) => toast.error((e as Error).message),
-  })
-  return (
-    <div className="grid gap-1">
-      <Button disabled={dl.isPending || !job.n_thumbs || job.status !== 'done'} onClick={() => dl.mutate()}>
-        {dl.isPending ? <Loader2 className="animate-spin" /> : <Download />}
-        {dl.isPending ? 'Preparing…' : 'Download'}
-      </Button>
-      <p className="truncate text-center text-xs text-muted-foreground">
-        {job.status !== 'done' ? 'Wait for the edit to finish' : job.n_thumbs ? `With the chosen cover as the first frame${job.download_name ? `, as ${job.download_name}` : ''}` : 'No cover yet'}
-      </p>
     </div>
   )
 }

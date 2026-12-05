@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ProductLink } from './api.ts'
-import { linkPlatform, splitLinks } from './links.ts'
+import { linkPlatform, sortLinks, splitLinks } from './links.ts'
 
 test('linkPlatform tells Shopee and TikTok links apart, like the server', () => {
   assert.equal(linkPlatform('https://s.shopee.co.id/abc'), 'shopee')
@@ -18,4 +18,14 @@ test('splitLinks keeps order per platform', () => {
   const s = splitLinks([l('L1', 'shopee'), l('L2', 'tiktok'), l('L3', 'shopee')])
   assert.deepEqual(s.shopee.map((x) => x.id), ['L1', 'L3'])
   assert.deepEqual(s.tiktok.map((x) => x.id), ['L2'])
+})
+
+const L = (id: string, posts: number, last_post: number | null, created: number) => ({ id, posts, last_post, created }) as ProductLink
+test('sortLinks', () => {
+  const ls = [L('a', 2, 50, 1), L('b', 0, null, 3), L('c', 2, 90, 2)]
+  assert.deepEqual(sortLinks(ls, 'fewest').map((l) => l.id), ['b', 'c', 'a'])
+  assert.deepEqual(sortLinks(ls, 'most').map((l) => l.id), ['c', 'a', 'b'])
+  assert.deepEqual(sortLinks(ls, 'last_used').map((l) => l.id), ['c', 'a', 'b'])
+  assert.deepEqual(sortLinks(ls, 'newest').map((l) => l.id), ['b', 'c', 'a'])
+  assert.deepEqual(ls.map((l) => l.id), ['a', 'b', 'c']) // the input is not reordered
 })

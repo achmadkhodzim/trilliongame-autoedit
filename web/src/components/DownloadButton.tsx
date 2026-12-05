@@ -1,0 +1,50 @@
+import { useMutation } from '@tanstack/react-query'
+import { Download, Loader2 } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { api, type Job } from '@/lib/api'
+import { useMe } from '@/lib/me'
+
+/** One download: the edit with the chosen cover as its first frames, named from the product.
+ * The server makes the file on the first click (a few seconds) and keeps it.
+ * `onDone` runs once the download has been recorded and started (the Upload list refreshes). */
+export function DownloadButton({ job, onDone }: { job: Pick<Job, 'id' | 'status' | 'n_thumbs' | 'download_name'>; onDone?: () => void }) {
+  const dl = useMutation({
+    mutationFn: () => api.post<{ name: string; url: string }>(`/api/jobs/${job.id}/download`),
+    onSuccess: ({ name, url }) => {
+      const a = document.createElement('a')
+      a.href = url
+      a.download = name
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      onDone?.()
+    },
+    onError: (e) => toast.error((e as Error).message),
+  })
+  return (
+    <div className="grid gap-1">
+      <Button disabled={dl.isPending || !job.n_thumbs || job.status !== 'done'} onClick={() => dl.mutate()}>
+        {dl.isPending ? <Loader2 className="animate-spin" /> : <Download />}
+        {dl.isPending ? 'Preparing…' : 'Download'}
+      </Button>
+      <p className="truncate text-center text-xs text-muted-foreground">
+        {job.status !== 'done' ? 'Wait for the edit to finish' : job.n_thumbs ? `With the chosen cover as the first frame${job.download_name ? `, as ${job.download_name}` : ''}` : 'No cover yet'}
+      </p>
+    </div>
+  )
+}
+
+/** Shown instead of Download and Report when the video has no account: the server refuses both.
+ * Only the owner can set one, so for them the text leads to the Jobs list. */
+export function NeedsAccount({ className }: { className?: string }) {
+  const isOwner = useMe().data?.role === 'owner'
+  return isOwner ? (
+    <Link to="/jobs" className={`text-sm text-primary underline-offset-2 hover:underline ${className ?? ''}`}>
+      Set an account first
+    </Link>
+  ) : (
+    <span className={`text-sm text-muted-foreground ${className ?? ''}`}>Set an account first</span>
+  )
+}

@@ -38,3 +38,10 @@ test('/accounts is owner only', () => {
   assert.equal(canOpen('owner', '/accounts'), true)
   for (const r of ['admin', 'uploader', 'talent'] as Role[]) assert.equal(canOpen(r, '/accounts'), false)
 })
+
+test('/upload is for owner and uploader', () => {
+  assert.equal(canOpen('owner', '/upload'), true)
+  assert.equal(canOpen('uploader', '/upload'), true)
+  assert.equal(canOpen('admin', '/upload'), false)
+  assert.equal(canOpen('talent', '/upload'), false)
+})

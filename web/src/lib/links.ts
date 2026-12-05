@@ -18,3 +18,30 @@ export function linkPlatform(url: string): 'shopee' | 'tiktok' | null {
 export function splitLinks(links: ProductLink[]): { shopee: ProductLink[]; tiktok: ProductLink[] } {
   return { shopee: links.filter((l) => l.platform === 'shopee'), tiktok: links.filter((l) => l.platform === 'tiktok') }
 }
+
+export type LinkSort = 'fewest' | 'most' | 'last_used' | 'newest'
+
+export const LINK_SORTS: { value: LinkSort; label: string }[] = [
+  { value: 'fewest', label: 'Fewest videos' },
+  { value: 'most', label: 'Most videos' },
+  { value: 'last_used', label: 'Last used' },
+  { value: 'newest', label: 'Newest' },
+]
+
+/** A sorted copy of the links; every sort breaks ties by newest first. */
+export function sortLinks(links: ProductLink[], by: LinkSort): ProductLink[] {
+  const posts = (l: ProductLink) => l.posts ?? 0
+  const last = (l: ProductLink) => l.last_post ?? -Infinity // never used goes last
+  const key: Record<LinkSort, (a: ProductLink, b: ProductLink) => number> = {
+    fewest: (a, b) => posts(a) - posts(b),
+    most: (a, b) => posts(b) - posts(a),
+    last_used: (a, b) => (last(a) === last(b) ? 0 : last(b) > last(a) ? 1 : -1),
+    newest: () => 0,
+  }
+  return [...links].sort((a, b) => key[by](a, b) || b.created - a.created)
+}
+
+/** "3 videos", "1 video", "No videos yet" */
+export function videoCount(n: number | undefined): string {
+  return !n ? 'No videos yet' : `${n} video${n === 1 ? '' : 's'}`
+}

@@ -113,6 +113,8 @@ export interface ProductLink {
   shop_id: string | null
   active: boolean
   created: number
+  posts?: number // posted videos (GET /api/products only)
+  last_post?: number | null // when it was last reported
 }
 
 export interface ProductImport { url: string; state: 'waiting' | 'adding' | 'added' | 'failed'; id: string | null; name: string | null; incomplete: boolean; error: string | null; queued: number }
@@ -247,4 +249,33 @@ export function fmtSec(s?: number | null): string {
   const m = Math.floor(s / 60)
   const r = Math.round(s % 60)
   return m ? `${m}:${String(r).padStart(2, '0')}` : `${r}s`
+}
+
+export interface PostReport {
+  video_url: string
+  link_ids: string[]
+  reported_by: string
+  reported_by_name: string
+  reported_at: number
+  updated_by: string | null
+  updated_at: number | null
+}
+export type Platform = 'shopee' | 'tiktok'
+export interface UploadVideo {
+  id: string // the job id
+  video_id: string | null
+  product_id: string | null
+  product_name: string | null
+  account_id: string | null
+  account_name: string | null
+  state: 'ready' | 'shopee' | 'tiktok' | 'both'
+  ready: boolean
+  has_cover: boolean
+  downloads: { count: number; last_by: string | null; last_at: number | null }
+  posts: Partial<Record<Platform, PostReport>>
+}
+export interface UploadList {
+  limits: Record<Platform, number | null>
+  accounts: Account[]
+  videos: UploadVideo[]
 }

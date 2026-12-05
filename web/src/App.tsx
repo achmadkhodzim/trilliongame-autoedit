@@ -1,4 +1,4 @@
-import { Clapperboard, FolderOpen, IdCard, Film, LayoutDashboard, LogOut, Package, Palette, PanelLeftClose, PanelLeftOpen, Plus, Settings as SettingsIcon, User, Users } from 'lucide-react'
+import { Clapperboard, FolderOpen, IdCard, Film, LayoutDashboard, LogOut, Package, Palette, PanelLeftClose, PanelLeftOpen, Plus, Settings as SettingsIcon, UploadCloud, User, Users } from 'lucide-react'
 import { useState } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { Logo } from '@/components/common'
@@ -21,12 +21,14 @@ import MyTakes from '@/pages/MyTakes'
 import NewJob from '@/pages/NewJob'
 import Products from '@/pages/Products'
 import Settings from '@/pages/Settings'
+import Upload from '@/pages/Upload'
 import Templates from '@/pages/Templates'
 import TimelineEdit from '@/pages/TimelineEdit'
 
 const NAV = [
   { to: '/', label: 'Dashboard', short: 'Home', icon: LayoutDashboard, end: true },
   { to: '/jobs', label: 'Jobs', icon: Clapperboard },
+  { to: '/upload', label: 'Upload', icon: UploadCloud },
   { to: '/files', label: 'Files', icon: FolderOpen },
   { to: '/products', label: 'Products', icon: Package },
   { to: '/templates', label: 'Templates', icon: Palette },
@@ -153,6 +155,7 @@ function Shell({ me }: { me: Me }) {
           <Route path="/settings" element={<Settings />} />
           <Route path="/members" element={<Members />} />
           <Route path="/accounts" element={<Accounts />} />
+          <Route path="/upload" element={<Upload />} />
           <Route path="/takes" element={<MyTakes />} />
           <Route path="/account" element={<Account />} />
         </Routes>

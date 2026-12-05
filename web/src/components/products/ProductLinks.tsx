@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api, type Product, type ProductLink } from '@/lib/api'
-import { linkPlatform, splitLinks } from '@/lib/links'
+import { LINK_SORTS, linkPlatform, sortLinks, splitLinks, videoCount, type LinkSort } from '@/lib/links'
 import { useCanEditProducts } from '@/lib/me'
 import { cn } from '@/lib/utils'
 
@@ -17,6 +17,7 @@ const NAMES = { shopee: 'Shopee', tiktok: 'TikTok' } as const
 export function ProductLinks({ product, compact }: { product: Product; compact?: boolean }) {
   const canEdit = useCanEditProducts()
   const [open, setOpen] = useState(!compact)
+  const [sort, setSort] = useState<LinkSort>('fewest')
   const links = product.links ?? []
   const { shopee, tiktok } = splitLinks(links)
   if (!open) {
@@ -34,8 +35,18 @@ export function ProductLinks({ product, compact }: { product: Product; compact?:
           Links <ChevronDown className="size-3 rotate-180" />
         </button>
       )}
-      <LinkList title="Shopee links" links={shopee} product={product} canEdit={canEdit} />
-      <LinkList title="TikTok links" links={tiktok} product={product} canEdit={canEdit} />
+      {links.length > 1 && (
+        <label className="flex w-fit items-center gap-1.5 text-[11px] text-muted-foreground">
+          Sort
+          <select className="h-7 rounded-md border bg-background px-1 text-[11px] text-foreground" value={sort} onChange={(e) => setSort(e.target.value as LinkSort)}>
+            {LINK_SORTS.map((s) => (
+              <option key={s.value} value={s.value}>{s.label}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      <LinkList title="Shopee links" links={sortLinks(shopee, sort)} product={product} canEdit={canEdit} />
+      <LinkList title="TikTok links" links={sortLinks(tiktok, sort)} product={product} canEdit={canEdit} />
       {canEdit && <AddLink product={product} />}
     </div>
   )
@@ -80,6 +91,7 @@ function LinkRow({ link, product, canEdit }: { link: ProductLink; product: Produ
         <span className="truncate">{label}</span>
         <ExternalLink className="size-3 shrink-0" />
       </a>
+      <span className="shrink-0 text-[10px] text-muted-foreground">{videoCount(link.posts)}</span>
       <span className="shrink-0 font-mono text-[10px] text-muted-foreground">{link.id}</span>
       {canEdit && (
       <>
