@@ -50,6 +50,32 @@ CREATE TABLE IF NOT EXISTS file_counters (  -- retired: old per-stem download nu
   stem TEXT PRIMARY KEY,
   last INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,      -- U0001…
+  username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  display_name TEXT,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL,       -- owner | admin | uploader | talent
+  active INTEGER NOT NULL DEFAULT 1,
+  created REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  created REAL NOT NULL,
+  expires REAL NOT NULL,
+  last_seen REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS api_keys (
+  key_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  created REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS takes (  -- who uploaded each raw take
+  name TEXT PRIMARY KEY,
+  uploaded_by TEXT NOT NULL,
+  at REAL NOT NULL
+);
 """
 
 JSON_COLS = ("candidates", "thumbnails", "match_info")
