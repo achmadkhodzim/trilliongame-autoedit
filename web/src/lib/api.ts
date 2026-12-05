@@ -269,6 +269,8 @@ export interface UploadVideo {
   account_id: string | null
   account_name: string | null
   state: 'ready' | 'shopee' | 'tiktok' | 'both'
+  status: JobStatus // the edit's own status: Download waits for 'done'
+  download_name: string
   ready: boolean
   has_cover: boolean
   downloads: { count: number; last_by: string | null; last_at: number | null }

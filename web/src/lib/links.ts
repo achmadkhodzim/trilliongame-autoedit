@@ -41,6 +41,12 @@ export function sortLinks(links: ProductLink[], by: LinkSort): ProductLink[] {
   return [...links].sort((a, b) => key[by](a, b) || b.created - a.created)
 }
 
+/** Links a report carries that the panel does not show (moved to another product or deleted),
+ *  in picked order, with the url when some product still has the link. */
+export function missingPicked(picked: string[], shown: string[], all: Pick<ProductLink, 'id' | 'url'>[]): { id: string; url: string | null }[] {
+  return picked.filter((id) => !shown.includes(id)).map((id) => ({ id, url: all.find((l) => l.id === id)?.url ?? null }))
+}
+
 /** "3 videos", "1 video", "No videos yet" */
 export function videoCount(n: number | undefined): string {
   return !n ? 'No videos yet' : `${n} video${n === 1 ? '' : 's'}`

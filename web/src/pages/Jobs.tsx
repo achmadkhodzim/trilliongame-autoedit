@@ -9,7 +9,10 @@ import { Empty, jobThumbUrl, Page, PageHeader, StatusBadge, Thumb } from '@/comp
 import { AccountSelect } from '@/components/AccountSelect'
 import { ProductSearch } from '@/components/ProductSearch'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { useAccounts } from '@/lib/accounts'
 import { api, fmtSec, jobTitle, timeAgo, type Job, type Template } from '@/lib/api'
+import { accountTargets, byAccount } from '@/lib/jobAccounts'
 import { useMe } from '@/lib/me'
 import { cn } from '@/lib/utils'
 
@@ -67,8 +70,11 @@ export default function Jobs() {
     setViewState(v)
   }
   const nav = useNavigate()
+  const accounts = useAccounts().data ?? []
+  const [acct, setAcct] = useState('all') // 'all', 'none' or an account id
   const active = jobs.filter((j) => j.status === 'running' || j.status === 'queued')
-  const shown = jobs.filter((j) =>
+  const inAccount = byAccount(jobs, acct)
+  const shown = inAccount.filter((j) =>
     f === 'all'
       ? true
       : f === 'active'
@@ -82,7 +88,7 @@ export default function Jobs() {
               : j.status === 'failed' || j.status === 'canceled' || j.status === 'needs_product',
   )
   const count = (k: string) =>
-    k === 'review' ? jobs.filter((j) => j.status === 'done' && !j.ready).length : k === 'ready' ? jobs.filter((j) => j.status === 'done' && j.ready).length : 0
+    k === 'review' ? inAccount.filter((j) => j.status === 'done' && !j.ready).length : k === 'ready' ? inAccount.filter((j) => j.status === 'done' && j.ready).length : 0
 
   return (
     <>
@@ -123,6 +129,22 @@ export default function Jobs() {
             </button>
           ))}
         </ScrollRow>
+          {accounts.length > 0 && (
+            <Select value={acct} onValueChange={setAcct}>
+              <SelectTrigger size="sm" className="w-36 shrink-0" aria-label="Account">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All accounts</SelectItem>
+                <SelectItem value="none">No account</SelectItem>
+                {accounts.map((a) => (
+                  <SelectItem key={a.id} value={a.id}>
+                    {a.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
           <div className="flex shrink-0 rounded-md border p-0.5">
             {(['list', 'grid'] as const).map((v) => (
               <button
@@ -217,15 +239,19 @@ function JobCard({ job, readOnly }: { job: Job; readOnly?: boolean }) {
   )
 }
 
-/** Owner: put every edit shown (after the filters) under one account. A video with upload reports is refused. */
+/** Owner: put the edits shown (after the filters) that have no account under one account; moving
+ *  edits away from another account is opt-in and confirmed. A video with upload reports is refused. */
 function SetAccount({ jobs }: { jobs: Job[] }) {
   const qc = useQueryClient()
   const [open, setOpen] = useState(false)
   const [account, setAccount] = useState('')
+  const [alsoMove, setAlsoMove] = useState(false)
   const [busy, setBusy] = useState(false)
-  const todo = jobs.filter((j) => j.account_id !== account)
+  const { todo, moving } = accountTargets(jobs, account, alsoMove)
+  const blank = jobs.filter((j) => !j.account_id).length
   const run = async () => {
     if (!account || !todo.length) return
+    if (moving && !confirm(`Move ${moving} video${moving === 1 ? '' : 's'} away from another account?`)) return
     setBusy(true)
     let ok = 0
     let refused = 0
@@ -263,9 +289,13 @@ function SetAccount({ jobs }: { jobs: Job[] }) {
       <Popover.Portal>
         <Popover.Content align="end" sideOffset={6} className="z-50 grid w-72 gap-2 rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg">
           <p className="text-xs text-muted-foreground">
-            Sets the account of the {jobs.length} edit{jobs.length === 1 ? '' : 's'} shown. Change the filters to pick which.
+            Sets the account of the {blank} edit{blank === 1 ? '' : 's'} shown with no account. Change the filters to pick which.
           </p>
           <AccountSelect value={account} onChange={setAccount} disabled={busy} />
+          <label className="flex items-center gap-2 text-xs">
+            <input type="checkbox" checked={alsoMove} disabled={busy} onChange={(e) => setAlsoMove(e.target.checked)} />
+            Also move videos that have another account
+          </label>
           <Button size="sm" disabled={!account || busy || !todo.length} onClick={() => void run()}>
             {busy && <Loader2 className="animate-spin" />} Set account{todo.length ? ` (${todo.length})` : ''}
           </Button>

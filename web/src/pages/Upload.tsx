@@ -30,7 +30,7 @@ function when(ts: number): string {
 export default function Upload() {
   const qc = useQueryClient()
   const [account, setAccount] = useState('all')
-  const [state, setState] = useState('all')
+  const [state, setState] = useState('ready')
   const [report, setReport] = useState<{ id: string; platform: Platform } | null>(null)
   const { data, isLoading, error } = useQuery({
     queryKey: ['upload', account, state],
@@ -124,7 +124,7 @@ function Row({ video: v, onDone, onReport }: { video: UploadVideo; onDone: () =>
         </div>
         {v.account_id && (
           <div className="grid gap-2 sm:grid-cols-[auto_auto_auto] md:w-auto">
-            <DownloadButton job={{ id: v.id, status: 'done', n_thumbs: v.has_cover ? 1 : 0, download_name: undefined }} onDone={onDone} />
+            <DownloadButton job={{ id: v.id, status: v.status, n_thumbs: v.has_cover ? 1 : 0, download_name: v.download_name }} onDone={onDone} />
             {(['shopee', 'tiktok'] as Platform[]).map((p) => (
               <Button key={p} variant={v.posts[p] ? 'secondary' : 'outline'} className="self-start" onClick={() => onReport(p)}>
                 {v.posts[p] ? `Edit ${PLATFORM_NAMES[p]}` : `Report ${PLATFORM_NAMES[p]}`}

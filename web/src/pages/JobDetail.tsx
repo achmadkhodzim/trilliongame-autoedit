@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Check, CheckCircle2, Circle, ExternalLink, Loade
 import { useEffect, useEffectEvent, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
+import { AccountSelect } from '@/components/AccountSelect'
 import { DownloadButton, NeedsAccount } from '@/components/DownloadButton'
 import { ScrollRow } from '@/components/ScrollRow'
 import { Page, PageHeader, StatusBadge, Thumb } from '@/components/common'
@@ -178,6 +179,7 @@ export default function JobDetail() {
             <>
               {job.status === 'needs_product' && <NeedsProduct job={job} onDone={refresh} />}
               {job.status !== 'needs_product' && job.product_id && !active && <ChangeProduct job={job} onDone={refresh} />}
+              <JobAccount job={job} canEdit={isOwner} onDone={refresh} />
               <Card>
                 <CardHeader className="flex-row items-center justify-between gap-2">
                   <CardTitle className="text-base">Status</CardTitle>
@@ -516,6 +518,34 @@ function NeedsProduct({ job, onDone }: { job: Job; onDone: () => void }) {
 
 /** A finished edit with the wrong product: pick the right one; captions, video and cover
  * are redone with it (the cut, hook and redo-note fixes stay). */
+/** The video's account. The owner can change it; the server refuses once it has upload reports. */
+function JobAccount({ job, canEdit, onDone }: { job: Job; canEdit: boolean; onDone: () => void }) {
+  const save = useMutation({
+    mutationFn: (account_id: string) => api.put<Job>(`/api/jobs/${job.id}/account`, { account_id }),
+    onSuccess: (j) => {
+      toast.success(`Account set to ${j.account_name ?? j.account_id}`)
+      onDone()
+    },
+    onError: (e) => toast.error((e as Error).message),
+  })
+  return (
+    <Card>
+      <CardContent className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs text-muted-foreground">Account</p>
+          <p className="truncate text-sm font-medium">{job.account_name ?? 'No account'}</p>
+        </div>
+        {canEdit && (
+          <div className="flex w-44 shrink-0 items-center gap-2">
+            {save.isPending && <Loader2 className="size-4 shrink-0 animate-spin" />}
+            <AccountSelect value={job.account_id ?? ''} onChange={(a) => a !== job.account_id && save.mutate(a)} disabled={save.isPending} />
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
 function ChangeProduct({ job, onDone }: { job: Job; onDone: () => void }) {
   const [open, setOpen] = useState(false)
   const [pick, setPick] = useState<ProductHit | null>(null)

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { api, type Platform, type PostReport, type Product, type UploadVideo } from '@/lib/api'
-import { LINK_SORTS, linkPlatform, sortLinks, videoCount, type LinkSort } from '@/lib/links'
+import { LINK_SORTS, linkPlatform, missingPicked, sortLinks, videoCount, type LinkSort } from '@/lib/links'
 
 export const PLATFORM_NAMES: Record<Platform, string> = { shopee: 'Shopee', tiktok: 'TikTok' }
 
@@ -24,6 +24,8 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
   const products = useQuery({ queryKey: ['products'], queryFn: () => api.get<Product[]>('/api/products') })
   const product = (products.data ?? []).find((p) => p.id === video.product_id)
   const links = sortLinks((product?.links ?? []).filter((l) => l.platform === platform && (l.active || picked.includes(l.id))), sort)
+  // carried links since moved to another product or deleted: ticked, so they can be unticked
+  const missing = products.data ? missingPicked(picked, links.map((l) => l.id), products.data.flatMap((p) => p.links ?? [])) : []
   const full = limit !== null && picked.length >= limit
   const urlOk = linkPlatform(url) === platform
 
@@ -76,7 +78,7 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
           </div>
           {limit !== null && <p className="text-xs text-muted-foreground">{name} allows {limit} links</p>}
           {products.isLoading && <p className="text-xs text-muted-foreground">Loading…</p>}
-          {!products.isLoading && links.length === 0 && <p className="text-xs text-muted-foreground">This product has no {name} links</p>}
+          {!products.isLoading && links.length === 0 && missing.length === 0 && <p className="text-xs text-muted-foreground">This product has no {name} links</p>}
           <ul className="grid max-h-64 gap-1 overflow-y-auto">
             {links.map((l) => {
               const on = picked.includes(l.id)
@@ -94,6 +96,16 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
                 </li>
               )
             })}
+            {missing.map((m) => (
+              <li key={m.id}>
+                <label className="flex cursor-pointer items-center gap-2 rounded-md border border-dashed px-2 py-1.5 text-xs has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
+                  <input type="checkbox" checked disabled={busy} onChange={() => toggle(m.id, false)} />
+                  <span className="min-w-0 flex-1 truncate text-muted-foreground" title={m.url ?? m.id}>
+                    Removed link {m.url ?? m.id}
+                  </span>
+                </label>
+              </li>
+            ))}
           </ul>
         </div>
         {error && <p className="text-sm text-bad" role="alert">{error}</p>}

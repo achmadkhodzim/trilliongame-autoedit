@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ProductLink } from './api.ts'
-import { linkPlatform, sortLinks, splitLinks } from './links.ts'
+import { linkPlatform, missingPicked, sortLinks, splitLinks } from './links.ts'
 
 test('linkPlatform tells Shopee and TikTok links apart, like the server', () => {
   assert.equal(linkPlatform('https://s.shopee.co.id/abc'), 'shopee')
@@ -28,4 +28,13 @@ test('sortLinks', () => {
   assert.deepEqual(sortLinks(ls, 'last_used').map((l) => l.id), ['c', 'a', 'b'])
   assert.deepEqual(sortLinks(ls, 'newest').map((l) => l.id), ['b', 'c', 'a'])
   assert.deepEqual(ls.map((l) => l.id), ['a', 'b', 'c']) // the input is not reordered
+})
+
+test('missingPicked: picked links not shown, with their url when another product has them', () => {
+  const all = [{ id: 'L1', url: 'https://shopee.co.id/a' }, { id: 'L9', url: 'https://shopee.co.id/moved' }] as ProductLink[]
+  assert.deepEqual(missingPicked(['L1', 'L9', 'L7'], ['L1', 'L2'], all), [
+    { id: 'L9', url: 'https://shopee.co.id/moved' },
+    { id: 'L7', url: null },
+  ])
+  assert.deepEqual(missingPicked(['L1'], ['L1'], all), [])
 })
