@@ -25,8 +25,10 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
+from starlette.routing import Match
 
 from . import (
+    access,
     auth,
     db,
     downloads,
@@ -75,6 +77,15 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="autoeditaff", lifespan=lifespan)
 
 
+def _route_template(scope: dict[str, Any]) -> str | None:
+    """The registered path template (e.g. /api/jobs/{jid}) of the first route that fully matches."""
+    for route in app.routes:
+        match, _ = route.matches(scope)
+        if match == Match.FULL:
+            return getattr(route, "path", None)
+    return None
+
+
 @app.middleware("http")
 async def require_login(request: Request, call_next):
     path = request.url.path
@@ -84,6 +95,9 @@ async def require_login(request: Request, call_next):
         if not user:
             return JSONResponse({"detail": "Log in first"}, status_code=401)
         request.state.user = user
+        template = _route_template(request.scope)
+        if template is not None and not access.allowed(request.method, template, user["role"]):
+            return JSONResponse({"detail": "Your role can't do this"}, status_code=403)
     response = await call_next(request)
     token = getattr(request.state, "renew_cookie", None)
     if token:  # the server slid the session: keep the browser cookie as long-lived
@@ -352,10 +366,13 @@ def _job_stats(jid: str) -> dict[str, Any] | None:
 
 
 @app.get("/api/jobs")
-def list_jobs(product: str | None = None) -> list[dict[str, Any]]:
+def list_jobs(request: Request, product: str | None = None) -> list[dict[str, Any]]:
     """The newest 200 edits, or every edit of one product (?product=<id>)."""
+    own = _own_takes(request)
     out = []
     for j in (db.list_jobs(5000, product) if product else db.list_jobs()):
+        if own is not None and Path(j["video"]).name not in own:
+            continue
         p = _job_public(j)
         p["stats"] = _job_stats(j["id"])
         out.append(p)
@@ -920,14 +937,21 @@ def job_timeline(jid: str) -> dict[str, Any]:
 
 # ---------- input videos ----------
 
+def _own_takes(request: Request) -> set[str] | None:
+    """Talent see only the takes they uploaded; everyone else sees all (None)."""
+    user = request.state.user
+    return users.takes_of(user["id"]) if user["role"] == "talent" else None
+
+
 @app.get("/api/inputs")
-def list_inputs() -> list[dict[str, Any]]:
+def list_inputs(request: Request) -> list[dict[str, Any]]:
+    own = _own_takes(request)
     used: dict[str, int] = {}
     for j in db.list_jobs(1000):
         used[Path(j["video"]).name] = used.get(Path(j["video"]).name, 0) + 1
     out = []
     for p in sorted(input_dir().iterdir(), key=lambda x: x.stat().st_mtime, reverse=True):
-        if p.is_file() and p.suffix.lower() in VIDEO_EXT:
+        if p.is_file() and p.suffix.lower() in VIDEO_EXT and (own is None or p.name in own):
             st = p.stat()
             out.append({"name": p.name, "size_mb": round(st.st_size / 1e6, 1),
                         "modified": st.st_mtime, "jobs": used.get(p.name, 0)})
@@ -935,8 +959,11 @@ def list_inputs() -> list[dict[str, Any]]:
 
 
 @app.post("/api/inputs")
-def upload_inputs(files: list[UploadFile] = File(...)) -> list[str]:
-    return [_save_upload(f, input_dir(), VIDEO_EXT).name for f in files]
+def upload_inputs(request: Request, files: list[UploadFile] = File(...)) -> list[str]:
+    names = [_save_upload(f, input_dir(), VIDEO_EXT).name for f in files]
+    for n in names:
+        users.record_take(n, request.state.user["id"])
+    return names
 
 
 @app.delete("/api/inputs/{name}")

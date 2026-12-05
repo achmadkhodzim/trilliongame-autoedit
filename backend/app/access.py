@@ -1,0 +1,75 @@
+"""What each role may call. Owner may call everything; a route with no row is owner only."""
+
+from __future__ import annotations
+
+A, U, T = "admin", "uploader", "talent"
+
+
+def _r(roles: str) -> frozenset[str]:
+    return frozenset({"A": A, "U": U, "T": T}[c] for c in roles)
+
+
+_JOBS = [
+    ("POST", "/api/jobs"),
+    ("GET", "/api/jobs/{jid}"), ("PUT", "/api/jobs/{jid}/cover"), ("PATCH", "/api/jobs/{jid}"),
+    ("POST", "/api/jobs/{jid}/rerun"), ("GET", "/api/jobs/{jid}/fixes"),
+    ("POST", "/api/jobs/{jid}/fixes/propose"), ("POST", "/api/jobs/{jid}/fixes/apply"),
+    ("DELETE", "/api/jobs/{jid}/fixes/proposal"), ("DELETE", "/api/jobs/{jid}/fixes/{fid}"),
+    ("GET", "/api/jobs/{jid}/timeline-data"), ("POST", "/api/jobs/{jid}/preview"),
+    ("GET", "/api/jobs/{jid}/preview"), ("POST", "/api/jobs/{jid}/timeline"),
+    ("DELETE", "/api/jobs/{jid}/timeline"), ("POST", "/api/jobs/{jid}/cancel"),
+    ("GET", "/api/jobs/{jid}/video"), ("POST", "/api/jobs/{jid}/download"),
+    ("GET", "/api/jobs/{jid}/download-file"), ("POST", "/api/jobs/{jid}/product"),
+    ("POST", "/api/jobs/{jid}/ready"), ("POST", "/api/jobs/{jid}/change-product"),
+    ("GET", "/api/jobs/{jid}/product-seen"), ("GET", "/api/jobs/{jid}/thumb/{n}"),
+    ("GET", "/api/jobs/{jid}/frame/{n}"), ("GET", "/api/jobs/{jid}/log"),
+    ("GET", "/api/jobs/{jid}/timeline"),
+    ("GET", "/api/covers/{template}/{path:path}"),
+    ("GET", "/api/templates"), ("GET", "/api/bgm"), ("GET", "/api/bgm/{name}"),
+    ("GET", "/api/fonts"),
+    ("GET", "/api/files"), ("GET", "/api/files/thumb"), ("GET", "/api/files/raw"),
+]
+_ADMIN = [
+    ("POST", "/api/products"), ("PATCH", "/api/products/{pid}"),
+    ("DELETE", "/api/products/{pid}"), ("POST", "/api/products/{pid}/photo"),
+    ("POST", "/api/products/{pid}/suggest-title"), ("POST", "/api/products/{pid}/rerender-covers"),
+    ("POST", "/api/products/{pid}/links"),
+    ("PATCH", "/api/links/{lid}"), ("DELETE", "/api/links/{lid}"),
+    ("POST", "/api/links/{lid}/move"),
+    ("POST", "/api/product-imports"), ("DELETE", "/api/product-imports"),
+    ("POST", "/api/title-suggestions"), ("DELETE", "/api/title-suggestions"),
+    ("DELETE", "/api/title-suggestions/{pid}"),
+    ("GET", "/api/shopee/pending"), ("POST", "/api/shopee/product"),
+    ("POST", "/api/shopee/fail"), ("POST", "/api/shopee/status"), ("POST", "/api/shopee/retry"),
+]
+_OWNER_ONLY = [
+    ("DELETE", "/api/jobs/{jid}"), ("DELETE", "/api/inputs/{name}"),
+    ("GET", "/api/templates/base"), ("PUT", "/api/templates/{name}"),
+    ("DELETE", "/api/templates/{name}"), ("POST", "/api/bgm"), ("POST", "/api/fonts"),
+    ("GET", "/api/settings"), ("PUT", "/api/settings"), ("GET", "/api/system"),
+    ("POST", "/api/events/test"),
+]
+
+RULES: list[tuple[str, str, frozenset[str]]] = (
+    [("GET", "/api/me", _r("AUT")), ("POST", "/api/logout", _r("AUT"))]
+    + [(m, p, _r("UT")) for m, p in [("GET", "/api/inputs"), ("POST", "/api/inputs"),
+                                      ("GET", "/api/jobs")]]
+    + [(m, p, _r("U")) for m, p in [("GET", "/api/events"), ("GET", "/api/events/recent"),
+                                     ("GET", "/api/activity")]]
+    + [(m, p, _r("AU")) for m, p in [
+        ("GET", "/api/products"), ("GET", "/api/products/search"),
+        ("GET", "/api/products/recent"), ("GET", "/api/products/{pid}/photo"),
+        ("GET", "/api/shopee/status"), ("GET", "/api/title-suggestions"),
+        ("GET", "/api/product-imports")]]
+    + [(m, p, _r("A")) for m, p in _ADMIN]
+    + [(m, p, _r("U")) for m, p in _JOBS]
+    + [(m, p, frozenset()) for m, p in _OWNER_ONLY]
+)
+
+_TABLE = {(m, p): roles for m, p, roles in RULES}
+
+
+def allowed(method: str, template: str, role: str) -> bool:
+    if role == "owner":
+        return True
+    return role in _TABLE.get((method.upper(), template), frozenset())
