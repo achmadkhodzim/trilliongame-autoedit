@@ -204,6 +204,10 @@ def main(argv: list[str] | None = None) -> int:
     tr_.add_argument("--job", required=True)
     pv = sub.add_parser("preview", help="low-res 9:16 copy of the take for the timeline")
     pv.add_argument("--job", required=True)
+    dl = sub.add_parser("download", help="the edit with its cover as the first frames")
+    dl.add_argument("--job", required=True)
+    dl.add_argument("--cover", type=Path, required=True)
+    dl.add_argument("--out", type=Path, required=True)
 
     b = sub.add_parser("batch", help="match a folder of takes to products, then edit each")
     b.add_argument("inputs", nargs="+", type=Path)
@@ -282,6 +286,15 @@ def main(argv: list[str] | None = None) -> int:
 
     if a.cmd in ("timeline-data", "timeline-save", "timeline-reset", "preview"):
         return _timeline_cmd(a)
+
+    if a.cmd == "download":
+        from .package import make_download
+
+        job = open_job(a.job)
+        out_cfg = load_template(job.read("job.json").get("template"))["output"]
+        video = Path(job.read("render.json")["path"])
+        _print(make_download(video, a.cover, a.out, out_cfg))
+        return 0
 
     if a.cmd == "note-fixes":
         job = open_job(a.job)
