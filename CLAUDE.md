@@ -59,4 +59,5 @@ The Chrome helper needs an extension key: owner/admin create it on the dashboard
 - Phases: 1 engine CLI, 2 backend+queue, 3 telegram, 4 PWA, 5 more styles. Don't build ahead of the current phase.
 - Python: ruff + type hints; pure functions that take paths and return dataclasses / JSON-serializable dicts.
 - Every pipeline step writes JSON to the job work dir and is re-runnable on its own.
+- Takes live in `MEDIA_ROOT/input/<account folder>/`; each account has its own folder, created on the dashboard's Accounts page. The CLI `batch ..\media\input` reads only files straight in `input/`, not account folders (pass `..\media\input\<folder>` instead).
 - Transcripts and captions are Indonesian; code and docs are English.
