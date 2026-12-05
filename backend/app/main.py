@@ -26,6 +26,7 @@ from pydantic import BaseModel
 
 from . import (
     db,
+    downloads,
     events,
     filenames,
     fixmerge,
@@ -697,6 +698,34 @@ def job_video(jid: str, download: bool = False) -> FileResponse:
     p = _in_media(j["output"])
     return FileResponse(p, media_type="video/mp4",
                         filename=p.name if download else None)
+
+
+@app.post("/api/jobs/{jid}/download")
+def prepare_download(jid: str) -> dict[str, str]:
+    """Make (or reuse) the one-file download: the chosen cover as the first frames, then
+    the edit, named "<file name>_<n>.mp4"."""
+    j = _job_or_404(jid)
+    if not j.get("output") or not Path(j["output"]).exists():
+        raise HTTPException(409, "no video yet")
+    th = j.get("thumbnails") or []
+    if not th:
+        raise HTTPException(409, "no cover yet")
+    n = j.get("chosen_thumb") or 0
+    cover = _in_media(th[n if 0 <= n < len(th) else 0])
+    try:
+        downloads.prepare(j, _in_media(j["output"]), cover)
+    except (RuntimeError, subprocess.TimeoutExpired) as e:
+        raise HTTPException(500, f"could not make the download: {e}") from e
+    return {"name": downloads.name(j), "url": f"/api/jobs/{jid}/download-file"}
+
+
+@app.get("/api/jobs/{jid}/download-file")
+def download_file(jid: str) -> FileResponse:
+    j = _job_or_404(jid)
+    p = downloads.file_path(jid)
+    if not p.exists():
+        raise HTTPException(404, "make the download first")
+    return FileResponse(_in_media(p), media_type="video/mp4", filename=downloads.name(j))
 
 
 @app.post("/api/jobs/{jid}/product")
