@@ -114,7 +114,7 @@ export function useTaskAlerts(open: (link: string) => void, enabled = true): voi
 
   // Once: offer background notifications (only where the browser allows them).
   useEffect(() => {
-    if (!systemSupported() || Notification.permission !== 'default' || localStorage.getItem(ASKED)) return
+    if (!enabled || !systemSupported() || Notification.permission !== 'default' || localStorage.getItem(ASKED)) return
     const t = setTimeout(() => {
       localStorage.setItem(ASKED, '1') // asked once; Settings has the switch after that
       toast('Get notified when edits finish?', {
@@ -124,5 +124,5 @@ export function useTaskAlerts(open: (link: string) => void, enabled = true): voi
       })
     }, 1500)
     return () => clearTimeout(t)
-  }, [])
+  }, [enabled])
 }

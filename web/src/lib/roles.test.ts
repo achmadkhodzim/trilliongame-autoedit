@@ -15,6 +15,9 @@ test('canOpen by role', () => {
   assert.equal(canOpen('owner', '/no-such-page'), true)
   assert.equal(canOpen('talent', '/no-such-page'), false)
 })
+test('everyone can open their account page', () => {
+  for (const r of ['owner', 'admin', 'uploader', 'talent'] as Role[]) assert.equal(canOpen(r, '/account'), true)
+})
 test('canOpen ignores a query string and a trailing slash', () => {
   assert.equal(canOpen('admin', '/jobs?product=P1'), true)
   assert.equal(canOpen('uploader', '/jobs/'), true)

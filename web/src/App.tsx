@@ -1,11 +1,10 @@
-import { useQueryClient } from '@tanstack/react-query'
-import { Clapperboard, FolderOpen, Film, LayoutDashboard, LogOut, Package, Palette, PanelLeftClose, PanelLeftOpen, Plus, Settings as SettingsIcon, Users } from 'lucide-react'
+import { Clapperboard, FolderOpen, Film, LayoutDashboard, LogOut, Package, Palette, PanelLeftClose, PanelLeftOpen, Plus, Settings as SettingsIcon, User, Users } from 'lucide-react'
 import { useState } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { Logo } from '@/components/common'
 import { Button } from '@/components/ui/button'
-import { api, type Me } from '@/lib/api'
-import { useMe } from '@/lib/me'
+import type { Me } from '@/lib/api'
+import { useLogout, useMe } from '@/lib/me'
 import { useNewTakeAlerts } from '@/lib/newTakes'
 import { canOpen, homeFor } from '@/lib/roles'
 import { useTaskAlerts } from '@/lib/taskAlerts'
@@ -39,13 +38,24 @@ export default function App() {
   const path = useLocation().pathname
   const me = useMe()
   if (path === '/login') return <Login />
-  if (!me.data) return null // loading, or a 401 on its way to /login
+  if (!me.data) {
+    if (!me.isError) return null // loading
+    if ((me.error as Error).message === 'Log in first') return null // a 401 on its way to /login
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-3 p-4 text-center">
+        <p className="text-sm text-muted-foreground">Can't reach the dashboard server.</p>
+        <Button onClick={() => me.refetch()} disabled={me.isFetching}>
+          Try again
+        </Button>
+      </div>
+    )
+  }
   return <Shell me={me.data} />
 }
 
 function Shell({ me }: { me: Me }) {
   const nav = useNavigate()
-  const qc = useQueryClient()
+  const logout = useLogout()
   const loc = useLocation()
   const path = loc.pathname
   const role = me.role
@@ -55,15 +65,6 @@ function Shell({ me }: { me: Me }) {
   const items = NAV.filter((n) => (n.only ? n.only === role : canOpen(role, n.to)))
   const tabs = items.filter((n) => n.to !== '/members') // Members stays a desktop page
   const canNew = role === 'owner' || role === 'uploader'
-  const logout = async () => {
-    try {
-      await api.post('/api/logout')
-    } catch {
-      /* already logged out */
-    }
-    qc.clear()
-    nav('/login', { replace: true })
-  }
   const badge = (to: string) => (to === '/' && fresh > 0 && path !== '/' ? fresh : 0)
   const [collapsed, setCollapsedState] = useState(() => localStorage.getItem('sidebar.collapsed') === '1')
   const setCollapsed = (v: boolean) => {
@@ -166,10 +167,7 @@ function Shell({ me }: { me: Me }) {
             </button>
           )}
           {tabs.slice(3).map((n) => <MobileTab key={n.to} {...n} badge={badge(n.to)} />)}
-          <button onClick={logout} aria-label="Log out" className="flex min-w-0 flex-col items-center gap-0.5 px-0.5 py-2 text-[10px] text-muted-foreground">
-            <LogOut className="size-5" />
-            <span className="max-w-full truncate">Log out</span>
-          </button>
+          <MobileTab to="/account" label={me.display_name || me.username} icon={User} badge={0} />
         </div>
       </nav>
     </div>

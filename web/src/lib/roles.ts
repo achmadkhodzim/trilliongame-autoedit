@@ -14,7 +14,7 @@ export const PAGES: Record<string, Role[]> = {
   '/templates': ['owner'],
   '/settings': ['owner'],
   '/members': ['owner'],
-  '/account': ['owner', 'admin'], // extension key
+  '/account': ['owner', 'admin', 'uploader', 'talent'], // name, Log out; the extension key is owner/admin only
   '/takes': ['owner', 'talent'],
 }
 
