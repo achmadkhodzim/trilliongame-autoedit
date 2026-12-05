@@ -62,7 +62,8 @@ RULES: list[tuple[str, str, frozenset[str]]] = (
     + [(m, p, _r("U")) for m, p in [("GET", "/api/events"), ("GET", "/api/events/recent"),
                                      ("GET", "/api/activity")]]
     + [(m, p, _r("U")) for m, p in [
-        ("GET", "/api/jobs/{jid}/posts"), ("PUT", "/api/jobs/{jid}/posts/{platform}"),
+        ("GET", "/api/upload"), ("GET", "/api/jobs/{jid}/posts"),
+        ("PUT", "/api/jobs/{jid}/posts/{platform}"),
         ("DELETE", "/api/jobs/{jid}/posts/{platform}")]]
     + [(m, p, _r("AU")) for m, p in [
         ("GET", "/api/products"), ("GET", "/api/products/search"),

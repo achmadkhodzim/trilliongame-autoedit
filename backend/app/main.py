@@ -16,7 +16,7 @@ import time
 import unicodedata
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 from afstore import products as afstore
@@ -445,6 +445,17 @@ def list_jobs(request: Request, product: str | None = None) -> list[dict[str, An
         p["stats"] = _job_stats(j["id"])
         out.append(p)
     return out
+
+
+UploadState = Literal["ready", "shopee", "tiktok", "both"]
+
+
+@app.get("/api/upload")
+def upload_list(account: str | None = None,
+                state: UploadState | None = None) -> dict[str, Any]:
+    """Every ready or reported video, newest first, for the Upload page."""
+    return {"limits": posts.limits(), "accounts": accounts.list_accounts(),
+            "videos": posts.upload_videos(db.list_jobs(100000), account, state)}
 
 
 @app.post("/api/jobs")
@@ -1239,8 +1250,9 @@ def recent_products(limit: int = 5) -> list[dict[str, Any]]:
 def list_products() -> list[dict[str, Any]]:
     out = []
     done = db.done_counts()
+    stats = posts.link_stats()
     for p in prod.list_products():
-        p = dict(p)
+        p = posts.with_link_stats(p, stats)
         p["has_photo"] = _has_photo(p)
         p["incomplete"] = not p.get("name") or not p["has_photo"]
         p["n_done"] = done.get(p["id"], 0)
@@ -1385,13 +1397,18 @@ def shopee_retry() -> dict[str, Any]:
     return shopee_ext.status()
 
 
+def _with_stats(p: dict[str, Any] | None) -> dict[str, Any]:
+    """A product answer whose links carry their posted-video counts (one stats query)."""
+    return posts.with_link_stats(p or {}, posts.link_stats())
+
+
 @app.post("/api/products")
 def add_product(body: ProductCreate) -> dict[str, Any]:
     args = ["product", body.url.strip()]
     if body.name and body.name.strip():
         args += ["--name", body.name.strip()]
     try:
-        return worker.run_engine_sync(args)
+        return _with_stats(worker.run_engine_sync(args))
     except Exception as e:  # noqa: BLE001
         raise HTTPException(400, f"could not add product: {e}") from e
 
@@ -1411,7 +1428,7 @@ def patch_product(pid: str, body: ProductPatch) -> dict[str, Any]:
         p["cover_title_source"] = "user"
     if body.file_name is not None:
         p["file_name"] = filenames.fold(body.file_name)
-    return prod.save(p)
+    return _with_stats(prod.save(p))
 
 
 class TitleQueue(BaseModel):
@@ -1510,7 +1527,7 @@ def add_link(pid: str, body: LinkCreate) -> dict[str, Any]:
                 afstore.add_link(c, pid, url, seller=seller)
             except afstore.LinkExists as e:  # pragma: no cover - TikTok links carry no item
                 raise HTTPException(409, str(e)) from e
-        return prod.get(pid)  # type: ignore[return-value]
+        return _with_stats(prod.get(pid))
     try:
         worker.run_engine_sync(["product", url, "--to", pid], timeout=240)
     except Exception as e:  # noqa: BLE001
@@ -1524,7 +1541,7 @@ def add_link(pid: str, body: LinkCreate) -> dict[str, Any]:
             for lk in (afstore.get_product(c, pid) or {}).get("links", []):
                 if lk["url"] == url and not lk.get("seller"):
                     afstore.update_link(c, lk["id"], seller=seller)
-    return prod.get(pid)  # type: ignore[return-value]
+    return _with_stats(prod.get(pid))
 
 
 def _link_or_404(c: Any, lid: str) -> dict[str, Any]:
@@ -1543,7 +1560,9 @@ def patch_link(lid: str, body: LinkPatch) -> dict[str, Any]:
             f["seller"] = body.seller.strip()[:120] or None
         if body.active is not None:
             f["active"] = body.active
-        return afstore.update_link(c, lid, **f)
+        lk = afstore.update_link(c, lid, **f)
+    st = posts.link_stats().get(lid, {})
+    return {**lk, "posts": st.get("posts", 0), "last_post": st.get("last_post")}
 
 
 @app.post("/api/links/{lid}/move")
@@ -1556,7 +1575,7 @@ def move_link(lid: str, body: LinkMove) -> dict[str, Any]:
         if lk["product_id"] == body.product_id:
             raise HTTPException(400, "the link is already on that product")
         afstore.move_link(c, lid, body.product_id)
-        return afstore.get_product(c, body.product_id)  # type: ignore[return-value]
+        return _with_stats(afstore.get_product(c, body.product_id))
 
 
 @app.delete("/api/links/{lid}")

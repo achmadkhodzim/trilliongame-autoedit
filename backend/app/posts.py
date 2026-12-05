@@ -7,7 +7,7 @@ from typing import Any
 
 from afstore.products import platform_of
 
-from . import db
+from . import accounts, db
 from . import products as prod
 
 PLATFORMS = ("shopee", "tiktok")
@@ -149,3 +149,56 @@ def upload_state(job_id: str) -> str:
 def has_posts(job_id: str) -> bool:
     with db.conn() as c:
         return c.execute("SELECT 1 FROM posts WHERE job_id=?", (job_id,)).fetchone() is not None
+
+
+def link_stats() -> dict[str, dict[str, Any]]:
+    """Posted videos per seller link: {link_id: {"posts": n, "last_post": newest reported_at}}."""
+    with db.conn() as c:
+        rows = c.execute(
+            "SELECT pl.link_id, COUNT(*) AS n, MAX(p.reported_at) AS last "
+            "FROM post_links pl JOIN posts p ON p.id = pl.post_id GROUP BY pl.link_id").fetchall()
+    return {r["link_id"]: {"posts": r["n"], "last_post": r["last"]} for r in rows}
+
+
+def with_link_stats(product: dict[str, Any], stats: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """A copy of the product whose links carry `posts` and `last_post` (0 / None when unused)."""
+    out = dict(product)
+    out["links"] = [{**lk, "posts": stats.get(lk["id"], {}).get("posts", 0),
+                     "last_post": stats.get(lk["id"], {}).get("last_post")}
+                    for lk in product.get("links") or []]
+    return out
+
+
+def download_summaries(job_ids: list[str]) -> dict[str, dict[str, Any]]:
+    """{job_id: {count, last_by, last_at}} in one query per 500 videos."""
+    out: dict[str, dict[str, Any]] = {}
+    with db.conn() as c:
+        for i in range(0, len(job_ids), 500):
+            chunk = job_ids[i:i + 500]
+            marks = ",".join("?" * len(chunk))
+            q = ("SELECT d.job_id, d.user_id, u.display_name, d.at FROM downloads d "
+                 f"LEFT JOIN users u ON u.id = d.user_id WHERE d.job_id IN ({marks}) "
+                 "ORDER BY d.at ASC, d.id ASC")
+            for r in c.execute(q, chunk):  # oldest first, so the last row of a job is the newest
+                s = out.setdefault(r["job_id"], {"count": 0, "last_by": None, "last_at": None})
+                s.update(count=s["count"] + 1, last_by=r["display_name"] or r["user_id"],
+                         last_at=r["at"])
+    return out
+
+
+def upload_videos(jobs: list[dict[str, Any]], account: str | None = None,
+                  state: str | None = None) -> list[dict[str, Any]]:
+    """Jobs (newest first) that are ready or have any report, as Upload list rows."""
+    states = upload_states([j["id"] for j in jobs])
+    keep = [j for j in jobs if (_is_ready(j) or states[j["id"]] != "ready")
+            and (not account or j.get("account_id") == account)
+            and (not state or states[j["id"]] == state)]
+    ids = [j["id"] for j in keep]
+    dl = download_summaries(ids)
+    accts = {a["id"]: a["name"] for a in accounts.list_accounts()}
+    return [{"id": j["id"], "video_id": j.get("video_id"), "product_id": j.get("product_id"),
+             "product_name": j.get("product_name"), "account_id": j.get("account_id"),
+             "account_name": accts.get(j.get("account_id") or ""), "state": states[j["id"]],
+             "ready": bool(j.get("ready")), "has_cover": bool(j.get("thumbnails")),
+             "downloads": dl.get(j["id"], {"count": 0, "last_by": None, "last_at": None}),
+             "posts": get_posts(j["id"])} for j in keep]
