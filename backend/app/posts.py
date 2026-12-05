@@ -4,6 +4,7 @@ video and platform, with the seller links they carried), link counts and the Upl
 from __future__ import annotations
 
 import time
+from pathlib import Path
 from typing import Any
 
 from afstore.products import platform_of
@@ -232,4 +233,7 @@ def upload_videos(jobs: list[dict[str, Any]], account: str | None = None,
              "status": j.get("status"), "download_name": filenames.download_name(j),
              "ready": bool(j.get("ready")), "has_cover": bool(j.get("thumbnails")),
              "downloads": dl.get(j["id"], {"count": 0, "last_by": None, "last_at": None}),
-             "posts": get_posts(j["id"])} for j in keep]
+             "posts": get_posts(j["id"]),
+             "video_name": Path(j["video"]).name, "n_thumbs": len(j.get("thumbnails") or []),
+             "chosen_thumb": j.get("chosen_thumb"), "updated": j.get("updated"),
+             "created": j.get("created"), "ready_at": j.get("ready")} for j in keep]

@@ -2,14 +2,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ExternalLink, UploadCloud } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Empty, Page, PageHeader } from '@/components/common'
+import { Empty, jobThumbUrl, Page, PageHeader, Thumb } from '@/components/common'
 import { DownloadButton, NeedsAccount } from '@/components/DownloadButton'
 import { PLATFORM_NAMES, ReportPanel } from '@/components/upload/ReportPanel'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
+import { Card } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { api, type Platform, type UploadList, type UploadVideo } from '@/lib/api'
+import { api, fmtSec, jobTitle, type Platform, type PostReport, type UploadList, type UploadVideo } from '@/lib/api'
 
 const STATES = [
   { value: 'all', label: 'All' },
@@ -49,9 +49,9 @@ export default function Upload() {
     <>
       <PageHeader title="Upload" sub="Download finished videos and report where they were posted" />
       <Page className="grid gap-4">
-        <div className="flex flex-wrap gap-2">
+        <div className="flex gap-2">
           <Select value={account} onValueChange={setAccount}>
-            <SelectTrigger className="w-44" aria-label="Account">
+            <SelectTrigger className="min-w-0 flex-1 sm:w-44 sm:flex-none" aria-label="Account">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -64,7 +64,7 @@ export default function Upload() {
             </SelectContent>
           </Select>
           <Select value={state} onValueChange={setState}>
-            <SelectTrigger className="w-40" aria-label="State">
+            <SelectTrigger className="min-w-0 flex-1 sm:w-40 sm:flex-none" aria-label="State">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -96,43 +96,76 @@ export default function Upload() {
   )
 }
 
+/** One video: its cover, what it is, where it stands, and its actions.
+ * Narrow screens stack the actions under the details; wide ones put them in a right column. */
 function Row({ video: v, onDone, onReport }: { video: UploadVideo; onDone: () => void; onReport: (p: Platform) => void }) {
   const dl = v.downloads
+  const st = v.stats
+  const facts = [
+    st?.duration_out ? fmtSec(st.duration_out) : null,
+    st?.size_mb ? `${Math.round(st.size_mb)} MB` : null,
+    v.ready_at ? `ready ${when(v.ready_at)}` : null,
+  ].filter(Boolean)
+  const reports = Object.entries(v.posts) as [Platform, PostReport][]
   return (
-    <Card>
-      <CardContent className="grid gap-3 pt-6 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
-        <div className="grid min-w-0 gap-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <Link to={`/jobs/${v.id}`} className="font-mono text-sm font-medium hover:text-primary">
-              {v.video_id ?? v.id}
+    <Card className="overflow-hidden py-0">
+      <div className="grid grid-cols-[72px_minmax(0,1fr)] gap-x-3 gap-y-3 p-3 @2xl/main:grid-cols-[96px_minmax(0,1fr)_minmax(200px,240px)] @2xl/main:gap-x-4">
+        <Link to={`/jobs/${v.id}`} className="self-start overflow-hidden rounded-md ring-primary focus-visible:ring-2" aria-label={`Open ${jobTitle(v)}`}>
+          <Thumb src={jobThumbUrl(v)} className="aspect-[9/16] w-full" />
+        </Link>
+
+        <div className="grid min-w-0 content-start gap-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <Link to={`/jobs/${v.id}`} className="min-w-0 truncate font-semibold hover:text-primary">
+              {jobTitle(v)}
             </Link>
-            <Badge variant="secondary">{STATE_LABEL[v.state]}</Badge>
+            {v.video_id && <span className="font-mono text-[11px] text-muted-foreground">{v.video_id}</span>}
+            <Badge variant={v.state === 'both' ? 'default' : 'secondary'}>{STATE_LABEL[v.state]}</Badge>
           </div>
           <p className="truncate text-sm">{v.product_name || 'No product'}</p>
+          {v.cover?.title && (
+            <p className="line-clamp-2 text-xs text-muted-foreground">
+              Cover: <span className="text-foreground/90">{v.cover.title}</span>
+              {v.cover.tagline && ` · ${v.cover.tagline}`}
+            </p>
+          )}
+          {facts.length > 0 && <p className="text-xs tabular-nums text-muted-foreground">{facts.join(' · ')}</p>}
           <p className="text-xs text-muted-foreground">
-            {v.account_name ?? <NeedsAccount />}
+            {v.account_name ? <span className="text-foreground/90">{v.account_name}</span> : <NeedsAccount className="text-xs" />}
             {' · '}
             {dl.count > 0 && dl.last_at ? `downloaded by ${dl.last_by ?? 'someone'} ${when(dl.last_at)}${dl.count > 1 ? ` (${dl.count} times)` : ''}` : 'Not downloaded yet'}
           </p>
-          <div className="flex flex-wrap gap-x-3 text-xs">
-            {(Object.entries(v.posts) as [Platform, NonNullable<UploadVideo['posts'][Platform]>][]).map(([p, r]) => (
-              <a key={p} href={r.video_url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-muted-foreground hover:text-primary" title={`Reported by ${r.reported_by_name} ${when(r.reported_at)}`}>
-                {PLATFORM_NAMES[p]} <ExternalLink className="size-3" />
-              </a>
-            ))}
-          </div>
+          {reports.length > 0 && (
+            <div className="mt-1 flex flex-wrap gap-1.5">
+              {reports.map(([p, r]) => (
+                <a
+                  key={p}
+                  href={r.video_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs text-muted-foreground hover:border-primary hover:text-primary"
+                  title={`Reported by ${r.reported_by_name} ${when(r.reported_at)}`}
+                >
+                  {PLATFORM_NAMES[p]} · {r.link_ids.length} link{r.link_ids.length === 1 ? '' : 's'} <ExternalLink className="size-3" />
+                </a>
+              ))}
+            </div>
+          )}
         </div>
+
         {v.account_id && (
-          <div className="grid gap-2 sm:grid-cols-[auto_auto_auto] md:w-auto">
+          <div className="col-span-2 grid content-start gap-2 @2xl/main:col-span-1">
             <DownloadButton job={{ id: v.id, status: v.status, n_thumbs: v.has_cover ? 1 : 0, download_name: v.download_name }} onDone={onDone} />
-            {(['shopee', 'tiktok'] as Platform[]).map((p) => (
-              <Button key={p} variant={v.posts[p] ? 'secondary' : 'outline'} className="self-start" onClick={() => onReport(p)}>
-                {v.posts[p] ? `Edit ${PLATFORM_NAMES[p]}` : `Report ${PLATFORM_NAMES[p]}`}
-              </Button>
-            ))}
+            <div className="grid grid-cols-2 gap-2">
+              {(['shopee', 'tiktok'] as Platform[]).map((p) => (
+                <Button key={p} size="sm" variant={v.posts[p] ? 'secondary' : 'outline'} onClick={() => onReport(p)}>
+                  {v.posts[p] ? `Edit ${PLATFORM_NAMES[p]}` : `Report ${PLATFORM_NAMES[p]}`}
+                </Button>
+              ))}
+            </div>
           </div>
         )}
-      </CardContent>
+      </div>
     </Card>
   )
 }

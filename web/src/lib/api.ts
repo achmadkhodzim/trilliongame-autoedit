@@ -275,6 +275,14 @@ export interface UploadVideo {
   has_cover: boolean
   downloads: { count: number; last_by: string | null; last_at: number | null }
   posts: Partial<Record<Platform, PostReport>>
+  video_name: string // the take's file name
+  n_thumbs: number
+  chosen_thumb: number | null
+  updated: number
+  created: number
+  ready_at: number | null // when it was marked ready to upload
+  cover: { title: string | null; tagline: string | null } | null // the text on the cover
+  stats: JobStats | null
 }
 export interface UploadList {
   limits: Record<Platform, number | null>

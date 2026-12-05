@@ -101,3 +101,18 @@ def test_photo_upload_answer_carries_link_counts(owner, ready_job, L, media):
     assert r.status_code == 200
     links = {lk["id"]: lk for lk in r.json()["links"]}
     assert links[L["L1"]]["posts"] == 1 and links[L["L2"]]["posts"] == 0
+
+
+def test_upload_rows_carry_cover_and_details(uploader, ready_job):
+    import json
+
+    from app.config import work_dir
+    d = work_dir() / ready_job
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "cover.json").write_text(json.dumps({"title": "RIDER VEST", "tagline": "anti angin"}), encoding="utf-8")
+    db.update_job(ready_job, chosen_thumb=0)
+    v = {v["id"]: v for v in uploader.get("/api/upload").json()["videos"]}[ready_job]
+    assert v["video_name"] == "take.mp4" and v["n_thumbs"] == 1 and v["chosen_thumb"] == 0
+    assert v["ready_at"] == 1.0 and v["updated"] and "created" in v
+    assert v["cover"] == {"title": "RIDER VEST", "tagline": "anti angin"}
+    assert "stats" in v

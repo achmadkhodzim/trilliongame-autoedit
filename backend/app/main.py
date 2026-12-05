@@ -453,9 +453,14 @@ UploadState = Literal["ready", "shopee", "tiktok", "both"]
 @app.get("/api/upload")
 def upload_list(account: str | None = None,
                 state: UploadState | None = None) -> dict[str, Any]:
-    """Every ready or reported video, newest first, for the Upload page."""
-    return {"limits": posts.limits(), "accounts": accounts.list_accounts(),
-            "videos": posts.upload_videos(db.list_jobs(100000), account, state)}
+    """Every ready or reported video, newest first, for the Upload page; each row also
+    carries the cover text and the list view's numbers (length, size)."""
+    videos = posts.upload_videos(db.list_jobs(100000), account, state)
+    for v in videos:
+        v["stats"] = _job_stats(v["id"])
+        cov = _read_cover(v["id"])
+        v["cover"] = {"title": cov.get("title"), "tagline": cov.get("tagline")} if cov else None
+    return {"limits": posts.limits(), "accounts": accounts.list_accounts(), "videos": videos}
 
 
 @app.post("/api/jobs")

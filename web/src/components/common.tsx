@@ -107,7 +107,7 @@ export function Field({ label, hint, children, className }: { label: string; hin
   )
 }
 
-export function jobThumbUrl(job: Job): string | null {
+export function jobThumbUrl(job: Pick<Job, 'id' | 'n_thumbs' | 'chosen_thumb' | 'updated'>): string | null {
   if (!job.n_thumbs) return null
   const n = job.chosen_thumb ?? 0
   return `/api/jobs/${job.id}/thumb/${n}?v=${Math.floor(job.updated)}`
