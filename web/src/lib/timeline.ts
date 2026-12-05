@@ -246,3 +246,13 @@ export function cutRange(keep: Range[], r: Range, duration: number): Range[] {
 export function restoreRange(keep: Range[], r: Range, duration: number): Range[] {
   return normalize(union(keep, [r]), duration)
 }
+
+/** The stretch of the kept part under the playhead `t` that lies left or right of it, for
+ *  "Cut left / right of the playhead". Null when `t` is in a cut part or nothing would go. */
+export function sideOfPlayhead(keep: Range[], t: number, side: 'left' | 'right'): Range | null {
+  const p = keep.find(([s, e]) => s - PLAY_EPS <= t && t < e)
+  if (!p) return null
+  const at = Math.max(t, p[0])
+  const r: Range = side === 'left' ? [p[0], at] : [at, p[1]]
+  return r[1] - r[0] >= MIN_SLIVER ? [r3(r[0]), r3(r[1])] : null
+}

@@ -414,7 +414,7 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
                       aria-label={`Start of kept part ${piece + 1}`}
                       aria-valuenow={s}
                       title="Drag to move this start (Alt: no snapping)"
-                      className="absolute -left-1.5 top-0 bottom-0 z-10 w-3 cursor-ew-resize touch-none before:absolute before:inset-y-1 before:left-1.5 before:w-[3px] before:rounded-full before:bg-white/85 hover:before:inset-y-0 hover:before:bg-white"
+                      className="absolute -left-2 top-0 bottom-0 z-10 w-4 cursor-ew-resize touch-none before:absolute before:inset-y-1 before:left-2 before:w-1 before:rounded-full before:bg-white/85 hover:before:inset-y-0 hover:before:bg-white"
                       onPointerDown={(e) => edgeDown(e, piece, 'start')}
                     />
                     <div
@@ -422,7 +422,7 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
                       aria-label={`End of kept part ${piece + 1}`}
                       aria-valuenow={e}
                       title="Drag to move this end (Alt: no snapping)"
-                      className="absolute -right-1.5 top-0 bottom-0 z-10 w-3 cursor-ew-resize touch-none before:absolute before:inset-y-1 before:right-1.5 before:w-[3px] before:rounded-full before:bg-white/85 hover:before:inset-y-0 hover:before:bg-white"
+                      className="absolute -right-2 top-0 bottom-0 z-10 w-4 cursor-ew-resize touch-none before:absolute before:inset-y-1 before:right-2 before:w-1 before:rounded-full before:bg-white/85 hover:before:inset-y-0 hover:before:bg-white"
                       onPointerDown={(ev) => edgeDown(ev, piece, 'end')}
                     />
                   </>

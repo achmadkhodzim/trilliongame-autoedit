@@ -120,3 +120,18 @@ test('cut a range then put it back gives the same edit', () => {
   assert.deepEqual(T.restoreRange(cut, [2, 3], 12), keep)
   assert.deepEqual(T.restoreRange(keep, [4, 9], 12), [[0, 10]])
 })
+test('cut left or right of the playhead takes the kept part under it', () => {
+  const keep: T.Range[] = [[0, 5], [8, 12]]
+  assert.deepEqual(T.sideOfPlayhead(keep, 10, 'left'), [8, 10])
+  assert.deepEqual(T.sideOfPlayhead(keep, 10, 'right'), [10, 12])
+  assert.deepEqual(T.cutRange(keep, T.sideOfPlayhead(keep, 10, 'left')!, 12), [[0, 5], [10, 12]])
+})
+test('cut at the playhead: nothing in a cut part or at the very edge of a kept part', () => {
+  const keep: T.Range[] = [[0, 5], [8, 12]]
+  assert.equal(T.sideOfPlayhead(keep, 6, 'left'), null)
+  assert.equal(T.sideOfPlayhead(keep, 6, 'right'), null)
+  assert.equal(T.sideOfPlayhead(keep, 8, 'left'), null)
+  assert.deepEqual(T.sideOfPlayhead(keep, 8, 'right'), [8, 12])
+  assert.deepEqual(T.sideOfPlayhead(keep, 7.999, 'right'), [8, 12]) // a frame time just below the start
+  assert.equal(T.sideOfPlayhead(keep, 11.99, 'right'), null)
+})

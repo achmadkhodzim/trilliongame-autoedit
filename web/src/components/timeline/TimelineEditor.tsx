@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Loader2, Pause, PenLine, Play, Redo2, RotateCcw, Scissors, Undo2, Undo, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeftToLine, ArrowRightToLine, Loader2, Pause, PenLine, Play, Redo2, RotateCcw, Scissors, Undo2, Undo, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -16,6 +16,7 @@ import {
   restoreWords,
   sameKeep,
   sameWordAt,
+  sideOfPlayhead,
   toOut,
   type Range,
   type TimelineData,
@@ -236,6 +237,17 @@ export function TimelineEditor({
     sayRange('Put back', rp.cut)
     apply(restoreRange(keep, range, duration))
   }
+  // ---- cut the kept part under the playhead on one side of it ----
+  const leftCut = editable ? sideOfPlayhead(keep, player.time, 'left') : null
+  const rightCut = editable ? sideOfPlayhead(keep, player.time, 'right') : null
+  const cutSide = (side: 'left' | 'right') => {
+    const r = side === 'left' ? leftCut : rightCut
+    if (!r || !data) return
+    sayRange(`Cut ${side} of the playhead:`, r[1] - r[0])
+    apply(cutRange(keep, r, duration))
+    // after a right cut the playhead sits just past the kept part: show its last frame
+    if (side === 'right') player.seek(Math.max(r[0] - 1 / data.fps, 0))
+  }
   const putBack = () => {
     if (!sel || !data) return
     const next = restoreWords(keep, words, sel.a, sel.b, duration)
@@ -252,8 +264,8 @@ export function TimelineEditor({
     player.seek(keep[0][0])
   }, [player, keep, noVideo])
 
-  // keys: Space play/pause, Delete cut, Enter fix the caption, Ctrl+Z undo, Ctrl+Shift+Z / Ctrl+Y redo,
-  // Esc clear selection
+  // keys: Space play/pause, Delete cut, [ / ] cut left / right of the playhead, Enter fix the caption,
+  // Ctrl+Z undo, Ctrl+Shift+Z / Ctrl+Y redo, Esc clear selection
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {})
   useEffect(() => {
     keyHandler.current = (e: KeyboardEvent) => {
@@ -280,6 +292,9 @@ export function TimelineEditor({
         if (!canCut) return
         e.preventDefault()
         cut()
+      } else if ((e.key === '[' || e.key === ']') && !mod && !e.altKey) {
+        e.preventDefault()
+        cutSide(e.key === '[' ? 'left' : 'right')
       } else if (e.key === 'Enter' && !mod && !el?.closest('button, a')) {
         if (!canEditText) return
         e.preventDefault()
@@ -494,6 +509,28 @@ export function TimelineEditor({
             <p className={cn('min-h-5 truncate text-center text-sm', cw && !cw.kept && 'text-muted-foreground line-through')} title={cw?.w}>
               {cw ? `“${cw.w}”` : ' '}
             </p>
+            {editable && (
+              <div className="flex justify-center gap-2">
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={!leftCut}
+                  onClick={() => cutSide('left')}
+                  title={leftCut ? 'Cut this kept part from its start up to the playhead ([)' : 'Move the playhead into a kept part, past its start'}
+                >
+                  <ArrowLeftToLine /> Cut left
+                </Button>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={!rightCut}
+                  onClick={() => cutSide('right')}
+                  title={rightCut ? 'Cut this kept part from the playhead to its end (])' : 'Move the playhead into a kept part, before its end'}
+                >
+                  Cut right <ArrowRightToLine />
+                </Button>
+              </div>
+            )}
           </div>
         </div>
 
@@ -655,7 +692,7 @@ export function TimelineEditor({
           {editable && (
             <p className="text-xs text-muted-foreground lg:col-span-2">
               Click a word to select it (shift-click or drag for more), or click a part on the clip row to select it whole; drag along the clip row to mark any
-              stretch. Then Cut (Delete) or Put back. Double-click a word to fix its caption. Drag the ends of a kept part to fine-tune; hold Alt to move
+              stretch. Then Cut (Delete) or Put back. Double-click a word to fix its caption. Drag the white ends of a kept part to fine-tune, or cut left / right of the playhead ([ and ]); hold Alt to move
               freely. Click the time row on top to move the playhead; Space plays the edit.
             </p>
           )}
