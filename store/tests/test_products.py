@@ -1,0 +1,105 @@
+import json
+import threading
+
+import pytest
+
+from afstore.products import (
+    LinkExists,
+    add_link,
+    connect,
+    delete_product,
+    get_link,
+    get_product,
+    import_legacy,
+    move_link,
+    next_id,
+    save_product,
+)
+
+
+@pytest.fixture
+def c(tmp_path):
+    con = connect(tmp_path / "t.sqlite3")
+    yield con
+    con.close()
+
+
+def write(path, data):
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_ids_count_up_per_prefix_and_never_come_back(c):
+    a = save_product(c, {"name": "Lipcream OMG"})
+    b = save_product(c, {"name": "Rider Vest"})
+    assert (a["id"], b["id"]) == ("P0001", "P0002")
+    delete_product(c, "P0002")
+    assert save_product(c, {"name": "X"})["id"] == "P0003"
+    assert next_id(c, "V") == "V0001"
+    c.execute("UPDATE id_counters SET last=9999 WHERE prefix='V'")
+    assert next_id(c, "V") == "V10000"
+
+
+def test_product_holds_links_of_both_platforms(c):
+    p = save_product(c, {"name": "Lipcream OMG"})
+    add_link(c, p["id"], "https://s.shopee.co.id/abc", item_id="111", shop_id="9")
+    add_link(c, p["id"], "https://vt.tiktok.com/ZS123/", seller="OMG Official")
+    got = get_product(c, p["id"])
+    assert [lk["platform"] for lk in got["links"]] == ["shopee", "tiktok"]
+    assert (got["url"], got["item_id"], got["shop_id"]) == (
+        "https://s.shopee.co.id/abc", "111", "9")
+
+
+def test_a_shopee_item_lives_on_one_product(c):
+    p1, p2 = save_product(c, {"name": "A"}), save_product(c, {"name": "B"})
+    l1 = add_link(c, p1["id"], "https://shopee.co.id/product/9/111", item_id="111")
+    with pytest.raises(LinkExists) as e:
+        add_link(c, p2["id"], "https://s.shopee.co.id/zzz", item_id="111")
+    assert e.value.product_id == p1["id"]
+    again = add_link(c, p1["id"], "https://s.shopee.co.id/new", item_id="111")
+    assert again["id"] == l1["id"] and again["url"] == "https://s.shopee.co.id/new"
+
+
+def test_move_link_keeps_its_id(c):
+    p1, p2 = save_product(c, {"name": "A"}), save_product(c, {"name": "B"})
+    lk = add_link(c, p1["id"], "https://vt.tiktok.com/x/")
+    assert move_link(c, lk["id"], p2["id"])["product_id"] == p2["id"]
+    assert get_product(c, p1["id"])["links"] == [] and get_link(c, lk["id"])["id"] == lk["id"]
+    with pytest.raises(KeyError):
+        move_link(c, lk["id"], "P9999")
+
+
+def test_unknown_platform_is_refused(c):
+    p = save_product(c, {"name": "A"})
+    with pytest.raises(ValueError):
+        add_link(c, p["id"], "https://example.com/x")
+
+
+def test_save_writes_only_product_fields(c):
+    p = save_product(c, {"name": "A", "links": [{"x": 1}], "url": "u", "bogus": 1})
+    assert get_product(c, p["id"])["links"] == [] and get_product(c, p["id"])["url"] is None
+
+
+def test_import_legacy_once(tmp_path, c):  # Review Focus 4
+    d = tmp_path / "products"
+    d.mkdir()
+    write(d / "111.json", {"id": "111", "shop_id": "9", "name": "Rider Vest",
+                           "url": "https://s.shopee.co.id/x", "cover_title": "RIDER VEST",
+                           "cover_title_source": "user", "file_name": "ridervest"})
+    write(d / "last_match.json", [{"video": "v"}])
+    assert import_legacy(c, d) == 1
+    p = get_product(c, "P0001")
+    assert (p["name"], p["cover_title"], p["file_name"], p["item_id"]) == (
+        "Rider Vest", "RIDER VEST", "ridervest", "111")
+    assert (d / "legacy" / "111.json").exists() and (d / "last_match.json").exists()
+    assert import_legacy(c, d) == 0
+
+
+def test_a_second_writer_waits_instead_of_failing(tmp_path):  # Review Focus 1
+    db = tmp_path / "t.sqlite3"
+    a, b = connect(db), connect(db)
+    a.execute("BEGIN IMMEDIATE")
+    a.execute("INSERT INTO id_counters VALUES ('Z', 1)")
+    threading.Timer(0.3, a.commit).start()
+    assert save_product(b, {"name": "late"})["id"] == "P0001"
+    a.close()
+    b.close()

@@ -38,6 +38,7 @@ name = "autoeditaff"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "autoeditaff-store" },
     { name = "faster-whisper" },
     { name = "httpx" },
     { name = "numpy" },
@@ -59,6 +60,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "autoeditaff-store", editable = "../store" },
     { name = "faster-whisper", specifier = ">=1.1" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "numpy", specifier = ">=2.0" },
@@ -71,6 +73,19 @@ requires-dist = [
     { name = "torchvision", specifier = ">=0.22", index = "https://download.pytorch.org/whl/cu128" },
     { name = "transformers", specifier = ">=4.50" },
 ]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest", specifier = ">=8.3" },
+    { name = "ruff", specifier = ">=0.8" },
+]
+
+[[package]]
+name = "autoeditaff-store"
+version = "0.1.0"
+source = { editable = "../store" }
+
+[package.metadata]
 
 [package.metadata.requires-dev]
 dev = [

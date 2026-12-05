@@ -1,0 +1,238 @@
+"""Products (P0001…) with any number of Shopee and TikTok links (L0001…), and the id
+counters (P, L, V), in the dashboard's SQLite database. Stdlib only, so the engine and the
+backend share one definition of the tables."""
+
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import time
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+SCHEMA = (Path(__file__).with_name("schema.sql")).read_text(encoding="utf-8")
+PRODUCT_FIELDS = ("name", "title", "cover_title", "cover_title_source", "file_name",
+                  "ref_photo", "note", "incomplete", "detect_prompt", "filled_from")
+_SHORT_HOSTS = ("shp.ee", "shope.ee")
+_UNSET: Any = object()
+
+
+class LinkExists(Exception):  # noqa: N818 - reads as a sentence at the call site
+    """A Shopee item that is already a link of another product."""
+
+    def __init__(self, product_id: str, link_id: str) -> None:
+        super().__init__(f"this link is already on product {product_id}")
+        self.product_id = product_id
+        self.link_id = link_id
+
+
+def connect(db: Path) -> sqlite3.Connection:
+    c = sqlite3.connect(db, timeout=30, check_same_thread=False)
+    c.row_factory = sqlite3.Row
+    c.execute("PRAGMA journal_mode=WAL")
+    c.executescript(SCHEMA)
+    return c
+
+
+def next_id(c: sqlite3.Connection, prefix: str) -> str:
+    """The next id for `prefix` (P0001, V10000 …). Never reused; the caller commits."""
+    n = c.execute("INSERT INTO id_counters(prefix, last) VALUES (?, 1) ON CONFLICT(prefix) "
+                  "DO UPDATE SET last = last + 1 RETURNING last", (prefix,)).fetchone()[0]
+    return f"{prefix}{n:04d}"
+
+
+def platform_of(url: str) -> str | None:
+    try:
+        host = (urlparse((url or "").strip()).hostname or "").lower()
+    except ValueError:
+        return None
+    if "shopee." in host or host.endswith(_SHORT_HOSTS):
+        return "shopee"
+    if host == "tiktok.com" or host.endswith(".tiktok.com"):
+        return "tiktok"
+    return None
+
+
+# ---------- links ----------
+
+def _link(r: sqlite3.Row | None) -> dict[str, Any] | None:
+    if r is None:
+        return None
+    d = dict(r)
+    d["active"] = bool(d["active"])
+    return d
+
+
+def get_link(c: sqlite3.Connection, lid: str) -> dict[str, Any] | None:
+    return _link(c.execute("SELECT * FROM product_links WHERE id=?", (lid,)).fetchone())
+
+
+def link_for_item(c: sqlite3.Connection, item_id: str) -> dict[str, Any] | None:
+    return _link(c.execute("SELECT * FROM product_links WHERE item_id=?",
+                           (str(item_id),)).fetchone())
+
+
+def _links_of(c: sqlite3.Connection, pid: str) -> list[dict[str, Any]]:
+    rows = c.execute("SELECT * FROM product_links WHERE product_id=? ORDER BY rowid", (pid,))
+    return [_link(r) for r in rows]  # type: ignore[misc]
+
+
+def _add_link(c: sqlite3.Connection, pid: str, url: str, item_id: str | None,
+              shop_id: str | None, seller: str | None) -> dict[str, Any]:
+    platform = platform_of(url)
+    if platform is None:
+        raise ValueError(f"not a Shopee or TikTok link: {url[:80]}")
+    if not c.execute("SELECT 1 FROM products WHERE id=?", (pid,)).fetchone():
+        raise KeyError(pid)
+    url = url.strip()
+    item_id = str(item_id) if item_id else None
+    shop_id = str(shop_id) if shop_id else None
+    if item_id and (old := link_for_item(c, item_id)):
+        if old["product_id"] != pid:
+            raise LinkExists(old["product_id"], old["id"])
+        c.execute("UPDATE product_links SET url=?, shop_id=COALESCE(?, shop_id), "
+                  "seller=COALESCE(?, seller) WHERE id=?", (url, shop_id, seller, old["id"]))
+        return get_link(c, old["id"])  # type: ignore[return-value]
+    lid = next_id(c, "L")
+    c.execute("INSERT INTO product_links (id, product_id, platform, url, seller, item_id, "
+              "shop_id, active, created) VALUES (?,?,?,?,?,?,?,1,?)",
+              (lid, pid, platform, url, seller, item_id, shop_id, time.time()))
+    return get_link(c, lid)  # type: ignore[return-value]
+
+
+def add_link(c: sqlite3.Connection, pid: str, url: str, *, item_id: str | None = None,
+             shop_id: str | None = None, seller: str | None = None) -> dict[str, Any]:
+    """Add a link to a product. A Shopee item already on this product is refreshed (same
+    link id); on another product it raises LinkExists."""
+    try:
+        lk = _add_link(c, pid, url, item_id, shop_id, seller)
+    except Exception:
+        c.rollback()
+        raise
+    c.commit()
+    return lk
+
+
+def update_link(c: sqlite3.Connection, lid: str, *, seller: Any = _UNSET,
+                active: Any = _UNSET) -> dict[str, Any]:
+    if not get_link(c, lid):
+        raise KeyError(lid)
+    if seller is not _UNSET:
+        c.execute("UPDATE product_links SET seller=? WHERE id=?", (seller, lid))
+    if active is not _UNSET:
+        c.execute("UPDATE product_links SET active=? WHERE id=?", (int(bool(active)), lid))
+    c.commit()
+    return get_link(c, lid)  # type: ignore[return-value]
+
+
+def move_link(c: sqlite3.Connection, lid: str, pid: str) -> dict[str, Any]:
+    if not get_link(c, lid):
+        raise KeyError(lid)
+    if not c.execute("SELECT 1 FROM products WHERE id=?", (pid,)).fetchone():
+        raise KeyError(pid)
+    c.execute("UPDATE product_links SET product_id=? WHERE id=?", (pid, lid))
+    c.commit()
+    return get_link(c, lid)  # type: ignore[return-value]
+
+
+def delete_link(c: sqlite3.Connection, lid: str) -> None:
+    c.execute("DELETE FROM product_links WHERE id=?", (lid,))
+    c.commit()
+
+
+# ---------- products ----------
+
+def _product(c: sqlite3.Connection, r: sqlite3.Row | None) -> dict[str, Any] | None:
+    if r is None:
+        return None
+    d = dict(r)
+    d["incomplete"] = bool(d["incomplete"])
+    d["links"] = _links_of(c, d["id"])
+    first = next((lk for lk in d["links"] if lk["platform"] == "shopee" and lk["active"]),
+                 None)
+    d["url"] = first["url"] if first else None
+    d["item_id"] = first["item_id"] if first else None
+    d["shop_id"] = first["shop_id"] if first else None
+    return d
+
+
+def get_product(c: sqlite3.Connection, pid: str) -> dict[str, Any] | None:
+    return _product(c, c.execute("SELECT * FROM products WHERE id=?", (pid,)).fetchone())
+
+
+def list_products(c: sqlite3.Connection) -> list[dict[str, Any]]:
+    rows = c.execute("SELECT * FROM products ORDER BY updated DESC, rowid DESC").fetchall()
+    return [_product(c, r) for r in rows]  # type: ignore[misc]
+
+
+def find_by_name(c: sqlite3.Connection, name: str) -> dict[str, Any] | None:
+    return _product(c, c.execute("SELECT * FROM products WHERE name=? ORDER BY rowid LIMIT 1",
+                                 (name,)).fetchone())
+
+
+def _save(c: sqlite3.Connection, entry: dict[str, Any], created: float | None = None) -> str:
+    now = time.time()
+    vals = {k: entry.get(k) for k in PRODUCT_FIELDS}
+    vals["incomplete"] = int(bool(vals["incomplete"]))
+    pid = entry.get("id")
+    if pid and c.execute("SELECT 1 FROM products WHERE id=?", (pid,)).fetchone():
+        sets = ",".join(f"{k}=?" for k in vals)
+        c.execute(f"UPDATE products SET {sets}, updated=? WHERE id=?",
+                  [*vals.values(), now, pid])
+        return pid
+    pid = pid or next_id(c, "P")
+    cols = ",".join(vals)
+    c.execute(f"INSERT INTO products (id, {cols}, created, updated) "
+              f"VALUES (?, {','.join('?' * len(vals))}, ?, ?)",
+              [pid, *vals.values(), created or now, now])
+    return pid
+
+
+def save_product(c: sqlite3.Connection, entry: dict[str, Any]) -> dict[str, Any]:
+    """Insert (new P id) when `entry` has no id, else update. Only PRODUCT_FIELDS are
+    written; links and the derived url/item_id/shop_id are ignored."""
+    pid = _save(c, entry)
+    c.commit()
+    return get_product(c, pid)  # type: ignore[return-value]
+
+
+def delete_product(c: sqlite3.Connection, pid: str) -> None:
+    c.execute("DELETE FROM product_links WHERE product_id=?", (pid,))
+    c.execute("DELETE FROM products WHERE id=?", (pid,))
+    c.commit()
+
+
+# ---------- the old catalog files ----------
+
+def import_legacy(c: sqlite3.Connection, products_dir: Path) -> int:
+    """Once, while the products table is empty: each old `products/<item id>.json` becomes a
+    product with one Shopee link, oldest file first, in one transaction; the files then move
+    to `products/legacy/` (kept)."""
+    if c.execute("SELECT 1 FROM products LIMIT 1").fetchone() or not products_dir.is_dir():
+        return 0
+    files = []
+    for f in sorted(products_dir.glob("*.json"), key=lambda p: p.stat().st_mtime):
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if isinstance(d, dict) and d.get("id"):
+            files.append((f, d))
+    if not files:
+        return 0
+    try:
+        for f, d in files:
+            pid = _save(c, {k: d.get(k) for k in PRODUCT_FIELDS}, created=f.stat().st_mtime)
+            if d.get("url") and platform_of(d["url"]):
+                _add_link(c, pid, d["url"], str(d["id"]), d.get("shop_id"), None)
+        c.commit()
+    except Exception:
+        c.rollback()
+        raise
+    legacy = products_dir / "legacy"
+    legacy.mkdir(exist_ok=True)
+    for f, _ in files:
+        os.replace(f, legacy / f.name)
+    return len(files)

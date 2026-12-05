@@ -38,6 +38,7 @@ name = "autoeditaff-backend"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "autoeditaff-store" },
     { name = "fastapi" },
     { name = "httpx" },
     { name = "psutil" },
@@ -55,6 +56,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "autoeditaff-store", editable = "../store" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "psutil", specifier = ">=7.2.2" },
@@ -63,6 +65,19 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
 ]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest", specifier = ">=8.3" },
+    { name = "ruff", specifier = ">=0.8" },
+]
+
+[[package]]
+name = "autoeditaff-store"
+version = "0.1.0"
+source = { editable = "../store" }
+
+[package.metadata]
 
 [package.metadata.requires-dev]
 dev = [

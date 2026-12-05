@@ -16,6 +16,7 @@ dependencies = [
     "pillow>=11.0",
     "pyyaml>=6.0",
     "httpx>=0.27",
+    "autoeditaff-store",
     "python-dotenv>=1.0",
     "playwright>=1.65.3",
 ]
@@ -34,6 +35,7 @@ build-backend = "hatchling.build"
 packages = ["autoeditaff"]
 
 [tool.uv.sources]
+autoeditaff-store = { path = "../store", editable = true }
 torch = [{ index = "pytorch-cu128" }]
 torchvision = [{ index = "pytorch-cu128" }]
 
