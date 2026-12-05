@@ -6,6 +6,7 @@ import { Link, useNavigate, useSearchParams, type LinkProps } from 'react-router
 import { toast } from 'sonner'
 import { ScrollRow } from '@/components/ScrollRow'
 import { Empty, jobThumbUrl, Page, PageHeader, StatusBadge, Thumb } from '@/components/common'
+import { AccountSelect } from '@/components/AccountSelect'
 import { ProductSearch } from '@/components/ProductSearch'
 import { Button } from '@/components/ui/button'
 import { api, fmtSec, jobTitle, timeAgo, type Job, type Template } from '@/lib/api'
@@ -40,7 +41,8 @@ export default function Jobs() {
   const [sp, setSp] = useSearchParams()
   const product = sp.get('product')
   const { data: jobs = [], isLoading } = useJobs(product)
-  const readOnly = useMe().data?.role === 'admin'
+  const role = useMe().data?.role
+  const readOnly = role === 'admin'
   const setProduct = (id: string | null) =>
     setSp((cur) => {
       const n = new URLSearchParams(cur)
@@ -94,6 +96,7 @@ export default function Jobs() {
               : `${jobs.length} edits`
         }
       >
+        {role === 'owner' && <SetAccount jobs={shown} />}
         {!readOnly && (
           <Button size="sm" className="md:hidden" onClick={() => nav('/new')}>
             <Plus /> New
@@ -206,11 +209,69 @@ function JobCard({ job, readOnly }: { job: Job; readOnly?: boolean }) {
       <div className="p-2.5">
         <p className="truncate text-sm font-semibold leading-tight">{jobTitle(job)}{job.video_id && <span className="ml-1.5 font-mono text-[10px] font-normal text-muted-foreground">{job.video_id}</span>}</p>
         <p className="mt-1 flex justify-between gap-2 text-xs text-muted-foreground">
-          <span className="truncate">{productLabel(job)}</span>
+          <span className="truncate">{productLabel(job)}{job.account_name && ` · ${job.account_name}`}</span>
           <span className="shrink-0">{timeAgo(job.created)}</span>
         </p>
       </div>
     </JobLink>
+  )
+}
+
+/** Owner: put every edit shown (after the filters) under one account. A video with upload reports is refused. */
+function SetAccount({ jobs }: { jobs: Job[] }) {
+  const qc = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const [account, setAccount] = useState('')
+  const [busy, setBusy] = useState(false)
+  const todo = jobs.filter((j) => j.account_id !== account)
+  const run = async () => {
+    if (!account || !todo.length) return
+    setBusy(true)
+    let ok = 0
+    let refused = 0
+    const other: string[] = []
+    const queue = [...todo]
+    const worker = async () => {
+      for (let j = queue.shift(); j; j = queue.shift()) {
+        try {
+          await api.put(`/api/jobs/${j.id}/account`, { account_id: account })
+          ok++
+        } catch (e) {
+          const m = (e as Error).message
+          if (m.includes('Remove its upload reports first')) refused++
+          else other.push(m)
+        }
+      }
+    }
+    await Promise.all([worker(), worker(), worker()])
+    setBusy(false)
+    setOpen(false)
+    await qc.invalidateQueries({ queryKey: ['jobs'] })
+    const parts = [`${ok} updated`]
+    if (refused) parts.push(`${refused} refused: Remove its upload reports first`)
+    if (other.length) parts.push(`${other.length} failed: ${other[0]}`)
+    if (refused || other.length) toast.warning(parts.join(', '))
+    else toast.success(parts.join(', '))
+  }
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger asChild>
+        <Button size="sm" variant="outline" disabled={!jobs.length}>
+          Set account
+        </Button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content align="end" sideOffset={6} className="z-50 grid w-72 gap-2 rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg">
+          <p className="text-xs text-muted-foreground">
+            Sets the account of the {jobs.length} edit{jobs.length === 1 ? '' : 's'} shown. Change the filters to pick which.
+          </p>
+          <AccountSelect value={account} onChange={setAccount} disabled={busy} />
+          <Button size="sm" disabled={!account || busy || !todo.length} onClick={() => void run()}>
+            {busy && <Loader2 className="animate-spin" />} Set account{todo.length ? ` (${todo.length})` : ''}
+          </Button>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   )
 }
 
@@ -239,7 +300,7 @@ function JobRow({ job, readOnly }: { job: Job; readOnly?: boolean }) {
         <Thumb src={jobThumbUrl(job)} className="aspect-[9/16] w-12 rounded-md" />
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold">{jobTitle(job)}{job.video_id && <span className="ml-1.5 font-mono text-[10px] font-normal text-muted-foreground">{job.video_id}</span>}</p>
-          <p className="truncate text-xs text-muted-foreground">{productLabel(job)}</p>
+          <p className="truncate text-xs text-muted-foreground">{productLabel(job)}{job.account_name && ` · ${job.account_name}`}</p>
           {extras.length > 0 && <p className="truncate text-[11px] text-muted-foreground/80">{extras.join(' · ')}</p>}
           {/* compact details for narrow screens */}
           <p className="mt-0.5 truncate text-xs text-muted-foreground @5xl/main:hidden">

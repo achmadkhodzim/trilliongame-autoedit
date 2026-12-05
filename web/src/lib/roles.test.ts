@@ -33,3 +33,8 @@ test('canEditProducts: owner and admin only', () => {
   assert.equal(canEditProducts('talent'), false)
   assert.equal(canEditProducts(undefined), false)
 })
+
+test('/accounts is owner only', () => {
+  assert.equal(canOpen('owner', '/accounts'), true)
+  for (const r of ['admin', 'uploader', 'talent'] as Role[]) assert.equal(canOpen(r, '/accounts'), false)
+})

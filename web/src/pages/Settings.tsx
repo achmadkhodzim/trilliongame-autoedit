@@ -17,11 +17,13 @@ export default function Settings() {
   const qc = useQueryClient()
   const { data: s } = useQuery({ queryKey: ['settings'], queryFn: () => api.get<S>('/api/settings') })
   const [m, setM] = useState({ llm: '', whisper: '', detector: '', similarity: '' })
+  const [lim, setLim] = useState({ shopee: '', tiktok: '' })
   const [tg, setTg] = useState({ enabled: false, token: '', chat_id: '' })
 
   useEffect(() => {
     if (!s) return
     setM(s.models)
+    setLim({ shopee: s.link_limits?.shopee == null ? '' : String(s.link_limits.shopee), tiktok: s.link_limits?.tiktok == null ? '' : String(s.link_limits.tiktok) })
     setTg({ enabled: s.telegram.enabled, token: '', chat_id: s.telegram.chat_id })
   }, [s])
 
@@ -43,6 +45,25 @@ export default function Settings() {
     },
     onError: (e) => toast.error((e as Error).message),
   })
+
+  const saveLimits = useMutation({
+    mutationFn: (link_limits: S['link_limits']) => api.put<S>('/api/settings', { link_limits }),
+    onSuccess: (d) => {
+      qc.setQueryData(['settings'], d)
+      toast.success('Seller link limits saved')
+    },
+    onError: (e) => toast.error((e as Error).message),
+  })
+  const submitLimits = () => {
+    const out: Record<string, number | null> = {}
+    for (const [k, label] of [['shopee', 'Shopee'], ['tiktok', 'TikTok']] as const) {
+      const t = lim[k].trim()
+      if (t === '') out[k] = null // empty = no limit
+      else if (!/^d+$/.test(t) || Number(t) < 1) return toast.error(`${label}: enter a whole number of 1 or more, or leave it empty for no limit`)
+      else out[k] = Number(t)
+    }
+    saveLimits.mutate(out as S['link_limits'])
+  }
 
   if (!s) return <PageHeader title="Settings" sub="Loading…" />
   const port = location.port || '80'
@@ -127,6 +148,24 @@ export default function Settings() {
             <Field label="Photo matcher">
               <Input value={m.similarity} onChange={(e) => setM({ ...m, similarity: e.target.value })} />
             </Field>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Seller links per video</CardTitle>
+            <CardDescription>The most seller links one video can carry in its upload report. Leave a field empty for no limit.</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3">
+            <Field label="Shopee">
+              <Input inputMode="numeric" placeholder="No limit" value={lim.shopee} onChange={(e) => setLim({ ...lim, shopee: e.target.value })} />
+            </Field>
+            <Field label="TikTok">
+              <Input inputMode="numeric" placeholder="No limit" value={lim.tiktok} onChange={(e) => setLim({ ...lim, tiktok: e.target.value })} />
+            </Field>
+            <Button size="sm" className="justify-self-start" disabled={saveLimits.isPending} onClick={submitLimits}>
+              {saveLimits.isPending && <Loader2 className="animate-spin" />} Save limits
+            </Button>
           </CardContent>
         </Card>
 

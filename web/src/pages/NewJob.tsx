@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Page, PageHeader, Thumb } from '@/components/common'
+import { AccountSelect } from '@/components/AccountSelect'
 import { ProductSearch, type ProductHit } from '@/components/ProductSearch'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -12,6 +13,7 @@ import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api, timeAgo, upload, type InputVideo, type Job, type Template } from '@/lib/api'
 import { useMe } from '@/lib/me'
+import { groupTakes } from '@/lib/takes'
 import { cn } from '@/lib/utils'
 
 export default function NewJob() {
@@ -31,13 +33,14 @@ export default function NewJob() {
   const [template, setTemplate] = useState('default')
   const [up, setUp] = useState<number | null>(null)
   const [showUsed, setShowUsed] = useState(false)
+  const [account, setAccount] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
 
   const onFiles = async (files: FileList | null) => {
-    if (!files?.length) return
+    if (!files?.length || !account) return
     setUp(0)
     try {
-      const names = await upload('/api/inputs', Array.from(files), 'files', setUp)
+      const names = await upload('/api/inputs', Array.from(files), 'files', setUp, { account_id: account })
       await qc.invalidateQueries({ queryKey: ['inputs'] })
       setVideos((v) => [...new Set([...v, ...names])])
       toast.success(`Uploaded ${names.length} video${names.length > 1 ? 's' : ''}`)
@@ -92,8 +95,14 @@ export default function NewJob() {
               hidden
               onChange={(e) => onFiles(e.target.files)}
             />}
+            {canUpload && (
+              <div className="grid gap-1">
+                <span className="text-xs text-muted-foreground">Upload to account</span>
+                <AccountSelect value={account} onChange={setAccount} disabled={up !== null} />
+              </div>
+            )}
             {canUpload && <button
-              disabled={up !== null}
+              disabled={up !== null || !account}
               onClick={() => fileRef.current?.click()}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
@@ -106,7 +115,7 @@ export default function NewJob() {
                 <>
                   <Upload className="size-6" />
                   <span>
-                    <b className="text-foreground">Upload videos</b> from this device (or drop here)
+                    <b className="text-foreground">Upload videos</b> from this device (or drop here){!account && <span className="block text-xs">Pick an account first</span>}
                   </span>
                 </>
               ) : (
@@ -127,7 +136,12 @@ export default function NewJob() {
             </div>
             <div className="grid max-h-80 gap-1.5 overflow-y-auto">
               {list.length === 0 && <p className="py-4 text-center text-sm text-muted-foreground">No new videos</p>}
-              {list.map((v) => {
+              {groupTakes(list).map((g) => (
+                <div key={g.account_id ?? 'none'} className="grid gap-1.5">
+                  <p className="sticky top-0 bg-card py-1 text-xs font-medium text-muted-foreground">
+                    {g.account_name} ({g.takes.length})
+                  </p>
+                  {g.takes.map((v) => {
                 const on = videos.includes(v.name)
                 return (
                   <button
@@ -149,6 +163,8 @@ export default function NewJob() {
                   </button>
                 )
               })}
+                </div>
+              ))}
             </div>
           </CardContent>
         </Card>

@@ -27,6 +27,9 @@ export interface Job {
   file_name?: string | null // an old download name kept for edits downloaded before video ids
   video_id?: string | null // V0042: the video's own id, never reused
   download_name?: string // job detail only: the Download's file name, e.g. ridervest_V0042.mp4
+  account_id?: string | null
+  account_name?: string | null
+  upload_state?: 'ready' | 'shopee' | 'tiktok' | 'both'
   has_output: boolean
   n_thumbs: number
   cover?: { title: string; tagline: string | null; source: 'transcript' | 'generated' | 'none'; needs_review: boolean; edited: boolean } | null
@@ -72,7 +75,18 @@ export interface CutReview {
 export interface StepTime { step: string; status: 'done' | 'skipped' | 'running' | 'failed' | 'stopped'; sec: number | null; notes?: string[] }
 export interface Timeline { steps: StepTime[]; log: string; truncated: boolean }
 
-export interface InputVideo { name: string; size_mb: number; modified: number; jobs: number }
+export interface InputVideo { name: string; account_id: string | null; account_name: string | null; size_mb: number; modified: number; jobs: number }
+
+export interface Account {
+  id: string // A0001
+  name: string
+  folder: string // never changes after creation
+  studio: string
+  shopee_username: string
+  tiktok_username: string
+  active: boolean
+  created: number
+}
 
 export interface Product {
   id: string
@@ -130,6 +144,7 @@ export interface Settings {
   gpu: string | null
   lan_ips: string[]
   telegram: { enabled: boolean; chat_id: string; has_token: boolean }
+  link_limits: { shopee: number | null; tiktok: number | null }
 }
 
 export type Role = 'owner' | 'admin' | 'uploader' | 'talent'
@@ -179,9 +194,10 @@ export const api = {
 }
 
 /** Multipart upload with progress (fetch has no upload progress). */
-export function upload(url: string, files: File[], field: string, onProgress?: (p: number) => void): Promise<string[]> {
+export function upload(url: string, files: File[], field: string, onProgress?: (p: number) => void, extra?: Record<string, string>): Promise<string[]> {
   return new Promise((resolve, reject) => {
     const fd = new FormData()
+    for (const [k, v] of Object.entries(extra ?? {})) fd.append(k, v)
     files.forEach((f) => fd.append(field, f))
     const x = new XMLHttpRequest()
     x.open('POST', url)

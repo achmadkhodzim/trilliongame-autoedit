@@ -1,4 +1,4 @@
-import { Clapperboard, FolderOpen, Film, LayoutDashboard, LogOut, Package, Palette, PanelLeftClose, PanelLeftOpen, Plus, Settings as SettingsIcon, User, Users } from 'lucide-react'
+import { Clapperboard, FolderOpen, IdCard, Film, LayoutDashboard, LogOut, Package, Palette, PanelLeftClose, PanelLeftOpen, Plus, Settings as SettingsIcon, User, Users } from 'lucide-react'
 import { useState } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { Logo } from '@/components/common'
@@ -10,6 +10,7 @@ import { canOpen, homeFor } from '@/lib/roles'
 import { useTaskAlerts } from '@/lib/taskAlerts'
 import { cn } from '@/lib/utils'
 import Account from '@/pages/Account'
+import Accounts from '@/pages/Accounts'
 import Dashboard from '@/pages/Dashboard'
 import Files from '@/pages/Files'
 import JobDetail from '@/pages/JobDetail'
@@ -31,6 +32,7 @@ const NAV = [
   { to: '/templates', label: 'Templates', icon: Palette },
   { to: '/settings', label: 'Settings', icon: SettingsIcon },
   { to: '/members', label: 'Members', icon: Users },
+  { to: '/accounts', label: 'Accounts', icon: IdCard },
   { to: '/takes', label: 'My takes', icon: Film, only: 'talent' },
 ]
 
@@ -63,7 +65,7 @@ function Shell({ me }: { me: Me }) {
   useTaskAlerts((link) => nav(link), feed)
   const fresh = useNewTakeAlerts(path === '/new' || path === '/files', () => nav('/'), feed)
   const items = NAV.filter((n) => (n.only ? n.only === role : canOpen(role, n.to)))
-  const tabs = items.filter((n) => n.to !== '/members') // Members stays a desktop page
+  const tabs = items.filter((n) => n.to !== '/members' && n.to !== '/accounts') // Members and Accounts stay desktop pages
   const canNew = role === 'owner' || role === 'uploader'
   const badge = (to: string) => (to === '/' && fresh > 0 && path !== '/' ? fresh : 0)
   const [collapsed, setCollapsedState] = useState(() => localStorage.getItem('sidebar.collapsed') === '1')
@@ -150,6 +152,7 @@ function Shell({ me }: { me: Me }) {
           <Route path="/templates" element={<Templates />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/members" element={<Members />} />
+          <Route path="/accounts" element={<Accounts />} />
           <Route path="/takes" element={<MyTakes />} />
           <Route path="/account" element={<Account />} />
         </Routes>
