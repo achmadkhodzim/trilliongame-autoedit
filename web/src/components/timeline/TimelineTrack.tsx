@@ -4,6 +4,7 @@ import { Slider } from '@/components/ui/slider'
 import { dragEdge, pauseEdges, snap, toFrame, toOut, type Range, type TimelineData, type TLWord } from '@/lib/timeline'
 import { cn } from '@/lib/utils'
 import { fmtT, inKeep } from './fmt'
+import { IconButton } from './IconButton'
 
 const MAX_PPS = 400 // px per source second at full zoom (a frame is ~13 px at 30 fps)
 const START_PPS = 100
@@ -29,6 +30,7 @@ interface Props {
   outOffset: number // the hook plays first: finished-video time starts after it
   hookSrc: Range | null
   onSeek: (t: number) => void
+  onPause: () => void // an edge drag pauses playback: the preview shows the edge frame
   onSelect: (sel: Sel) => void
   onEdit: (keep: Range[]) => void
   onEditWord: () => void // double-click: fix the selected word's caption
@@ -41,7 +43,7 @@ interface Props {
 /** Lanes on the source take's time axis: finished-video time labels, clips (kept solid, cut
  * faded, kept edges draggable, drag to mark a range), loudness, words (click / shift-click /
  * drag to select) and the playhead. Horizontally zoomable and scrollable. */
-export function TimelineTrack({ data, keep, words, time, playing, sel, editable, outOffset, hookSrc, onSeek, onSelect, onEdit, onEditWord, range, onRange, toolbar, end }: Props) {
+export function TimelineTrack({ data, keep, words, time, playing, sel, editable, outOffset, hookSrc, onSeek, onPause, onSelect, onEdit, onEditWord, range, onRange, toolbar, end }: Props) {
   const { duration, fps } = data
   const scroller = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
@@ -165,6 +167,7 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
     } catch {
       /* not an active pointer (synthetic event): the window listeners still follow it */
     }
+    if (playing) onPause()
     setHeldT(time)
     drag.current = {
       piece,
@@ -360,13 +363,13 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {toolbar && <div className="flex flex-wrap items-center gap-1">{toolbar}</div>}
         <div className="ml-auto flex items-center gap-2 text-muted-foreground">
-          <button type="button" aria-label="Zoom out" onClick={() => setZoomKeepCentre(Math.max(0, z - 10))} className="rounded p-1 hover:bg-accent">
-            <ZoomOut className="size-4" />
-          </button>
+          <IconButton label="Zoom out" tip="Zoom out" offTip="Zoomed out all the way" disabled={z <= 0} onClick={() => setZoomKeepCentre(Math.max(0, z - 10))}>
+            <ZoomOut />
+          </IconButton>
           <Slider value={[z]} min={0} max={100} step={1} onValueChange={(v) => setZoomKeepCentre(v[0])} className="w-28 sm:w-40" aria-label="Zoom" />
-          <button type="button" aria-label="Zoom in" onClick={() => setZoomKeepCentre(Math.min(100, z + 10))} className="rounded p-1 hover:bg-accent">
-            <ZoomIn className="size-4" />
-          </button>
+          <IconButton label="Zoom in" tip="Zoom in" offTip="Zoomed in all the way" disabled={z >= 100} onClick={() => setZoomKeepCentre(Math.min(100, z + 10))}>
+            <ZoomIn />
+          </IconButton>
         </div>
         <span className="flex items-center gap-3 text-xs text-muted-foreground">
           <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-4 rounded-sm bg-clip" /> Kept</span>

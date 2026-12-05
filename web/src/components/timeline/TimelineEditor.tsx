@@ -38,6 +38,18 @@ const HOW_TO = [
   'Drag the white ends of a clip to lengthen or shorten it (Alt: no snapping).',
   'Click the time row to move the playhead.',
 ]
+const sm = 'size-3.5'
+// the toolbar's icons with what they do: on a phone there is no hover, so no tooltips
+const ICON_KEY: { icon: ReactNode; what: string }[] = [
+  { icon: <Play className={sm} />, what: 'play / pause' },
+  { icon: <><ArrowLeft className={sm} /><Scissors className={sm} /> <Scissors className={sm} /><ArrowRight className={sm} /></>, what: 'cut left / right of the playhead' },
+  { icon: <><ArrowLeft className={sm} /><Plus className={sm} /> <Plus className={sm} /><ArrowRight className={sm} /></>, what: 'add left / right of the playhead' },
+  { icon: <Scissors className={sm} />, what: 'cut the selection' },
+  { icon: <CirclePlus className={sm} />, what: 'put back the selection' },
+  { icon: <PenLine className={sm} />, what: 'fix the caption' },
+  { icon: <X className={sm} />, what: 'clear the selection' },
+  { icon: <><Undo2 className={sm} /> <Redo2 className={sm} /></>, what: 'undo / redo' },
+]
 const KEYS: [string, string][] = [
   ['Space', 'play / pause'],
   ['Delete', 'cut the selection'],
@@ -281,6 +293,8 @@ export function TimelineEditor({
 
   // start on the edit's first frame, not on the leading cut part
   const placed = useRef(false)
+  // true while the help is open, and through the Esc that closes it (that Esc keeps the selection)
+  const helpOpen = useRef(false)
   const noVideo = pState === 'no_source'
   useEffect(() => {
     if (placed.current || !(player.ready || noVideo) || !keep.length) return
@@ -324,6 +338,7 @@ export function TimelineEditor({
         e.preventDefault()
         startEdit()
       } else if (e.key === 'Escape') {
+        if (helpOpen.current) return // it closes the help: keep the selection
         setSel(null)
         setRange(null)
       }
@@ -494,7 +509,7 @@ export function TimelineEditor({
         }}
         className="h-7 w-40 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
       />
-      <IconButton type="submit" label="Fix" tip="Fix (Enter)">
+      <IconButton type="submit" label="Fix" tip="Fix (Enter). Only the captions change, not the sound.">
         <Check />
       </IconButton>
       <IconButton label="Cancel" tip="Cancel (Esc)" onClick={() => setDraftText(null)}>
@@ -504,12 +519,13 @@ export function TimelineEditor({
   ) : range && rp ? (
     <>
       <span className="px-1 text-xs text-muted-foreground tabular-nums">
-        take {fmtT(range[0], 1)}–{fmtT(range[1], 1)} ({(range[1] - range[0]).toFixed(1)} s)
+        take {fmtT(range[0], 1)}–{fmtT(range[1], 1)} ({(range[1] - range[0]).toFixed(1)} s
+        {rp.kept > 0 && rp.cut > 0 ? `: ${rp.kept.toFixed(1)} kept, ${rp.cut.toFixed(1)} cut` : rp.kept > 0 ? ', all kept' : ', all cut'})
       </span>
-      <IconButton label="Cut the marked part" tip="Cut the marked part (Delete)" disabled={!(rp.kept > 0)} onClick={cutMarked}>
+      <IconButton label="Cut the marked part" tip="Cut the marked part (Delete)" offTip="Nothing kept in the marked part" disabled={!(rp.kept > 0)} onClick={cutMarked}>
         <Scissors />
       </IconButton>
-      <IconButton label="Put back the marked part" tip="Put back the marked part" disabled={!(rp.cut > 0)} onClick={putBackMarked}>
+      <IconButton label="Put back the marked part" tip="Put back the marked part" offTip="Nothing cut in the marked part" disabled={!(rp.cut > 0)} onClick={putBackMarked}>
         <CirclePlus />
       </IconButton>
       <IconButton label="Clear" tip="Clear (Esc)" onClick={() => setRange(null)}>
@@ -521,10 +537,10 @@ export function TimelineEditor({
       <span className="max-w-48 truncate px-1 text-xs" title={selWords.map((w) => w.w).join(' ')}>
         “{selWords.map((w) => w.w).join(' ')}”
       </span>
-      <IconButton label="Cut" tip="Cut (Delete)" disabled={!canCut} onClick={cut}>
+      <IconButton label="Cut" tip="Cut (Delete)" offTip="Already cut" disabled={!canCut} onClick={cut}>
         <Scissors />
       </IconButton>
-      <IconButton label="Put back" tip="Put back" disabled={!canPutBack} onClick={putBack}>
+      <IconButton label="Put back" tip="Put back" offTip="Nothing cut here to put back" disabled={!canPutBack} onClick={putBack}>
         <CirclePlus />
       </IconButton>
       {one != null && (
@@ -554,7 +570,7 @@ export function TimelineEditor({
   ) : null
   const toolbar = (
     <>
-      <IconButton label={player.playing ? 'Pause' : 'Play'} tip={player.playing ? 'Pause (Space)' : 'Play (Space)'} disabled={!player.ready} onClick={player.toggle}>
+      <IconButton label={player.playing ? 'Pause' : 'Play'} tip={player.playing ? 'Pause (Space)' : 'Play (Space)'} offTip="The preview is not ready yet" disabled={!player.ready} onClick={player.toggle}>
         {player.playing ? <Pause /> : <Play />}
       </IconButton>
       <span className="px-1 text-sm font-medium whitespace-nowrap tabular-nums">
@@ -582,10 +598,10 @@ export function TimelineEditor({
             </>
           )}
           {divider}
-          <IconButton label="Undo" tip="Undo (Ctrl+Z)" disabled={!can.undo} onClick={undo}>
+          <IconButton label="Undo" tip="Undo (Ctrl+Z)" offTip="Nothing to undo" disabled={!can.undo} onClick={undo}>
             <Undo2 />
           </IconButton>
-          <IconButton label="Redo" tip="Redo (Ctrl+Shift+Z)" disabled={!can.redo} onClick={redo}>
+          <IconButton label="Redo" tip="Redo (Ctrl+Shift+Z)" offTip="Nothing to redo" disabled={!can.redo} onClick={redo}>
             <Redo2 />
           </IconButton>
         </>
@@ -594,7 +610,12 @@ export function TimelineEditor({
   )
 
   const help = (
-    <Popover>
+    <Popover
+      onOpenChange={(open) => {
+        if (open) helpOpen.current = true
+        else setTimeout(() => (helpOpen.current = false), 0) // after this key event is handled
+      }}
+    >
       <Tooltip>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
@@ -611,6 +632,14 @@ export function TimelineEditor({
             <li key={l}>{l}</li>
           ))}
         </ul>
+        <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1">
+          {ICON_KEY.map(({ icon, what }) => (
+            <Fragment key={what}>
+              <dt className="flex items-center gap-0.5 whitespace-nowrap">{icon}</dt>
+              <dd className="text-muted-foreground">{what}</dd>
+            </Fragment>
+          ))}
+        </dl>
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
           {KEYS.map(([k, what]) => (
             <Fragment key={k}>
@@ -752,6 +781,7 @@ export function TimelineEditor({
           outOffset={outOffset}
           hookSrc={data.hook && !hookOff ? data.hook.src : null}
           onSeek={player.seek}
+          onPause={player.pause}
           onSelect={setSel}
           range={range}
           onRange={setRange}
