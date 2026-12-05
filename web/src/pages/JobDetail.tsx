@@ -664,12 +664,12 @@ function DownloadButton({ job }: { job: Job }) {
   })
   return (
     <div className="grid gap-1">
-      <Button disabled={dl.isPending || !job.n_thumbs} onClick={() => dl.mutate()}>
+      <Button disabled={dl.isPending || !job.n_thumbs || job.status !== 'done'} onClick={() => dl.mutate()}>
         {dl.isPending ? <Loader2 className="animate-spin" /> : <Download />}
         {dl.isPending ? 'Preparing…' : 'Download'}
       </Button>
       <p className="truncate text-center text-xs text-muted-foreground">
-        {job.n_thumbs ? `With the chosen cover as the first frame${job.file_name ? `, as ${job.file_name}.mp4` : ''}` : 'No cover yet'}
+        {job.status !== 'done' ? 'Wait for the edit to finish' : job.n_thumbs ? `With the chosen cover as the first frame${job.file_name ? `, as ${job.file_name}.mp4` : ''}` : 'No cover yet'}
       </p>
     </div>
   )

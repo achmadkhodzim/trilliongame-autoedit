@@ -705,6 +705,8 @@ def prepare_download(jid: str) -> dict[str, str]:
     """Make (or reuse) the one-file download: the chosen cover as the first frames, then
     the edit, named "<file name>_<n>.mp4"."""
     j = _job_or_404(jid)
+    if j["status"] != "done":  # a re-run may change the product, cut or cover
+        raise HTTPException(409, "wait for the edit to finish")
     if not j.get("output") or not Path(j["output"]).exists():
         raise HTTPException(409, "no video yet")
     th = j.get("thumbnails") or []

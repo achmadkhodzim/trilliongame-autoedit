@@ -302,3 +302,21 @@ def test_relinking_keeps_what_the_product_page_gave(monkeypatch, tmp_path):
     e = catalog.add_from_link("https://s.shopee.co.id/8VB0yFSaMC", {})
     assert e["title"] == "L'Oreal Paris Infallible Lip Cream" and e["shop_id"] == "62579622"
     assert e["incomplete"] is False and not e["note"] and e["name"] == "L'Oreal Lip"
+
+
+def test_refetching_a_product_keeps_the_typed_file_name(monkeypatch, tmp_path):
+    import json
+
+    from autoeditaff import catalog, shopee
+    monkeypatch.setenv("MEDIA_ROOT", str(tmp_path))
+    monkeypatch.setattr(shopee, "fetch_product", lambda *a, **k: {
+        "item_id": "111", "name": "Sunsilk Shampoo Pouch", "title": "t", "url": "u",
+        "ref_photo": None, "note": None})
+    p = catalog.catalog_dir() / "111.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({"id": "111", "name": "Sunsilk Shampoo Pouch",
+                             "cover_title": "Sunsilk Pouch", "cover_title_source": "user",
+                             "file_name": "shampoosunsilkpouch"}), encoding="utf-8")
+    e = catalog.add_from_link("https://shopee.co.id/product/1/111", {})
+    assert e["file_name"] == "shampoosunsilkpouch"
+    assert e["cover_title_source"] == "user"

@@ -102,3 +102,11 @@ def test_refused_without_video_or_cover(env):
 def test_unnamed_edit_downloads_under_its_job_id(env):
     env["job"]["file_name"] = None
     assert _post(env).json()["name"] == "j1.mp4"
+
+
+def test_refused_while_the_edit_is_rerunning(env):
+    for st in ("queued", "running"):
+        env["job"]["status"] = st
+        r = _post(env)
+        assert r.status_code == 409 and "finish" in r.json()["detail"]
+    assert env["calls"] == []

@@ -45,8 +45,9 @@ def add_from_link(url: str, llm_cfg: dict[str, Any], name: str | None = None,
             prev = json.loads(path.read_text(encoding="utf-8"))
         except json.JSONDecodeError:
             prev = {}
-        if prev.get("cover_title"):
-            entry["cover_title"] = prev["cover_title"]
+        for k in ("cover_title", "cover_title_source", "file_name"):  # typed on the dashboard
+            if prev.get(k):
+                entry[k] = prev[k]
         if prev.get("name") and not name:
             entry["name"] = prev["name"]
         if prev.get("ref_photo") and not ref and Path(prev["ref_photo"]).exists():
