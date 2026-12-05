@@ -202,3 +202,52 @@ def test_talent_cannot_report(login, ready_job, L, owner):
     owner.post("/api/users", json={"username": "tal", "password": "rahasia123", "role": "talent"})
     t = login("tal")
     assert t.get(f"/api/jobs/{ready_job}/posts").status_code == 403
+
+
+def test_admin_cannot_use_reports(login, owner, ready_job, L):
+    owner.post("/api/users", json={"username": "adm", "password": "rahasia123", "role": "admin"})
+    a = login("adm")
+    assert a.get(f"/api/jobs/{ready_job}/posts").status_code == 403
+    assert _put(a, ready_job, "shopee", "https://shopee.co.id/video/a", [], L).status_code == 403
+    assert a.delete(f"/api/jobs/{ready_job}/posts/shopee").status_code == 403
+
+
+def test_set_product_is_locked_by_reports(owner, uploader, ready_job, L):
+    _put(uploader, ready_job, "tiktok", "https://vt.tiktok.com/ZS1/", [], L)
+    before = db.get_job(ready_job)["product_id"]
+    r = owner.post(f"/api/jobs/{ready_job}/product", json={"product": "Other"})
+    assert r.status_code == 409 and r.json()["detail"] == "Remove its upload reports first"
+    assert db.get_job(ready_job)["product_id"] == before
+
+
+def _race(monkeypatch, action):
+    from app import posts as posts_mod
+    real = posts_mod.prod.get
+
+    def get(pid):
+        monkeypatch.setattr(posts_mod.prod, "get", real)
+        action()
+        return real(pid)
+    monkeypatch.setattr(posts_mod.prod, "get", get)
+
+
+def test_first_report_racing_another_does_not_500(uploader, uploader2, ready_job, L, monkeypatch):
+    from app import posts as posts_mod
+    other = {"id": [u for u in users.list_users() if u["username"] == "sari"][0]["id"], "role": "uploader"}
+    job = db.get_job(ready_job)
+    _race(monkeypatch, lambda: posts_mod.save_post(job, "shopee", "https://shopee.co.id/video/x", [], other))
+    r = _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/a", [], L)
+    assert r.status_code == 403
+    assert uploader.get(f"/api/jobs/{ready_job}/posts").json()["shopee"]["video_url"].endswith("/x")
+
+
+def test_report_deleted_mid_edit_leaves_no_orphan_links(uploader, ready_job, L, monkeypatch):
+    _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/a", ["L1"], L)
+    from app import posts as posts_mod
+    me = [u for u in users.list_users() if u["username"] == "rina"][0]
+    _race(monkeypatch, lambda: posts_mod.delete_post(ready_job, "shopee", {"id": me["id"], "role": "uploader"}))
+    r = _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/b", ["L2"], L)
+    assert r.status_code == 200
+    with db.conn() as c:
+        assert c.execute("SELECT COUNT(*) FROM post_links WHERE post_id NOT IN (SELECT id FROM posts)").fetchone()[0] == 0
+    assert uploader.get(f"/api/jobs/{ready_job}/posts").json()["shopee"]["link_ids"] == [L["L2"]]

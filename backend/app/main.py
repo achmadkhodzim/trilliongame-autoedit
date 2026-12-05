@@ -992,6 +992,7 @@ def download_file(jid: str, request: Request) -> FileResponse:
 def set_job_product(jid: str, body: JobProduct) -> dict[str, Any]:
     """Give a job that stopped at "needs_product" its product, then continue the edit."""
     j = _job_or_404(jid)
+    _no_posts(jid)
     if j["status"] in ("running", "queued"):
         raise HTTPException(409, "job is running or queued")
     guess = ((j.get("match_info") or {}).get("guess") or {}).get("name")

@@ -93,6 +93,10 @@ def save_post(job: dict[str, Any], platform: str, video_url: str, link_ids: list
         raise ValueError(f"not an active {platform} link of this product: {bad[0]}")
     now = time.time()
     with db.conn() as c:
+        row = c.execute("SELECT id, reported_by FROM posts WHERE job_id=? AND platform=?",
+                        (job["id"], platform)).fetchone()  # again, inside the write lock
+        if row is not None and not _may_change(row, user):
+            raise _denied()
         if row is None:
             pid = c.execute(
                 "INSERT INTO posts (job_id, platform, video_url, reported_by, reported_at) "
