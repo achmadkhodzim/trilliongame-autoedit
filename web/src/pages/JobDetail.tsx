@@ -123,7 +123,7 @@ export default function JobDetail() {
 
   return (
     <>
-      <PageHeader title={jobTitle(job)} sub={`${job.product_name || (job.status === 'needs_product' ? 'Product link needed' : 'Matching product…')} · ${job.video_name}, ${timeAgo(job.created)}`}>
+      <PageHeader title={jobTitle(job)} sub={`${job.video_id ? `${job.video_id} · ` : ''}${job.product_name || (job.status === 'needs_product' ? 'Product link needed' : 'Matching product…')} · ${job.video_name}, ${timeAgo(job.created)}`}>
         <Button variant="ghost" size="icon" onClick={goBack} aria-label="Back">
           <ArrowLeft />
         </Button>
@@ -669,7 +669,7 @@ function DownloadButton({ job }: { job: Job }) {
         {dl.isPending ? 'Preparing…' : 'Download'}
       </Button>
       <p className="truncate text-center text-xs text-muted-foreground">
-        {job.status !== 'done' ? 'Wait for the edit to finish' : job.n_thumbs ? `With the chosen cover as the first frame${job.file_name ? `, as ${job.file_name}.mp4` : ''}` : 'No cover yet'}
+        {job.status !== 'done' ? 'Wait for the edit to finish' : job.n_thumbs ? `With the chosen cover as the first frame${job.download_name ? `, as ${job.download_name}` : ''}` : 'No cover yet'}
       </p>
     </div>
   )

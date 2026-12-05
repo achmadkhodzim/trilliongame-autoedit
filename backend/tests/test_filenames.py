@@ -100,3 +100,11 @@ def test_switching_product_drops_an_old_download_name(media, monkeypatch):
     assert r.status_code == 200, r.text
     j = db.get_job("j")
     assert j["file_name"] is None and download_name(j) == f"ridervest_{j['video_id']}.mp4"
+
+
+def test_job_detail_says_the_download_name(media):
+    p = products.save({"name": "Rider Vest"})
+    j = db.insert_job(id="j", video="j.mp4", product_id=p["id"], product_name="Rider Vest",
+                      status="done")
+    r = TestClient(main.app).get("/api/jobs/j")
+    assert r.status_code == 200 and r.json()["download_name"] == f"ridervest_{j['video_id']}.mp4"

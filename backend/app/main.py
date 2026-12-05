@@ -359,6 +359,7 @@ def create_jobs(body: JobCreate) -> list[dict[str, Any]]:
 @app.get("/api/jobs/{jid}")
 def job_detail(jid: str) -> dict[str, Any]:
     j = _job_public(_job_or_404(jid))
+    j["download_name"] = filenames.download_name(j)
     d = work_dir() / jid
     s = d / "summary.json"
     if s.exists():

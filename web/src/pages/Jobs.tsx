@@ -192,7 +192,7 @@ function JobCard({ job }: { job: Job }) {
         )}
       </div>
       <div className="p-2.5">
-        <p className="truncate text-sm font-semibold leading-tight">{jobTitle(job)}</p>
+        <p className="truncate text-sm font-semibold leading-tight">{jobTitle(job)}{job.video_id && <span className="ml-1.5 font-mono text-[10px] font-normal text-muted-foreground">{job.video_id}</span>}</p>
         <p className="mt-1 flex justify-between gap-2 text-xs text-muted-foreground">
           <span className="truncate">{productLabel(job)}</span>
           <span className="shrink-0">{timeAgo(job.created)}</span>
@@ -225,7 +225,7 @@ function JobRow({ job }: { job: Job }) {
       >
         <Thumb src={jobThumbUrl(job)} className="aspect-[9/16] w-12 rounded-md" />
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold">{jobTitle(job)}</p>
+          <p className="truncate text-sm font-semibold">{jobTitle(job)}{job.video_id && <span className="ml-1.5 font-mono text-[10px] font-normal text-muted-foreground">{job.video_id}</span>}</p>
           <p className="truncate text-xs text-muted-foreground">{productLabel(job)}</p>
           {extras.length > 0 && <p className="truncate text-[11px] text-muted-foreground/80">{extras.join(' · ')}</p>}
           {/* compact details for narrow screens */}

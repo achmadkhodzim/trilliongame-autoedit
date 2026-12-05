@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Empty, Page, PageHeader, Thumb } from '@/components/common'
+import { ProductLinks } from '@/components/products/ProductLinks'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Card, CardContent } from '@/components/ui/card'
@@ -489,7 +490,7 @@ function FileNameField({ p, compact }: { p: Product; compact?: boolean }) {
         </Button>
       </div>
       <p className="truncate text-[11px] text-muted-foreground" title="Downloads of this product's videos are named like this">
-        {stem ? `Downloads as ${stem}_1.mp4, ${stem}_2.mp4 …` : 'Downloads are named by job id until this has a name'}
+        {stem ? `Downloads as ${stem}_V0042.mp4 (each video's own id)` : 'Downloads are named by video id until this has a name'}
       </p>
     </div>
   )
@@ -574,15 +575,10 @@ function ProductCard({ p, selected, onSelect }: { p: Product; selected: boolean;
           </Button>
         </div>
         <FileNameField key={p.file_name ?? ''} p={p} />
+        <ProductLinks product={p} />
         {p.incomplete && <p className="text-xs text-amber-300">{!p.name && !p.has_photo ? 'Needs a name and a photo' : !p.name ? 'Needs a name' : 'Needs a photo'}{p.note ? `. ${p.note}` : ''}</p>}
         <div className="flex items-center justify-between text-xs text-muted-foreground">
-          {p.url ? (
-            <a href={p.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 hover:text-foreground">
-              Shopee <ExternalLink className="size-3" />
-            </a>
-          ) : (
-            <span />
-          )}
+          <span className="font-mono text-[10px]">{p.id}</span>
           <button
             className="hover:text-bad"
             onClick={() => confirm(`Remove ${label(p)} from the library?`) && del.mutate()}
@@ -624,6 +620,7 @@ function ProductRow({ p, selected, onSelect }: { p: Product; selected: boolean; 
         <VideosLink p={p} />
         <p className="truncate text-xs text-muted-foreground @5xl/main:hidden">Cover: {p.cover_title || p.name || '–'}</p>
         <FileNameField key={p.file_name ?? ''} p={p} compact />
+        <ProductLinks product={p} compact />
         {p.incomplete && <p className="truncate text-xs text-amber-300" title={p.note || ''}>{!p.name && !p.has_photo ? 'Needs a name and a photo' : !p.name ? 'Needs a name' : 'Needs a photo'}</p>}
       </div>
       <div className="col-span-3 row-start-2 flex items-center gap-1 @5xl/main:col-span-1 @5xl/main:row-start-1 @5xl/main:col-start-3">
@@ -640,11 +637,6 @@ function ProductRow({ p, selected, onSelect }: { p: Product; selected: boolean; 
         <Button size="icon" variant="ghost" className="size-8" title="Re-render covers of this product's videos" disabled={rerender.isPending} onClick={() => rerender.mutate()}>
           <RotateCcw />
         </Button>
-        {p.url && (
-          <a href={p.url} target="_blank" rel="noreferrer" title="Open on Shopee" className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
-            <ExternalLink className="size-4" />
-          </a>
-        )}
         <button className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-bad" title="Delete" onClick={() => confirm(`Remove ${label(p)} from the library?`) && del.mutate()}>
           <Trash2 className="size-4" />
         </button>

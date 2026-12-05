@@ -24,7 +24,9 @@ export interface Job {
   stats?: JobStats | null
   finished: number | null
   ready?: number | null // marked ready to upload
-  file_name?: string | null // the download's name without .mp4, e.g. ridervestsingletpria_3
+  file_name?: string | null // an old download name kept for edits downloaded before video ids
+  video_id?: string | null // V0042: the video's own id, never reused
+  download_name?: string // job detail only: the Download's file name, e.g. ridervest_V0042.mp4
   has_output: boolean
   n_thumbs: number
   cover?: { title: string; tagline: string | null; source: 'transcript' | 'generated' | 'none'; needs_review: boolean; edited: boolean } | null
@@ -84,6 +86,19 @@ export interface Product {
   has_photo: boolean
   incomplete?: boolean
   n_done?: number
+  links?: ProductLink[]
+}
+
+export interface ProductLink {
+  id: string // L0001
+  product_id: string
+  platform: 'shopee' | 'tiktok'
+  url: string
+  seller: string | null
+  item_id: string | null
+  shop_id: string | null
+  active: boolean
+  created: number
 }
 
 export interface ProductImport { url: string; state: 'waiting' | 'adding' | 'added' | 'failed'; id: string | null; name: string | null; incomplete: boolean; error: string | null; queued: number }
