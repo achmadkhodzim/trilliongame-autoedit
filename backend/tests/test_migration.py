@@ -42,3 +42,16 @@ def test_extension_queue_uses_link_item_ids(media):
     db.init()
     item = shopee_ext.pending()["item"]
     assert item["item_id"] in ("111", "222") and "/product/9/" in item["page"]
+
+
+def test_old_job_files_follow_the_new_product_ids(media):  # final review
+    from app import worker
+
+    jd = media.parent / "work" / "j1"
+    jd.mkdir(parents=True)
+    (jd / "job.json").write_text(json.dumps({"product": "Rider Vest", "product_id": "111",
+                                             "video": "j1.mp4"}), encoding="utf-8")
+    db.init()
+    assert worker.remap_job_files() == 1
+    assert json.loads((jd / "job.json").read_text(encoding="utf-8"))["product_id"] == "P0001"
+    assert worker.remap_job_files() == 0

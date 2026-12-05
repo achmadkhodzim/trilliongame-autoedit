@@ -61,6 +61,7 @@ from .config import (
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     db.init()
+    worker.remap_job_files()
     db.assign_missing_video_ids()
     db.forget_unsent_file_names(lambda j: (work_dir() / j / "download.json").exists())
     worker.import_existing()

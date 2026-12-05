@@ -322,6 +322,27 @@ def start() -> None:
     _wake.set()
 
 
+def remap_job_files() -> int:
+    """Old job.json files name their product by the Shopee item id it was keyed by; give them
+    the id of the product holding that link, as the database has, so the engine and the
+    dashboard agree on a job's product (also after a link moves). Idempotent."""
+    n = 0
+    for jf in sorted(work_dir().glob("*/job.json")):
+        try:
+            meta = json.loads(jf.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        pid = meta.get("product_id") if isinstance(meta, dict) else None
+        if not pid or not str(pid).isdigit():
+            continue
+        p = prod.get(str(pid))
+        if p and p["id"] != pid:
+            meta["product_id"] = p["id"]
+            jf.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+            n += 1
+    return n
+
+
 def import_existing() -> int:
     """Add CLI-made jobs from the work dir so they show up in the dashboard."""
     n = 0

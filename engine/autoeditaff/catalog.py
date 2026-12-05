@@ -140,8 +140,6 @@ def fill_from_page(item_id: str, shop_id: str | None, title: str | None,
         lk = store.link_for_item(c, item_id)
         if lk:
             entry = store.get_product(c, lk["product_id"]) or {}
-            if shop_id and lk.get("shop_id") != str(shop_id):
-                c.execute("UPDATE product_links SET shop_id=? WHERE id=?", (str(shop_id), lk["id"]))
         elif shop_id:
             entry = {}
         else:
@@ -178,10 +176,14 @@ def fill_from_page(item_id: str, shop_id: str | None, title: str | None,
             entry["cover_title"] = sug["title"]
             entry["cover_title_source"] = "suggested"
         try:
+            # written only now: the LLM and photo calls above run with nothing locked
             pid = store._save(c, entry)
             if not lk:
                 store._add_link(c, pid, f"https://shopee.co.id/product/{shop_id}/{item_id}",
                                 item_id, str(shop_id), None)
+            elif shop_id and lk.get("shop_id") != str(shop_id):
+                c.execute("UPDATE product_links SET shop_id=? WHERE id=?",
+                          (str(shop_id), lk["id"]))
             c.commit()
         except Exception:
             c.rollback()

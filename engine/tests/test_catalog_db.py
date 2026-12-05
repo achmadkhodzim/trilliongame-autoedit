@@ -77,3 +77,25 @@ def test_old_catalog_files_are_moved_in_on_first_use(fx):
                                             "https://s.shopee.co.id/o"}), encoding="utf-8")
     assert catalog.find("555", "x")["name"] == "Old"
     assert (d / "legacy" / "555.json").exists()
+
+
+def test_filling_does_not_lock_the_database_while_the_llm_writes(fx, monkeypatch):  # final review
+    import sqlite3
+
+    p = product_with_links("", [])
+    with closing(catalog.db()) as c:  # a link without a shop id (an affiliate short link)
+        store.add_link(c, p["id"], "https://s.shopee.co.id/short", item_id="333")
+    seen = []
+
+    def name_from_llm(cfg, title):
+        other = sqlite3.connect(fx.tmp / "dashboard.sqlite3", timeout=0.2)
+        try:
+            other.execute("UPDATE id_counters SET last = last WHERE prefix = 'P'")
+            other.commit()
+            seen.append("wrote")
+        finally:
+            other.close()
+        return "Lipcream"
+    monkeypatch.setattr(shopee, "short_name", name_from_llm)
+    e = catalog.fill_from_page("333", "9", "Lipcream OMG", None, {})
+    assert seen == ["wrote"] and e["name"] == "Lipcream" and e["shop_id"] == "9"
