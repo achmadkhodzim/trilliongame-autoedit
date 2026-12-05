@@ -77,14 +77,6 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
     centre.current = null
   }, [pps])
 
-  // follow the playhead while playing
-  useEffect(() => {
-    const el = scroller.current
-    if (!el || !playing) return
-    const x = time * pps
-    if (x < el.scrollLeft || x > el.scrollLeft + el.clientWidth - 24) el.scrollLeft = x - 24
-  }, [time, playing, pps])
-
   const tAt = (clientX: number) => {
     const r = inner.current?.getBoundingClientRect()
     return r ? Math.min(Math.max((clientX - r.left) / pps, 0), duration) : 0
@@ -100,6 +92,17 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
     setDraftState(d)
   }
   const drag = useRef<{ piece: number; side: 'start' | 'end'; base: Range[]; stop: () => void } | null>(null)
+  // the playhead stays where it was while an edge is dragged; the preview shows the edge frame
+  // and goes back to this time when the drag ends
+  const [heldT, setHeldT] = useState<number | null>(null)
+
+  // follow the playhead while playing (not while an edge drag holds it)
+  useEffect(() => {
+    const el = scroller.current
+    if (!el || !playing || heldT != null) return
+    const x = time * pps
+    if (x < el.scrollLeft || x > el.scrollLeft + el.clientWidth - 24) el.scrollLeft = x - 24
+  }, [time, playing, pps, heldT])
   const targets = useMemo(
     () => [...words.flatMap((w) => [w.s, w.e]), ...pauseEdges(data.levels, data.hop)],
     [words, data.levels, data.hop],
@@ -132,6 +135,8 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
     const df = draftRef.current
     setDraft(null)
     if (commit && df) onEdit(df.keep)
+    if (heldT != null) onSeek(heldT)
+    setHeldT(null)
   }
   // window listeners call the latest closures (pps, targets, keep... change while dragging)
   const live = useRef({ move: dragMove, end: dragEnd })
@@ -160,6 +165,7 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
     } catch {
       /* not an active pointer (synthetic event): the window listeners still follow it */
     }
+    setHeldT(time)
     drag.current = {
       piece,
       side,
@@ -346,7 +352,8 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
   )
 
   const x = (t: number) => t * pps
-  const inCut = !inKeep(keep, time)
+  const playheadT = heldT ?? time
+  const inCut = !inKeep(keep, playheadT)
   const lane = 'relative border-b border-border/60'
   return (
     <div className="grid gap-2">
@@ -487,7 +494,7 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
               'after:absolute after:top-0 after:left-1/2 after:size-2.5 after:-translate-x-1/2 after:rotate-45 after:-translate-y-1/2 after:rounded-[2px]',
               inCut ? 'bg-bad after:bg-bad' : 'bg-foreground after:bg-foreground',
             )}
-            style={{ left: x(time) }}
+            style={{ left: x(playheadT) }}
           />
           {draft && (
             <div className="pointer-events-none absolute top-6 z-30 -translate-x-1/2 rounded bg-popover px-1.5 py-0.5 text-[10px] text-popover-foreground shadow tabular-nums" style={{ left: x(draft.t) }}>
