@@ -80,3 +80,23 @@ def test_upload_list_is_owner_and_uploader_only(owner, uploader, media):
         c = TestClient(app)
         assert c.post("/api/login", json={"username": u, "password": "rahasia123"}).status_code == 200
         assert c.get("/api/upload").status_code == 403
+
+
+def test_last_downloader_name_falls_back_to_username(uploader, ready_job, ready_job2, login):
+    from app import posts
+    named = users.create_user("budi", "rahasia123", "uploader", display_name="Budi Santoso")
+    bare = users.find_username("sari")
+    posts.record_download(ready_job, named["id"], "a.mp4")
+    posts.record_download(ready_job2, bare["id"], "b.mp4")
+    rows = {v["id"]: v for v in uploader.get("/api/upload").json()["videos"]}
+    assert rows[ready_job]["downloads"]["last_by"] == "Budi Santoso"
+    assert rows[ready_job2]["downloads"]["last_by"] == "sari"
+    assert posts.downloads_of(ready_job2)[0]["display_name"] == "sari"
+
+
+def test_photo_upload_answer_carries_link_counts(owner, ready_job, L, media):
+    _put(owner, ready_job, "shopee", "https://shopee.co.id/video/a", ["L1"], L)
+    r = owner.post(f"/api/products/{L['P']}/photo", files={"file": ("p.jpg", b"x", "image/jpeg")})
+    assert r.status_code == 200
+    links = {lk["id"]: lk for lk in r.json()["links"]}
+    assert links[L["L1"]]["posts"] == 1 and links[L["L2"]]["posts"] == 0

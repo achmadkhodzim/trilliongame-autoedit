@@ -24,10 +24,11 @@ def downloads_of(job_id: str) -> list[dict[str, Any]]:
     """Newest first."""
     with db.conn() as c:
         rows = c.execute(
-            "SELECT d.user_id, u.display_name, d.file_name, d.at FROM downloads d "
+            "SELECT d.user_id, u.display_name, u.username, d.file_name, d.at FROM downloads d "
             "LEFT JOIN users u ON u.id = d.user_id WHERE d.job_id=? ORDER BY d.at DESC, d.id DESC",
             (job_id,)).fetchall()
-    return [{"user_id": r["user_id"], "display_name": r["display_name"] or r["user_id"],
+    return [{"user_id": r["user_id"],
+             "display_name": r["display_name"] or r["username"] or r["user_id"],
              "file_name": r["file_name"], "at": r["at"]} for r in rows]
 
 
@@ -176,12 +177,13 @@ def download_summaries(job_ids: list[str]) -> dict[str, dict[str, Any]]:
         for i in range(0, len(job_ids), 500):
             chunk = job_ids[i:i + 500]
             marks = ",".join("?" * len(chunk))
-            q = ("SELECT d.job_id, d.user_id, u.display_name, d.at FROM downloads d "
+            q = ("SELECT d.job_id, d.user_id, u.display_name, u.username, d.at FROM downloads d "
                  f"LEFT JOIN users u ON u.id = d.user_id WHERE d.job_id IN ({marks}) "
                  "ORDER BY d.at ASC, d.id ASC")
             for r in c.execute(q, chunk):  # oldest first, so the last row of a job is the newest
                 s = out.setdefault(r["job_id"], {"count": 0, "last_by": None, "last_at": None})
-                s.update(count=s["count"] + 1, last_by=r["display_name"] or r["user_id"],
+                s.update(count=s["count"] + 1,
+                         last_by=r["display_name"] or r["username"] or r["user_id"],
                          last_at=r["at"])
     return out
 

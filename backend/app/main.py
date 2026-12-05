@@ -1606,8 +1606,7 @@ def upload_product_photo(pid: str, file: UploadFile = File(...)) -> dict[str, An
     with dest.open("wb") as out:
         shutil.copyfileobj(file.file, out)
     p["ref_photo"] = str(dest)
-    prod.save(p)
-    return p
+    return _with_stats(prod.save(p))
 
 
 # ---------- templates, bgm, fonts ----------
