@@ -7,7 +7,7 @@ import sqlite3
 import threading
 import time
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from typing import Any
 
 from .config import db_path
@@ -68,6 +68,14 @@ def conn() -> Iterator[sqlite3.Connection]:
 
 
 def init() -> None:
+    """Tables and migrations. The old product files move into the database first (once),
+    then jobs that still name an old Shopee item id get its product's id."""
+    from afstore import products as store
+
+    from .config import products_dir
+
+    with closing(store.connect(db_path())) as sc:
+        store.import_legacy(sc, products_dir())
     with conn() as c:
         c.executescript(SCHEMA)
         have = {r[1] for r in c.execute("PRAGMA table_info(jobs)")}
@@ -76,6 +84,33 @@ def init() -> None:
                 c.execute(f"ALTER TABLE jobs ADD COLUMN {col} REAL")
         if "file_name" not in have:  # "<stem>_<n>": the download's name, given once
             c.execute("ALTER TABLE jobs ADD COLUMN file_name TEXT")
+    remap_legacy_products()
+
+
+def remap_legacy_products() -> int:
+    """Jobs (and their candidate lists) that name an old product id, which was a Shopee item
+    id, get the id of the product holding that link. Unknown ids are kept."""
+    with conn() as c:
+        new = {r[0]: r[1] for r in c.execute(
+            "SELECT item_id, product_id FROM product_links WHERE item_id IS NOT NULL")}
+        if not new:
+            return 0
+        n = 0
+        for jid, pid, cands in c.execute(
+                "SELECT id, product_id, candidates FROM jobs").fetchall():
+            upd: dict[str, Any] = {}
+            if pid in new:
+                upd["product_id"] = new[pid]
+            if cands:
+                old = json.loads(cands)
+                mapped = [new.get(x, x) for x in old]
+                if mapped != old:
+                    upd["candidates"] = json.dumps(mapped, ensure_ascii=False)
+            if upd:
+                c.execute(f"UPDATE jobs SET {','.join(f'{k}=?' for k in upd)} WHERE id=?",
+                          [*upd.values(), jid])
+                n += 1
+        return n
 
 
 def _row(r: sqlite3.Row | None) -> dict[str, Any] | None:

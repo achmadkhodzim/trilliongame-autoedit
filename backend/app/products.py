@@ -1,53 +1,47 @@
-"""Product library = the engine's catalog files ($MEDIA_ROOT/products/<id>.json)."""
+"""Product library: products (P0001…) and their links in the dashboard database, shared with
+the engine through `afstore`. Photos stay files under $MEDIA_ROOT/products."""
 
 from __future__ import annotations
 
-import json
-import re
-from pathlib import Path
+import sqlite3
+from contextlib import closing
 from typing import Any
 
-from .config import products_dir
+from afstore import products as store
 
-ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+from .config import db_path
 
 
-def _path(pid: str) -> Path:
-    if not ID_RE.match(pid):
-        raise KeyError(pid)
-    return products_dir() / f"{pid}.json"
+def db() -> closing[sqlite3.Connection]:
+    return closing(store.connect(db_path()))
 
 
 def list_products() -> list[dict[str, Any]]:
-    out = []
-    for p in sorted(products_dir().glob("*.json"), key=lambda x: x.stat().st_mtime, reverse=True):
-        if p.stem == "last_match":
-            continue
-        try:
-            d = json.loads(p.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            continue
-        if isinstance(d, dict) and d.get("id"):
-            out.append(d)
-    return out
+    with db() as c:
+        return store.list_products(c)
 
 
 def get(pid: str) -> dict[str, Any] | None:
-    try:
-        p = _path(pid)
-    except KeyError:
+    """A product by id, or by the Shopee item id of one of its links (old job records)."""
+    if not pid:
         return None
-    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+    with db() as c:
+        if p := store.get_product(c, pid):
+            return p
+        lk = store.link_for_item(c, pid)
+        return store.get_product(c, lk["product_id"]) if lk else None
 
 
-def save(entry: dict[str, Any]) -> None:
-    _path(entry["id"]).write_text(json.dumps(entry, ensure_ascii=False, indent=1),
-                                  encoding="utf-8")
+def save(entry: dict[str, Any]) -> dict[str, Any]:
+    with db() as c:
+        return store.save_product(c, entry)
 
 
 def delete(pid: str) -> None:
-    _path(pid).unlink(missing_ok=True)
+    with db() as c:
+        store.delete_product(c, pid)
 
 
 def find_by_name(name: str) -> dict[str, Any] | None:
-    return next((p for p in list_products() if p.get("name") == name), None)
+    with db() as c:
+        return store.find_by_name(c, name)

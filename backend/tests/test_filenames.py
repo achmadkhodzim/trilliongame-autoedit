@@ -1,9 +1,7 @@
-import json
-
 import pytest
 from fastapi.testclient import TestClient
 
-from app import db, main
+from app import db, main, products
 
 
 @pytest.fixture
@@ -66,9 +64,7 @@ def test_backfill_numbers_in_finished_order(media):
 
 
 def test_product_patch_file_name(media):
-    (media / "products").mkdir(exist_ok=True)
-    (media / "products" / "p1.json").write_text(
-        json.dumps({"id": "p1", "name": "Sunsilk Shampoo Pouch"}), encoding="utf-8")
+    products.save({"id": "p1", "name": "Sunsilk Shampoo Pouch"})
     _done("fresh", 1)
     _done("posted", 2)
     db.assign_file_name("fresh", "sunsilkshampoopouch")
@@ -99,10 +95,8 @@ def test_first_finish_names_the_edit_and_a_rerender_keeps_it(media):
 def test_switching_product_gives_the_new_products_next_name(media, monkeypatch):
     from app import worker
 
-    (media / "products").mkdir(exist_ok=True)
     for pid, name in (("p1", "Sunsilk Shampoo"), ("p2", "Rider Vest")):
-        (media / "products" / f"{pid}.json").write_text(
-            json.dumps({"id": pid, "name": name}), encoding="utf-8")
+        products.save({"id": pid, "name": name})
     _done("j", 1, "p1", "Sunsilk Shampoo")
     db.assign_file_name("j", "sunsilkshampoo")
     monkeypatch.setattr(main, "_queue_job", lambda *a, **k: None)

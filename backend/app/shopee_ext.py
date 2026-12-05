@@ -33,7 +33,11 @@ def _incomplete() -> list[dict[str, Any]]:
         photo = p.get("ref_photo") and Path(p["ref_photo"]).exists()
         # the Shopee title too: the cover title suggestion reads the product type from it
         if not p.get("name") or not photo or (p.get("shop_id") and not p.get("title")):
-            out.append(p)
+            # one row per product, keyed by the Shopee item id the extension opens and posts
+            lk = next((lk for lk in p["links"] if lk["platform"] == "shopee" and lk["active"]
+                       and lk.get("item_id") and lk.get("shop_id")), None)
+            out.append({"id": lk["item_id"] if lk else p["id"], "product_id": p["id"],
+                        "shop_id": lk["shop_id"] if lk else None, "name": p.get("name")})
     return out
 
 
