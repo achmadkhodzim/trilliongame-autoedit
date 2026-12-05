@@ -80,6 +80,13 @@ product in `finished` order. An edit with no product at all is named by its job 
 shows a spinner while the file is built, then starts the browser download. The cover picker stays
 (it decides which cover goes in).
 
+## Refinement made while planning
+
+To keep "a name is never handed out twice" even when two products end up with the same file
+name, the counter is keyed by the **file-name stem**, not the product id, and each edit stores its
+whole name (e.g. `ridervestsingletpria_3`) once it is given. Editing a product's file name renames
+only its edits that were **never downloaded**; downloaded ones keep their name.
+
 ## Left to the builder
 
 - Exact table and column names, the migration code, and where the folding helper lives.
