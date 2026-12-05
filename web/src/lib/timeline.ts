@@ -264,3 +264,12 @@ export function playheadAction(keep: Range[], t: number, side: 'left' | 'right',
   const range: Range | null = r[1] - r[0] >= MIN_SLIVER ? [r3(r[0]), r3(r[1])] : null
   return { kind: p ? 'cut' : 'add', range }
 }
+
+/** Split at the playhead: the first split leaves a mark at `t`; the next one, somewhere else,
+ * marks the part between the two (in either order) and drops the mark. A split on the mark
+ * itself changes nothing. */
+export function splitAt(mark: number | null, t: number): { mark: number | null; range: Range | null } {
+  if (mark == null) return { mark: r3(t), range: null }
+  if (Math.abs(t - mark) < MIN_SLIVER) return { mark, range: null }
+  return { mark: null, range: [r3(Math.min(mark, t)), r3(Math.max(mark, t))] }
+}

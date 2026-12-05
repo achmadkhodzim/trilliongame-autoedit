@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowLeft, ArrowRight, Check, CircleHelp, CirclePlus, Loader2, Pause, PenLine, Play, Plus, Redo2, RotateCcw, Scissors, Undo2, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, CircleHelp, CirclePlus, Loader2, Pause, PenLine, Play, Plus, Redo2, RotateCcw, Scissors, ScissorsLineDashed, Undo2, X } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -18,6 +18,7 @@ import {
   restoreWords,
   sameKeep,
   sameWordAt,
+  splitAt,
   playheadAction,
   toOut,
   type Range,
@@ -37,6 +38,7 @@ const HOW_TO = [
   'Click a part on the clip row to select it whole, or drag along it to mark any stretch.',
   'Drag the white ends of a clip to lengthen or shorten it (Alt: no snapping).',
   'Click the time row to move the playhead.',
+  'To take out a part: Split at its start, move the playhead to its end, Split again, then Cut.',
 ]
 const sm = 'size-3.5'
 // the toolbar's icons with what they do: on a phone there is no hover, so no tooltips
@@ -44,6 +46,7 @@ const ICON_KEY: { icon: ReactNode; what: string }[] = [
   { icon: <Play className={sm} />, what: 'play / pause' },
   { icon: <><ArrowLeft className={sm} /><Scissors className={sm} /> <Scissors className={sm} /><ArrowRight className={sm} /></>, what: 'cut left / right of the playhead' },
   { icon: <><ArrowLeft className={sm} /><Plus className={sm} /> <Plus className={sm} /><ArrowRight className={sm} /></>, what: 'add left / right of the playhead' },
+  { icon: <ScissorsLineDashed className={sm} />, what: 'split at the playhead; split again to mark the part between' },
   { icon: <Scissors className={sm} />, what: 'cut the selection' },
   { icon: <CirclePlus className={sm} />, what: 'put back the selection' },
   { icon: <PenLine className={sm} />, what: 'fix the caption' },
@@ -54,6 +57,7 @@ const KEYS: [string, string][] = [
   ['Space', 'play / pause'],
   ['Delete', 'cut the selection'],
   ['[  ]', 'cut or add left / right of the playhead'],
+  ['S', 'split at the playhead; again to mark the part between'],
   ['Enter', 'fix the caption'],
   ['Ctrl+Z', 'undo'],
   ['Ctrl+Shift+Z / Ctrl+Y', 'redo'],
@@ -122,13 +126,21 @@ export function TimelineEditor({
   const [hookOff, setHookOff] = useState(false)
   const [sel, setSelState] = useState<Sel>(null)
   const [range, setRangeState] = useState<Range | null>(null)
+  // the first Split at the playhead, waiting for the second (not saved)
+  const [splitMark, setSplitMark] = useState<number | null>(null)
   const setSel = (v: Sel) => {
     setSelState(v)
-    if (v) setRangeState(null)
+    if (v) {
+      setRangeState(null)
+      setSplitMark(null)
+    }
   }
   const setRange = (r: Range | null) => {
     setRangeState(r)
-    if (r) setSelState(null)
+    if (r) {
+      setSelState(null)
+      setSplitMark(null)
+    }
   }
   useEffect(() => {
     if (!data) return
@@ -284,6 +296,17 @@ export function TimelineEditor({
       apply(restoreRange(keep, r, duration))
     }
   }
+  // ---- split at the playhead: twice marks the part between the two splits ----
+  const nextSplit = splitAt(splitMark, player.time)
+  const split = () => {
+    if (!editable || !data) return
+    if (nextSplit.range) setRange(nextSplit.range)
+    else if (splitMark == null) {
+      setSelState(null)
+      setRangeState(null)
+      setSplitMark(nextSplit.mark)
+    }
+  }
   const putBack = () => {
     if (!sel || !data) return
     const next = restoreWords(keep, words, sel.a, sel.b, duration)
@@ -302,7 +325,7 @@ export function TimelineEditor({
     player.seek(keep[0][0])
   }, [player, keep, noVideo])
 
-  // keys: Space play/pause, Delete cut, [ / ] cut or add left / right of the playhead, Enter fix the caption,
+  // keys: Space play/pause, Delete cut, [ / ] cut or add left / right of the playhead, S split, Enter fix the caption,
   // Ctrl+Z undo, Ctrl+Shift+Z / Ctrl+Y redo, Esc clear selection
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {})
   useEffect(() => {
@@ -333,6 +356,9 @@ export function TimelineEditor({
       } else if ((e.key === '[' || e.key === ']') && !mod && !e.altKey) {
         e.preventDefault()
         playheadSide(e.key === '[' ? 'left' : 'right')
+      } else if (e.key.toLowerCase() === 's' && !mod && !e.altKey) {
+        e.preventDefault()
+        split()
       } else if (e.key === 'Enter' && !mod && !el?.closest('button, a')) {
         if (!canEditText) return
         e.preventDefault()
@@ -341,6 +367,7 @@ export function TimelineEditor({
         if (helpOpen.current) return // it closes the help: keep the selection
         setSel(null)
         setRange(null)
+        setSplitMark(null)
       }
     }
   })
@@ -532,6 +559,13 @@ export function TimelineEditor({
         <X />
       </IconButton>
     </>
+  ) : splitMark != null ? (
+    <>
+      <span className="px-1 text-xs text-muted-foreground tabular-nums">Split at take {fmtT(splitMark, 1)}: move the playhead and split again</span>
+      <IconButton label="Clear" tip="Clear the split (Esc)" onClick={() => setSplitMark(null)}>
+        <X />
+      </IconButton>
+    </>
   ) : sel ? (
     <>
       <span className="max-w-48 truncate px-1 text-xs" title={selWords.map((w) => w.w).join(' ')}>
@@ -590,6 +624,15 @@ export function TimelineEditor({
           <IconButton label={`${atRight.kind === 'cut' ? 'Cut' : 'Add'} right of the playhead`} tip={sideTip('right', atRight)} disabled={!atRight.range} onClick={() => playheadSide('right')}>
             {sideIcon(atRight)}
             <ArrowRight className="size-3.5" />
+          </IconButton>
+          <IconButton
+            label="Split at the playhead"
+            tip={splitMark == null ? 'Split at the playhead (S)' : 'Split again (S): marks the part between the two splits'}
+            offTip="Move the playhead away from the split first"
+            disabled={splitMark != null && !nextSplit.range}
+            onClick={split}
+          >
+            <ScissorsLineDashed />
           </IconButton>
           {selection && (
             <>
@@ -784,6 +827,7 @@ export function TimelineEditor({
           onPause={player.pause}
           onSelect={setSel}
           range={range}
+          splitMark={splitMark}
           onRange={setRange}
           onEdit={apply}
           onEditWord={startEdit}

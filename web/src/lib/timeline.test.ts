@@ -152,3 +152,9 @@ test('at a clip edge each side decides on its own: kept next to it cuts, cut nex
   // exactly on a clip start: add on the left, cut on the right
   assert.deepEqual(T.playheadAction([[0, 5], [8, 12]], 8, 'left', 20), { kind: 'add', range: [5, 8] })
 })
+test('split: the first press drops a mark at the playhead, the second marks the part between', () => {
+  assert.deepEqual(T.splitAt(null, 4.12345), { mark: 4.123, range: null })
+  assert.deepEqual(T.splitAt(4.123, 9.5), { mark: null, range: [4.123, 9.5] })
+  assert.deepEqual(T.splitAt(9.5, 4.123), { mark: null, range: [4.123, 9.5] }) // the second split before the first
+  assert.deepEqual(T.splitAt(4.123, 4.13), { mark: 4.123, range: null }) // same spot: nothing happens
+})

@@ -36,6 +36,7 @@ interface Props {
   onEditWord: () => void // double-click: fix the selected word's caption
   range: Range | null // a stretch of the take marked by dragging on the clip track
   onRange: (r: Range | null) => void
+  splitMark?: number | null // the first split at the playhead, waiting for the second
   toolbar?: ReactNode // the editor's controls, at the start of the zoom row
   end?: ReactNode // after the legend, at the end of the zoom row
 }
@@ -43,7 +44,7 @@ interface Props {
 /** Lanes on the source take's time axis: finished-video time labels, clips (kept solid, cut
  * faded, kept edges draggable, drag to mark a range), loudness, words (click / shift-click /
  * drag to select) and the playhead. Horizontally zoomable and scrollable. */
-export function TimelineTrack({ data, keep, words, time, playing, sel, editable, outOffset, hookSrc, onSeek, onPause, onSelect, onEdit, onEditWord, range, onRange, toolbar, end }: Props) {
+export function TimelineTrack({ data, keep, words, time, playing, sel, editable, outOffset, hookSrc, onSeek, onPause, onSelect, onEdit, onEditWord, range, onRange, splitMark = null, toolbar, end }: Props) {
   const { duration, fps } = data
   const scroller = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
@@ -489,6 +490,14 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
                 {(shownRange[1] - shownRange[0]).toFixed(1)} s
               </span>
             </div>
+          )}
+          {/* the first split, waiting for the second: a dashed line over every lane */}
+          {splitMark != null && (
+            <div
+              data-split-mark
+              className="pointer-events-none absolute top-0 bottom-0 z-10 -translate-x-1/2 border-l-2 border-dashed border-primary"
+              style={{ left: x(splitMark) }}
+            />
           )}
           {/* playhead: white over kept footage, coral while it is inside a cut part */}
           <div
