@@ -43,7 +43,7 @@ _ADMIN = [
     ("POST", "/api/shopee/fail"), ("POST", "/api/shopee/status"), ("POST", "/api/shopee/retry"),
 ]
 _OWNER_ONLY = [
-    ("DELETE", "/api/jobs/{jid}"), ("DELETE", "/api/inputs/{name}"),
+    ("DELETE", "/api/jobs/{jid}"), ("DELETE", "/api/inputs/{name:path}"),
     ("GET", "/api/templates/base"), ("PUT", "/api/templates/{name}"),
     ("DELETE", "/api/templates/{name}"), ("POST", "/api/bgm"), ("POST", "/api/fonts"),
     ("GET", "/api/settings"), ("PUT", "/api/settings"), ("GET", "/api/system"),

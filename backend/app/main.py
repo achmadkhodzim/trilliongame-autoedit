@@ -20,7 +20,7 @@ from typing import Any
 
 import httpx
 from afstore import products as afstore
-from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -41,6 +41,7 @@ from . import (
     notify,
     preview_maker,
     shopee_ext,
+    takes,
     title_queue,
     users,
     worker,
@@ -428,7 +429,7 @@ def list_jobs(request: Request, product: str | None = None) -> list[dict[str, An
     own = _own_takes(request)
     out = []
     for j in (db.list_jobs(5000, product) if product else db.list_jobs()):
-        if own is not None and Path(j["video"]).name not in own:
+        if own is not None and takes.rel(j["video"]) not in own:
             continue
         p = _job_public(j)
         p["stats"] = _job_stats(j["id"])
@@ -446,8 +447,11 @@ def create_jobs(body: JobCreate) -> list[dict[str, Any]]:
         raise HTTPException(400, f"unknown template {body.template}") from e
     vids = []
     for v in body.videos:
-        p = (input_dir() / Path(v).name).resolve()
-        if not p.exists() or p.suffix.lower() not in VIDEO_EXT:
+        try:
+            p = takes.resolve(v).resolve()
+        except ValueError as e:
+            raise HTTPException(400, f"video not found in input: {v}") from e
+        if not p.exists():
             raise HTTPException(400, f"video not found in input: {v}")
         vids.append(p)
     vids.sort(key=lambda p: p.name.lower())  # queue in shooting order (IMG_6264 before 6265)
@@ -1059,33 +1063,39 @@ def _own_takes(request: Request) -> set[str] | None:
 @app.get("/api/inputs")
 def list_inputs(request: Request) -> list[dict[str, Any]]:
     own = _own_takes(request)
-    used: dict[str, int] = {}
-    for j in db.list_jobs(1000):
-        used[Path(j["video"]).name] = used.get(Path(j["video"]).name, 0) + 1
-    out = []
-    for p in sorted(input_dir().iterdir(), key=lambda x: x.stat().st_mtime, reverse=True):
-        if p.is_file() and p.suffix.lower() in VIDEO_EXT and (own is None or p.name in own):
-            st = p.stat()
-            out.append({"name": p.name, "size_mb": round(st.st_size / 1e6, 1),
-                        "modified": st.st_mtime, "jobs": used.get(p.name, 0)})
-    return out
+    return [t for t in takes.list_takes() if own is None or t["name"] in own]
 
 
 @app.post("/api/inputs")
-def upload_inputs(request: Request, files: list[UploadFile] = File(...)) -> list[str]:
+def upload_inputs(request: Request, files: list[UploadFile] = File(...),
+                  account_id: str | None = Form(None)) -> list[str]:
+    acc = None
+    if account_id:
+        acc = accounts.get_account(account_id)
+        if acc is None or not acc["active"]:
+            raise HTTPException(400, "Unknown or inactive account")
+    elif request.state.user["role"] == "talent":
+        raise HTTPException(400, "Pick an account")
+    folder = input_dir()
+    if acc:
+        folder = takes.folder_dir(acc["folder"])
+        folder.mkdir(parents=True, exist_ok=True)
     names = []
     for f in files:  # record each take as soon as it is saved: a later bad file must not orphan it
-        name = _save_upload(f, input_dir(), VIDEO_EXT).name
+        name = takes.rel(_save_upload(f, folder, VIDEO_EXT))
         users.record_take(name, request.state.user["id"])
         names.append(name)
     return names
 
 
-@app.delete("/api/inputs/{name}")
+@app.delete("/api/inputs/{name:path}")
 def delete_input(name: str) -> dict[str, str]:
-    p = input_dir() / Path(name).name
+    try:
+        p = takes.resolve(name)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
     p.unlink(missing_ok=True)
-    return {"deleted": p.name}
+    return {"deleted": takes.rel(p)}
 
 
 # ---------- products ----------
