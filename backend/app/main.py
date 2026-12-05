@@ -27,6 +27,7 @@ from pydantic import BaseModel
 from . import (
     db,
     events,
+    filenames,
     fixmerge,
     imports,
     note_reader,
@@ -58,6 +59,7 @@ from .config import (
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     db.init()
+    db.assign_missing_file_names(filenames.stem_for_job)
     worker.import_existing()
     worker.start()
     yield
@@ -716,7 +718,7 @@ def set_job_product(jid: str, body: JobProduct) -> dict[str, Any]:
         meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     worker.set_skip_review(jid, False)
     db.update_job(jid, product_id=pid, product_name=name, status="queued", step=None,
-                  error=None, from_step=None, progress=0)
+                  error=None, from_step=None, progress=0, file_name=None)
     worker.wake()
     return _job_public(db.get_job(jid))  # type: ignore[arg-type]
 
@@ -758,7 +760,8 @@ def change_job_product(jid: str, body: JobProduct) -> dict[str, Any]:
     cov = d / "cover.json"
     if cov.exists() and not json.loads(cov.read_text(encoding="utf-8")).get("edited"):
         cov.unlink()
-    db.update_job(jid, product_id=pid, product_name=name)
+    # the new product's next name is given when this run finishes
+    db.update_job(jid, product_id=pid, product_name=name, file_name=None)
     _queue_job(jid, "captions" if (d / "edl.json").exists() else None)
     worker.wake()
     return _job_public(db.get_job(jid))  # type: ignore[arg-type]
@@ -868,6 +871,7 @@ class ProductCreate(BaseModel):
 class ProductPatch(BaseModel):
     name: str | None = None
     cover_title: str | None = None
+    file_name: str | None = None  # the download name's stem; "" = from the product name
 
 
 def _norm_text(text: str) -> str:
@@ -929,6 +933,7 @@ def list_products() -> list[dict[str, Any]]:
         p["has_photo"] = _has_photo(p)
         p["incomplete"] = not p.get("name") or not p["has_photo"]
         p["n_done"] = done.get(p["id"], 0)
+        p["file_stem"] = filenames.product_stem(p, None)
         p.pop("ref_photo", None)
         out.append(p)
     return out
@@ -1093,8 +1098,22 @@ def patch_product(pid: str, body: ProductPatch) -> dict[str, Any]:
             raise HTTPException(400, "cover_title must be 1-60 characters")
         p["cover_title"] = title
         p["cover_title_source"] = "user"
+    if body.file_name is not None:
+        p["file_name"] = filenames.fold(body.file_name)
     prod.save(p)
+    _rename_unsent(pid)
     return p
+
+
+def _rename_unsent(pid: str) -> None:
+    """The product's stem changed: its finished edits never downloaded take the new stem
+    (downloaded ones keep the name they may have been posted under)."""
+    for j in db.list_jobs(100000, product_id=pid):
+        if j["status"] != "done" or (work_dir() / j["id"] / "download.json").exists():
+            continue
+        stem = filenames.stem_for_job(j)
+        if stem and not (j.get("file_name") or "").startswith(f"{stem}_"):
+            db.assign_file_name(j["id"], stem)
 
 
 class TitleQueue(BaseModel):

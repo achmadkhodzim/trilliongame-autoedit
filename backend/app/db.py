@@ -6,7 +6,7 @@ import json
 import sqlite3
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
 
@@ -46,6 +46,10 @@ CREATE TABLE IF NOT EXISTS events (
   link TEXT                 -- dashboard path to open
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS file_counters (  -- last download-name number given per stem
+  stem TEXT PRIMARY KEY,
+  last INTEGER NOT NULL
+);
 """
 
 JSON_COLS = ("candidates", "thumbnails", "match_info")
@@ -70,6 +74,8 @@ def init() -> None:
         for col in ("started", "finished", "ready"):
             if col not in have:
                 c.execute(f"ALTER TABLE jobs ADD COLUMN {col} REAL")
+        if "file_name" not in have:  # "<stem>_<n>": the download's name, given once
+            c.execute("ALTER TABLE jobs ADD COLUMN file_name TEXT")
 
 
 def _row(r: sqlite3.Row | None) -> dict[str, Any] | None:
@@ -141,6 +147,33 @@ def queued_jobs() -> list[dict[str, Any]]:
     with conn() as c:
         rows = c.execute("SELECT * FROM jobs WHERE status='queued' ORDER BY created").fetchall()
     return [_row(r) for r in rows]  # type: ignore[misc]
+
+
+def assign_file_name(job_id: str, stem: str) -> str:
+    """Give the job the next name of `stem` ("<stem>_<n>"). Numbers count up per stem and
+    are never handed out again, even after a delete."""
+    with conn() as c:
+        c.execute("INSERT INTO file_counters (stem, last) VALUES (?, 1) "
+                  "ON CONFLICT(stem) DO UPDATE SET last = last + 1", (stem,))
+        n = c.execute("SELECT last FROM file_counters WHERE stem=?", (stem,)).fetchone()[0]
+        name = f"{stem}_{n}"
+        c.execute("UPDATE jobs SET file_name=? WHERE id=?", (name, job_id))
+    return name
+
+
+def assign_missing_file_names(stem_of: Callable[[dict[str, Any]], str | None]) -> int:
+    """Name finished edits that have no name yet, oldest finish first. Returns how many."""
+    with conn() as c:
+        rows = c.execute("SELECT * FROM jobs WHERE status='done' AND file_name IS NULL "
+                         "ORDER BY finished, created").fetchall()
+    n = 0
+    for r in rows:
+        job = _row(r)
+        stem = stem_of(job)  # type: ignore[arg-type]
+        if stem:
+            assign_file_name(job["id"], stem)  # type: ignore[index]
+            n += 1
+    return n
 
 
 def delete_job(job_id: str) -> None:
