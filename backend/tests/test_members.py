@@ -84,3 +84,23 @@ def test_uploader_cannot_have_an_api_key(owner, login):
     rina = login("rina", "rahasia123")
     assert rina.post("/api/me/api-key").status_code == 403
     assert rina.delete("/api/me/api-key").status_code == 403
+
+
+def test_demoted_admin_loses_api_key(owner, login):
+    uid = owner.post("/api/users", json={"username": "ana", "password": "rahasia123", "role": "admin"}).json()["id"]
+    ana = login("ana", "rahasia123")
+    key = ana.post("/api/me/api-key").json()["key"]
+    assert TestClient(app).get("/api/me", headers={"X-Api-Key": key}).status_code == 200
+    assert owner.patch(f"/api/users/{uid}", json={"role": "uploader"}).status_code == 200
+    assert users.user_for_api_key(key) is None
+    assert TestClient(app).get("/api/me", headers={"X-Api-Key": key}).status_code == 401
+    assert ana.get("/api/me").json()["has_api_key"] is False
+
+
+def test_null_fields_are_rejected_not_applied(owner, login):
+    uid = owner.post("/api/users", json={"username": "rina", "password": "rahasia123", "role": "uploader"}).json()["id"]
+    rina = login("rina", "rahasia123")
+    for field in ("active", "role", "password"):
+        assert owner.patch(f"/api/users/{uid}", json={field: None}).status_code == 400
+    assert rina.get("/api/me").status_code == 200
+    assert users.get_user(uid)["active"] is True

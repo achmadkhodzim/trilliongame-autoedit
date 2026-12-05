@@ -70,7 +70,7 @@ def test_five_wrong_passwords_lock_only_that_username(api):
 
 
 def test_api_key_header_logs_in(api):
-    u = users.find_username("rina")
+    u = users.create_user("ana", "rahasia123", "admin")
     key = users.new_api_key(u["id"])
     assert api.get("/api/me", headers={"X-Api-Key": key}).json()["id"] == u["id"]
     assert api.get("/api/me", headers={"X-Api-Key": "aea_wrong"}).status_code == 401
@@ -107,7 +107,7 @@ def test_active_session_cookie_is_renewed_but_not_for_api_keys(api, monkeypatch)
     c = r.headers["set-cookie"]
     assert "aea_session=" in c and "HttpOnly" in c and "Max-Age=2592000" in c
     assert "samesite=lax" in c.lower() and "Secure" not in c
-    key = u.new_api_key(u.find_username("rina")["id"])
+    key = u.new_api_key(u.create_user("ana", "rahasia123", "admin")["id"])
     fresh = TestClient(app)
     assert "set-cookie" not in fresh.get("/api/me", headers={"X-Api-Key": key}).headers
 

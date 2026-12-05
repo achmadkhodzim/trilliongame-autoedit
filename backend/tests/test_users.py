@@ -132,3 +132,15 @@ def test_create_owner_refuses_mismatch(media, monkeypatch):
     monkeypatch.setattr(users.getpass, "getpass", lambda prompt="": next(pw))
     assert users.main(["create-owner", "akhoz"]) == 1
     assert users.find_username("akhoz") is None
+
+
+def test_demotion_revokes_api_key_and_key_needs_admin_role(media):
+    users.create_user("akhoz", "rahasia123", "owner")
+    u = users.create_user("ana", "rahasia123", "admin")
+    key = users.new_api_key(u["id"])
+    users.update_user(u["id"], role="owner")
+    assert users.user_for_api_key(key)["id"] == u["id"]
+    users.update_user(u["id"], role="talent")
+    assert users.has_api_key(u["id"]) is False and users.user_for_api_key(key) is None
+    key = users.new_api_key(u["id"])  # stale key for a non-admin role is still refused
+    assert users.user_for_api_key(key) is None

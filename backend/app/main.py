@@ -179,6 +179,8 @@ def change_member(uid: str, body: MemberPatch) -> dict[str, Any]:
     if users.get_user(uid) is None:
         raise HTTPException(404, "Unknown member")
     changes = {k: getattr(body, k) for k in body.model_fields_set}
+    if any(changes.get(k, "x") is None for k in ("active", "role", "password")):
+        raise HTTPException(400, "Active, role and password cannot be empty")
     try:
         return users.update_user(uid, **changes)
     except ValueError as e:

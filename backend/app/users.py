@@ -133,6 +133,8 @@ def update_user(uid: str, *, display_name: Any = _UNSET, role: Any = _UNSET,
         if "password_hash" in sets or sets.get("active") == 0:
             c.execute("DELETE FROM sessions WHERE user_id=?", (uid,))
             c.execute("DELETE FROM api_keys WHERE user_id=?", (uid,))
+        elif sets.get("role", "owner") not in ("owner", "admin"):
+            c.execute("DELETE FROM api_keys WHERE user_id=?", (uid,))
         return _user(c.execute(f"SELECT {_COLS} FROM users WHERE id=?", (uid,)).fetchone())  # type: ignore[return-value]
 
 
@@ -204,7 +206,7 @@ def user_for_api_key(key: str) -> dict[str, Any] | None:
         if r is None:
             return None
         u = _user(c.execute(f"SELECT {_COLS} FROM users WHERE id=?", (r["user_id"],)).fetchone())
-    return u if u and u["active"] else None
+    return u if u and u["active"] and u["role"] in ("owner", "admin") else None
 
 
 def has_api_key(uid: str) -> bool:

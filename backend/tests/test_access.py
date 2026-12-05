@@ -22,7 +22,10 @@ def clients(media):
     out = {}
     for role in ("owner", "admin", "uploader", "talent"):
         u = users.create_user(f"{role}1", "rahasia123", role)
-        out[role] = TestClient(app, headers={"X-Api-Key": users.new_api_key(u["id"])})
+        c = TestClient(app)
+        assert c.post("/api/login", json={"username": u["username"],
+                                          "password": "rahasia123"}).status_code == 200
+        out[role] = c
     return out
 
 
