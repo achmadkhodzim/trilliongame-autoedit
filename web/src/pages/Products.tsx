@@ -12,6 +12,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Progress } from '@/components/ui/progress'
 import { api, upload, type Product, type ProductImport, type ShopeeHelper, type TitleSuggestion } from '@/lib/api'
 import { COMFORT_PX, coverFitPx } from '@/lib/coverFit'
+import { foldFileName } from '@/lib/filename'
 import { cn } from '@/lib/utils'
 
 /** Every http(s) link in pasted text, in order, without duplicates. */
@@ -454,6 +455,46 @@ function useProduct(p: Product) {
   return { edit, setEdit, name, setName, ver, fileRef, save, coverTitle, setCoverTitle, saveCover, suggest, suggesting, fit, rerender, del, onPhoto }
 }
 
+/** The download name's stem for this product's videos ("<stem>_1.mp4"). Empty = from the name.
+ * Keyed on the saved value by the caller, so a save elsewhere resets the field. */
+function FileNameField({ p, compact }: { p: Product; compact?: boolean }) {
+  const qc = useQueryClient()
+  const [v, setV] = useState(p.file_name ?? '')
+  const stem = foldFileName(v) || foldFileName(p.name || '') || p.file_stem || ''
+  const save = useMutation({
+    mutationFn: () => api.patch(`/api/products/${p.id}`, { file_name: v }),
+    onSuccess: () => {
+      toast.success('File name saved')
+      qc.invalidateQueries({ queryKey: ['products'] })
+    },
+    onError: (e) => toast.error((e as Error).message),
+  })
+  const changed = foldFileName(v) !== (p.file_name ?? '')
+  return (
+    <div className={cn('grid gap-1', compact && 'mt-1')}>
+      {!compact && <label className="text-[11px] text-muted-foreground" htmlFor={`fn-${p.id}`}>File name</label>}
+      <div className="flex gap-1">
+        <Input
+          id={`fn-${p.id}`}
+          value={v}
+          onChange={(e) => setV(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && changed && save.mutate()}
+          placeholder={foldFileName(p.name || '') || 'file name'}
+          maxLength={60}
+          className="h-8 font-mono text-xs"
+          aria-label="File name"
+        />
+        <Button size="sm" variant="secondary" className="h-8 shrink-0" disabled={!changed || save.isPending} onClick={() => save.mutate()}>
+          Save
+        </Button>
+      </div>
+      <p className="truncate text-[11px] text-muted-foreground" title="Downloads of this product's videos are named like this">
+        {stem ? `Downloads as ${stem}_1.mp4, ${stem}_2.mp4 …` : 'Downloads are named by job id until this has a name'}
+      </p>
+    </div>
+  )
+}
+
 function ProductCard({ p, selected, onSelect }: { p: Product; selected: boolean; onSelect: () => void }) {
   const { edit, setEdit, name, setName, ver, fileRef, save, coverTitle, setCoverTitle, saveCover, suggest, suggesting, fit, rerender, del, onPhoto } = useProduct(p)
   const [showPhoto, setShowPhoto] = useState(false)
@@ -532,6 +573,7 @@ function ProductCard({ p, selected, onSelect }: { p: Product; selected: boolean;
             Re-render covers
           </Button>
         </div>
+        <FileNameField key={p.file_name ?? ''} p={p} />
         {p.incomplete && <p className="text-xs text-amber-300">{!p.name && !p.has_photo ? 'Needs a name and a photo' : !p.name ? 'Needs a name' : 'Needs a photo'}{p.note ? `. ${p.note}` : ''}</p>}
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           {p.url ? (
@@ -581,6 +623,7 @@ function ProductRow({ p, selected, onSelect }: { p: Product; selected: boolean; 
         )}
         <VideosLink p={p} />
         <p className="truncate text-xs text-muted-foreground @5xl/main:hidden">Cover: {p.cover_title || p.name || '–'}</p>
+        <FileNameField key={p.file_name ?? ''} p={p} compact />
         {p.incomplete && <p className="truncate text-xs text-amber-300" title={p.note || ''}>{!p.name && !p.has_photo ? 'Needs a name and a photo' : !p.name ? 'Needs a name' : 'Needs a photo'}</p>}
       </div>
       <div className="col-span-3 row-start-2 flex items-center gap-1 @5xl/main:col-span-1 @5xl/main:row-start-1 @5xl/main:col-start-3">

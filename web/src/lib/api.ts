@@ -24,6 +24,7 @@ export interface Job {
   stats?: JobStats | null
   finished: number | null
   ready?: number | null // marked ready to upload
+  file_name?: string | null // the download's name without .mp4, e.g. ridervestsingletpria_3
   has_output: boolean
   n_thumbs: number
   cover?: { title: string; tagline: string | null; source: 'transcript' | 'generated' | 'none'; needs_review: boolean; edited: boolean } | null
@@ -76,6 +77,8 @@ export interface Product {
   name: string
   title?: string
   cover_title?: string | null
+  file_name?: string | null // typed download-name stem; empty = from the name
+  file_stem?: string | null // the stem downloads use now
   url?: string
   note?: string | null
   has_photo: boolean

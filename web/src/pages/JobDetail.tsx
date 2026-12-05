@@ -149,20 +149,7 @@ export default function JobDetail() {
               </div>
             )}
           </div>
-          {job.has_output && (
-            <div className="grid grid-cols-2 gap-2">
-              <Button asChild>
-                <a href={`/api/jobs/${id}/video?download=true`} download>
-                  <Download /> Video
-                </a>
-              </Button>
-              <Button asChild variant="secondary" disabled={!job.n_thumbs}>
-                <a href={`/api/jobs/${id}/thumb/${chosen}?download=true`} download>
-                  <Download /> Thumbnail
-                </a>
-              </Button>
-            </div>
-          )}
+          {job.has_output && <DownloadButton job={job} />}
           {job.status === 'done' && job.has_output && <ReviewBar job={job} />}
         </div>
 
@@ -656,6 +643,34 @@ function ReviewBar({ job }: { job: Job }) {
           Skip <ArrowRight />
         </Button>
       </div>
+    </div>
+  )
+}
+
+/** One download: the edit with the chosen cover as its first frames, named from the product.
+ * The server makes the file on the first click (a few seconds) and keeps it. */
+function DownloadButton({ job }: { job: Job }) {
+  const dl = useMutation({
+    mutationFn: () => api.post<{ name: string; url: string }>(`/api/jobs/${job.id}/download`),
+    onSuccess: ({ name, url }) => {
+      const a = document.createElement('a')
+      a.href = url
+      a.download = name
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+    },
+    onError: (e) => toast.error((e as Error).message),
+  })
+  return (
+    <div className="grid gap-1">
+      <Button disabled={dl.isPending || !job.n_thumbs} onClick={() => dl.mutate()}>
+        {dl.isPending ? <Loader2 className="animate-spin" /> : <Download />}
+        {dl.isPending ? 'Preparing…' : 'Download'}
+      </Button>
+      <p className="truncate text-center text-xs text-muted-foreground">
+        {job.n_thumbs ? `With the chosen cover as the first frame${job.file_name ? `, as ${job.file_name}.mp4` : ''}` : 'No cover yet'}
+      </p>
     </div>
   )
 }
