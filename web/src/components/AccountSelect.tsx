@@ -1,10 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { api, type Account } from '@/lib/api'
-
-export function useAccounts() {
-  return useQuery({ queryKey: ['accounts'], queryFn: () => api.get<Account[]>('/api/accounts') })
-}
+import { useAccounts } from '@/lib/accounts'
 
 /** Picks one active account; an upload needs it. */
 export function AccountSelect({ value, onChange, disabled }: { value: string; onChange: (id: string) => void; disabled?: boolean }) {

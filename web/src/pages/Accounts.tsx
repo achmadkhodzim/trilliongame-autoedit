@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
+import { useAccounts } from '@/lib/accounts'
 import { api, type Account } from '@/lib/api'
 
 const COLS = 'md:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_60px]'
@@ -14,7 +15,7 @@ type Editable = 'name' | 'studio' | 'shopee_username' | 'tiktok_username'
 
 export default function Accounts() {
   const qc = useQueryClient()
-  const { data: accounts = [], isLoading } = useQuery({ queryKey: ['accounts'], queryFn: () => api.get<Account[]>('/api/accounts') })
+  const { data: accounts = [], isLoading } = useAccounts()
   const done = () => qc.invalidateQueries({ queryKey: ['accounts'] })
   const patch = useMutation({
     mutationFn: (v: { id: string; body: Record<string, unknown> }) => api.patch<Account>(`/api/accounts/${v.id}`, v.body),

@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { api, type Settings as S } from '@/lib/api'
+import { parseLimit } from '@/lib/limits'
 import { disableSystem, enableSystem, systemSupported, useSystemEnabled } from '@/lib/taskAlerts'
 
 const WHISPER = ['large-v3', 'large-v3-turbo', 'medium', 'small']
@@ -57,10 +58,9 @@ export default function Settings() {
   const submitLimits = () => {
     const out: Record<string, number | null> = {}
     for (const [k, label] of [['shopee', 'Shopee'], ['tiktok', 'TikTok']] as const) {
-      const t = lim[k].trim()
-      if (t === '') out[k] = null // empty = no limit
-      else if (!/^d+$/.test(t) || Number(t) < 1) return toast.error(`${label}: enter a whole number of 1 or more, or leave it empty for no limit`)
-      else out[k] = Number(t)
+      const n = parseLimit(lim[k])
+      if (n === 'invalid') return toast.error(`${label}: enter a whole number of 1 or more, or leave it empty for no limit`)
+      out[k] = n
     }
     saveLimits.mutate(out as S['link_limits'])
   }
