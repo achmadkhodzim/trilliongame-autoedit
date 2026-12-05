@@ -39,6 +39,7 @@ from . import (
     imports,
     note_reader,
     notify,
+    posts,
     preview_maker,
     shopee_ext,
     takes,
@@ -888,11 +889,23 @@ def job_video(jid: str, download: bool = False) -> FileResponse:
                         filename=p.name if download else None)
 
 
+def _need_account(j: dict[str, Any]) -> None:
+    if not j.get("account_id"):
+        raise HTTPException(409, "Set an account first")
+
+
+@app.get("/api/jobs/{jid}/downloads")
+def job_downloads(jid: str) -> list[dict[str, Any]]:
+    _job_or_404(jid)
+    return posts.downloads_of(jid)
+
+
 @app.post("/api/jobs/{jid}/download")
 def prepare_download(jid: str) -> dict[str, str]:
     """Make (or reuse) the one-file download: the chosen cover as the first frames, then
     the edit, named "<file name>_<n>.mp4"."""
     j = _job_or_404(jid)
+    _need_account(j)
     if j["status"] != "done":  # a re-run may change the product, cut or cover
         raise HTTPException(409, "wait for the edit to finish")
     if not j.get("output") or not Path(j["output"]).exists():
@@ -910,11 +923,14 @@ def prepare_download(jid: str) -> dict[str, str]:
 
 
 @app.get("/api/jobs/{jid}/download-file")
-def download_file(jid: str) -> FileResponse:
+def download_file(jid: str, request: Request) -> FileResponse:
     j = _job_or_404(jid)
+    _need_account(j)
     p = downloads.file_path(jid)
     if not p.exists():
         raise HTTPException(404, "make the download first")
+    if request.method == "GET":  # HEAD probes never count
+        posts.record_download(jid, request.state.user["id"], downloads.name(j))
     return FileResponse(_in_media(p), media_type="video/mp4", filename=downloads.name(j))
 
 

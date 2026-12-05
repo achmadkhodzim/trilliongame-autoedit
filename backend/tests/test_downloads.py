@@ -12,6 +12,7 @@ from app import db, main, worker
 def env(tmp_path, monkeypatch):
     root = tmp_path.resolve()
     monkeypatch.setenv("MEDIA_ROOT", str(root))
+    db.init()  # downloads are recorded
     (root / "work" / "j1").mkdir(parents=True)
     out = root / "output"
     out.mkdir()
@@ -22,7 +23,7 @@ def env(tmp_path, monkeypatch):
                   "output": str(out / "j1.mp4"), "chosen_thumb": None,
                   "thumbnails": [str(out / "j1_thumb1.jpg"), str(out / "j1_thumb2.jpg")],
                   "file_name": "ridervestsingletpria_3", "video_id": "V0007",
-                  "product_id": None, "product_name": "Rider Vest"},
+                  "product_id": None, "product_name": "Rider Vest", "account_id": "A0001"},
           "calls": [], "delay": 0.0}
     monkeypatch.setattr(db, "get_job", lambda jid: dict(st["job"]) if jid == "j1" else None)
 

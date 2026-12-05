@@ -86,6 +86,32 @@ CREATE TABLE IF NOT EXISTS takes (  -- who uploaded each raw take
   uploaded_by TEXT NOT NULL,
   at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS downloads (  -- one row per served download file
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  file_name TEXT NOT NULL,
+  at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_downloads_job ON downloads(job_id);
+CREATE TABLE IF NOT EXISTS posts (  -- upload reports: where a video was posted
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_id TEXT NOT NULL,
+  platform TEXT NOT NULL,
+  video_url TEXT NOT NULL,
+  reported_by TEXT NOT NULL,
+  reported_at REAL NOT NULL,
+  updated_by TEXT,
+  updated_at REAL,
+  UNIQUE(job_id, platform)
+);
+CREATE INDEX IF NOT EXISTS idx_posts_job ON posts(job_id);
+CREATE TABLE IF NOT EXISTS post_links (
+  post_id INTEGER NOT NULL,
+  link_id TEXT NOT NULL,
+  PRIMARY KEY (post_id, link_id)
+);
+CREATE INDEX IF NOT EXISTS idx_post_links_link ON post_links(link_id);
 """
 
 JSON_COLS = ("candidates", "thumbnails", "match_info")
