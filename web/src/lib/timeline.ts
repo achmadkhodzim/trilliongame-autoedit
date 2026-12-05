@@ -247,12 +247,23 @@ export function restoreRange(keep: Range[], r: Range, duration: number): Range[]
   return normalize(union(keep, [r]), duration)
 }
 
-/** The stretch of the kept part under the playhead `t` that lies left or right of it, for
- *  "Cut left / right of the playhead". Null when `t` is in a cut part or nothing would go. */
-export function sideOfPlayhead(keep: Range[], t: number, side: 'left' | 'right'): Range | null {
+export type PlayheadAction = { kind: 'cut' | 'add'; range: Range | null }
+
+/** What "left / right of the playhead" does at take time `t`: inside a kept part it cuts that
+ *  part from its start up to `t` (left) or from `t` to its end (right); in a cut part it puts back
+ *  the cut stretch up to the clip on that side (or the take's start / end). `range` is null when
+ *  nothing would change. */
+export function playheadAction(keep: Range[], t: number, side: 'left' | 'right', duration: number): PlayheadAction {
   const p = keep.find(([s, e]) => s - PLAY_EPS <= t && t < e)
-  if (!p) return null
-  const at = Math.max(t, p[0])
-  const r: Range = side === 'left' ? [p[0], at] : [at, p[1]]
-  return r[1] - r[0] >= MIN_SLIVER ? [r3(r[0]), r3(r[1])] : null
+  let r: Range
+  if (p) {
+    const at = Math.max(t, p[0])
+    r = side === 'left' ? [p[0], at] : [at, p[1]]
+  } else if (side === 'left') {
+    r = [keep.reduce((m, [, e]) => (e <= t ? Math.max(m, e) : m), 0), t]
+  } else {
+    r = [t, keep.reduce((m, [s]) => (s > t ? Math.min(m, s) : m), duration)]
+  }
+  const range: Range | null = r[1] - r[0] >= MIN_SLIVER ? [r3(r[0]), r3(r[1])] : null
+  return { kind: p ? 'cut' : 'add', range }
 }

@@ -120,18 +120,26 @@ test('cut a range then put it back gives the same edit', () => {
   assert.deepEqual(T.restoreRange(cut, [2, 3], 12), keep)
   assert.deepEqual(T.restoreRange(keep, [4, 9], 12), [[0, 10]])
 })
-test('cut left or right of the playhead takes the kept part under it', () => {
+test('playhead in a kept part cuts that part on one side', () => {
   const keep: T.Range[] = [[0, 5], [8, 12]]
-  assert.deepEqual(T.sideOfPlayhead(keep, 10, 'left'), [8, 10])
-  assert.deepEqual(T.sideOfPlayhead(keep, 10, 'right'), [10, 12])
-  assert.deepEqual(T.cutRange(keep, T.sideOfPlayhead(keep, 10, 'left')!, 12), [[0, 5], [10, 12]])
+  assert.deepEqual(T.playheadAction(keep, 10, 'left', 20), { kind: 'cut', range: [8, 10] })
+  assert.deepEqual(T.playheadAction(keep, 10, 'right', 20), { kind: 'cut', range: [10, 12] })
+  assert.deepEqual(T.playheadAction(keep, 7.999, 'right', 20), { kind: 'cut', range: [8, 12] }) // a frame time just below the start
+  assert.deepEqual(T.playheadAction(keep, 8, 'left', 20), { kind: 'cut', range: null })
+  assert.deepEqual(T.playheadAction(keep, 11.99, 'right', 20), { kind: 'cut', range: null })
 })
-test('cut at the playhead: nothing in a cut part or at the very edge of a kept part', () => {
+test('playhead in a cut part puts back up to the clip on that side', () => {
   const keep: T.Range[] = [[0, 5], [8, 12]]
-  assert.equal(T.sideOfPlayhead(keep, 6, 'left'), null)
-  assert.equal(T.sideOfPlayhead(keep, 6, 'right'), null)
-  assert.equal(T.sideOfPlayhead(keep, 8, 'left'), null)
-  assert.deepEqual(T.sideOfPlayhead(keep, 8, 'right'), [8, 12])
-  assert.deepEqual(T.sideOfPlayhead(keep, 7.999, 'right'), [8, 12]) // a frame time just below the start
-  assert.equal(T.sideOfPlayhead(keep, 11.99, 'right'), null)
+  assert.deepEqual(T.playheadAction(keep, 6, 'left', 20), { kind: 'add', range: [5, 6] })
+  assert.deepEqual(T.playheadAction(keep, 6, 'right', 20), { kind: 'add', range: [6, 8] })
+  const both = T.restoreRange(T.restoreRange(keep, [5, 6], 20), [6, 8], 20)
+  assert.deepEqual(both, [[0, 12]]) // both sides close the gap: one clip
+})
+test('add with no clip on that side reaches the take start or end', () => {
+  const keep: T.Range[] = [[2, 5], [8, 12]]
+  assert.deepEqual(T.playheadAction(keep, 1, 'left', 20), { kind: 'add', range: [0, 1] })
+  assert.deepEqual(T.playheadAction(keep, 15, 'right', 20), { kind: 'add', range: [15, 20] })
+  assert.deepEqual(T.playheadAction(keep, 5, 'left', 20), { kind: 'add', range: null }) // right at a clip end
+  assert.deepEqual(T.playheadAction(keep, 20, 'right', 20), { kind: 'add', range: null }) // at the take's end
+  assert.deepEqual(T.playheadAction(keep, 0, 'left', 20), { kind: 'add', range: null })
 })

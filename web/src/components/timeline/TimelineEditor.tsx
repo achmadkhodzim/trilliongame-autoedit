@@ -16,7 +16,7 @@ import {
   restoreWords,
   sameKeep,
   sameWordAt,
-  sideOfPlayhead,
+  playheadAction,
   toOut,
   type Range,
   type TimelineData,
@@ -238,8 +238,8 @@ export function TimelineEditor({
     apply(restoreRange(keep, range, duration))
   }
   // ---- cut the kept part under the playhead on one side of it ----
-  const leftCut = editable ? sideOfPlayhead(keep, player.time, 'left') : null
-  const rightCut = editable ? sideOfPlayhead(keep, player.time, 'right') : null
+  const leftCut = editable ? playheadAction(keep, player.time, 'left', duration).range : null
+  const rightCut = editable ? playheadAction(keep, player.time, 'right', duration).range : null
   const cutSide = (side: 'left' | 'right') => {
     const r = side === 'left' ? leftCut : rightCut
     if (!r || !data) return
