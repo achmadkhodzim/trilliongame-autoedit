@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import db, main, products
+from app.filenames import download_name
 
 
 @pytest.fixture
@@ -11,14 +12,11 @@ def media(tmp_path, monkeypatch):
     return tmp_path.resolve()
 
 
-def _done(jid: str, finished: float, product_id: str | None = "p1",
-          product_name: str | None = "Sunsilk Shampoo Pouch") -> None:
-    db.insert_job(id=jid, video=f"{jid}.mp4", product_id=product_id, product_name=product_name,
-                  status="done", finished=finished)
-
-
-def _name(jid: str) -> str | None:
-    return db.get_job(jid)["file_name"]  # type: ignore[index]
+def _raw_job(jid: str, created: float) -> None:
+    """A job row as the dashboard had it before video ids."""
+    with db.conn() as c:
+        c.execute("INSERT INTO jobs (id, video, status, created, updated) VALUES (?,?,?,?,?)",
+                  (jid, f"{jid}.mp4", "done", created, created))
 
 
 def test_fold():
@@ -40,71 +38,65 @@ def test_product_stem_prefers_the_typed_file_name():
     assert product_stem(None, None) is None
 
 
-def test_names_count_up_per_stem_and_are_never_reused(media):
-    for j in ("a", "b", "c", "d"):
-        _done(j, 1)
-    assert db.assign_file_name("a", "x") == "x_1"
-    assert db.assign_file_name("b", "x") == "x_2"
+def test_jobs_get_video_ids_in_order_and_never_again(media):
+    a = db.insert_job(id="a", video="a.mp4", status="queued")
+    b = db.insert_job(id="b", video="b.mp4", status="queued")
+    assert (a["video_id"], b["video_id"]) == ("V0001", "V0002")
     db.delete_job("b")
-    assert db.assign_file_name("c", "x") == "x_3"
-    assert db.assign_file_name("d", "y") == "y_1"
-    assert _name("a") == "x_1" and _name("c") == "x_3"
+    assert db.insert_job(id="c", video="c.mp4", status="queued")["video_id"] == "V0003"
 
 
-def test_backfill_numbers_in_finished_order(media):
-    _done("t3", 3)
-    _done("t1", 1)
-    _done("t2", 2)
-    db.insert_job(id="run", video="run.mp4", product_id="p1", status="running")
-    stem = lambda j: "x"  # noqa: E731
-    assert db.assign_missing_file_names(stem) == 3
-    assert [_name(j) for j in ("t1", "t2", "t3")] == ["x_1", "x_2", "x_3"]
-    assert _name("run") is None
-    assert db.assign_missing_file_names(stem) == 0
+def test_backfill_video_ids_by_creation(media):
+    _raw_job("t2", 2)
+    _raw_job("t1", 1)
+    assert db.assign_missing_video_ids() == 2
+    assert [db.get_job(j)["video_id"] for j in ("t1", "t2")] == ["V0001", "V0002"]
+    assert db.assign_missing_video_ids() == 0
+
+
+def test_download_name(media):
+    j = {"id": "j", "video_id": "V0042", "product_id": None,
+         "product_name": "Sunsilk Shampoo Pouch", "file_name": None}
+    assert download_name(j) == "sunsilkshampoopouch_V0042.mp4"
+    assert download_name({**j, "file_name": "ridervest_3"}) == "ridervest_3.mp4"
+    assert download_name({**j, "product_name": None}) == "V0042.mp4"
+    assert download_name({**j, "product_name": None, "video_id": None}) == "j.mp4"
+
+
+def test_download_name_follows_the_products_typed_file_name(media):
+    p = products.save({"name": "Sunsilk Shampoo Pouch", "file_name": "shampoosunsilk"})
+    j = {"id": "j", "video_id": "V0007", "product_id": p["id"],
+         "product_name": "Sunsilk Shampoo Pouch", "file_name": None}
+    assert download_name(j) == "shampoosunsilk_V0007.mp4"
+
+
+def test_only_downloaded_edits_keep_their_old_name(media):
+    for jid in ("sent", "unsent"):
+        db.insert_job(id=jid, video=f"{jid}.mp4", status="done", file_name=f"x_{jid}")
+    assert db.forget_unsent_file_names(lambda j: j == "sent") == 1
+    assert (db.get_job("sent")["file_name"], db.get_job("unsent")["file_name"]) == (
+        "x_sent", None)
 
 
 def test_product_patch_file_name(media):
-    products.save({"id": "p1", "name": "Sunsilk Shampoo Pouch"})
-    _done("fresh", 1)
-    _done("posted", 2)
-    db.assign_file_name("fresh", "sunsilkshampoopouch")
-    db.assign_file_name("posted", "sunsilkshampoopouch")
-    (media / "work" / "posted").mkdir(parents=True)
-    (media / "work" / "posted" / "download.json").write_text("{}", encoding="utf-8")
-
+    p = products.save({"name": "Sunsilk Shampoo Pouch"})
     c = TestClient(main.app)
-    r = c.patch("/api/products/p1", json={"file_name": "Shampoo Sunsilk!"})
+    r = c.patch(f"/api/products/{p['id']}", json={"file_name": "Shampoo Sunsilk!"})
     assert r.status_code == 200 and r.json()["file_name"] == "shampoosunsilk"
-    assert _name("fresh") == "shampoosunsilk_1"
-    assert _name("posted") == "sunsilkshampoopouch_2"
-    items = {p["id"]: p for p in c.get("/api/products").json()}
-    assert items["p1"]["file_stem"] == "shampoosunsilk"
+    items = {x["id"]: x for x in c.get("/api/products").json()}
+    assert items[p["id"]]["file_stem"] == "shampoosunsilk"
 
 
-def test_first_finish_names_the_edit_and_a_rerender_keeps_it(media):
+def test_switching_product_drops_an_old_download_name(media, monkeypatch):
     from app import worker
 
-    db.insert_job(id="j", video="j.mp4", product_id=None, product_name="Rider Vest",
-                  status="running")
-    worker.sync_from_summary("j", status="done")
-    assert _name("j") == "ridervest_1"
-    worker.sync_from_summary("j", status="done")
-    assert _name("j") == "ridervest_1"
-
-
-def test_switching_product_gives_the_new_products_next_name(media, monkeypatch):
-    from app import worker
-
-    for pid, name in (("p1", "Sunsilk Shampoo"), ("p2", "Rider Vest")):
-        products.save({"id": pid, "name": name})
-    _done("j", 1, "p1", "Sunsilk Shampoo")
-    db.assign_file_name("j", "sunsilkshampoo")
+    p1 = products.save({"name": "Sunsilk Shampoo"})
+    p2 = products.save({"name": "Rider Vest"})
+    db.insert_job(id="j", video="j.mp4", product_id=p1["id"], product_name="Sunsilk Shampoo",
+                  status="done", file_name="sunsilkshampoo_1")
     monkeypatch.setattr(main, "_queue_job", lambda *a, **k: None)
     monkeypatch.setattr(worker, "wake", lambda: None)
-    r = TestClient(main.app).post("/api/jobs/j/change-product", json={"product": "p2"})
+    r = TestClient(main.app).post("/api/jobs/j/change-product", json={"product": p2["id"]})
     assert r.status_code == 200, r.text
-    assert _name("j") is None
-    worker.sync_from_summary("j", status="done")
-    assert _name("j") == "ridervest_1"
-    _done("k", 2, "p1", "Sunsilk Shampoo")
-    assert db.assign_file_name("k", "sunsilkshampoo") == "sunsilkshampoo_2"  # _1 never again
+    j = db.get_job("j")
+    assert j["file_name"] is None and download_name(j) == f"ridervest_{j['video_id']}.mp4"

@@ -21,7 +21,8 @@ def env(tmp_path, monkeypatch):
     st = {"job": {"id": "j1", "status": "done", "video": "take.mp4",
                   "output": str(out / "j1.mp4"), "chosen_thumb": None,
                   "thumbnails": [str(out / "j1_thumb1.jpg"), str(out / "j1_thumb2.jpg")],
-                  "file_name": "ridervestsingletpria_3"},
+                  "file_name": "ridervestsingletpria_3", "video_id": "V0007",
+                  "product_id": None, "product_name": "Rider Vest"},
           "calls": [], "delay": 0.0}
     monkeypatch.setattr(db, "get_job", lambda jid: dict(st["job"]) if jid == "j1" else None)
 
@@ -99,9 +100,9 @@ def test_refused_without_video_or_cover(env):
     assert env["calls"] == []
 
 
-def test_unnamed_edit_downloads_under_its_job_id(env):
+def test_a_new_edit_downloads_as_product_and_video_id(env):
     env["job"]["file_name"] = None
-    assert _post(env).json()["name"] == "j1.mp4"
+    assert _post(env).json()["name"] == "ridervest_V0007.mp4"
 
 
 def test_refused_while_the_edit_is_rerunning(env):

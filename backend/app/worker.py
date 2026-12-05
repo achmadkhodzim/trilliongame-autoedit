@@ -16,7 +16,7 @@ import traceback
 from pathlib import Path
 from typing import Any
 
-from . import db, filenames, notify
+from . import db, notify
 from . import products as prod
 from . import templates as tpl
 from .config import REPO_ROOT, engine_cmd, work_dir
@@ -208,11 +208,6 @@ def sync_from_summary(jid: str, status: str | None = None) -> None:
         f["status"] = status
         f["progress"] = 1.0 if status == "done" else 0
     db.update_job(jid, **f)
-    j = db.get_job(jid)
-    if status == "done" and j and not j.get("file_name"):  # named once, on its first finish
-        stem = filenames.stem_for_job(j)
-        if stem:
-            db.assign_file_name(jid, stem)
 
 
 def run_match(jobs: list[dict[str, Any]]) -> None:

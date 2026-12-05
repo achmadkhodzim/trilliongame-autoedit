@@ -1,5 +1,6 @@
-"""Download file names: `<stem>_<n>.mp4`, the stem from the product (its typed file name, or
-its short name folded to a-z0-9). See db.assign_file_name for the numbers."""
+"""Download file names: `<stem>_<video id>.mp4`, the stem from the product (its typed file
+name, or its short name folded to a-z0-9). Edits downloaded before video ids keep their old
+`<stem>_<n>` name (jobs.file_name)."""
 
 from __future__ import annotations
 
@@ -32,3 +33,13 @@ def product_stem(p: dict[str, Any] | None, product_name: str | None) -> str | No
 def stem_for_job(job: dict[str, Any]) -> str | None:
     p = products.get(job["product_id"]) if job.get("product_id") else None
     return product_stem(p, job.get("product_name"))
+
+
+def download_name(job: dict[str, Any]) -> str:
+    if job.get("file_name"):
+        return f"{job['file_name']}.mp4"
+    vid = job.get("video_id")
+    stem = stem_for_job(job)
+    if stem and vid:
+        return f"{stem}_{vid}.mp4"
+    return f"{vid or job['id']}.mp4"

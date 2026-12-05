@@ -9,7 +9,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from . import worker
+from . import filenames, worker
 from .config import work_dir
 
 _locks: dict[str, threading.Lock] = {}
@@ -22,7 +22,7 @@ def _lock(jid: str) -> threading.Lock:
 
 
 def name(job: dict[str, Any]) -> str:
-    return f"{job.get('file_name') or job['id']}.mp4"
+    return filenames.download_name(job)
 
 
 def file_path(jid: str) -> Path:

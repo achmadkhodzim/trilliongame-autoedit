@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS events (
   link TEXT                 -- dashboard path to open
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS file_counters (  -- last download-name number given per stem
+CREATE TABLE IF NOT EXISTS file_counters (  -- retired: old per-stem download numbers
   stem TEXT PRIMARY KEY,
   last INTEGER NOT NULL
 );
@@ -82,8 +82,12 @@ def init() -> None:
         for col in ("started", "finished", "ready"):
             if col not in have:
                 c.execute(f"ALTER TABLE jobs ADD COLUMN {col} REAL")
-        if "file_name" not in have:  # "<stem>_<n>": the download's name, given once
+        if "file_name" not in have:  # old "<stem>_<n>" name, kept for downloaded edits
             c.execute("ALTER TABLE jobs ADD COLUMN file_name TEXT")
+        if "video_id" not in have:  # V0001…: the video's own id, never reused
+            c.execute("ALTER TABLE jobs ADD COLUMN video_id TEXT")
+        c.execute("CREATE UNIQUE INDEX IF NOT EXISTS jobs_video_id ON jobs(video_id) "
+                  "WHERE video_id IS NOT NULL")
     remap_legacy_products()
 
 
@@ -128,11 +132,15 @@ def _enc(v: Any) -> Any:
 
 
 def insert_job(**f: Any) -> dict[str, Any]:
+    from afstore.products import next_id
+
     now = time.time()
     f.setdefault("created", now)
     f["updated"] = now
-    cols = ",".join(f)
     with conn() as c:
+        if not f.get("video_id"):
+            f["video_id"] = next_id(c, "V")
+        cols = ",".join(f)
         c.execute(f"INSERT INTO jobs ({cols}) VALUES ({','.join('?' * len(f))})",
                   [_enc(v) for v in f.values()])
     return get_job(f["id"])  # type: ignore[return-value]
@@ -184,31 +192,26 @@ def queued_jobs() -> list[dict[str, Any]]:
     return [_row(r) for r in rows]  # type: ignore[misc]
 
 
-def assign_file_name(job_id: str, stem: str) -> str:
-    """Give the job the next name of `stem` ("<stem>_<n>"). Numbers count up per stem and
-    are never handed out again, even after a delete."""
+def assign_missing_video_ids() -> int:
+    """Give jobs from before video ids theirs, oldest first. Returns how many."""
+    from afstore.products import next_id
+
     with conn() as c:
-        c.execute("INSERT INTO file_counters (stem, last) VALUES (?, 1) "
-                  "ON CONFLICT(stem) DO UPDATE SET last = last + 1", (stem,))
-        n = c.execute("SELECT last FROM file_counters WHERE stem=?", (stem,)).fetchone()[0]
-        name = f"{stem}_{n}"
-        c.execute("UPDATE jobs SET file_name=? WHERE id=?", (name, job_id))
-    return name
+        rows = c.execute("SELECT id FROM jobs WHERE video_id IS NULL "
+                         "ORDER BY created, rowid").fetchall()
+        for r in rows:
+            c.execute("UPDATE jobs SET video_id=? WHERE id=?", (next_id(c, "V"), r[0]))
+    return len(rows)
 
 
-def assign_missing_file_names(stem_of: Callable[[dict[str, Any]], str | None]) -> int:
-    """Name finished edits that have no name yet, oldest finish first. Returns how many."""
+def forget_unsent_file_names(is_sent: Callable[[str], bool]) -> int:
+    """Old "<stem>_<n>" names stay only on edits that were downloaded (they may have been
+    posted under it); the rest download as "<stem>_<video id>". Returns how many cleared."""
     with conn() as c:
-        rows = c.execute("SELECT * FROM jobs WHERE status='done' AND file_name IS NULL "
-                         "ORDER BY finished, created").fetchall()
-    n = 0
-    for r in rows:
-        job = _row(r)
-        stem = stem_of(job)  # type: ignore[arg-type]
-        if stem:
-            assign_file_name(job["id"], stem)  # type: ignore[index]
-            n += 1
-    return n
+        rows = c.execute("SELECT id FROM jobs WHERE file_name IS NOT NULL").fetchall()
+        gone = [r[0] for r in rows if not is_sent(r[0])]
+        c.executemany("UPDATE jobs SET file_name=NULL WHERE id=?", [(j,) for j in gone])
+    return len(gone)
 
 
 def delete_job(job_id: str) -> None:

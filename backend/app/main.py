@@ -61,7 +61,8 @@ from .config import (
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     db.init()
-    db.assign_missing_file_names(filenames.stem_for_job)
+    db.assign_missing_video_ids()
+    db.forget_unsent_file_names(lambda j: (work_dir() / j / "download.json").exists())
     worker.import_existing()
     worker.start()
     yield
@@ -792,7 +793,7 @@ def change_job_product(jid: str, body: JobProduct) -> dict[str, Any]:
     cov = d / "cover.json"
     if cov.exists() and not json.loads(cov.read_text(encoding="utf-8")).get("edited"):
         cov.unlink()
-    # the new product's next name is given when this run finishes
+    # an old download name belonged to the other product; it downloads as <new stem>_<video id>
     db.update_job(jid, product_id=pid, product_name=name, file_name=None)
     _queue_job(jid, "captions" if (d / "edl.json").exists() else None)
     worker.wake()
@@ -1134,20 +1135,7 @@ def patch_product(pid: str, body: ProductPatch) -> dict[str, Any]:
         p["cover_title_source"] = "user"
     if body.file_name is not None:
         p["file_name"] = filenames.fold(body.file_name)
-    prod.save(p)
-    _rename_unsent(pid)
-    return p
-
-
-def _rename_unsent(pid: str) -> None:
-    """The product's stem changed: its finished edits never downloaded take the new stem
-    (downloaded ones keep the name they may have been posted under)."""
-    for j in db.list_jobs(100000, product_id=pid):
-        if j["status"] != "done" or (work_dir() / j["id"] / "download.json").exists():
-            continue
-        stem = filenames.stem_for_job(j)
-        if stem and not (j.get("file_name") or "").startswith(f"{stem}_"):
-            db.assign_file_name(j["id"], stem)
+    return prod.save(p)
 
 
 class TitleQueue(BaseModel):
