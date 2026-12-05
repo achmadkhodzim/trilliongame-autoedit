@@ -30,6 +30,7 @@ ignore = ["B008"]  # FastAPI File()/Form() defaults
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+markers = ["real_auth: run with the real login check"]
 
 [tool.uv.sources]
 autoeditaff-store = { path = "../store", editable = true }

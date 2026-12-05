@@ -1,0 +1,90 @@
+"""Login, cookie, limiter and the every-request-needs-a-login middleware."""
+
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import auth, db, users
+from app.main import app
+
+pytestmark = pytest.mark.real_auth
+
+
+@pytest.fixture
+def api(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEDIA_ROOT", str(tmp_path.resolve()))
+    db.init()
+    users.create_user("rina", "rahasia123", "uploader")
+    return TestClient(app)
+
+
+def test_api_needs_a_login(api):
+    assert api.get("/api/jobs").status_code == 401
+    assert api.get("/api/health").status_code == 200
+
+
+def test_media_urls_need_a_login_too(api):
+    for url in ("/api/jobs/x/video", "/api/jobs/x/download-file", "/api/products/P0001/photo",
+                "/api/files/raw?path=x", "/api/jobs/x/thumb/1", "/api/covers/t/a.jpg",
+                "/api/events"):
+        assert api.get(url).status_code == 401, url
+
+
+def test_login_sets_an_httponly_cookie_and_me_works(api):
+    r = api.post("/api/login", json={"username": "rina", "password": "rahasia123"})
+    assert r.status_code == 200 and r.json()["role"] == "uploader"
+    c = r.headers["set-cookie"]
+    assert "aea_session=" in c and "HttpOnly" in c
+    assert "samesite=lax" in c.lower() and "Secure" not in c
+    assert api.get("/api/me").json()["username"] == "rina"
+
+
+def test_wrong_password_is_401(api):
+    r = api.post("/api/login", json={"username": "rina", "password": "nope-nope"})
+    assert r.status_code == 401 and r.json()["detail"] == "Wrong username or password"
+
+
+def test_cookie_is_secure_behind_https(api):
+    r = api.post("/api/login", json={"username": "rina", "password": "rahasia123"},
+                 headers={"X-Forwarded-Proto": "https"})
+    assert "Secure" in r.headers["set-cookie"]
+
+
+def test_logout_ends_the_session(api):
+    api.post("/api/login", json={"username": "rina", "password": "rahasia123"})
+    assert api.post("/api/logout").json() == {"ok": True}
+    assert api.get("/api/me").status_code == 401
+
+
+def test_five_wrong_passwords_lock_only_that_username(api):
+    for _ in range(5):
+        r = api.post("/api/login", json={"username": "rina", "password": "nope-nope"})
+        assert r.status_code == 401
+    r = api.post("/api/login", json={"username": "Rina", "password": "rahasia123"})
+    assert r.status_code == 429
+    assert r.json()["detail"] == "Too many tries. Wait a minute and try again."
+    users.create_user("ana", "rahasia123", "admin")
+    r = api.post("/api/login", json={"username": "ana", "password": "rahasia123"})
+    assert r.status_code == 200
+
+
+def test_api_key_header_logs_in(api):
+    u = users.find_username("rina")
+    key = users.new_api_key(u["id"])
+    assert api.get("/api/me", headers={"X-Api-Key": key}).json()["id"] == u["id"]
+    assert api.get("/api/me", headers={"X-Api-Key": "aea_wrong"}).status_code == 401
+
+
+def test_options_requests_are_not_blocked(api):
+    assert api.options("/api/jobs").status_code != 401
+
+
+def test_limiter_unlocks_after_a_minute(monkeypatch):
+    lim = auth.Limiter()
+    for _ in range(5):
+        lim.failed("x")
+    assert lim.blocked("x")
+    now = time.time()
+    monkeypatch.setattr(time, "time", lambda: now + 61)
+    assert not lim.blocked("x")

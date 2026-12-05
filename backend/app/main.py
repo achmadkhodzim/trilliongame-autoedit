@@ -20,12 +20,13 @@ from typing import Any
 
 import httpx
 from afstore import products as afstore
-from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import (
+    auth,
     db,
     downloads,
     events,
@@ -37,6 +38,7 @@ from . import (
     preview_maker,
     shopee_ext,
     title_queue,
+    users,
     worker,
 )
 from . import products as prod
@@ -70,6 +72,50 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="autoeditaff", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def require_login(request: Request, call_next):
+    path = request.url.path
+    if (path.startswith("/api/") and request.method != "OPTIONS"
+            and (request.method, path) not in auth.PUBLIC):
+        user = auth.identify(request)
+        if not user:
+            return JSONResponse({"detail": "Log in first"}, status_code=401)
+        request.state.user = user
+    return await call_next(request)
+
+
+class LoginIn(BaseModel):
+    username: str
+    password: str
+
+
+@app.post("/api/login")
+def login(body: LoginIn, request: Request, response: Response) -> dict[str, Any]:
+    if auth.limiter.blocked(body.username):
+        raise HTTPException(429, "Too many tries. Wait a minute and try again.")
+    user = users.authenticate(body.username, body.password)
+    if not user:
+        auth.limiter.failed(body.username)
+        raise HTTPException(401, "Wrong username or password")
+    auth.limiter.cleared(body.username)
+    auth.set_cookie(response, request, users.new_session(user["id"]))
+    return user
+
+
+@app.post("/api/logout")
+def logout(request: Request, response: Response) -> dict[str, bool]:
+    token = request.cookies.get(auth.COOKIE)
+    if token:
+        users.end_session(token)
+    auth.clear_cookie(response)
+    return {"ok": True}
+
+
+@app.get("/api/me")
+def me(request: Request) -> dict[str, Any]:
+    return request.state.user
 
 
 # ---------- helpers ----------
