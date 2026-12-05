@@ -133,7 +133,56 @@ def logout(request: Request, response: Response) -> dict[str, bool]:
 
 @app.get("/api/me")
 def me(request: Request) -> dict[str, Any]:
-    return request.state.user
+    return {**request.state.user, "has_api_key": users.has_api_key(request.state.user["id"])}
+
+
+@app.post("/api/me/api-key")
+def make_api_key(request: Request) -> dict[str, str]:
+    return {"key": users.new_api_key(request.state.user["id"])}
+
+
+@app.delete("/api/me/api-key")
+def drop_api_key(request: Request) -> dict[str, bool]:
+    users.revoke_api_key(request.state.user["id"])
+    return {"ok": True}
+
+
+class MemberIn(BaseModel):
+    username: str
+    password: str
+    role: str
+    display_name: str | None = None
+
+
+class MemberPatch(BaseModel):
+    display_name: str | None = None
+    role: str | None = None
+    active: bool | None = None
+    password: str | None = None
+
+
+@app.get("/api/users")
+def members() -> list[dict[str, Any]]:
+    return users.list_users()
+
+
+@app.post("/api/users")
+def add_member(body: MemberIn) -> dict[str, Any]:
+    try:
+        return users.create_user(body.username, body.password, body.role, body.display_name)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@app.patch("/api/users/{uid}")
+def change_member(uid: str, body: MemberPatch) -> dict[str, Any]:
+    if users.get_user(uid) is None:
+        raise HTTPException(404, "Unknown member")
+    changes = {k: getattr(body, k) for k in body.model_fields_set}
+    try:
+        return users.update_user(uid, **changes)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
 
 
 # ---------- helpers ----------

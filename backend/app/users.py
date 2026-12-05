@@ -121,6 +121,12 @@ def update_user(uid: str, *, display_name: Any = _UNSET, role: Any = _UNSET,
     with db.conn() as c:
         if not c.execute("SELECT 1 FROM users WHERE id=?", (uid,)).fetchone():
             raise ValueError("Unknown member")
+        leaves = sets.get("role", "owner") != "owner" or sets.get("active", 1) == 0
+        if leaves and c.execute("SELECT 1 FROM users WHERE id=? AND role='owner' AND active=1",
+                                (uid,)).fetchone() and not c.execute(
+                "SELECT 1 FROM users WHERE id<>? AND role='owner' AND active=1",
+                (uid,)).fetchone():
+            raise ValueError("Keep at least one active owner")
         if sets:
             c.execute(f"UPDATE users SET {','.join(f'{k}=?' for k in sets)} WHERE id=?",
                       [*sets.values(), uid])
@@ -199,6 +205,11 @@ def user_for_api_key(key: str) -> dict[str, Any] | None:
             return None
         u = _user(c.execute(f"SELECT {_COLS} FROM users WHERE id=?", (r["user_id"],)).fetchone())
     return u if u and u["active"] else None
+
+
+def has_api_key(uid: str) -> bool:
+    with db.conn() as c:
+        return c.execute("SELECT 1 FROM api_keys WHERE user_id=?", (uid,)).fetchone() is not None
 
 
 def revoke_api_key(uid: str) -> None:

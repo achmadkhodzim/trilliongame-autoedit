@@ -81,6 +81,28 @@ def test_new_password_or_deactivation_ends_sessions_and_keys(media):
     assert users.user_for_session(tok) is None and users.user_for_api_key(key) is None
 
 
+def test_keep_one_active_owner(media):
+    o = users.create_user("akhoz", "rahasia123", "owner")
+    for change in ({"active": False}, {"role": "admin"}):
+        with pytest.raises(ValueError, match="Keep at least one active owner"):
+            users.update_user(o["id"], **change)
+    assert users.get_user(o["id"])["role"] == "owner"
+    o2 = users.create_user("budi", "rahasia123", "owner")
+    users.update_user(o["id"], role="admin")  # fine: another owner remains
+    with pytest.raises(ValueError, match="Keep at least one active owner"):
+        users.update_user(o2["id"], active=False)
+    users.update_user(o2["id"], role="owner", display_name="Budi")  # unchanged role is fine
+
+
+def test_has_api_key(media):
+    u = users.create_user("ana", "rahasia123", "admin")
+    assert users.has_api_key(u["id"]) is False
+    users.new_api_key(u["id"])
+    assert users.has_api_key(u["id"]) is True
+    users.revoke_api_key(u["id"])
+    assert users.has_api_key(u["id"]) is False
+
+
 def test_api_key_replaced_and_revoked(media):
     u = users.create_user("ana", "rahasia123", "admin")
     k1 = users.new_api_key(u["id"])

@@ -48,10 +48,12 @@ _OWNER_ONLY = [
     ("DELETE", "/api/templates/{name}"), ("POST", "/api/bgm"), ("POST", "/api/fonts"),
     ("GET", "/api/settings"), ("PUT", "/api/settings"), ("GET", "/api/system"),
     ("POST", "/api/events/test"),
+    ("GET", "/api/users"), ("POST", "/api/users"), ("PATCH", "/api/users/{uid}"),
 ]
 
 RULES: list[tuple[str, str, frozenset[str]]] = (
     [("GET", "/api/me", _r("AUT")), ("POST", "/api/logout", _r("AUT"))]
+    + [("POST", "/api/me/api-key", _r("A")), ("DELETE", "/api/me/api-key", _r("A"))]
     + [(m, p, _r("AUT")) for m, p in [("GET", "/api/inputs"), ("GET", "/api/jobs")]]
     + [("POST", "/api/inputs", _r("T"))]
     + [(m, p, _r("U")) for m, p in [("GET", "/api/events"), ("GET", "/api/events/recent"),
