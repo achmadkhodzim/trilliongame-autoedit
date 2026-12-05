@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from afstore import products as afstore
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
@@ -927,8 +928,10 @@ def search_products(q: str = "", limit: int = 20) -> list[dict[str, Any]]:
     ranked: list[tuple[int, str, dict[str, Any]]] = []
     for p in prod.list_products():
         name = _norm_text(p.get("name") or "")
+        links = " ".join(f"{lk.get('item_id') or ''} {_norm_text(lk.get('seller') or '')}"
+                         for lk in p.get("links") or [])
         hay = " ".join([name, _norm_text(p.get("cover_title") or ""),
-                        _norm_text(p.get("title") or ""), str(p["id"])])
+                        _norm_text(p.get("title") or ""), str(p["id"]), links])
         if not all(w in hay for w in words):
             continue
         rank = 0 if name.startswith(words[0]) else 1 if all(w in name for w in words) else 2
@@ -1205,6 +1208,99 @@ def rerender_covers(pid: str) -> dict[str, int]:
 def delete_product(pid: str) -> dict[str, str]:
     prod.delete(pid)
     return {"deleted": pid}
+
+
+# ---------- product links ----------
+
+class LinkCreate(BaseModel):
+    url: str
+    seller: str | None = None
+
+
+class LinkPatch(BaseModel):
+    seller: str | None = None
+    active: bool | None = None
+
+
+class LinkMove(BaseModel):
+    product_id: str
+
+
+ALREADY_ON = re.compile(r"this link is already on .+ \(\w+\)$")
+
+
+@app.post("/api/products/{pid}/links")
+def add_link(pid: str, body: LinkCreate) -> dict[str, Any]:
+    """A Shopee link is read by the engine (name, photo, item id) and added to this product;
+    a TikTok link is stored as pasted."""
+    url = body.url.strip()
+    platform = afstore.platform_of(url)
+    if platform is None:
+        raise HTTPException(400, "paste a Shopee or TikTok link")
+    if (prod.get(pid) or {}).get("id") != pid:  # an old item id is not a product id here
+        raise HTTPException(404, "product not found")
+    seller = (body.seller or "").strip()[:120] or None
+    if platform == "tiktok":
+        with prod.db() as c:
+            try:
+                afstore.add_link(c, pid, url, seller=seller)
+            except afstore.LinkExists as e:  # pragma: no cover - TikTok links carry no item
+                raise HTTPException(409, str(e)) from e
+        return prod.get(pid)  # type: ignore[return-value]
+    try:
+        worker.run_engine_sync(["product", url, "--to", pid], timeout=240)
+    except Exception as e:  # noqa: BLE001
+        msg = str(e).strip().splitlines()[-1] if str(e).strip() else "failed"
+        msg = re.sub(r"^\w+(Error|Exception): ", "", msg)[:300]
+        if ALREADY_ON.match(msg):
+            raise HTTPException(409, msg) from e
+        raise HTTPException(400, f"could not read the link: {msg}") from e
+    if seller:
+        with prod.db() as c:
+            for lk in (afstore.get_product(c, pid) or {}).get("links", []):
+                if lk["url"] == url and not lk.get("seller"):
+                    afstore.update_link(c, lk["id"], seller=seller)
+    return prod.get(pid)  # type: ignore[return-value]
+
+
+def _link_or_404(c: Any, lid: str) -> dict[str, Any]:
+    lk = afstore.get_link(c, lid)
+    if not lk:
+        raise HTTPException(404, "link not found")
+    return lk
+
+
+@app.patch("/api/links/{lid}")
+def patch_link(lid: str, body: LinkPatch) -> dict[str, Any]:
+    with prod.db() as c:
+        _link_or_404(c, lid)
+        f: dict[str, Any] = {}
+        if body.seller is not None:
+            f["seller"] = body.seller.strip()[:120] or None
+        if body.active is not None:
+            f["active"] = body.active
+        return afstore.update_link(c, lid, **f)
+
+
+@app.post("/api/links/{lid}/move")
+def move_link(lid: str, body: LinkMove) -> dict[str, Any]:
+    """A link filed under the wrong product moves to another one; it keeps its id."""
+    with prod.db() as c:
+        lk = _link_or_404(c, lid)
+        if not afstore.get_product(c, body.product_id):
+            raise HTTPException(404, "product not found")
+        if lk["product_id"] == body.product_id:
+            raise HTTPException(400, "the link is already on that product")
+        afstore.move_link(c, lid, body.product_id)
+        return afstore.get_product(c, body.product_id)  # type: ignore[return-value]
+
+
+@app.delete("/api/links/{lid}")
+def delete_link(lid: str) -> dict[str, str]:
+    with prod.db() as c:
+        _link_or_404(c, lid)
+        afstore.delete_link(c, lid)
+    return {"deleted": lid}
 
 
 @app.get("/api/products/{pid}/photo")
