@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowLeftToLine, ArrowRightToLine, Loader2, Pause, PenLine, Play, Redo2, RotateCcw, Scissors, Undo2, Undo, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRight, Loader2, Pause, PenLine, Play, Plus, Redo2, RotateCcw, Scissors, Undo2, Undo, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { api, type Job } from '@/lib/api'
 import {
   cutRange,
@@ -24,6 +25,7 @@ import {
 } from '@/lib/timeline'
 import { cn } from '@/lib/utils'
 import { EPS, fmtT } from './fmt'
+import { IconButton } from './IconButton'
 import { TimelineTrack, type Sel } from './TimelineTrack'
 import { usePreviewPlayer } from './usePreviewPlayer'
 
@@ -237,16 +239,21 @@ export function TimelineEditor({
     sayRange('Put back', rp.cut)
     apply(restoreRange(keep, range, duration))
   }
-  // ---- cut the kept part under the playhead on one side of it ----
-  const leftCut = editable ? playheadAction(keep, player.time, 'left', duration).range : null
-  const rightCut = editable ? playheadAction(keep, player.time, 'right', duration).range : null
-  const cutSide = (side: 'left' | 'right') => {
-    const r = side === 'left' ? leftCut : rightCut
-    if (!r || !data) return
-    sayRange(`Cut ${side} of the playhead:`, r[1] - r[0])
-    apply(cutRange(keep, r, duration))
-    // after a right cut the playhead sits just past the kept part: show its last frame
-    if (side === 'right') player.seek(Math.max(r[0] - 1 / data.fps, 0))
+  // ---- left / right of the playhead: in a kept part cut it, in a cut part put it back ----
+  const atLeft = playheadAction(keep, player.time, 'left', duration)
+  const atRight = playheadAction(keep, player.time, 'right', duration)
+  const playheadSide = (side: 'left' | 'right') => {
+    const { kind, range: r } = side === 'left' ? atLeft : atRight
+    if (!editable || !r || !data) return
+    if (kind === 'cut') {
+      sayRange(`Cut ${side} of the playhead:`, r[1] - r[0])
+      apply(cutRange(keep, r, duration))
+      // after a right cut the playhead sits just past the kept part: show its last frame
+      if (side === 'right') player.seek(Math.max(r[0] - 1 / data.fps, 0))
+    } else {
+      sayRange(`Put back ${side} of the playhead:`, r[1] - r[0])
+      apply(restoreRange(keep, r, duration))
+    }
   }
   const putBack = () => {
     if (!sel || !data) return
@@ -264,7 +271,7 @@ export function TimelineEditor({
     player.seek(keep[0][0])
   }, [player, keep, noVideo])
 
-  // keys: Space play/pause, Delete cut, [ / ] cut left / right of the playhead, Enter fix the caption,
+  // keys: Space play/pause, Delete cut, [ / ] cut or add left / right of the playhead, Enter fix the caption,
   // Ctrl+Z undo, Ctrl+Shift+Z / Ctrl+Y redo, Esc clear selection
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {})
   useEffect(() => {
@@ -294,7 +301,7 @@ export function TimelineEditor({
         cut()
       } else if ((e.key === '[' || e.key === ']') && !mod && !e.altKey) {
         e.preventDefault()
-        cutSide(e.key === '[' ? 'left' : 'right')
+        playheadSide(e.key === '[' ? 'left' : 'right')
       } else if (e.key === 'Enter' && !mod && !el?.closest('button, a')) {
         if (!canEditText) return
         e.preventDefault()
@@ -366,14 +373,16 @@ export function TimelineEditor({
 
   // ---- layout: top bar / banner / preview + panels / timeline (fills the window from lg up) ----
   const shell = (actions: ReactNode, body: ReactNode) => (
-    <div className="grid gap-4 lg:h-dvh lg:grid-rows-[auto_auto_minmax(0,1fr)_auto] lg:gap-0">
-      <div className="sticky top-0 z-30 flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-background/95 px-4 py-3 backdrop-blur md:px-6 lg:static">
-        {header}
-        {/* the buttons wrap as one group under the title on narrow screens */}
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{actions}</div>
+    <TooltipProvider>
+      <div className="grid gap-4 lg:h-dvh lg:grid-rows-[auto_auto_minmax(0,1fr)_auto] lg:gap-0">
+        <div className="sticky top-0 z-30 flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-background/95 px-4 py-3 backdrop-blur md:px-6 lg:static">
+          {header}
+          {/* the buttons wrap as one group under the title on narrow screens */}
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{actions}</div>
+        </div>
+        {body}
       </div>
-      {body}
-    </div>
+    </TooltipProvider>
   )
 
   if (q.isLoading) {
@@ -413,12 +422,6 @@ export function TimelineEditor({
     <>
       {dirty && <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-primary">Unsaved changes</span>}
       {editable && busy && <span className="text-xs text-run">Wait for the current run to finish</span>}
-      <Button size="sm" variant="outline" disabled={!can.undo} onClick={undo} title="Undo (Ctrl+Z)">
-        <Undo2 /> Undo
-      </Button>
-      <Button size="sm" variant="outline" disabled={!can.redo} onClick={redo} title="Redo (Ctrl+Shift+Z)">
-        <Redo2 /> Redo
-      </Button>
       {editable && (
         <>
           <Button size="sm" variant="ghost" disabled={!dirty || pending} onClick={discard}>
@@ -435,6 +438,49 @@ export function TimelineEditor({
             {save.isPending && <Loader2 className="animate-spin" />}
             Save & render
           </Button>
+        </>
+      )}
+    </>
+  )
+
+  const divider = <span className="mx-1 h-5 w-px bg-border" aria-hidden />
+  const sideTip = (side: 'left' | 'right', a: typeof atLeft) =>
+    a.range
+      ? a.kind === 'cut'
+        ? `Cut ${side} of the playhead (${side === 'left' ? '[' : ']'})`
+        : `Add ${side}: put back ${side === 'left' ? 'up to' : 'from'} the playhead (${side === 'left' ? '[' : ']'})`
+      : `Nothing to ${a.kind === 'cut' ? 'cut' : 'add'} ${side} of the playhead`
+  const sideIcon = (a: typeof atLeft) => (a.kind === 'cut' ? <Scissors className="size-3.5" /> : <Plus className="size-3.5" />)
+  const toolbar = (
+    <>
+      <IconButton label={player.playing ? 'Pause' : 'Play'} tip={player.playing ? 'Pause (Space)' : 'Play (Space)'} disabled={!player.ready} onClick={player.toggle}>
+        {player.playing ? <Pause /> : <Play />}
+      </IconButton>
+      <span className="px-1 text-sm font-medium whitespace-nowrap tabular-nums">
+        {tOut != null ? fmtT(tOut + outOffset) : <span className="text-bad">Cut part, take {fmtT(player.time)}</span>}
+        <span className="text-muted-foreground"> / {fmtT(total)}</span>
+      </span>
+      <span className={cn('max-w-32 truncate text-sm text-muted-foreground', cw && !cw.kept && 'line-through')} title={cw?.w}>
+        {cw ? `“${cw.w}”` : ''}
+      </span>
+      {editable && (
+        <>
+          {divider}
+          <IconButton label={`${atLeft.kind === 'cut' ? 'Cut' : 'Add'} left of the playhead`} tip={sideTip('left', atLeft)} disabled={!atLeft.range} onClick={() => playheadSide('left')}>
+            <ArrowLeft className="size-3.5" />
+            {sideIcon(atLeft)}
+          </IconButton>
+          <IconButton label={`${atRight.kind === 'cut' ? 'Cut' : 'Add'} right of the playhead`} tip={sideTip('right', atRight)} disabled={!atRight.range} onClick={() => playheadSide('right')}>
+            {sideIcon(atRight)}
+            <ArrowRight className="size-3.5" />
+          </IconButton>
+          {divider}
+          <IconButton label="Undo" tip="Undo (Ctrl+Z)" disabled={!can.undo} onClick={undo}>
+            <Undo2 />
+          </IconButton>
+          <IconButton label="Redo" tip="Redo (Ctrl+Shift+Z)" disabled={!can.redo} onClick={redo}>
+            <Redo2 />
+          </IconButton>
         </>
       )}
     </>
@@ -459,7 +505,7 @@ export function TimelineEditor({
       {/* preview + panels */}
       <div className="flex flex-col gap-4 px-4 md:px-6 lg:min-h-0 lg:flex-row lg:py-4">
         {/* preview copy: as tall as the row allows, 9:16 */}
-        <div className="flex flex-col items-center gap-2 lg:grid lg:min-h-0 lg:shrink-0 lg:grid-rows-[minmax(0,1fr)_auto] lg:items-stretch">
+        <div className="flex flex-col items-center gap-2 lg:grid lg:min-h-0 lg:shrink-0 lg:grid-rows-[minmax(0,1fr)] lg:items-stretch">
           <div className="relative aspect-[9/16] w-56 overflow-hidden rounded-lg border bg-black lg:h-full lg:w-auto lg:max-w-[40vw] lg:justify-self-center">
             {preview.state === 'ready' ? (
               <video
@@ -494,42 +540,6 @@ export function TimelineEditor({
             )}
             {preview.state === 'ready' && tOut == null && (
               <span className="pointer-events-none absolute top-1.5 left-1.5 rounded bg-bad px-1.5 py-0.5 text-[11px] font-semibold text-[#2a0808]">Cut part</span>
-            )}
-          </div>
-          <div className="grid w-56 gap-0.5 lg:w-auto">
-            <div className="flex items-center justify-center gap-2">
-              <Button size="icon-sm" variant="secondary" disabled={!player.ready} onClick={player.toggle} aria-label={player.playing ? 'Pause' : 'Play'} title="Play / pause (Space)">
-                {player.playing ? <Pause /> : <Play />}
-              </Button>
-              <span className="text-sm font-medium whitespace-nowrap tabular-nums">
-                {tOut != null ? fmtT(tOut + outOffset) : <span className="text-bad">Cut part, take {fmtT(player.time)}</span>}
-                <span className="text-muted-foreground"> / {fmtT(total)}</span>
-              </span>
-            </div>
-            <p className={cn('min-h-5 truncate text-center text-sm', cw && !cw.kept && 'text-muted-foreground line-through')} title={cw?.w}>
-              {cw ? `“${cw.w}”` : ' '}
-            </p>
-            {editable && (
-              <div className="flex justify-center gap-2">
-                <Button
-                  size="xs"
-                  variant="outline"
-                  disabled={!leftCut}
-                  onClick={() => cutSide('left')}
-                  title={leftCut ? 'Cut this kept part from its start up to the playhead ([)' : 'Move the playhead into a kept part, past its start'}
-                >
-                  <ArrowLeftToLine /> Cut left
-                </Button>
-                <Button
-                  size="xs"
-                  variant="outline"
-                  disabled={!rightCut}
-                  onClick={() => cutSide('right')}
-                  title={rightCut ? 'Cut this kept part from the playhead to its end (])' : 'Move the playhead into a kept part, before its end'}
-                >
-                  Cut right <ArrowRightToLine />
-                </Button>
-              </div>
             )}
           </div>
         </div>
@@ -717,6 +727,7 @@ export function TimelineEditor({
           onRange={setRange}
           onEdit={apply}
           onEditWord={startEdit}
+          toolbar={toolbar}
         />
       </div>
     </>,

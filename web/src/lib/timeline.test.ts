@@ -125,7 +125,6 @@ test('playhead in a kept part cuts that part on one side', () => {
   assert.deepEqual(T.playheadAction(keep, 10, 'left', 20), { kind: 'cut', range: [8, 10] })
   assert.deepEqual(T.playheadAction(keep, 10, 'right', 20), { kind: 'cut', range: [10, 12] })
   assert.deepEqual(T.playheadAction(keep, 7.999, 'right', 20), { kind: 'cut', range: [8, 12] }) // a frame time just below the start
-  assert.deepEqual(T.playheadAction(keep, 8, 'left', 20), { kind: 'cut', range: null })
   assert.deepEqual(T.playheadAction(keep, 11.99, 'right', 20), { kind: 'cut', range: null })
 })
 test('playhead in a cut part puts back up to the clip on that side', () => {
@@ -139,7 +138,17 @@ test('add with no clip on that side reaches the take start or end', () => {
   const keep: T.Range[] = [[2, 5], [8, 12]]
   assert.deepEqual(T.playheadAction(keep, 1, 'left', 20), { kind: 'add', range: [0, 1] })
   assert.deepEqual(T.playheadAction(keep, 15, 'right', 20), { kind: 'add', range: [15, 20] })
-  assert.deepEqual(T.playheadAction(keep, 5, 'left', 20), { kind: 'add', range: null }) // right at a clip end
+  assert.deepEqual(T.playheadAction(keep, 5, 'left', 20), { kind: 'cut', range: [2, 5] }) // at a clip end the left side is kept
   assert.deepEqual(T.playheadAction(keep, 20, 'right', 20), { kind: 'add', range: null }) // at the take's end
   assert.deepEqual(T.playheadAction(keep, 0, 'left', 20), { kind: 'add', range: null })
+})
+test('at a clip edge each side decides on its own: kept next to it cuts, cut next to it adds', () => {
+  // after Add left the clip end is rounded and can sit a hair past the playhead
+  assert.deepEqual(T.playheadAction([[0, 6], [8, 12]], 5.9996, 'right', 20), { kind: 'add', range: [6, 8] })
+  assert.deepEqual(T.playheadAction([[0, 6], [8, 12]], 5.9996, 'left', 20), { kind: 'cut', range: [0, 6] })
+  // after Add right the clip start can sit a hair before the playhead
+  assert.deepEqual(T.playheadAction([[0, 5], [6, 12]], 5.9996, 'left', 20), { kind: 'add', range: [5, 6] })
+  assert.deepEqual(T.playheadAction([[0, 5], [6, 12]], 5.9996, 'right', 20), { kind: 'cut', range: [6, 12] })
+  // exactly on a clip start: add on the left, cut on the right
+  assert.deepEqual(T.playheadAction([[0, 5], [8, 12]], 8, 'left', 20), { kind: 'add', range: [5, 8] })
 })

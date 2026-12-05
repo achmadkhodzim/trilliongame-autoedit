@@ -1,5 +1,5 @@
 import { ZoomIn, ZoomOut } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
 import { Slider } from '@/components/ui/slider'
 import { dragEdge, pauseEdges, snap, toFrame, toOut, type Range, type TimelineData, type TLWord } from '@/lib/timeline'
 import { cn } from '@/lib/utils'
@@ -34,12 +34,14 @@ interface Props {
   onEditWord: () => void // double-click: fix the selected word's caption
   range: Range | null // a stretch of the take marked by dragging on the clip track
   onRange: (r: Range | null) => void
+  toolbar?: ReactNode // the editor's controls, at the start of the zoom row
+  end?: ReactNode // after the legend, at the end of the zoom row
 }
 
 /** Lanes on the source take's time axis: finished-video time labels, clips (kept solid, cut
  * faded, kept edges draggable, drag to mark a range), loudness, words (click / shift-click /
  * drag to select) and the playhead. Horizontally zoomable and scrollable. */
-export function TimelineTrack({ data, keep, words, time, playing, sel, editable, outOffset, hookSrc, onSeek, onSelect, onEdit, onEditWord, range, onRange }: Props) {
+export function TimelineTrack({ data, keep, words, time, playing, sel, editable, outOffset, hookSrc, onSeek, onSelect, onEdit, onEditWord, range, onRange, toolbar, end }: Props) {
   const { duration, fps } = data
   const scroller = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
@@ -348,19 +350,23 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
   const lane = 'relative border-b border-border/60'
   return (
     <div className="grid gap-2">
-      <div className="flex items-center gap-2 text-muted-foreground">
-        <button type="button" aria-label="Zoom out" onClick={() => setZoomKeepCentre(Math.max(0, z - 10))} className="rounded p-1 hover:bg-accent">
-          <ZoomOut className="size-4" />
-        </button>
-        <Slider value={[z]} min={0} max={100} step={1} onValueChange={(v) => setZoomKeepCentre(v[0])} className="max-w-56" aria-label="Zoom" />
-        <button type="button" aria-label="Zoom in" onClick={() => setZoomKeepCentre(Math.min(100, z + 10))} className="rounded p-1 hover:bg-accent">
-          <ZoomIn className="size-4" />
-        </button>
-        <span className="ml-auto flex items-center gap-3 text-xs">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {toolbar && <div className="flex flex-wrap items-center gap-1">{toolbar}</div>}
+        <div className="ml-auto flex items-center gap-2 text-muted-foreground">
+          <button type="button" aria-label="Zoom out" onClick={() => setZoomKeepCentre(Math.max(0, z - 10))} className="rounded p-1 hover:bg-accent">
+            <ZoomOut className="size-4" />
+          </button>
+          <Slider value={[z]} min={0} max={100} step={1} onValueChange={(v) => setZoomKeepCentre(v[0])} className="w-28 sm:w-40" aria-label="Zoom" />
+          <button type="button" aria-label="Zoom in" onClick={() => setZoomKeepCentre(Math.min(100, z + 10))} className="rounded p-1 hover:bg-accent">
+            <ZoomIn className="size-4" />
+          </button>
+        </div>
+        <span className="flex items-center gap-3 text-xs text-muted-foreground">
           <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-4 rounded-sm bg-clip" /> Kept</span>
           <span className="flex items-center gap-1.5"><span className={cn('inline-block h-2.5 w-4 rounded-sm', CUT)} /> Cut</span>
           {hookSrc && <span className="flex items-center gap-1.5"><span className="inline-block h-1 w-4 rounded-full bg-hook" /> Hook</span>}
         </span>
+        {end}
       </div>
       <div ref={scroller} className="overflow-x-auto overflow-y-hidden rounded-md border bg-background select-none">
         <div ref={inner} className="relative" style={{ width: W }}>

@@ -249,21 +249,18 @@ export function restoreRange(keep: Range[], r: Range, duration: number): Range[]
 
 export type PlayheadAction = { kind: 'cut' | 'add'; range: Range | null }
 
-/** What "left / right of the playhead" does at take time `t`: inside a kept part it cuts that
- *  part from its start up to `t` (left) or from `t` to its end (right); in a cut part it puts back
- *  the cut stretch up to the clip on that side (or the take's start / end). `range` is null when
- *  nothing would change. */
+/** What "left / right of the playhead" does at take time `t`. Each side looks at the footage
+ *  just next to the playhead on that side: kept, it cuts that kept part up to the playhead; cut,
+ *  it puts back the cut stretch up to the clip on that side (or the take's start / end). So on a
+ *  clip edge one side can cut and the other add. `range` is null when nothing would change. */
 export function playheadAction(keep: Range[], t: number, side: 'left' | 'right', duration: number): PlayheadAction {
-  const p = keep.find(([s, e]) => s - PLAY_EPS <= t && t < e)
+  // a frame time can sit a hair off a (rounded) clip edge: look PLAY_EPS beyond the playhead
+  const probe = side === 'left' ? t - PLAY_EPS : t + PLAY_EPS
+  const p = keep.find(([s, e]) => s <= probe && probe < e)
   let r: Range
-  if (p) {
-    const at = Math.max(t, p[0])
-    r = side === 'left' ? [p[0], at] : [at, p[1]]
-  } else if (side === 'left') {
-    r = [keep.reduce((m, [, e]) => (e <= t ? Math.max(m, e) : m), 0), t]
-  } else {
-    r = [t, keep.reduce((m, [s]) => (s > t ? Math.min(m, s) : m), duration)]
-  }
+  if (p) r = side === 'left' ? [p[0], Math.min(t, p[1])] : [Math.max(t, p[0]), p[1]]
+  else if (side === 'left') r = [keep.reduce((m, [, e]) => (e <= t ? Math.max(m, e) : m), 0), t]
+  else r = [t, keep.reduce((m, [s]) => (s >= t ? Math.min(m, s) : m), duration)]
   const range: Range | null = r[1] - r[0] >= MIN_SLIVER ? [r3(r[0]), r3(r[1])] : null
   return { kind: p ? 'cut' : 'add', range }
 }
