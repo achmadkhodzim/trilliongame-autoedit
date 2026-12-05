@@ -1,4 +1,3 @@
-import json
 
 import pytest
 from PIL import Image
@@ -7,28 +6,34 @@ from autoeditaff import catalog, cover, tagline
 from autoeditaff.llm import LLMError
 
 
-def _setup(tmp_path, monkeypatch):
+def _setup(tmp_path, monkeypatch, item="41632673240", **fields):
+    """A catalog product with one Shopee link (old job files name the item id)."""
+    from contextlib import closing
+
+    from afstore import products as store
+
     monkeypatch.setenv("MEDIA_ROOT", str(tmp_path))
-    f = catalog.catalog_dir() / "41632673240.json"
-    f.write_text(json.dumps({"id": "41632673240", "name": "HEURA Way Back Home"}),
-                 encoding="utf-8")
-    return f
+    with closing(catalog.db()) as c:
+        p = store.save_product(c, fields or {"name": "HEURA Way Back Home"})
+        store.add_link(c, p["id"], f"https://shopee.co.id/product/1/{item}", item_id=item)
+    return p
 
 
 def test_find_by_id_then_name(tmp_path, monkeypatch):
-    _setup(tmp_path, monkeypatch)
-    assert catalog.find("41632673240", "x")["id"] == "41632673240"
-    assert catalog.find(None, "HEURA Way Back Home")["id"] == "41632673240"
+    p = _setup(tmp_path, monkeypatch)
+    assert catalog.find("41632673240", "x")["id"] == p["id"]
+    assert catalog.find(p["id"], "x")["id"] == p["id"]
+    assert catalog.find(None, "HEURA Way Back Home")["id"] == p["id"]
     assert catalog.find(None, "nope") is None
 
 
 def test_cover_title_initialised_and_kept(tmp_path, monkeypatch):
-    f = _setup(tmp_path, monkeypatch)
+    _setup(tmp_path, monkeypatch)
     assert catalog.cover_title(catalog.find("41632673240", "x"), "x") == "HEURA WAY BACK HOME"
-    data = json.loads(f.read_text(encoding="utf-8"))
+    data = catalog.find("41632673240", "x")
     assert data["cover_title"] == "HEURA WAY BACK HOME"
     data["cover_title"] = "HEURA HER"
-    f.write_text(json.dumps(data), encoding="utf-8")
+    catalog.save(data)
     assert catalog.cover_title(catalog.find("41632673240", "x"), "x") == "HEURA HER"
 
 
@@ -373,16 +378,13 @@ def test_step_cover_chromium_missing_copies_plain(tmp_path, monkeypatch):
 def test_add_from_link_preserves_user_edits(tmp_path, monkeypatch):
     from autoeditaff import shopee
 
-    monkeypatch.setenv("MEDIA_ROOT", str(tmp_path))
-    (catalog.catalog_dir() / "99.json").write_text(json.dumps({
-        "id": "99", "name": "My Name", "cover_title": "HEURA HER"}), encoding="utf-8")
+    p = _setup(tmp_path, monkeypatch, "99", name="My Name", cover_title="HEURA HER")
     monkeypatch.setattr(shopee, "fetch_product", lambda *a, **k: {
-        "item_id": "99", "name": "Scraped", "title": "t", "url": "u", "ref_photo": "r.jpg",
-        "note": "n"})
+        "item_id": "99", "name": "Scraped", "title": "t",
+        "url": "https://shopee.co.id/x-i.1.99", "ref_photo": "r.jpg", "note": "n"})
     e = catalog.add_from_link("https://shopee.co.id/x-i.1.99", {})
     assert e["cover_title"] == "HEURA HER" and e["name"] == "My Name"
-    saved = json.loads((catalog.catalog_dir() / "99.json").read_text(encoding="utf-8"))
-    assert saved["cover_title"] == "HEURA HER"
+    assert catalog.find(p["id"], "x")["cover_title"] == "HEURA HER" and len(e["links"]) == 1
 
 
 def test_tagline_must_fit_one_line():

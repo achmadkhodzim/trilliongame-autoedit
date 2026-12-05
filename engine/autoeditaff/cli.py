@@ -14,6 +14,8 @@ import os
 import sys
 from pathlib import Path
 
+from afstore.products import LinkExists
+
 from . import catalog, llm, notefix, pipeline, shopee
 from .config import load_template
 from .job import open_job
@@ -169,6 +171,8 @@ def main(argv: list[str] | None = None) -> int:
     pa.add_argument("url")
     pa.add_argument("--name", help="override the product name")
     pa.add_argument("--ref", type=Path, help="use this photo instead of the link's image")
+    pa.add_argument("--to", metavar="PRODUCT_ID",
+                    help="add the link to this product (P0012) instead of a new one")
 
     pp = sub.add_parser("product-page",
                         help="fill name/photo from Shopee page data")
@@ -245,7 +249,11 @@ def main(argv: list[str] | None = None) -> int:
         _print(titles.suggest(p.get("name") or "", p.get("title") or "", tpl["llm"]))
         return 0
     if a.cmd == "product":
-        _print(catalog.add_from_link(a.url, tpl["llm"], a.name, a.ref))
+        try:
+            _print(catalog.add_from_link(a.url, tpl["llm"], a.name, a.ref, a.to))
+        except LinkExists as e:  # one line for the dashboard to show
+            print(e, file=sys.stderr)
+            return 3
         return 0
     if a.cmd == "product-page":
         _print(catalog.fill_from_page(a.item_id, a.shop, a.title, a.image, tpl["llm"]))

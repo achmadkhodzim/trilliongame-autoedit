@@ -6,12 +6,14 @@ product's reference photo (SigLIP 2), so a folder of takes can be sorted automat
 
 from __future__ import annotations
 
-import json
 import re
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+from afstore import products as store
 from PIL import Image
 
 from . import gpu, shopee
@@ -19,56 +21,96 @@ from .config import get_settings
 
 
 def catalog_dir() -> Path:
+    """Product photos and last_match.json (the products themselves are in the database)."""
     d = get_settings().media_root / "products"
     d.mkdir(parents=True, exist_ok=True)
     return d
 
 
+def db() -> sqlite3.Connection:
+    """The dashboard database (products and links); old catalog files are moved in on first
+    use. The caller closes it."""
+    d = catalog_dir()
+    c = store.connect(get_settings().media_root / "dashboard.sqlite3")
+    store.import_legacy(c, d)
+    return c
+
+
+def _resolve(c: sqlite3.Connection, key: str | None) -> dict[str, Any] | None:
+    """A product by its id, or by a Shopee item id of one of its links (old job files)."""
+    if not key:
+        return None
+    if p := store.get_product(c, str(key)):
+        return p
+    lk = store.link_for_item(c, str(key))
+    return store.get_product(c, lk["product_id"]) if lk else None
+
+
+def _already_on(c: sqlite3.Connection, pid: str, lid: str) -> store.LinkExists:
+    p = store.get_product(c, pid) or {}
+    e = store.LinkExists(pid, lid)
+    e.args = (f"this link is already on {p.get('name') or 'another product'} ({pid})",)
+    return e
+
+
 def add_from_link(url: str, llm_cfg: dict[str, Any], name: str | None = None,
-                  ref: Path | None = None) -> dict[str, Any]:
+                  ref: Path | None = None, product_id: str | None = None) -> dict[str, Any]:
+    """Add a Shopee link: to the product that already has this item (refreshed), else to
+    `product_id`, else to a new product. Typed fields (name, cover title, file name, photo)
+    win over what the link gives."""
     info = shopee.fetch_product(url, catalog_dir(), llm_cfg)
     if not info.get("item_id"):
         raise ValueError(f"no Shopee product found in this link: {url}")
-    key = info["item_id"]
-    entry = {
-        "id": key,
-        "shop_id": info.get("shop_id"),
-        "name": name or info["name"],
-        "title": info["title"],
-        "url": url.strip() if shopee.is_affiliate_short(url) else info["url"],
-        "ref_photo": str(ref.resolve()) if ref else info["ref_photo"],
-        "note": info["note"],
-    }
-    path = catalog_dir() / f"{key}.json"
-    if path.exists():  # user edits win over a re-fetch
-        try:
-            prev = json.loads(path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            prev = {}
-        for k in ("cover_title", "cover_title_source", "file_name"):  # typed on the dashboard
-            if prev.get(k):
-                entry[k] = prev[k]
-        if prev.get("name") and not name:
-            entry["name"] = prev["name"]
-        if prev.get("ref_photo") and not ref and Path(prev["ref_photo"]).exists():
-            entry["ref_photo"] = prev["ref_photo"]
-        for k in ("title", "shop_id", "filled_from"):  # read from the product page earlier
-            if prev.get(k) and not entry.get(k):
-                entry[k] = prev[k]
-    entry["incomplete"] = not entry.get("name") or not entry.get("ref_photo")
-    if not entry["incomplete"] and entry.get("note", "").startswith("link has no image_ids"):
-        entry["note"] = None
-    if entry["incomplete"] and not info.get("slug_name"):
-        entry["note"] = ("This kind of link has no product name or photo in it. Add a name "
-                         "and a photo here (or paste the long link from the product page).")
-    if not entry.get("cover_title") and entry.get("name"):
-        from . import titles
+    item = str(info["item_id"])
+    link_url = url.strip() if shopee.is_affiliate_short(url) else info["url"]
+    with closing(db()) as c:
+        old = store.link_for_item(c, item)
+        if old and product_id and old["product_id"] != product_id:
+            raise _already_on(c, old["product_id"], old["id"])
+        pid = old["product_id"] if old else product_id
+        prev = store.get_product(c, pid) if pid else None
+        if pid and not prev:
+            raise KeyError(f"product {pid} not in catalog")
+        entry: dict[str, Any] = {
+            "id": pid,
+            "name": name or info["name"],
+            "title": info["title"],
+            "ref_photo": str(ref.resolve()) if ref else info["ref_photo"],
+            "note": info["note"],
+        }
+        if prev:  # user edits win over a re-fetch
+            for k in ("cover_title", "cover_title_source", "file_name", "detect_prompt"):
+                if prev.get(k):
+                    entry[k] = prev[k]
+            if prev.get("name") and not name:
+                entry["name"] = prev["name"]
+            if prev.get("ref_photo") and not ref and Path(prev["ref_photo"]).exists():
+                entry["ref_photo"] = prev["ref_photo"]
+            if prev.get("title") and (not old or not entry.get("title")):
+                entry["title"] = prev["title"]  # another seller's link keeps the product's
+            if prev.get("filled_from"):
+                entry["filled_from"] = prev["filled_from"]
+        entry["incomplete"] = not entry.get("name") or not entry.get("ref_photo")
+        if not entry["incomplete"] and (entry.get("note") or "").startswith(
+                "link has no image_ids"):
+            entry["note"] = None
+        if entry["incomplete"] and not info.get("slug_name"):
+            entry["note"] = ("This kind of link has no product name or photo in it. Add a name "
+                             "and a photo here (or paste the long link from the product page).")
+        if not entry.get("cover_title") and entry.get("name"):
+            from . import titles
 
-        sug = titles.suggest(entry["name"], entry.get("title") or "", llm_cfg)
-        entry["cover_title"] = sug["title"]
-        entry["cover_title_source"] = "suggested"
-    path.write_text(json.dumps(entry, ensure_ascii=False, indent=1), encoding="utf-8")
-    return entry
+            sug = titles.suggest(entry["name"], entry.get("title") or "", llm_cfg)
+            entry["cover_title"] = sug["title"]
+            entry["cover_title_source"] = "suggested"
+        try:
+            pid = store._save(c, entry)
+            store._add_link(c, pid, link_url, item, info.get("shop_id"), None)
+            c.commit()
+        except Exception:
+            c.rollback()
+            raise
+        return store.get_product(c, pid)  # type: ignore[return-value]
 
 
 def image_id_of(image: str) -> str | None:
@@ -86,91 +128,95 @@ def fill_from_page(item_id: str, shop_id: str | None, title: str | None,
                    image: str | None, llm_cfg: dict[str, Any]) -> dict[str, Any]:
     """Fill a product's name and photo from its Shopee page (sent by the browser extension).
 
-    A name or photo the entry already has is kept (user edits win); the entry is created
-    when missing. `image` is a Shopee image id or a susercontent URL."""
+    The product is the one holding a link with this item id; a name or photo it already has
+    is kept (user edits win). Without such a link a new product is made (needs the shop id
+    for its link). `image` is a Shopee image id or a susercontent URL."""
     if not re.fullmatch(r"\d{3,20}", str(item_id or "")):
         raise ValueError(f"unexpected item id: {item_id!r}")
     if shop_id and not re.fullmatch(r"\d{1,20}", str(shop_id)):
         raise ValueError(f"unexpected shop id: {shop_id!r}")
-    path = catalog_dir() / f"{item_id}.json"
-    entry: dict[str, Any] = {}
-    if path.exists():
-        try:
-            entry = json.loads(path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
+    item_id = str(item_id)
+    with closing(db()) as c:
+        lk = store.link_for_item(c, item_id)
+        if lk:
+            entry = store.get_product(c, lk["product_id"]) or {}
+            if shop_id and lk.get("shop_id") != str(shop_id):
+                c.execute("UPDATE product_links SET shop_id=? WHERE id=?", (str(shop_id), lk["id"]))
+        elif shop_id:
             entry = {}
-    entry["id"] = str(item_id)
-    if shop_id:
-        entry["shop_id"] = str(shop_id)
-    if not entry.get("url") and entry.get("shop_id"):
-        entry["url"] = f"https://shopee.co.id/product/{entry['shop_id']}/{item_id}"
-    title = re.sub(r"\s+", " ", title or "").strip()[:300] or None
-    new_title = bool(title and not entry.get("title"))
-    if new_title:
-        entry["title"] = title
-    if title and not entry.get("name"):
-        entry["name"] = shopee.short_name(llm_cfg, title)
-    notes = []
-    has_photo = entry.get("ref_photo") and Path(entry["ref_photo"]).exists()
-    if not has_photo and image:
-        iid = image_id_of(image)
-        if not iid:
-            notes.append(f"unexpected image: {image[:80]!r}")
         else:
-            try:
-                p = shopee.download_image(iid, catalog_dir() / f"shopee_{item_id}.jpg")
-                entry["ref_photo"] = str(p)
-            except Exception as e:  # noqa: BLE001 - kept as a note on the entry
-                notes.append(f"photo download failed: {e}"[:200])
-    entry["incomplete"] = not entry.get("name") or not entry.get("ref_photo")
-    entry["note"] = "; ".join(notes) or (None if not entry["incomplete"] else entry.get("note"))
-    entry["filled_from"] = "page"
-    # a suggestion made without the Shopee title is redone now that the type is known
-    resuggest = new_title and entry.get("cover_title_source") == "suggested"
-    if (not entry.get("cover_title") or resuggest) and entry.get("name"):
-        from . import titles
+            raise ValueError(f"no product has a link with item id {item_id} (and no shop id "
+                             "to make one)")
+        title = re.sub(r"\s+", " ", title or "").strip()[:300] or None
+        new_title = bool(title and not entry.get("title"))
+        if new_title:
+            entry["title"] = title
+        if title and not entry.get("name"):
+            entry["name"] = shopee.short_name(llm_cfg, title)
+        notes = []
+        has_photo = entry.get("ref_photo") and Path(entry["ref_photo"]).exists()
+        if not has_photo and image:
+            iid = image_id_of(image)
+            if not iid:
+                notes.append(f"unexpected image: {image[:80]!r}")
+            else:
+                try:
+                    p = shopee.download_image(iid, catalog_dir() / f"shopee_{item_id}.jpg")
+                    entry["ref_photo"] = str(p)
+                except Exception as e:  # noqa: BLE001 - kept as a note on the entry
+                    notes.append(f"photo download failed: {e}"[:200])
+        entry["incomplete"] = not entry.get("name") or not entry.get("ref_photo")
+        entry["note"] = "; ".join(notes) or (None if not entry["incomplete"]
+                                             else entry.get("note"))
+        entry["filled_from"] = "page"
+        # a suggestion made without the Shopee title is redone now that the type is known
+        resuggest = new_title and entry.get("cover_title_source") == "suggested"
+        if (not entry.get("cover_title") or resuggest) and entry.get("name"):
+            from . import titles
 
-        sug = titles.suggest(entry["name"], entry.get("title") or "", llm_cfg)
-        entry["cover_title"] = sug["title"]
-        entry["cover_title_source"] = "suggested"
-    save(entry)
-    return entry
+            sug = titles.suggest(entry["name"], entry.get("title") or "", llm_cfg)
+            entry["cover_title"] = sug["title"]
+            entry["cover_title_source"] = "suggested"
+        try:
+            pid = store._save(c, entry)
+            if not lk:
+                store._add_link(c, pid, f"https://shopee.co.id/product/{shop_id}/{item_id}",
+                                item_id, str(shop_id), None)
+            c.commit()
+        except Exception:
+            c.rollback()
+            raise
+        return store.get_product(c, pid)  # type: ignore[return-value]
 
 
 def has(key: str) -> bool:
-    return (catalog_dir() / f"{key}.json").exists()
+    with closing(db()) as c:
+        return _resolve(c, key) is not None
 
 
 def get(key_or_url: str, llm_cfg: dict[str, Any]) -> dict[str, Any]:
-    """Catalog entry by item id, or by Shopee link (fetched and cached on first use)."""
+    """A product by id (or an old Shopee item id), or by Shopee link (added on first use)."""
     if shopee.is_shopee(key_or_url):
         item = shopee.parse_link(key_or_url)["item_id"]
-        p = catalog_dir() / f"{item}.json"
-        if item and p.exists():
-            return json.loads(p.read_text(encoding="utf-8"))
-        return add_from_link(key_or_url, llm_cfg)
-    p = catalog_dir() / f"{key_or_url}.json"
-    if not p.exists():
+        with closing(db()) as c:
+            p = _resolve(c, item) if item else None
+        return p or add_from_link(key_or_url, llm_cfg)
+    with closing(db()) as c:
+        p = _resolve(c, key_or_url)
+    if not p:
         raise KeyError(f"product {key_or_url} not in catalog")
-    return json.loads(p.read_text(encoding="utf-8"))
+    return p
 
 
-def save(entry: dict[str, Any]) -> None:
-    (catalog_dir() / f"{entry['id']}.json").write_text(
-        json.dumps(entry, ensure_ascii=False, indent=1), encoding="utf-8")
+def save(entry: dict[str, Any]) -> dict[str, Any]:
+    with closing(db()) as c:
+        return store.save_product(c, entry)
 
 
 def find(product_id: str | None, name: str) -> dict[str, Any] | None:
-    """Catalog entry by id, else the first entry whose name equals `name`."""
-    if product_id:
-        p = catalog_dir() / f"{product_id}.json"
-        if p.exists():
-            return json.loads(p.read_text(encoding="utf-8"))
-    for p in sorted(catalog_dir().glob("*.json")):
-        e = json.loads(p.read_text(encoding="utf-8"))
-        if e.get("name") == name:
-            return e
-    return None
+    """A product by id (or an old item id), else the first one whose name equals `name`."""
+    with closing(db()) as c:
+        return _resolve(c, product_id) or store.find_by_name(c, name)
 
 
 GUESS_SCHEMA = {"type": "object", "properties": {

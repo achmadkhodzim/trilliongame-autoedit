@@ -231,14 +231,15 @@ def test_link_without_product_is_an_error(monkeypatch, tmp_path):
     assert not (catalog.catalog_dir() / "manual.json").exists()
 
 
-def test_link_without_name_is_saved_under_its_item_id(monkeypatch, tmp_path):
+def test_link_without_name_is_saved_with_its_item_id_on_the_link(monkeypatch, tmp_path):
     from autoeditaff import catalog, shopee
     monkeypatch.setenv("MEDIA_ROOT", str(tmp_path))
     monkeypatch.setattr(shopee, "fetch_product", lambda *a, **k: {
         "item_id": "28240256107", "name": None, "title": None, "url": "u", "ref_photo": None,
         "note": None})
     e = catalog.add_from_link("https://s.shopee.co.id/8VB0yFSaMC", {})
-    assert e["id"] == "28240256107" and not e["name"] and e["incomplete"] is True
+    assert e["id"] == "P0001" and e["item_id"] == "28240256107"
+    assert not e["name"] and e["incomplete"] is True
     assert e["url"] == "https://s.shopee.co.id/8VB0yFSaMC"  # the affiliate link is kept
     assert "name" in e["note"] and "photo" in e["note"]
 
@@ -264,8 +265,8 @@ def test_fill_from_page_fills_name_and_photo_but_keeps_user_edits(monkeypatch, t
         dest.write_bytes(b"jpg")
         return dest
     monkeypatch.setattr(shopee, "download_image", fake_download)
-    catalog.save({"id": "28240256107", "name": None, "url": "https://s.shopee.co.id/x",
-                  "ref_photo": None, "incomplete": True})
+    _product_with_link("28240256107", url="https://s.shopee.co.id/x", name=None,
+                       ref_photo=None, incomplete=True)
     e = catalog.fill_from_page("28240256107", "123", "ACME Serum Glowing 30ml  Original",
                                "https://down-id.img.susercontent.com/file/abcdef12_tn", {})
     assert e["name"] == "ACME Serum" and e["title"] == "ACME Serum Glowing 30ml Original"
@@ -293,9 +294,9 @@ def test_relinking_keeps_what_the_product_page_gave(monkeypatch, tmp_path):
     monkeypatch.setenv("MEDIA_ROOT", str(tmp_path))
     photo = tmp_path / "p.jpg"
     photo.write_bytes(b"x")
-    catalog.save({"id": "28240256107", "shop_id": "62579622", "name": "L'Oreal Lip",
-                  "title": "L'Oreal Paris Infallible Lip Cream", "ref_photo": str(photo),
-                  "cover_title": "L'OREAL LIP CREAM", "filled_from": "page"})
+    _product_with_link("28240256107", shop="62579622", name="L'Oreal Lip",
+                       title="L'Oreal Paris Infallible Lip Cream", ref_photo=str(photo),
+                       cover_title="L'OREAL LIP CREAM", filled_from="page")
     monkeypatch.setattr(shopee, "fetch_product", lambda *a, **k: {
         "item_id": "28240256107", "shop_id": None, "name": None, "title": None, "url": "u",
         "ref_photo": None, "note": "link has no image_ids; pass --ref"})
@@ -305,18 +306,27 @@ def test_relinking_keeps_what_the_product_page_gave(monkeypatch, tmp_path):
 
 
 def test_refetching_a_product_keeps_the_typed_file_name(monkeypatch, tmp_path):
-    import json
-
     from autoeditaff import catalog, shopee
     monkeypatch.setenv("MEDIA_ROOT", str(tmp_path))
     monkeypatch.setattr(shopee, "fetch_product", lambda *a, **k: {
-        "item_id": "111", "name": "Sunsilk Shampoo Pouch", "title": "t", "url": "u",
-        "ref_photo": None, "note": None})
-    p = catalog.catalog_dir() / "111.json"
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps({"id": "111", "name": "Sunsilk Shampoo Pouch",
-                             "cover_title": "Sunsilk Pouch", "cover_title_source": "user",
-                             "file_name": "shampoosunsilkpouch"}), encoding="utf-8")
+        "item_id": "111", "name": "Sunsilk Shampoo Pouch", "title": "t",
+        "url": "https://shopee.co.id/product/1/111", "ref_photo": None, "note": None})
+    _product_with_link("111", name="Sunsilk Shampoo Pouch", cover_title="Sunsilk Pouch",
+                       cover_title_source="user", file_name="shampoosunsilkpouch")
     e = catalog.add_from_link("https://shopee.co.id/product/1/111", {})
     assert e["file_name"] == "shampoosunsilkpouch"
     assert e["cover_title_source"] == "user"
+
+
+def _product_with_link(item, shop=None, url=None, **fields):
+    """A catalog product holding one Shopee link (the old files were keyed by item id)."""
+    from contextlib import closing
+
+    from afstore import products as store
+
+    from autoeditaff import catalog
+    with closing(catalog.db()) as c:
+        p = store.save_product(c, fields)
+        store.add_link(c, p["id"], url or f"https://shopee.co.id/product/{shop or 1}/{item}",
+                       item_id=item, shop_id=shop)
+        return store.get_product(c, p["id"])

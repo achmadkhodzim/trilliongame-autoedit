@@ -1,0 +1,79 @@
+"""The catalog on the dashboard database: products with many links."""
+
+from contextlib import closing
+from types import SimpleNamespace
+
+import pytest
+from afstore import products as store
+from afstore.products import LinkExists
+
+from autoeditaff import catalog, shopee, titles
+
+
+@pytest.fixture
+def fx(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEDIA_ROOT", str(tmp_path))
+    st = SimpleNamespace(item="111", tmp=tmp_path)
+
+    def fetch(url, dest, cfg):
+        return {"item_id": st.item, "shop_id": "9", "name": f"Name {st.item}",
+                "title": f"Title {st.item}", "url": f"https://shopee.co.id/product/9/{st.item}",
+                "ref_photo": None, "note": None, "slug_name": "x"}
+    monkeypatch.setattr(shopee, "fetch_product", fetch)
+    monkeypatch.setattr(titles, "suggest", lambda *a, **k: {"title": "T"})
+    monkeypatch.setattr(shopee, "short_name", lambda cfg, t: t[:20])
+    return st
+
+
+def product_with_links(name, items):
+    with closing(catalog.db()) as c:
+        p = store.save_product(c, {"name": name})
+        for it in items:
+            store.add_link(c, p["id"], f"https://shopee.co.id/product/9/{it}", item_id=it,
+                           shop_id="9")
+        return store.get_product(c, p["id"])
+
+
+def test_second_link_of_the_same_item_refreshes_not_duplicates(fx):
+    a = catalog.add_from_link("https://s.shopee.co.id/a", {})
+    b = catalog.add_from_link("https://s.shopee.co.id/a", {})
+    assert a["id"] == b["id"] == "P0001" and len(b["links"]) == 1
+    assert b["url"] == "https://s.shopee.co.id/a"  # the affiliate link is kept
+
+
+def test_link_added_to_a_chosen_product(fx):
+    p = catalog.add_from_link("https://s.shopee.co.id/a", {})  # item 111
+    fx.item = "222"
+    q = catalog.add_from_link("https://s.shopee.co.id/b", {}, product_id=p["id"])
+    assert q["id"] == p["id"] and [lk["item_id"] for lk in q["links"]] == ["111", "222"]
+    assert q["name"] == "Name 111" and q["title"] == "Title 111"  # the product keeps its own
+
+
+def test_extension_fills_through_the_second_link(fx):  # Review Focus 5
+    p = product_with_links("", ["111", "222"])
+    e = catalog.fill_from_page("222", "9", "Lipcream OMG Matte 01", None, {})
+    assert e["id"] == p["id"] and e["title"] == "Lipcream OMG Matte 01"
+
+
+def test_legacy_item_id_still_finds_its_product(fx):  # Review Focus 2
+    p = catalog.add_from_link("https://s.shopee.co.id/a", {})  # item 111
+    assert catalog.find("111", "whatever")["id"] == p["id"]
+    assert catalog.has("111") and catalog.get("111", {})["id"] == p["id"]
+    assert catalog.cover_title(catalog.find("111", "x"), "x") == "T"
+
+
+def test_link_on_another_product_is_refused(fx):
+    catalog.add_from_link("https://s.shopee.co.id/a", {})
+    other = catalog.save({"name": "Other"})
+    with pytest.raises(LinkExists, match=r"already on Name 111 \(P0001\)"):
+        catalog.add_from_link("https://s.shopee.co.id/a", {}, product_id=other["id"])
+
+
+def test_old_catalog_files_are_moved_in_on_first_use(fx):
+    import json
+
+    d = catalog.catalog_dir()
+    (d / "555.json").write_text(json.dumps({"id": "555", "name": "Old", "url":
+                                            "https://s.shopee.co.id/o"}), encoding="utf-8")
+    assert catalog.find("555", "x")["name"] == "Old"
+    assert (d / "legacy" / "555.json").exists()
