@@ -88,3 +88,43 @@ def test_limiter_unlocks_after_a_minute(monkeypatch):
     now = time.time()
     monkeypatch.setattr(time, "time", lambda: now + 61)
     assert not lim.blocked("x")
+
+
+def test_sixth_inflight_attempt_is_refused():
+    lim = auth.Limiter()
+    assert [lim.try_acquire("Rina") for _ in range(5)] == [True] * 5
+    assert not lim.try_acquire("rina")
+    lim.cleared("rina")
+    assert lim.try_acquire("rina")
+
+
+def test_active_session_cookie_is_renewed_but_not_for_api_keys(api, monkeypatch):
+    from app import users as u
+    api.post("/api/login", json={"username": "rina", "password": "rahasia123"})
+    assert "set-cookie" not in api.get("/api/me").headers
+    monkeypatch.setattr(u, "_SLIDE_EVERY", 0)
+    r = api.get("/api/me")
+    c = r.headers["set-cookie"]
+    assert "aea_session=" in c and "HttpOnly" in c and "Max-Age=2592000" in c
+    assert "samesite=lax" in c.lower() and "Secure" not in c
+    key = u.new_api_key(u.find_username("rina")["id"])
+    fresh = TestClient(app)
+    assert "set-cookie" not in fresh.get("/api/me", headers={"X-Api-Key": key}).headers
+
+
+def test_identify_runs_off_the_event_loop(api, monkeypatch):
+    import asyncio
+    seen = []
+    real = auth.identify
+
+    def spy(request):
+        try:
+            asyncio.get_running_loop()
+            seen.append(True)
+        except RuntimeError:
+            seen.append(False)
+        return real(request)
+    monkeypatch.setattr(auth, "identify", spy)
+    api.get("/api/health")
+    api.get("/api/jobs")
+    assert seen and seen[-1] is False

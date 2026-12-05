@@ -24,6 +24,7 @@ from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from . import (
     auth,
@@ -79,11 +80,15 @@ async def require_login(request: Request, call_next):
     path = request.url.path
     if (path.startswith("/api/") and request.method != "OPTIONS"
             and (request.method, path) not in auth.PUBLIC):
-        user = auth.identify(request)
+        user = await run_in_threadpool(auth.identify, request)
         if not user:
             return JSONResponse({"detail": "Log in first"}, status_code=401)
         request.state.user = user
-    return await call_next(request)
+    response = await call_next(request)
+    token = getattr(request.state, "renew_cookie", None)
+    if token:  # the server slid the session: keep the browser cookie as long-lived
+        auth.set_cookie(response, request, token)
+    return response
 
 
 class LoginIn(BaseModel):
@@ -93,11 +98,10 @@ class LoginIn(BaseModel):
 
 @app.post("/api/login")
 def login(body: LoginIn, request: Request, response: Response) -> dict[str, Any]:
-    if auth.limiter.blocked(body.username):
+    if not auth.limiter.try_acquire(body.username):
         raise HTTPException(429, "Too many tries. Wait a minute and try again.")
     user = users.authenticate(body.username, body.password)
     if not user:
-        auth.limiter.failed(body.username)
         raise HTTPException(401, "Wrong username or password")
     auth.limiter.cleared(body.username)
     auth.set_cookie(response, request, users.new_session(user["id"]))

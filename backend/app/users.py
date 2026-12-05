@@ -10,6 +10,7 @@ import secrets
 import sqlite3
 import sys
 import time
+from collections.abc import Callable
 from typing import Any
 
 from . import db
@@ -152,7 +153,8 @@ def new_session(uid: str) -> str:
     return token
 
 
-def user_for_session(token: str) -> dict[str, Any] | None:
+def user_for_session(token: str, on_slide: Callable[[], None] | None = None
+                     ) -> dict[str, Any] | None:
     if not token:
         return None
     h, now = _sha(token), time.time()
@@ -169,6 +171,8 @@ def user_for_session(token: str) -> dict[str, Any] | None:
         if now - s["last_seen"] >= _SLIDE_EVERY:
             c.execute("UPDATE sessions SET expires=?, last_seen=? WHERE token_hash=?",
                       (now + SESSION_DAYS * 86400, now, h))
+            if on_slide:
+                on_slide()
         return u
 
 
