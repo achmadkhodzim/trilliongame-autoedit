@@ -1,12 +1,15 @@
-import { CheckCircle2, CircleDashed, Loader2, XCircle, Ban, ImageOff, PackageSearch, Upload } from 'lucide-react'
+import { CheckCircle2, CircleDashed, Clapperboard, Loader2, XCircle, Ban, ImageOff, PackageSearch, Upload } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { ActivityPill } from '@/components/ActivityPill'
 import { NotificationBell } from '@/components/NotificationBell'
 import { Badge } from '@/components/ui/badge'
 import { STEP_LABEL, type Job } from '@/lib/api'
+import { useMe } from '@/lib/me'
 import { cn } from '@/lib/utils'
 
 export function PageHeader({ title, sub, children, className }: { title: string; sub?: ReactNode; children?: ReactNode; className?: string }) {
+  const role = useMe().data?.role
+  const feed = role === 'owner' || role === 'uploader' // other roles get 403 on the event feed
   return (
     <header className="sticky top-0 z-30 border-b bg-background/90 backdrop-blur pt-[env(safe-area-inset-top)]">
       <div className={cn('mx-auto flex max-w-5xl items-center gap-3 px-4 py-3 md:px-6', className)}>
@@ -15,8 +18,8 @@ export function PageHeader({ title, sub, children, className }: { title: string;
           {sub && <p className="truncate text-xs text-muted-foreground">{sub}</p>}
         </div>
         {children}
-        <ActivityPill />
-        <NotificationBell />
+        {feed && <ActivityPill />}
+        {feed && <NotificationBell />}
       </div>
     </header>
   )
@@ -108,4 +111,12 @@ export function jobThumbUrl(job: Job): string | null {
   if (!job.n_thumbs) return null
   const n = job.chosen_thumb ?? 0
   return `/api/jobs/${job.id}/thumb/${n}?v=${Math.floor(job.updated)}`
+}
+
+export function Logo() {
+  return (
+    <span className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+      <Clapperboard className="size-4" />
+    </span>
+  )
 }

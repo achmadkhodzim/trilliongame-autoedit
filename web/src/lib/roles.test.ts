@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { canOpen, homeFor, type Role } from './roles.ts'
+
+test('canOpen by role', () => {
+  assert.equal(canOpen('talent', '/takes'), true)
+  assert.equal(canOpen('talent', '/products'), false)
+  assert.equal(canOpen('uploader', '/jobs/20261204-1/timeline'), true)
+  assert.equal(canOpen('admin', '/jobs/x'), false)
+  assert.equal(canOpen('admin', '/jobs'), true)
+  assert.equal(canOpen('talent', '/jobs'), false)
+  assert.equal(canOpen('admin', '/products'), true)
+  assert.equal(canOpen('owner', '/members'), true)
+  assert.equal(canOpen('uploader', '/members'), false)
+  assert.equal(canOpen('owner', '/no-such-page'), true)
+  assert.equal(canOpen('talent', '/no-such-page'), false)
+})
+test('canOpen ignores a query string and a trailing slash', () => {
+  assert.equal(canOpen('admin', '/jobs?product=P1'), true)
+  assert.equal(canOpen('uploader', '/jobs/'), true)
+})
+test('homeFor', () => {
+  assert.deepEqual((['owner', 'admin', 'uploader', 'talent'] as Role[]).map(homeFor), ['/', '/products', '/', '/takes'])
+})

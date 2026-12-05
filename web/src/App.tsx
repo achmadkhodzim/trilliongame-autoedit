@@ -1,14 +1,23 @@
-import { Clapperboard, FolderOpen, LayoutDashboard, Package, Palette, PanelLeftClose, PanelLeftOpen, Plus, Settings as SettingsIcon } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { Clapperboard, FolderOpen, Film, LayoutDashboard, LogOut, Package, Palette, PanelLeftClose, PanelLeftOpen, Plus, Settings as SettingsIcon, Users } from 'lucide-react'
 import { useState } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { Logo } from '@/components/common'
 import { Button } from '@/components/ui/button'
+import { api, type Me } from '@/lib/api'
+import { useMe } from '@/lib/me'
 import { useNewTakeAlerts } from '@/lib/newTakes'
+import { canOpen, homeFor } from '@/lib/roles'
 import { useTaskAlerts } from '@/lib/taskAlerts'
 import { cn } from '@/lib/utils'
+import Account from '@/pages/Account'
 import Dashboard from '@/pages/Dashboard'
 import Files from '@/pages/Files'
 import JobDetail from '@/pages/JobDetail'
 import Jobs from '@/pages/Jobs'
+import Login from '@/pages/Login'
+import Members from '@/pages/Members'
+import MyTakes from '@/pages/MyTakes'
 import NewJob from '@/pages/NewJob'
 import Products from '@/pages/Products'
 import Settings from '@/pages/Settings'
@@ -22,19 +31,46 @@ const NAV = [
   { to: '/products', label: 'Products', icon: Package },
   { to: '/templates', label: 'Templates', icon: Palette },
   { to: '/settings', label: 'Settings', icon: SettingsIcon },
+  { to: '/members', label: 'Members', icon: Users },
+  { to: '/takes', label: 'My takes', icon: Film, only: 'talent' },
 ]
 
 export default function App() {
-  const nav = useNavigate()
   const path = useLocation().pathname
-  useTaskAlerts((link) => nav(link))
-  const fresh = useNewTakeAlerts(path === '/new' || path === '/files', () => nav('/'))
+  const me = useMe()
+  if (path === '/login') return <Login />
+  if (!me.data) return null // loading, or a 401 on its way to /login
+  return <Shell me={me.data} />
+}
+
+function Shell({ me }: { me: Me }) {
+  const nav = useNavigate()
+  const qc = useQueryClient()
+  const loc = useLocation()
+  const path = loc.pathname
+  const role = me.role
+  const feed = role === 'owner' || role === 'uploader' // the event feed answers 403 to other roles
+  useTaskAlerts((link) => nav(link), feed)
+  const fresh = useNewTakeAlerts(path === '/new' || path === '/files', () => nav('/'), feed)
+  const items = NAV.filter((n) => (n.only ? n.only === role : canOpen(role, n.to)))
+  const tabs = items.filter((n) => n.to !== '/members') // Members stays a desktop page
+  const canNew = role === 'owner' || role === 'uploader'
+  const logout = async () => {
+    try {
+      await api.post('/api/logout')
+    } catch {
+      /* already logged out */
+    }
+    qc.clear()
+    nav('/login', { replace: true })
+  }
   const badge = (to: string) => (to === '/' && fresh > 0 && path !== '/' ? fresh : 0)
   const [collapsed, setCollapsedState] = useState(() => localStorage.getItem('sidebar.collapsed') === '1')
   const setCollapsed = (v: boolean) => {
     localStorage.setItem('sidebar.collapsed', v ? '1' : '0')
     setCollapsedState(v)
   }
+  if (!canOpen(role, path)) return <Navigate to={homeFor(role)} replace />
   return (
     <div className="min-h-dvh md:flex">
       {/* desktop sidebar */}
@@ -43,10 +79,12 @@ export default function App() {
           <Logo />
           {!collapsed && <span className="font-semibold tracking-tight">AutoEdit</span>}
         </div>
-        <Button className="mb-3" size={collapsed ? 'icon' : 'default'} onClick={() => nav('/new')} title={collapsed ? 'New edit' : undefined} aria-label="New edit">
-          <Plus /> {!collapsed && 'New edit'}
-        </Button>
-        {NAV.map((n) => (
+        {canNew && (
+          <Button className="mb-3" size={collapsed ? 'icon' : 'default'} onClick={() => nav('/new')} title={collapsed ? 'New edit' : undefined} aria-label="New edit">
+            <Plus /> {!collapsed && 'New edit'}
+          </Button>
+        )}
+        {items.map((n) => (
           <NavLink
             key={n.to}
             to={n.to}
@@ -71,9 +109,26 @@ export default function App() {
             )}
           </NavLink>
         ))}
+        <div className={cn('mt-auto grid gap-1 border-t pt-2', collapsed && 'justify-items-center')}>
+          {role === 'owner' || role === 'admin' ? (
+            <NavLink to="/account" title="Your account" className={cn('truncate rounded-md py-1.5 text-sm text-muted-foreground hover:text-foreground', collapsed ? 'px-0 text-xs' : 'px-3')}>
+              {collapsed ? (me.display_name || me.username).slice(0, 2) : me.display_name || me.username}
+            </NavLink>
+          ) : (
+            !collapsed && <span className="truncate px-3 py-1.5 text-sm text-muted-foreground">{me.display_name || me.username}</span>
+          )}
+          <button
+            onClick={logout}
+            className={cn('flex items-center gap-3 rounded-md py-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground', collapsed ? 'justify-center px-2' : 'px-3')}
+            title="Log out"
+            aria-label="Log out"
+          >
+            <LogOut className="size-4" /> {!collapsed && 'Log out'}
+          </button>
+        </div>
         <button
           onClick={() => setCollapsed(!collapsed)}
-          className={cn('mt-auto flex items-center gap-3 rounded-md py-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground', collapsed ? 'justify-center' : 'px-3')}
+          className={cn('flex items-center gap-3 rounded-md py-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground', collapsed ? 'justify-center' : 'px-3')}
           title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         >
@@ -93,30 +148,35 @@ export default function App() {
           <Route path="/products" element={<Products />} />
           <Route path="/templates" element={<Templates />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/members" element={<Members />} />
+          <Route path="/takes" element={<MyTakes />} />
+          <Route path="/account" element={<Account />} />
         </Routes>
       </main>
 
       {/* mobile bottom nav */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t bg-background/95 backdrop-blur pb-[env(safe-area-inset-bottom)]">
-        <div className="grid grid-cols-7">
-          {NAV.slice(0, 3).map((n) => <MobileTab key={n.to} {...n} badge={badge(n.to)} />)}
-          <button
-            onClick={() => nav('/new')}
-            className="flex items-center justify-center"
-            aria-label="New edit"
-          >
-            <span className="flex size-11 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg">
-              <Plus className="size-6" />
-            </span>
+        <div className="grid" style={{ gridTemplateColumns: `repeat(${tabs.length + (canNew ? 1 : 0) + 1}, minmax(0, 1fr))` }}>
+          {tabs.slice(0, 3).map((n) => <MobileTab key={n.to} {...n} badge={badge(n.to)} />)}
+          {canNew && (
+            <button onClick={() => nav('/new')} className="flex items-center justify-center" aria-label="New edit">
+              <span className="flex size-11 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg">
+                <Plus className="size-6" />
+              </span>
+            </button>
+          )}
+          {tabs.slice(3).map((n) => <MobileTab key={n.to} {...n} badge={badge(n.to)} />)}
+          <button onClick={logout} aria-label="Log out" className="flex min-w-0 flex-col items-center gap-0.5 px-0.5 py-2 text-[10px] text-muted-foreground">
+            <LogOut className="size-5" />
+            <span className="max-w-full truncate">Log out</span>
           </button>
-          {NAV.slice(3).map((n) => <MobileTab key={n.to} {...n} badge={badge(n.to)} />)}
         </div>
       </nav>
     </div>
   )
 }
 
-function MobileTab({ to, label, short, icon: Icon, end, badge }: (typeof NAV)[number] & { short?: string; badge: number }) {
+function MobileTab({ to, label, short, icon: Icon, end, badge }: (typeof NAV)[number] & { badge: number }) {
   return (
     <NavLink
       to={to}
@@ -133,13 +193,5 @@ function MobileTab({ to, label, short, icon: Icon, end, badge }: (typeof NAV)[nu
       </span>
       <span className="max-w-full truncate">{short || label}</span>
     </NavLink>
-  )
-}
-
-export function Logo() {
-  return (
-    <span className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-      <Clapperboard className="size-4" />
-    </span>
   )
 }

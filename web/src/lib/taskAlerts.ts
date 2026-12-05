@@ -80,13 +80,14 @@ function show(e: TaskEvent, open: (link: string) => void) {
 }
 
 /** For the app shell: watch the feed for as long as the app is open. */
-export function useTaskAlerts(open: (link: string) => void): void {
+export function useTaskAlerts(open: (link: string) => void, enabled = true): void {
   const qc = useQueryClient()
   const last = useRef<number | null>(null)
   const openRef = useRef(open)
   openRef.current = open
 
   useEffect(() => {
+    if (!enabled) return
     let stop = false
     let timer: ReturnType<typeof setTimeout>
     const tick = async () => {
@@ -109,7 +110,7 @@ export function useTaskAlerts(open: (link: string) => void): void {
       stop = true
       clearTimeout(timer)
     }
-  }, [qc])
+  }, [qc, enabled])
 
   // Once: offer background notifications (only where the browser allows them).
   useEffect(() => {

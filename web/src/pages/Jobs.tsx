@@ -2,14 +2,20 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Clapperboard, LayoutGrid, List, Loader2, MoreVertical, Package, Plus, RotateCcw, Square, Trash2, X } from 'lucide-react'
 import { DropdownMenu, Popover } from 'radix-ui'
 import { useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams, type LinkProps } from 'react-router-dom'
 import { toast } from 'sonner'
 import { ScrollRow } from '@/components/ScrollRow'
 import { Empty, jobThumbUrl, Page, PageHeader, StatusBadge, Thumb } from '@/components/common'
 import { ProductSearch } from '@/components/ProductSearch'
 import { Button } from '@/components/ui/button'
 import { api, fmtSec, jobTitle, timeAgo, type Job, type Template } from '@/lib/api'
+import { useMe } from '@/lib/me'
 import { cn } from '@/lib/utils'
+
+/** A link to the job; the admin's read-only list shows plain rows instead. */
+function JobLink({ readOnly, ...p }: LinkProps & { readOnly?: boolean }) {
+  return readOnly ? <div className={p.className}>{p.children as React.ReactNode}</div> : <Link {...p} />
+}
 
 const FILTERS = [
   { k: 'all', label: 'All' },
@@ -34,6 +40,7 @@ export default function Jobs() {
   const [sp, setSp] = useSearchParams()
   const product = sp.get('product')
   const { data: jobs = [], isLoading } = useJobs(product)
+  const readOnly = useMe().data?.role === 'admin'
   const setProduct = (id: string | null) =>
     setSp((cur) => {
       const n = new URLSearchParams(cur)
@@ -87,9 +94,11 @@ export default function Jobs() {
               : `${jobs.length} edits`
         }
       >
-        <Button size="sm" className="md:hidden" onClick={() => nav('/new')}>
-          <Plus /> New
-        </Button>
+        {!readOnly && (
+          <Button size="sm" className="md:hidden" onClick={() => nav('/new')}>
+            <Plus /> New
+          </Button>
+        )}
       </PageHeader>
       <Page>
         <div className="mb-4 flex items-center gap-2">
@@ -127,16 +136,18 @@ export default function Jobs() {
 
         {!isLoading && shown.length === 0 && (
           <Empty icon={<Clapperboard className="size-8" />} title={jobs.length ? 'Nothing here' : 'No edits yet'}>
-            <Button onClick={() => nav('/new')}>
-              <Plus /> New edit
-            </Button>
+            {!readOnly && (
+              <Button onClick={() => nav('/new')}>
+                <Plus /> New edit
+              </Button>
+            )}
           </Empty>
         )}
 
         {view === 'grid' ? (
           <div className="grid grid-cols-2 gap-3 @2xl/main:grid-cols-3 @5xl/main:grid-cols-4">
             {shown.map((j) => (
-              <JobCard key={j.id} job={j} />
+              <JobCard key={j.id} job={j} readOnly={readOnly} />
             ))}
           </div>
         ) : (
@@ -153,7 +164,7 @@ export default function Jobs() {
               </div>
               <ul className="divide-y">
                 {shown.map((j) => (
-                  <JobRow key={j.id} job={j} />
+                  <JobRow key={j.id} job={j} readOnly={readOnly} />
                 ))}
               </ul>
             </div>
@@ -164,10 +175,11 @@ export default function Jobs() {
   )
 }
 
-function JobCard({ job }: { job: Job }) {
+function JobCard({ job, readOnly }: { job: Job; readOnly?: boolean }) {
   const running = job.status === 'running'
   return (
-    <Link
+    <JobLink
+      readOnly={readOnly}
       to={`/jobs/${job.id}`}
       className="group overflow-hidden rounded-xl border bg-card transition hover:border-primary/60"
     >
@@ -177,7 +189,7 @@ function JobCard({ job }: { job: Job }) {
           <StatusBadge job={job} />
         </div>
         <div className="absolute right-1.5 top-1.5">
-          <JobActions job={job} overlay />
+          {!readOnly && <JobActions job={job} overlay />}
         </div>
         {(running || job.status === 'queued') && (
           // The edit "fills up" the frame as it progresses.
@@ -198,7 +210,7 @@ function JobCard({ job }: { job: Job }) {
           <span className="shrink-0">{timeAgo(job.created)}</span>
         </p>
       </div>
-    </Link>
+    </JobLink>
   )
 }
 
@@ -207,7 +219,7 @@ function productLabel(job: Job) {
   return job.product_name || (job.candidates ? 'Matching product…' : 'Unknown product')
 }
 
-function JobRow({ job }: { job: Job }) {
+function JobRow({ job, readOnly }: { job: Job; readOnly?: boolean }) {
   const st = job.stats
   const active = job.status === 'running' || job.status === 'queued'
   const length = st?.duration_in ? `${fmtSec(st.duration_in)} → ${fmtSec(st.duration_out)}` : '–'
@@ -219,7 +231,8 @@ function JobRow({ job }: { job: Job }) {
   ].filter(Boolean)
   return (
     <li>
-      <Link
+      <JobLink
+        readOnly={readOnly}
         to={`/jobs/${job.id}`}
         className="grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 hover:bg-accent/40 @5xl/main:grid-cols-[48px_minmax(0,1fr)_120px_110px_70px_70px_80px_36px]"
       >
@@ -241,18 +254,18 @@ function JobRow({ job }: { job: Job }) {
         </div>
         <div className="flex items-center gap-1 justify-self-end @5xl/main:justify-self-start">
           <StatusBadge job={job} />
-          <span className="@5xl/main:hidden">
-            <JobActions job={job} />
-          </span>
+          {!readOnly && (
+            <span className="@5xl/main:hidden">
+              <JobActions job={job} />
+            </span>
+          )}
         </div>
         <span className="hidden font-mono text-xs tabular-nums @5xl/main:block">{length}</span>
         <span className="hidden font-mono text-xs tabular-nums text-muted-foreground @5xl/main:block">{st?.removed ? `-${fmtSec(st.removed)}` : '–'}</span>
         <span className="hidden font-mono text-xs tabular-nums text-muted-foreground @5xl/main:block">{st?.size_mb ? `${Math.round(st.size_mb)} MB` : '–'}</span>
         <span className="hidden text-right text-xs text-muted-foreground @5xl/main:block">{timeAgo(job.created)}</span>
-        <span className="hidden justify-self-end @5xl/main:block">
-          <JobActions job={job} />
-        </span>
-      </Link>
+        <span className="hidden justify-self-end @5xl/main:block">{!readOnly && <JobActions job={job} />}</span>
+      </JobLink>
     </li>
   )
 }

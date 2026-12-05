@@ -28,14 +28,14 @@ export function markSeen(names: string[]): void {
   window.dispatchEvent(new Event(SEEN_EVENT))
 }
 
-export function useInputs() {
-  return useQuery({ queryKey: ['inputs'], queryFn: () => api.get<InputVideo[]>('/api/inputs'), refetchInterval: 15000 })
+export function useInputs(enabled = true) {
+  return useQuery({ queryKey: ['inputs'], queryFn: () => api.get<InputVideo[]>('/api/inputs'), refetchInterval: 15000, enabled })
 }
 
 /** For the app shell: toasts when a take appears while the app is open (not on `quiet` pages,
  *  e.g. New edit or Files, where the user uploads them), returns the count for the nav badge. */
-export function useNewTakeAlerts(quiet: boolean, onOpen: () => void): number {
-  const { data } = useInputs()
+export function useNewTakeAlerts(quiet: boolean, onOpen: () => void, enabled = true): number {
+  const { data } = useInputs(enabled)
   const known = useRef<Set<string> | null>(null)
   const [seen, setSeen] = useState(readSeen)
   useEffect(() => {

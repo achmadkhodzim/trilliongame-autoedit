@@ -11,10 +11,12 @@ import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api, timeAgo, upload, type InputVideo, type Job, type Template } from '@/lib/api'
+import { useMe } from '@/lib/me'
 import { cn } from '@/lib/utils'
 
 export default function NewJob() {
   const qc = useQueryClient()
+  const canUpload = useMe().data?.role === 'owner' // uploaders start edits from existing takes
   const nav = useNavigate()
   const inputs = useQuery({ queryKey: ['inputs'], queryFn: () => api.get<InputVideo[]>('/api/inputs') })
   const templates = useQuery({ queryKey: ['templates'], queryFn: () => api.get<Template[]>('/api/templates') })
@@ -82,15 +84,15 @@ export default function NewJob() {
             </CardTitle>
           </CardHeader>
           <CardContent className="grid gap-3">
-            <input
+            {canUpload && <input
               ref={fileRef}
               type="file"
               accept="video/*,.mov,.mp4,.mkv"
               multiple
               hidden
               onChange={(e) => onFiles(e.target.files)}
-            />
-            <button
+            />}
+            {canUpload && <button
               disabled={up !== null}
               onClick={() => fileRef.current?.click()}
               onDragOver={(e) => e.preventDefault()}
@@ -113,10 +115,10 @@ export default function NewJob() {
                   <Progress value={up * 100} />
                 </div>
               )}
-            </button>
+            </button>}
 
             <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Or pick from the input folder</span>
+              <span>{canUpload ? 'Or pick from the input folder' : 'Pick from the input folder'}</span>
               {hiddenUsed > 0 && (
                 <button className="underline" onClick={() => setShowUsed(!showUsed)}>
                   {showUsed ? 'Hide already edited' : `Show ${hiddenUsed} already edited`}

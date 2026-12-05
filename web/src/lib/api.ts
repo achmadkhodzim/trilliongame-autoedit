@@ -132,6 +132,25 @@ export interface Settings {
   telegram: { enabled: boolean; chat_id: string; has_token: boolean }
 }
 
+export type Role = 'owner' | 'admin' | 'uploader' | 'talent'
+
+export interface Member {
+  id: number
+  username: string
+  display_name: string | null
+  role: Role
+  active: boolean
+  created: number
+}
+export interface Me extends Member { has_api_key: boolean }
+
+/** A 401 means the session ended: go to the login page and come back here afterwards. */
+function toLogin() {
+  const { pathname, search } = window.location
+  if (pathname === '/login') return
+  window.location.replace(`/login?next=${encodeURIComponent(pathname + search)}`)
+}
+
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const r = await fetch(url, {
     method,
@@ -139,6 +158,7 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
   if (!r.ok) {
+    if (r.status === 401 && url !== '/api/login') toLogin()
     let msg = `${r.status} ${r.statusText}`
     try {
       const j = await r.json()
@@ -169,6 +189,7 @@ export function upload(url: string, files: File[], field: string, onProgress?: (
     x.onload = () => {
       if (x.status >= 200 && x.status < 300) resolve(JSON.parse(x.responseText))
       else {
+        if (x.status === 401) toLogin()
         let m = `${x.status}`
         try { m = JSON.parse(x.responseText).detail } catch { /* */ }
         reject(new Error(m))
