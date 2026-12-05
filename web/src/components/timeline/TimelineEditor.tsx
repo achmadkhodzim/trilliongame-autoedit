@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowLeft, ArrowRight, Check, CirclePlus, Loader2, Pause, PenLine, Play, Plus, Redo2, RotateCcw, Scissors, Undo2, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, CircleHelp, CirclePlus, Loader2, Pause, PenLine, Play, Plus, Redo2, RotateCcw, Scissors, Undo2, X } from 'lucide-react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { TooltipProvider } from '@/components/ui/tooltip'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { api, type Job } from '@/lib/api'
 import {
   cutRange,
@@ -30,6 +31,22 @@ import { TimelineTrack, type Sel } from './TimelineTrack'
 import { usePreviewPlayer } from './usePreviewPlayer'
 
 type Saved = { changed: boolean; job: Job }
+
+const HOW_TO = [
+  'Click a word to select it; shift-click or drag for more. Double-click fixes its caption.',
+  'Click a part on the clip row to select it whole, or drag along it to mark any stretch.',
+  'Drag the white ends of a clip to lengthen or shorten it (Alt: no snapping).',
+  'Click the time row to move the playhead.',
+]
+const KEYS: [string, string][] = [
+  ['Space', 'play / pause'],
+  ['Delete', 'cut the selection'],
+  ['[  ]', 'cut or add left / right of the playhead'],
+  ['Enter', 'fix the caption'],
+  ['Ctrl+Z', 'undo'],
+  ['Ctrl+Shift+Z / Ctrl+Y', 'redo'],
+  ['Esc', 'clear'],
+]
 type Caps = Record<number, string> // word id -> caption text, only words changed since the last save
 type EditState = { keep: Range[]; caps: Caps }
 
@@ -576,6 +593,36 @@ export function TimelineEditor({
     </>
   )
 
+  const help = (
+    <Popover>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button size="icon-sm" variant="ghost" aria-label="How to edit and shortcuts">
+              <CircleHelp />
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent>How to edit and shortcuts</TooltipContent>
+      </Tooltip>
+      <PopoverContent className="grid w-80 gap-3 text-xs">
+        <ul className="grid list-disc gap-1 pl-4">
+          {HOW_TO.map((l) => (
+            <li key={l}>{l}</li>
+          ))}
+        </ul>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+          {KEYS.map(([k, what]) => (
+            <Fragment key={k}>
+              <dt className="font-mono font-medium whitespace-nowrap">{k}</dt>
+              <dd className="text-muted-foreground">{what}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      </PopoverContent>
+    </Popover>
+  )
+
   return shell(
     actions,
     <>
@@ -595,7 +642,7 @@ export function TimelineEditor({
       {/* preview + panels */}
       <div className="flex flex-col gap-4 px-4 md:px-6 lg:min-h-0 lg:flex-row lg:py-4">
         {/* preview copy: as tall as the row allows, 9:16 */}
-        <div className="flex flex-col items-center gap-2 lg:grid lg:min-h-0 lg:shrink-0 lg:grid-rows-[minmax(0,1fr)] lg:items-stretch">
+        <div className="flex flex-col items-center gap-2 lg:grid lg:min-h-0 lg:min-w-0 lg:flex-1 lg:grid-rows-[minmax(0,1fr)] lg:items-stretch">
           <div className="relative aspect-[9/16] w-56 overflow-hidden rounded-lg border bg-black lg:h-full lg:w-auto lg:max-w-[40vw] lg:justify-self-center">
             {preview.state === 'ready' ? (
               <video
@@ -635,7 +682,7 @@ export function TimelineEditor({
         </div>
 
         {/* panels: scroll inside when the window is short, the timeline stays in view */}
-        <div className="grid min-w-0 flex-1 content-start gap-3 lg:min-h-0 lg:grid-cols-2 lg:overflow-y-auto">
+        <div className="grid min-w-0 content-start gap-3 lg:min-h-0 lg:w-80 lg:shrink-0 lg:overflow-y-auto">
           {/* hook */}
           {showHook && (
             <section className="grid content-start gap-1.5 rounded-lg border border-hook/30 bg-hook/5 p-3 text-sm">
@@ -652,14 +699,14 @@ export function TimelineEditor({
                   )}
                 </>
               ) : (
-                <span className="text-muted-foreground">Removed. Take “Remove the hook” out of Your changes to bring it back.</span>
+                <span className="text-muted-foreground">Removed. Take “Remove the hook” out of Saved fixes to bring it back.</span>
               )}
             </section>
           )}
 
-          {/* changes */}
-          <section className={cn('grid content-start gap-1 rounded-lg border bg-card p-3', !showHook && 'lg:col-span-2')}>
-            <p className="text-xs font-medium text-muted-foreground">Your changes</p>
+          {/* fixes kept from earlier Save & renders */}
+          <section className="grid content-start gap-1 rounded-lg border bg-card p-3">
+            <p className="text-xs font-medium text-muted-foreground">Saved fixes</p>
             {timelineEdits.map((f) => (
               <div key={f.id} className="flex items-center gap-2 text-sm">
                 <span className="min-w-0 flex-1 truncate">{f.label}</span>
@@ -675,7 +722,7 @@ export function TimelineEditor({
                 </button>
               </div>
             ))}
-            {!timelineEdits.length && <p className="text-sm text-muted-foreground">None saved yet.</p>}
+            {!timelineEdits.length && <p className="text-sm text-muted-foreground">None yet. Fixes show here after Save &amp; render.</p>}
             {editable && timelineEdits.some((x) => x.kind !== 'caption') && (
               <Button
                 size="sm"
@@ -689,13 +736,6 @@ export function TimelineEditor({
             )}
           </section>
 
-          {editable && (
-            <p className="text-xs text-muted-foreground lg:col-span-2">
-              Click a word to select it (shift-click or drag for more), or click a part on the clip row to select it whole; drag along the clip row to mark any
-              stretch. Then Cut (Delete) or Put back. Double-click a word to fix its caption. Drag the white ends of a kept part to fine-tune, or cut left / right of the playhead ([ and ]); hold Alt to move
-              freely. Click the time row on top to move the playhead; Space plays the edit.
-            </p>
-          )}
         </div>
       </div>
 
@@ -718,6 +758,7 @@ export function TimelineEditor({
           onEdit={apply}
           onEditWord={startEdit}
           toolbar={toolbar}
+          end={help}
         />
       </div>
     </>,
