@@ -29,6 +29,7 @@ from starlette.routing import Match
 
 from . import (
     access,
+    accounts,
     auth,
     db,
     downloads,
@@ -250,6 +251,8 @@ def _in_media(p: str | Path) -> Path:
 def _job_public(j: dict[str, Any]) -> dict[str, Any]:
     out = dict(j)
     out["video_name"] = Path(j["video"]).name
+    acc = accounts.get_account(j.get("account_id"))
+    out["account_name"] = acc["name"] if acc else None
     out["has_output"] = bool(j.get("output") and Path(j["output"]).exists())
     out["n_thumbs"] = len(j.get("thumbnails") or [])
     out["product_seen"] = (work_dir() / j["id"] / "product_seen.jpg").exists()
@@ -457,7 +460,8 @@ def create_jobs(body: JobCreate) -> list[dict[str, Any]]:
                if p.get("ref_photo") and Path(p["ref_photo"]).exists()]
         for v in vids:
             created.append(db.insert_job(id=_new_job_id(v), video=str(v), candidates=lib,
-                                         template=body.template, status="queued"))
+                                         template=body.template, status="queued",
+                                         account_id=accounts.account_for_path(v)))
         worker.wake()
         return [_job_public(j) for j in created]
     resolved = [_resolve_product(c) for c in cands]
@@ -466,16 +470,71 @@ def create_jobs(body: JobCreate) -> list[dict[str, Any]]:
         for v in vids:
             created.append(db.insert_job(id=_new_job_id(v), video=str(v), product_id=pid,
                                          product_name=name, template=body.template,
-                                         status="queued"))
+                                         status="queued",
+                                         account_id=accounts.account_for_path(v)))
     else:
         ids = [pid for pid, _ in resolved]
         if None in ids:
             raise HTTPException(400, "auto-match needs library products (with photos)")
         for v in vids:
             created.append(db.insert_job(id=_new_job_id(v), video=str(v), candidates=ids,
-                                         template=body.template, status="queued"))
+                                         template=body.template, status="queued",
+                                         account_id=accounts.account_for_path(v)))
     worker.wake()
     return [_job_public(j) for j in created]
+
+
+class AccountIn(BaseModel):
+    name: str
+    folder: str
+    studio: str = ""
+    shopee_username: str = ""
+    tiktok_username: str = ""
+
+
+class AccountPatch(BaseModel):
+    name: str | None = None
+    studio: str | None = None
+    shopee_username: str | None = None
+    tiktok_username: str | None = None
+    active: bool | None = None
+
+
+class JobAccount(BaseModel):
+    account_id: str | None = None
+
+
+@app.get("/api/accounts")
+def accounts_list() -> list[dict[str, Any]]:
+    return accounts.list_accounts()
+
+
+@app.post("/api/accounts")
+def accounts_add(body: AccountIn) -> dict[str, Any]:
+    try:
+        return accounts.create_account(body.name, body.folder, body.studio,
+                                       body.shopee_username, body.tiktok_username)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@app.patch("/api/accounts/{aid}")
+def accounts_edit(aid: str, body: AccountPatch) -> dict[str, Any]:
+    try:
+        return accounts.update_account(aid, **body.model_dump(exclude_unset=True))
+    except KeyError as e:
+        raise HTTPException(404, "account not found") from e
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@app.put("/api/jobs/{jid}/account")
+def job_set_account(jid: str, body: JobAccount) -> dict[str, Any]:
+    _job_or_404(jid)
+    if body.account_id is not None and accounts.get_account(body.account_id) is None:
+        raise HTTPException(400, "unknown account")
+    db.update_job(jid, account_id=body.account_id)
+    return _job_public(_job_or_404(jid))
 
 
 @app.get("/api/jobs/{jid}")

@@ -15,6 +15,16 @@ from .config import db_path
 _lock = threading.Lock()
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS accounts (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  folder TEXT NOT NULL UNIQUE,
+  studio TEXT NOT NULL DEFAULT '',
+  shopee_username TEXT NOT NULL DEFAULT '',
+  tiktok_username TEXT NOT NULL DEFAULT '',
+  active INTEGER NOT NULL DEFAULT 1,
+  created REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS jobs (
   id TEXT PRIMARY KEY,
   video TEXT NOT NULL,
@@ -112,6 +122,8 @@ def init() -> None:
             c.execute("ALTER TABLE jobs ADD COLUMN file_name TEXT")
         if "video_id" not in have:  # V0001…: the video's own id, never reused
             c.execute("ALTER TABLE jobs ADD COLUMN video_id TEXT")
+        if "account_id" not in have:  # the account whose folder the video came from
+            c.execute("ALTER TABLE jobs ADD COLUMN account_id TEXT")
         c.execute("CREATE UNIQUE INDEX IF NOT EXISTS jobs_video_id ON jobs(video_id) "
                   "WHERE video_id IS NOT NULL")
     remap_legacy_products()

@@ -16,7 +16,7 @@ import traceback
 from pathlib import Path
 from typing import Any
 
-from . import db, notify
+from . import accounts, db, notify
 from . import products as prod
 from . import templates as tpl
 from .config import REPO_ROOT, engine_cmd, work_dir
@@ -358,7 +358,8 @@ def import_existing() -> int:
         db.insert_job(id=d.name, video=meta["video"], product_id=p["id"] if p else None,
                       product_name=meta.get("product"), template="default",
                       status="done" if done else "failed", progress=1.0 if done else 0,
-                      error=None if done else "incomplete (made by the CLI)", created=created)
+                      error=None if done else "incomplete (made by the CLI)", created=created,
+                      account_id=accounts.account_for_path(meta["video"]))
         sync_from_summary(d.name)
         n += 1
     return n
