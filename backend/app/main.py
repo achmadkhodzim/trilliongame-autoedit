@@ -23,7 +23,7 @@ from afstore import products as afstore
 from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, PositiveInt
 from starlette.concurrency import run_in_threadpool
 from starlette.routing import Match
 
@@ -250,11 +250,18 @@ def _in_media(p: str | Path) -> Path:
     return path
 
 
-def _job_public(j: dict[str, Any]) -> dict[str, Any]:
+def _job_public(j: dict[str, Any], account_names: dict[str, str] | None = None,
+                upload_states: dict[str, str] | None = None) -> dict[str, Any]:
+    """`account_names` / `upload_states` are precomputed by list routes (one query for all)."""
     out = dict(j)
     out["video_name"] = Path(j["video"]).name
-    acc = accounts.get_account(j.get("account_id"))
-    out["account_name"] = acc["name"] if acc else None
+    if account_names is not None:
+        out["account_name"] = account_names.get(j.get("account_id") or "")
+    else:
+        acc = accounts.get_account(j.get("account_id"))
+        out["account_name"] = acc["name"] if acc else None
+    out["upload_state"] = (upload_states[j["id"]] if upload_states is not None
+                           else posts.upload_state(j["id"]))
     out["has_output"] = bool(j.get("output") and Path(j["output"]).exists())
     out["n_thumbs"] = len(j.get("thumbnails") or [])
     out["product_seen"] = (work_dir() / j["id"] / "product_seen.jpg").exists()
@@ -429,10 +436,12 @@ def list_jobs(request: Request, product: str | None = None) -> list[dict[str, An
     """The newest 200 edits, or every edit of one product (?product=<id>)."""
     own = _own_takes(request)
     out = []
-    for j in (db.list_jobs(5000, product) if product else db.list_jobs()):
-        if own is not None and takes.rel(j["video"]) not in own:
-            continue
-        p = _job_public(j)
+    names = {a["id"]: a["name"] for a in accounts.list_accounts()}
+    rows = [j for j in (db.list_jobs(5000, product) if product else db.list_jobs())
+            if own is None or takes.rel(j["video"]) in own]
+    states = posts.upload_states([j["id"] for j in rows])
+    for j in rows:
+        p = _job_public(j, names, states)
         p["stats"] = _job_stats(j["id"])
         out.append(p)
     return out
@@ -536,6 +545,7 @@ def accounts_edit(aid: str, body: AccountPatch) -> dict[str, Any]:
 @app.put("/api/jobs/{jid}/account")
 def job_set_account(jid: str, body: JobAccount) -> dict[str, Any]:
     _job_or_404(jid)
+    _no_posts(jid)
     if body.account_id is not None and accounts.get_account(body.account_id) is None:
         raise HTTPException(400, "unknown account")
     db.update_job(jid, account_id=body.account_id)
@@ -868,6 +878,7 @@ def cancel_job(jid: str) -> dict[str, Any]:
 @app.delete("/api/jobs/{jid}")
 def delete_job(jid: str, files: bool = False) -> dict[str, str]:
     j = _job_or_404(jid)
+    _no_posts(jid)
     if j["status"] == "running":
         raise HTTPException(409, "cancel it first")
     db.delete_job(jid)
@@ -892,6 +903,49 @@ def job_video(jid: str, download: bool = False) -> FileResponse:
 def _need_account(j: dict[str, Any]) -> None:
     if not j.get("account_id"):
         raise HTTPException(409, "Set an account first")
+
+
+def _no_posts(jid: str) -> None:
+    if posts.has_posts(jid):
+        raise HTTPException(409, "Remove its upload reports first")
+
+
+class PostBody(BaseModel):
+    video_url: str
+    link_ids: list[str] = []
+
+
+def _post_errors(e: Exception) -> HTTPException:
+    if isinstance(e, PermissionError):
+        return HTTPException(403, str(e))
+    if isinstance(e, LookupError):
+        return HTTPException(409, str(e.args[0]))
+    return HTTPException(400, str(e))
+
+
+@app.get("/api/jobs/{jid}/posts")
+def job_posts(jid: str) -> dict[str, Any]:
+    _job_or_404(jid)
+    return posts.get_posts(jid)
+
+
+@app.put("/api/jobs/{jid}/posts/{platform}")
+def job_post_save(jid: str, platform: str, body: PostBody, request: Request) -> dict[str, Any]:
+    j = _job_or_404(jid)
+    try:
+        return posts.save_post(j, platform, body.video_url, body.link_ids, request.state.user)
+    except (ValueError, PermissionError, LookupError) as e:
+        raise _post_errors(e) from e
+
+
+@app.delete("/api/jobs/{jid}/posts/{platform}")
+def job_post_delete(jid: str, platform: str, request: Request) -> dict[str, str]:
+    _job_or_404(jid)
+    try:
+        posts.delete_post(jid, platform, request.state.user)
+    except PermissionError as e:
+        raise _post_errors(e) from e
+    return {"deleted": platform}
 
 
 @app.get("/api/jobs/{jid}/downloads")
@@ -974,6 +1028,7 @@ def change_job_product(jid: str, body: JobProduct) -> dict[str, Any]:
     product (captions: brand spelling and highlighted words; the video they are burned
     into; the cover title and tagline). The cut, hook and redo-note fixes are kept."""
     j = _job_or_404(jid)
+    _no_posts(jid)
     if j["status"] in ("running", "queued"):
         raise HTTPException(409, "job is running or queued")
     if j["status"] == "needs_product":
@@ -1597,6 +1652,7 @@ def upload_fonts(files: list[UploadFile] = File(...)) -> list[str]:
 class SettingsBody(BaseModel):
     engine_overrides: dict[str, Any] | None = None
     telegram: dict[str, Any] | None = None
+    link_limits: dict[str, PositiveInt | None] | None = None
 
 
 def _lan_ips() -> list[str]:
@@ -1641,6 +1697,7 @@ def get_settings() -> dict[str, Any]:
         "ollama": ollama, "gpu": _gpu(), "lan_ips": _lan_ips(),
         "telegram": {"enabled": bool(tg.get("enabled")), "chat_id": tg.get("chat_id", ""),
                      "has_token": bool(tg.get("token"))},
+        "link_limits": posts.limits(),
     }
 
 
@@ -1652,6 +1709,11 @@ def put_settings(body: SettingsBody) -> dict[str, Any]:
         cur = notify.telegram_settings()
         new = {**cur, **{k: v for k, v in body.telegram.items() if k != "token" or v}}
         db.set_setting("telegram", new)
+    if body.link_limits is not None:
+        bad = set(body.link_limits) - set(posts.PLATFORMS)
+        if bad:
+            raise HTTPException(400, f"unknown platform: {sorted(bad)[0]}")
+        db.set_setting("link_limits", {**posts.limits(), **body.link_limits})
     return get_settings()
 
 

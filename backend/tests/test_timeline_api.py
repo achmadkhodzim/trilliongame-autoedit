@@ -9,6 +9,7 @@ from app import db, main, worker
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     monkeypatch.setenv("MEDIA_ROOT", str(tmp_path.resolve()))
+    db.init()
     d = tmp_path.resolve() / "work" / "j1"
     d.mkdir(parents=True)
     (d / "job.json").write_text("{}", encoding="utf-8")

@@ -63,3 +63,142 @@ def test_no_account_no_download(owner_client, done_job):
     r = owner_client.get(f"/api/jobs/{done_job}/download-file")
     assert r.status_code == 409 and r.json()["detail"] == "Set an account first"
     assert owner_client.get(f"/api/jobs/{done_job}/downloads").json() == []
+
+
+# ---------- upload reports ----------
+
+@pytest.fixture
+def login(media):
+    users.create_user("akhoz", "rahasia123", "owner")
+    users.create_user("rina", "rahasia123", "uploader")
+    users.create_user("sari", "rahasia123", "uploader")
+
+    def _login(u):
+        c = TestClient(app)
+        assert c.post("/api/login", json={"username": u, "password": "rahasia123"}).status_code == 200
+        return c
+    return _login
+
+
+@pytest.fixture
+def uploader(login):
+    return login("rina")
+
+
+@pytest.fixture
+def uploader2(login):
+    return login("sari")
+
+
+@pytest.fixture
+def owner(login):
+    return login("akhoz")
+
+
+@pytest.fixture
+def L(media):
+    """Real link ids by label: L1, L2 shopee, L3 tiktok, L4 inactive shopee (product P), L9 shopee of another product."""
+    from afstore import products as store
+
+    from app import products as prod
+    with prod.db() as c:
+        p = store.save_product(c, {"name": "Vest"})
+        q = store.save_product(c, {"name": "Other"})
+        ids = {"P": p["id"]}
+        for lab, pid, url, item in [("L1", p["id"], "https://shopee.co.id/product/1/101", "101"),
+                                    ("L2", p["id"], "https://shopee.co.id/product/1/102", "102"),
+                                    ("L3", p["id"], "https://www.tiktok.com/t/ZS1/", None),
+                                    ("L4", p["id"], "https://shopee.co.id/product/1/104", "104"),
+                                    ("L9", q["id"], "https://shopee.co.id/product/1/109", "109")]:
+            ids[lab] = store.add_link(c, pid, url, item_id=item)["id"]
+        c.execute("UPDATE product_links SET active=0 WHERE id=?", (ids["L4"],))
+        c.commit()
+    return ids
+
+
+@pytest.fixture
+def ready_job(media, L):
+    a = accounts.create_account("Akun 1", "akun1")
+    db.insert_job(id="r1", video="take.mp4", status="done", ready=1.0, thumbnails=["x.jpg"],
+                  account_id=a["id"], product_id=L["P"], product_name="Vest")
+    return "r1"
+
+
+def _put(c, jid, platform, url, labels, L):
+    return c.put(f"/api/jobs/{jid}/posts/{platform}", json={"video_url": url, "link_ids": [L.get(x, x) for x in labels]})
+
+
+def test_report_per_platform_and_state(uploader, ready_job, L):
+    assert uploader.get(f"/api/jobs/{ready_job}").json()["upload_state"] == "ready"
+    r = _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/abc", ["L1", "L2"], L)
+    assert r.status_code == 200
+    assert uploader.get(f"/api/jobs/{ready_job}").json()["upload_state"] == "shopee"
+    _put(uploader, ready_job, "tiktok", "https://vt.tiktok.com/ZS1/", ["L3"], L)
+    assert uploader.get(f"/api/jobs/{ready_job}").json()["upload_state"] == "both"
+    assert {j["id"]: j["upload_state"] for j in uploader.get("/api/jobs").json()}[ready_job] == "both"
+    got = uploader.get(f"/api/jobs/{ready_job}/posts").json()
+    assert got["shopee"]["link_ids"] == [L["L1"], L["L2"]] and got["shopee"]["reported_by_name"]
+
+
+@pytest.mark.parametrize("url,labels", [
+    ("https://vt.tiktok.com/ZS1/", ["L1"]),
+    ("https://shopee.co.id/video/a", ["L3"]),
+    ("https://shopee.co.id/video/a", ["L9"]),
+    ("https://shopee.co.id/video/a", ["L4"]),
+    ("https://shopee.co.id/video/a", ["L1", "L1"]),
+    ("https://shopee.co.id/video/a", ["L1", "nope"]),
+])
+def test_bad_reports_change_nothing(uploader, ready_job, L, url, labels):
+    _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/ok", ["L1"], L)
+    assert _put(uploader, ready_job, "shopee", url, labels, L).status_code == 400
+    got = uploader.get(f"/api/jobs/{ready_job}/posts").json()["shopee"]
+    assert got["link_ids"] == [L["L1"]] and got["video_url"].endswith("/ok")
+    assert _put(uploader, ready_job, "youtube", url, [], L).status_code == 400
+
+
+def test_limit_from_settings(owner, uploader, ready_job, L):
+    assert owner.get("/api/settings").json()["link_limits"] == {"shopee": 6, "tiktok": None}
+    owner.put("/api/settings", json={"link_limits": {"shopee": 1}})
+    assert owner.get("/api/settings").json()["link_limits"] == {"shopee": 1, "tiktok": None}
+    assert _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/a", ["L1", "L2"], L).status_code == 400
+    assert owner.put("/api/settings", json={"link_limits": {"shopee": 0}}).status_code == 422
+
+
+def test_only_reporter_or_owner_changes_a_report(uploader, uploader2, owner, ready_job, L):
+    _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/a", [], L)
+    r = _put(uploader2, ready_job, "shopee", "https://shopee.co.id/video/b", [], L)
+    assert r.status_code == 403 and r.json()["detail"] == "Only the reporter or the owner can change this report"
+    assert uploader2.delete(f"/api/jobs/{ready_job}/posts/shopee").status_code == 403
+    assert _put(owner, ready_job, "shopee", "https://shopee.co.id/video/c", ["L1"], L).status_code == 200
+    assert owner.delete(f"/api/jobs/{ready_job}/posts/shopee").status_code == 200
+    assert owner.delete(f"/api/jobs/{ready_job}/posts/shopee").status_code == 200
+    assert uploader.get(f"/api/jobs/{ready_job}/posts").json() == {}
+
+
+def test_reported_video_is_locked(owner, uploader, ready_job, L):
+    _put(uploader, ready_job, "tiktok", "https://vt.tiktok.com/ZS1/", [], L)
+    for r in (owner.post(f"/api/jobs/{ready_job}/change-product", json={"product": "Other"}),
+              owner.delete(f"/api/jobs/{ready_job}"),
+              owner.put(f"/api/jobs/{ready_job}/account", json={"account_id": None})):
+        assert r.status_code == 409 and r.json()["detail"] == "Remove its upload reports first"
+    assert db.get_job(ready_job)["account_id"]
+
+
+def test_not_ready_or_no_account(uploader, ready_job, L):
+    db.update_job(ready_job, ready=None)
+    assert _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/a", [], L).status_code == 409
+    db.update_job(ready_job, ready=1.0, account_id=None)
+    r = _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/a", [], L)
+    assert r.status_code == 409 and r.json()["detail"] == "Set an account first"
+
+
+def test_existing_report_stays_editable_after_ready_cleared(uploader, ready_job, L):
+    _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/a", ["L1"], L)
+    db.update_job(ready_job, ready=None)
+    assert _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/b", ["L2"], L).status_code == 200
+
+
+def test_talent_cannot_report(login, ready_job, L, owner):
+    owner.post("/api/users", json={"username": "tal", "password": "rahasia123", "role": "talent"})
+    t = login("tal")
+    assert t.get(f"/api/jobs/{ready_job}/posts").status_code == 403
