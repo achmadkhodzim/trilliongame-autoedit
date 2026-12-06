@@ -39,3 +39,22 @@ test('toSaveItem shapes the save payload', () => {
   const e = toSaveItem(row, { target: 'existing', product_id: 42 })
   assert.deepEqual([e.target, e.product_id], ['existing', 42])
 })
+
+const { parseOffer } = require('../research/parse.js')
+test('applyOffer no-offer flow uses the given item id', () => {
+  const s = applyOffer({}, parseOffer({ code: 1, data: null }), 99, '43874202159')
+  assert.deepEqual([s['43874202159'].no_offer, s['43874202159'].offer_at], [true, 99])
+})
+test('applyOffer without any id returns the store unchanged', () => {
+  const s = { a: {} }
+  assert.equal(applyOffer(s, parseOffer({ code: 1, data: null }), 99), s)
+  assert.equal('null' in applyOffer(s, { item_id: null }, 1), false)
+})
+test('mergeRows null does not overwrite existing value', () => {
+  let s = applyOffer({}, { item_id: '1', seller: 'S', no_offer: false }, 1)
+  s = mergeRows(s, [{ item_id: '1', seller: null, sold_month: 3 }], 2)
+  assert.deepEqual([s['1'].seller, s['1'].sold_month], ['S', 3])
+})
+test('getAllTargets de-duplicates', () => {
+  assert.deepEqual(getAllTargets(['a', 'b', 'a'], {}, 1), ['a', 'b'])
+})

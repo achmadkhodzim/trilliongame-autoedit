@@ -63,3 +63,7 @@ test('samples parse', { skip: !(fs.existsSync(sSearch) && fs.existsSync(sOffer))
   const o = parseOffer(JSON.parse(fs.readFileSync(sOffer, 'utf8')))
   assert.deepEqual([o.commission, o.commission_pct, o.creators], [47464, 17, 409])
 })
+test('parseOffer blank creators is null', () => {
+  assert.equal(parseOffer({ code: 0, data: { item_id: '1', affiliate_promoted_last_7days: ' ' } }).creators, null)
+  assert.equal(parseOffer({ code: 0, data: { item_id: '1', affiliate_promoted_last_7days: '0' } }).creators, 0)
+})
