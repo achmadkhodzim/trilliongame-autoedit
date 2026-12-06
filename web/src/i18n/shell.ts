@@ -33,6 +33,9 @@ const en = {
     languageHint: 'The dashboard shows in this language on every device you log in on.',
     languageSaved: 'Language saved',
     languageNotSaved: (err: string) => `Couldn't save the language on the server: ${err}`,
+    theme: 'Light or dark',
+    themeHint: 'Only for this phone or PC. Like this device follows its own light or dark setting.',
+    themes: { device: 'Like this device', light: 'Light', dark: 'Dark' },
   },
   alerts: {
     open: 'Open',
@@ -135,6 +138,9 @@ const id: typeof en = {
     languageHint: 'Dashboard tampil dalam bahasa ini di semua perangkat tempat kamu login.',
     languageSaved: 'Bahasa tersimpan',
     languageNotSaved: (err: string) => `Bahasa gagal disimpan di server: ${err}`,
+    theme: 'Terang atau gelap',
+    themeHint: 'Hanya untuk HP atau PC ini. Ikuti perangkat memakai pengaturan terang atau gelap perangkat itu.',
+    themes: { device: 'Ikuti perangkat', light: 'Terang', dark: 'Gelap' },
   },
   alerts: {
     open: 'Buka',

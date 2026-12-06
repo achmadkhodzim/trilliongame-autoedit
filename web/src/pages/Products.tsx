@@ -134,7 +134,7 @@ export default function Products() {
                   {rows.map((x) => (
                     <li key={x.url} className="flex items-center gap-2">
                       {x.state === 'added' ? (
-                        x.incomplete ? <CircleAlert className="size-3.5 shrink-0 text-amber-400" /> : <CheckCircle2 className="size-3.5 shrink-0 text-ok" />
+                        x.incomplete ? <CircleAlert className="size-3.5 shrink-0 text-warn" /> : <CheckCircle2 className="size-3.5 shrink-0 text-ok" />
                       ) : x.state === 'failed' ? (
                         <XCircle className="size-3.5 shrink-0 text-bad" />
                       ) : x.state === 'adding' ? (
@@ -323,7 +323,7 @@ function TitleReview({ products }: { products: Product[] }) {
                 {cur.options.map((o) => (
                   <Button key={o} size="sm" variant="outline" className="h-auto py-1" disabled={done.isPending} onClick={() => done.mutate({ id: cur.id, title: o })}>
                     {o}
-                    <span className={cn('text-[10px] font-normal text-muted-foreground', fitOf(o) === 'long' && 'text-amber-300')}>{t.products.fitTag[fitOf(o)]}</span>
+                    <span className={cn('text-[10px] font-normal text-muted-foreground', fitOf(o) === 'long' && 'text-warn')}>{t.products.fitTag[fitOf(o)]}</span>
                   </Button>
                 ))}
               </div>
@@ -352,7 +352,7 @@ function TitleReview({ products }: { products: Product[] }) {
           busy.length > 0 && <p className="text-xs text-muted-foreground">{t.products.firstOptionsHint}</p>
         )}
         {failed.map((f) => (
-          <p key={f.id} className="flex items-center gap-2 text-xs text-amber-300">
+          <p key={f.id} className="flex items-center gap-2 text-xs text-warn">
             {label(byId.get(f.id)!, t)}: {f.error || t.products.failed}
             <button className="text-muted-foreground hover:text-foreground" onClick={() => again.mutate(f.id)}>{t.common.retry}</button>
             <button className="text-muted-foreground hover:text-foreground" onClick={() => done.mutate({ id: f.id })}>{t.products.dismiss}</button>
@@ -384,10 +384,10 @@ function ChromeHelper({ incomplete }: { incomplete: number }) {
   const check = s.connected && s.state === 'needs_check'
   const h = t.products.helper
   return (
-    <Card className={cn(check && 'border-amber-500/60')}>
+    <Card className={cn(check && 'border-warn/60')}>
       <CardContent className="grid gap-1.5 text-sm">
         <div className="flex items-center gap-2">
-          {check ? <CircleAlert className="size-4 shrink-0 text-amber-400" />
+          {check ? <CircleAlert className="size-4 shrink-0 text-warn" />
             : s.connected ? (s.state === 'working' ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <CheckCircle2 className="size-4 shrink-0 text-ok" />)
               : <CircleDashed className="size-4 shrink-0 text-muted-foreground" />}
           <span className="font-medium">
@@ -409,7 +409,7 @@ function ChromeHelper({ incomplete }: { incomplete: number }) {
             <p>{h.byHand}</p>
           </div>
         )}
-        {s.missing_shop > 0 && <p className="text-amber-300">{h.missingShop(s.missing_shop)}</p>}
+        {s.missing_shop > 0 && <p className="text-warn">{h.missingShop(s.missing_shop)}</p>}
         {s.gave_up > 0 && (
           <p className="text-muted-foreground">
             {h.gaveUp(s.gave_up)}{' '}
@@ -566,7 +566,7 @@ function ProductCard({ p, selected, onSelect }: { p: Product; selected: boolean;
         {canEdit && <div className="grid gap-1.5">
           <label className="flex justify-between text-[11px] text-muted-foreground">
             {t.products.coverTitle}
-            <span className={cn(fit === 'long' && 'text-amber-300')}>{t.products.fit[fit]}</span>
+            <span className={cn(fit === 'long' && 'text-warn')}>{t.products.fit[fit]}</span>
           </label>
           <Textarea
             value={coverTitle}
@@ -578,7 +578,7 @@ function ProductCard({ p, selected, onSelect }: { p: Product; selected: boolean;
             className="min-h-0 resize-none py-1.5 text-sm"
             aria-label={t.products.coverTitle}
           />
-          {fit === 'long' && <p className="text-[11px] text-amber-300">{t.products.tooLongHint}</p>}
+          {fit === 'long' && <p className="text-[11px] text-warn">{t.products.tooLongHint}</p>}
           <div className="flex gap-1">
             <Button
               size="sm"
@@ -606,7 +606,7 @@ function ProductCard({ p, selected, onSelect }: { p: Product; selected: boolean;
         </div>}
         {canEdit && <FileNameField key={p.file_name ?? ''} p={p} />}
         <ProductLinks product={p} />
-        {p.incomplete && <p className="text-xs text-amber-300">{!p.name && !p.has_photo ? t.products.needsBoth : !p.name ? t.products.needsName : t.products.needsPhoto}{p.note ? `. ${p.note}` : ''}</p>}
+        {p.incomplete && <p className="text-xs text-warn">{!p.name && !p.has_photo ? t.products.needsBoth : !p.name ? t.products.needsName : t.products.needsPhoto}{p.note ? `. ${p.note}` : ''}</p>}
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           <span className="font-mono text-[10px]">{p.id}</span>
           {canEdit && (
@@ -657,11 +657,11 @@ function ProductRow({ p, selected, onSelect }: { p: Product; selected: boolean; 
         <p className="truncate text-xs text-muted-foreground @5xl/main:hidden">{t.products.cover(p.cover_title || p.name || '–')}</p>
         {canEdit && <FileNameField key={p.file_name ?? ''} p={p} compact />}
         <ProductLinks product={p} compact />
-        {p.incomplete && <p className="truncate text-xs text-amber-300" title={p.note || ''}>{!p.name && !p.has_photo ? t.products.needsBoth : !p.name ? t.products.needsName : t.products.needsPhoto}</p>}
+        {p.incomplete && <p className="truncate text-xs text-warn" title={p.note || ''}>{!p.name && !p.has_photo ? t.products.needsBoth : !p.name ? t.products.needsName : t.products.needsPhoto}</p>}
       </div>
       {canEdit && <div className="col-span-3 row-start-2 flex items-center gap-1 @5xl/main:col-span-1 @5xl/main:row-start-1 @5xl/main:col-start-3">
         <Input value={coverTitle} onChange={(e) => setCoverTitle(e.target.value)} placeholder={p.name || t.products.coverTitle} maxLength={60} className="h-8" aria-label={t.products.coverTitle} title={t.products.coverTitle} />
-        <span className={cn('w-14 shrink-0 text-right text-[11px] text-muted-foreground', fit === 'long' && 'text-amber-300')} title={t.products.fitQuestion}>{t.products.fitShort[fit]}</span>
+        <span className={cn('w-14 shrink-0 text-right text-[11px] text-muted-foreground', fit === 'long' && 'text-warn')} title={t.products.fitQuestion}>{t.products.fitShort[fit]}</span>
         <Button size="icon" variant="ghost" className="size-8 shrink-0" title={t.products.suggestTitle} disabled={suggesting || suggest.isPending} onClick={() => suggest.mutate()}>
           {suggesting ? <Loader2 className="animate-spin" /> : <Sparkles />}
         </Button>

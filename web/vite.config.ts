@@ -15,8 +15,8 @@ export default defineConfig({
         name: 'AutoEdit Affiliate',
         short_name: 'AutoEdit',
         description: 'Auto-edit affiliate videos on your PC',
-        theme_color: '#0b0b0f',
-        background_color: '#0b0b0f',
+        theme_color: '#022451',
+        background_color: '#efedf2',
         display: 'standalone',
         start_url: '/',
         icons: [

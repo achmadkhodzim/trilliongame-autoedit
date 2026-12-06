@@ -5,6 +5,13 @@ import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 import { Toaster } from 'sonner'
 import App from './App.tsx'
 import './index.css'
+import { startTheme, useTheme } from './lib/theme'
+
+startTheme()
+
+function ThemedToaster() {
+  return <Toaster theme={useTheme()} position="top-center" richColors />
+}
 
 const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 2000, retry: 1 } } })
 
@@ -16,7 +23,7 @@ const router = createBrowserRouter([
     element: (
       <>
         <App />
-        <Toaster theme="dark" position="top-center" richColors />
+        <ThemedToaster />
       </>
     ),
   },

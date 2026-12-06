@@ -136,7 +136,7 @@ function RunningRow({ job, onPick }: { job: Activity['running'][number]; onPick:
 const DONE_ICON: Record<string, ReactNode> = {
   success: <CheckCircle2 className="size-4 text-ok" />,
   error: <XCircle className="size-4 text-bad" />,
-  warning: <AlertTriangle className="size-4 text-amber-400" />,
+  warning: <AlertTriangle className="size-4 text-warn" />,
   info: <Info className="size-4" />,
 }
 

@@ -18,10 +18,10 @@ import { cn } from '@/lib/utils'
 const STATES: UploadVideo['state'][] = ['ready', 'shopee', 'tiktok', 'both']
 /** Solid labels, dark text on each colour so they read at a glance. */
 const STATE_STYLE: Record<UploadVideo['state'], string> = {
-  ready: 'bg-bad text-[#2b0606]',
-  shopee: 'bg-shopee font-bold text-white',
-  tiktok: 'bg-tiktok text-[#002624]',
-  both: 'bg-ok text-[#00261c]',
+  ready: 'bg-bad text-on-bad',
+  shopee: 'bg-shopee font-bold text-on-shopee',
+  tiktok: 'bg-tiktok text-on-tiktok',
+  both: 'bg-ok text-on-ok',
 }
 const TINT: Record<Platform, string> = { shopee: 'border-shopee text-shopee', tiktok: 'border-tiktok text-tiktok' }
 /** Report buttons say the state themselves: a bold outline to act on, a solid fill once posted. */
@@ -30,8 +30,8 @@ const TO_REPORT: Record<Platform, string> = {
   tiktok: 'border-2 border-tiktok bg-transparent text-tiktok hover:bg-tiktok/10 hover:text-tiktok dark:border-tiktok dark:bg-transparent dark:hover:bg-tiktok/10',
 }
 const REPORTED: Record<Platform, string> = {
-  shopee: 'bg-shopee font-bold text-white hover:bg-shopee/90',
-  tiktok: 'bg-tiktok text-[#002624] hover:bg-tiktok/90',
+  shopee: 'bg-shopee font-bold text-on-shopee hover:bg-shopee/90',
+  tiktok: 'bg-tiktok text-on-tiktok hover:bg-tiktok/90',
 }
 /** Chunky, pressable: 44px to tap on a phone, 40px on the PC. */
 const TAP = 'h-11 rounded-lg font-semibold transition-[transform,background-color] duration-150 ease-out active:scale-[0.97] md:h-10'

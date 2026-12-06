@@ -405,7 +405,7 @@ function JobActions({ job, overlay }: { job: Job; overlay?: boolean }) {
   }
   if (active)
     return (
-      <button type="button" title={t.jobs.stopThis} aria-label={t.jobs.stopThis} disabled={busy} onClick={(e) => (halt(e), stop.mutate())} className={cn(btn, 'hover:text-amber-300')}>
+      <button type="button" title={t.jobs.stopThis} aria-label={t.jobs.stopThis} disabled={busy} onClick={(e) => (halt(e), stop.mutate())} className={cn(btn, 'hover:text-warn')}>
         {busy ? <Loader2 className="size-4 animate-spin" /> : <Square className="size-3.5 fill-current" />}
       </button>
     )

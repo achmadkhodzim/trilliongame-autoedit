@@ -52,7 +52,7 @@ export function useSystemStats(interval = 2000) {
 }
 
 function tone(p: number) {
-  return p >= 90 ? 'bg-bad' : p >= 70 ? 'bg-yellow-400' : 'bg-primary'
+  return p >= 90 ? 'bg-bad' : p >= 70 ? 'bg-warn' : 'bg-primary'
 }
 
 function Meter({ icon, label, pct, value, spark }: { icon: ReactNode; label: string; pct: number; value: string; spark?: number[] }) {

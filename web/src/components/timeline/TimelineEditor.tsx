@@ -751,7 +751,7 @@ export function TimelineEditor({
               </div>
             )}
             {preview.state === 'ready' && tOut == null && (
-              <span className="pointer-events-none absolute top-1.5 left-1.5 rounded bg-bad px-1.5 py-0.5 text-[11px] font-semibold text-[#2a0808]">{tl.cutPart}</span>
+              <span className="pointer-events-none absolute top-1.5 left-1.5 rounded bg-bad px-1.5 py-0.5 text-[11px] font-semibold text-on-bad">{tl.cutPart}</span>
             )}
           </div>
         </div>

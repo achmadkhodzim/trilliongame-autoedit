@@ -84,15 +84,21 @@ function Shell({ me }: { me: Me }) {
   return (
     <div className="min-h-dvh md:flex">
       {/* desktop sidebar */}
-      <aside className={cn('hidden md:flex shrink-0 flex-col gap-1 border-r sticky top-0 h-dvh transition-[width]', collapsed ? 'w-16 p-2.5' : 'w-56 p-4')}>
-        <div className={cn('flex items-center gap-2 pb-4', collapsed ? 'justify-center pt-1.5' : 'px-2')}>
+      <aside className={cn('hidden md:flex shrink-0 flex-col gap-1 sticky top-0 h-dvh transition-[width] duration-300 ease-emphasized', collapsed ? 'w-24 items-center px-2 py-4' : 'w-64 px-3 py-4')}>
+        <div className={cn('flex items-center gap-2 pb-5', collapsed ? 'justify-center pt-1.5' : 'px-4 pt-1')}>
           <Logo />
-          {!collapsed && <span className="font-semibold tracking-tight">AutoEdit</span>}
+          {!collapsed && <span className="text-lg font-medium">AutoEdit</span>}
         </div>
         {canNew && (
-          <Button className="mb-3" size={collapsed ? 'icon' : 'default'} onClick={() => nav('/new')} title={collapsed ? t.newEdit : undefined} aria-label={t.newEdit}>
-            <Plus /> {!collapsed && t.newEdit}
-          </Button>
+          <button
+            type="button"
+            className={cn('mb-4 flex h-14 shrink-0 items-center gap-3 rounded-2xl bg-brand font-medium text-brand-foreground shadow-m3 transition-[border-radius,box-shadow] duration-300 ease-spring hover:shadow-m2 active:rounded-[1.75rem] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring', collapsed ? 'w-14 justify-center' : 'w-fit pl-4 pr-5')}
+            onClick={() => nav('/new')}
+            title={collapsed ? t.newEdit : undefined}
+            aria-label={t.newEdit}
+          >
+            <Plus className="size-6" /> {!collapsed && t.newEdit}
+          </button>
         )}
         {items.map((n) => (
           <NavLink
@@ -102,16 +108,28 @@ function Shell({ me }: { me: Me }) {
             title={collapsed ? n.label : undefined}
             className={({ isActive }) =>
               cn(
-                'relative flex items-center gap-3 rounded-md py-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground',
-                collapsed ? 'justify-center px-0' : 'px-3',
-                isActive && 'bg-accent text-foreground font-medium',
+                'group relative flex items-center text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
+                collapsed ? 'w-full flex-col gap-1 py-1 text-xs' : 'h-14 gap-3 rounded-full px-4 hover:bg-foreground/8',
+                !collapsed && isActive && 'bg-secondary text-secondary-foreground hover:bg-secondary',
+                collapsed && isActive && 'text-foreground',
               )
             }
           >
-            <n.icon className="size-4" /> {!collapsed && n.label}
+            {collapsed ? (
+              <>
+                <span className="flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-200 group-hover:bg-foreground/8 group-aria-[current=page]:bg-secondary group-aria-[current=page]:text-secondary-foreground">
+                  <n.icon className="size-5" />
+                </span>
+                <span className="max-w-full truncate">{n.short || n.label}</span>
+              </>
+            ) : (
+              <>
+                <n.icon className="size-5" /> {n.label}
+              </>
+            )}
             {badge(n.to) > 0 && (
               <span
-                className={cn('rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground', collapsed ? 'absolute right-0.5 top-0.5 px-1 text-[10px] leading-4' : 'ml-auto')}
+                className={cn('rounded-full bg-brand px-1.5 text-[11px] font-semibold tabular-nums text-brand-foreground', collapsed ? 'absolute right-3 top-0 px-1 text-[10px] leading-4' : 'ml-auto')}
                 title={t.newTakesBadge}
               >
                 {badge(n.to)}
@@ -119,17 +137,17 @@ function Shell({ me }: { me: Me }) {
             )}
           </NavLink>
         ))}
-        <div className={cn('mt-auto grid gap-1 border-t pt-2', collapsed && 'justify-items-center')}>
+        <div className={cn('mt-auto grid w-full gap-1 border-t pt-2', collapsed && 'justify-items-center')}>
           {role === 'owner' || role === 'admin' ? (
-            <NavLink to="/account" title={t.yourAccount} className={cn('truncate rounded-md py-1.5 text-sm text-muted-foreground hover:text-foreground', collapsed ? 'px-0 text-xs' : 'px-3')}>
+            <NavLink to="/account" title={t.yourAccount} className={cn('truncate rounded-full py-2 text-sm text-muted-foreground hover:bg-foreground/8 hover:text-foreground', collapsed ? 'px-2 text-xs' : 'px-4')}>
               {collapsed ? (me.display_name || me.username).slice(0, 2) : me.display_name || me.username}
             </NavLink>
           ) : (
-            !collapsed && <span className="truncate px-3 py-1.5 text-sm text-muted-foreground">{me.display_name || me.username}</span>
+            !collapsed && <span className="truncate px-4 py-2 text-sm text-muted-foreground">{me.display_name || me.username}</span>
           )}
           <button
             onClick={logout}
-            className={cn('flex items-center gap-3 rounded-md py-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground', collapsed ? 'justify-center px-2' : 'px-3')}
+            className={cn('flex h-10 items-center gap-3 rounded-full text-sm text-muted-foreground hover:bg-foreground/8 hover:text-foreground', collapsed ? 'w-14 justify-center' : 'px-4')}
             title={t.logOut}
             aria-label={t.logOut}
           >
@@ -138,7 +156,7 @@ function Shell({ me }: { me: Me }) {
         </div>
         <button
           onClick={() => setCollapsed(!collapsed)}
-          className={cn('flex items-center gap-3 rounded-md py-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground', collapsed ? 'justify-center' : 'px-3')}
+          className={cn('flex h-10 items-center gap-3 rounded-full text-sm text-muted-foreground hover:bg-foreground/8 hover:text-foreground', collapsed ? 'w-14 justify-center' : 'px-4')}
           title={collapsed ? t.expand : t.collapse}
           aria-label={collapsed ? t.expand : t.collapse}
         >
@@ -167,12 +185,12 @@ function Shell({ me }: { me: Me }) {
       </main>
 
       {/* mobile bottom nav */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t bg-background/95 backdrop-blur pb-[env(safe-area-inset-bottom)]">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-card shadow-[0_-1px_3px_rgb(0_0_0/0.08)] pb-[env(safe-area-inset-bottom)]">
         <div className="grid" style={{ gridTemplateColumns: `repeat(${tabs.length + (canNew ? 1 : 0) + 1}, minmax(0, 1fr))` }}>
           {tabs.slice(0, 3).map((n) => <MobileTab key={n.to} {...n} badge={badge(n.to)} />)}
           {canNew && (
             <button onClick={() => nav('/new')} className="flex items-center justify-center" aria-label={t.newEdit}>
-              <span className="flex size-11 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg">
+              <span className="flex size-12 items-center justify-center rounded-2xl bg-brand text-brand-foreground shadow-m3 transition-[border-radius] duration-300 ease-spring active:rounded-[1.75rem]">
                 <Plus className="size-6" />
               </span>
             </button>
@@ -191,13 +209,13 @@ function MobileTab({ to, label, short, icon: Icon, end, badge }: { to: string; l
       to={to}
       end={end}
       className={({ isActive }) =>
-        cn('flex min-w-0 flex-col items-center gap-0.5 px-0.5 py-2 text-[10px] text-muted-foreground', isActive && 'text-primary')
+        cn('group flex min-w-0 flex-col items-center gap-1 px-0.5 pb-3 pt-3 text-[11px] font-medium text-muted-foreground', isActive && 'text-foreground')
       }
     >
-      <span className="relative">
-        <Icon className="size-5" />
+      <span className="relative flex h-8 w-full max-w-14 items-center justify-center rounded-full transition-colors duration-200 group-aria-[current=page]:bg-secondary group-aria-[current=page]:text-secondary-foreground">
+        <Icon className="size-6" />
         {badge > 0 && (
-          <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-primary px-1 text-center text-[10px] font-semibold leading-4 text-primary-foreground">{badge}</span>
+          <span className="absolute right-2 -top-1 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] font-semibold leading-4 tabular-nums text-brand-foreground">{badge}</span>
         )}
       </span>
       <span className="max-w-full truncate">{short || label}</span>

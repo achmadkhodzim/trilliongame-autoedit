@@ -12,10 +12,10 @@ export function PageHeader({ title, sub, children, className }: { title: string;
   const role = useMe().data?.role
   const feed = role === 'owner' || role === 'uploader' // other roles get 403 on the event feed
   return (
-    <header className="sticky top-0 z-30 border-b bg-background/90 backdrop-blur pt-[env(safe-area-inset-top)]">
+    <header className="sticky top-0 z-30 bg-background/95 backdrop-blur pt-[env(safe-area-inset-top)]">
       <div className={cn('mx-auto flex max-w-5xl items-center gap-3 px-4 py-3 md:px-6', className)}>
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-lg font-semibold tracking-tight">{title}</h1>
+        <div className="min-w-16 flex-1">
+          <h1 className="truncate text-[1.375rem] leading-7 font-medium">{title}</h1>
           {sub && <p className="truncate text-xs text-muted-foreground">{sub}</p>}
         </div>
         {children}
@@ -60,7 +60,7 @@ export function StatusBadge({ job }: { job: Job }) {
     )
   if (s === 'needs_product')
     return (
-      <Badge className="gap-1 bg-amber-500/15 text-amber-300 border-amber-500/30">
+      <Badge className="gap-1 bg-warn/15 text-warn border-warn/30">
         <PackageSearch className="size-3" /> {t.needsLink}
       </Badge>
     )

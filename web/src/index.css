@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "@fontsource-variable/plus-jakarta-sans";
+@import "@fontsource-variable/roboto-flex";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
@@ -46,75 +46,6 @@
     --color-sidebar-ring: var(--sidebar-ring);
 }
 
-:root {
-    --radius: 0.625rem;
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
-}
-
-.dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
-}
-
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -124,56 +55,123 @@
     }
 }
 /*
-  AutoEdit palette: deep ink-violet editing bench, "keranjang kuning" yellow
-  (the Shopee/TikTok yellow-basket CTA) as the one loud color.
+  AutoEdit, Material 3 Expressive. Colours grown from the "Navy with gold" seed with Google's
+  material-color-utilities (SchemeFidelity, seed #1F3A68); basket yellow #FFD400 is the brand accent
+  (add button, new-take counts). Light by default; the .dark class on <html> comes from lib/theme.ts.
 */
-:root,
+:root {
+  --radius: 1rem;
+  --background: #efedf2;          /* surface container: the page */
+  --foreground: #1a1b1f;          /* on surface */
+  --card: #ffffff;                /* surface container lowest: panels sit on the page */
+  --card-foreground: #1a1b1f;
+  --popover: #ffffff;
+  --popover-foreground: #1a1b1f;
+  --primary: #022451;             /* navy */
+  --primary-foreground: #ffffff;
+  --secondary: #d9e2fb;           /* secondary container: tonal buttons, active nav, chips */
+  --secondary-foreground: #141b2c;
+  --muted: #e9e7ec;
+  --muted-foreground: #44474f;    /* on surface variant */
+  --accent: #d9e2fb;
+  --accent-foreground: #141b2c;
+  --destructive: #ba1a1a;
+  --border: #c4c6d0;              /* outline variant */
+  --input: #747780;               /* outline: text field edges */
+  --ring: #022451;
+  --brand: #ffd400;
+  --brand-foreground: #3b2f00;
+  --surface-high: #e9e7ec;
+  --ok: #006c53;      --on-ok: #ffffff;
+  --bad: #ba1a1a;     --on-bad: #ffffff;
+  --run: #305da8;
+  --warn: #835500;
+  --shopee: #b62507;  --on-shopee: #ffffff;
+  --tiktok: #006a67;  --on-tiktok: #ffffff;
+  --clip: #7267dc;
+  --clip-edge: #594dc1;
+  --hook: #006492;
+  --chart-done: #a98c00;
+  --chart-failed: #a83739;
+  --chart-shopee: #d93f21;
+  --chart-tiktok: #00968f;
+}
+
 .dark {
-  --radius: 0.75rem;
-  --background: #17142b;
-  --foreground: #f2efff;
-  --card: #201c39;
-  --card-foreground: #f2efff;
-  --popover: #262143;
-  --popover-foreground: #f2efff;
-  --primary: #ffd400;
-  --primary-foreground: #1a1600;
-  --secondary: #2d2850;
-  --secondary-foreground: #f2efff;
-  --muted: #2a2549;
-  --muted-foreground: #a39fc4;
-  --accent: #2d2850;
-  --accent-foreground: #f2efff;
-  --destructive: #ff6b6b;
-  --border: #34305a;
-  --input: #3a3563;
-  --ring: #ffd400;
+  --background: #121317;
+  --foreground: #e3e2e6;
+  --card: #1e1f23;
+  --card-foreground: #e3e2e6;
+  --popover: #292a2d;
+  --popover-foreground: #e3e2e6;
+  --primary: #adc7fd;
+  --primary-foreground: #122f5d;
+  --secondary: #40495d;
+  --secondary-foreground: #d9e2fb;
+  --muted: #292a2d;
+  --muted-foreground: #c4c6d0;
+  --accent: #40495d;
+  --accent-foreground: #d9e2fb;
+  --destructive: #ffb4ab;
+  --border: #44474f;
+  --input: #8e909a;
+  --ring: #adc7fd;
+  --surface-high: #343538;
+  --ok: #63dbb5;      --on-ok: #00261c;
+  --bad: #ffb4ab;     --on-bad: #690005;
+  --run: #adc6ff;
+  --warn: #ffb955;
+  --shopee: #ff6a3d;  --on-shopee: #ffffff;
+  --tiktok: #2ee6e0;  --on-tiktok: #002624;
+  --clip: #7b6ff0;
+  --clip-edge: #b8afff;
+  --hook: #7cc8ff;
+  --chart-done: #bd9800;
+  --chart-failed: #d94a4a;
+  --chart-shopee: #f26339;
+  --chart-tiktok: #1aa9a5;
 }
 
 @theme inline {
-  --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
-  --color-ok: #3ddbb0;
-  --color-bad: #ff6b6b;
-  --color-run: #8fb4ff;
-  /* posted-to stickers on the Upload page; dark text on both */
-  --color-shopee: #ff6a3d;
-  --color-tiktok: #2ee6e0;
-  /* timeline editor: kept footage is lilac (yellow stays the action color), the hook sky blue */
-  --color-clip: #7b6ff0;
-  --color-clip-edge: #b8afff;
-  --color-hook: #7cc8ff;
+  --font-sans: "Roboto Flex Variable", Roboto, system-ui, sans-serif;
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-surface-high: var(--surface-high);
+  --color-ok: var(--ok);
+  --color-on-ok: var(--on-ok);
+  --color-bad: var(--bad);
+  --color-on-bad: var(--on-bad);
+  --color-run: var(--run);
+  --color-warn: var(--warn);
+  --color-shopee: var(--shopee);
+  --color-on-shopee: var(--on-shopee);
+  --color-tiktok: var(--tiktok);
+  --color-on-tiktok: var(--on-tiktok);
+  --color-clip: var(--clip);
+  --color-clip-edge: var(--clip-edge);
+  --color-hook: var(--hook);
+  /* M3 elevation levels 1-3 */
+  --shadow-m1: 0 1px 2px rgb(0 0 0 / 0.3), 0 1px 3px 1px rgb(0 0 0 / 0.15);
+  --shadow-m2: 0 1px 2px rgb(0 0 0 / 0.3), 0 2px 6px 2px rgb(0 0 0 / 0.15);
+  --shadow-m3: 0 1px 3px rgb(0 0 0 / 0.3), 0 4px 8px 3px rgb(0 0 0 / 0.15);
+  /* M3 motion: emphasized for moves, a light spring for presses and pops */
+  --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+  --ease-spring: cubic-bezier(0.3, 1.45, 0.45, 1);
 }
 
 html {
-  color-scheme: dark;
+  color-scheme: light;
   -webkit-tap-highlight-color: transparent;
+  scrollbar-color: var(--input) transparent;
+  accent-color: var(--primary);
 }
+html.dark { color-scheme: dark; }
 body {
-  font-feature-settings: "ss01", "cv11";
+  font-optical-sizing: auto;
+  caret-color: var(--primary);
 }
-h1, h2, h3 {
-  letter-spacing: -0.02em;
-}
+::selection { background: var(--secondary); color: var(--secondary-foreground); }
+h1, h2, h3 { letter-spacing: 0; font-variation-settings: "wdth" 100; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { scrollbar-width: none; }
 @media (prefers-reduced-motion: reduce) {

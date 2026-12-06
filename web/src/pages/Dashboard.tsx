@@ -19,12 +19,12 @@ import { useMe } from '@/lib/me'
 import { cn } from '@/lib/utils'
 import { useJobs } from '@/pages/Jobs'
 
-// Chart colors, validated (dataviz validate_palette.js, dark, on the card surface #201c39).
-const DONE = '#bd9800'
-const FAILED = '#d94a4a'
+// Chart colors per light/dark mode (index.css --chart-*), validated with dataviz validate_palette.js on each mode's card.
+const DONE = 'var(--chart-done)'
+const FAILED = 'var(--chart-failed)'
 // Shopee / TikTok bars: the label hues one step darker, validated the same way (all checks pass).
-const SHOPEE = '#f26339'
-const TIKTOK = '#1aa9a5'
+const SHOPEE = 'var(--chart-shopee)'
+const TIKTOK = 'var(--chart-tiktok)'
 
 const inputThumb = (name: string) => `/api/files/thumb?path=${encodeURIComponent(`input/${name}`)}`
 
@@ -172,7 +172,7 @@ export default function Dashboard() {
               </div>
             )}
             {needsLink.length > 0 && (
-              <AttentionRow icon={<PackageSearch className="size-4 text-amber-400" />} text={d.waitingForLink(needsLink.length)} action={d.addLinks} />
+              <AttentionRow icon={<PackageSearch className="size-4 text-warn" />} text={d.waitingForLink(needsLink.length)} action={d.addLinks} />
             )}
             {failed.length > 0 && (
               <AttentionRow icon={<AlertTriangle className="size-4 text-bad" />} text={d.failedCount(failed.length)} action={d.seeWhy} />

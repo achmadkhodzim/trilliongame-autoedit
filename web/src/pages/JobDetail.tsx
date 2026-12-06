@@ -175,7 +175,7 @@ export default function JobDetail() {
                 )}
               >
                 {x.label}
-                {x.dot && <span className="size-1.5 rounded-full bg-amber-400" />}
+                {x.dot && <span className="size-1.5 rounded-full bg-warn" />}
               </button>
             ))}
           </ScrollRow>
@@ -282,7 +282,7 @@ export default function JobDetail() {
                 <CardTitle className="text-base">{t.jobDetail.tabs.cover}</CardTitle>
                 <div className="flex gap-1.5">
                   {job.cover.source === 'generated' && <Badge variant="outline">{t.jobDetail.generated}</Badge>}
-                  {job.cover.needs_review && <Badge className="bg-amber-500/15 text-amber-300 border-amber-500/30">{t.jobDetail.needsReview}</Badge>}
+                  {job.cover.needs_review && <Badge className="bg-warn/15 text-warn border-warn/30">{t.jobDetail.needsReview}</Badge>}
                 </div>
               </CardHeader>
               <CardContent className="grid gap-3">
@@ -316,7 +316,7 @@ export default function JobDetail() {
                 {tagline.trim() && (() => {
                   const px = taglineFitPx(tagline)
                   return px !== null && px >= TAG_COMFORT_PX ? null : (
-                    <p className="text-xs text-amber-300">
+                    <p className="text-xs text-warn">
                       {px === null ? t.jobDetail.taglineTooLong : t.jobDetail.taglineSmall}
                     </p>
                   )
@@ -397,7 +397,7 @@ function ReviewCard({ r }: { r: CutReview }) {
       <CardHeader className="flex-row items-center justify-between gap-2">
         <CardTitle className="text-base">{t.jobDetail.tabs.review}</CardTitle>
         <div className="flex gap-1.5">
-          {r.status === 'skipped' && <Badge className="bg-amber-500/15 text-amber-300 border-amber-500/30">{t.jobDetail.skipped}</Badge>}
+          {r.status === 'skipped' && <Badge className="bg-warn/15 text-warn border-warn/30">{t.jobDetail.skipped}</Badge>}
           {r.status === 'disabled' && <Badge variant="outline">{t.jobDetail.off}</Badge>}
           {r.status === 'ok' && <Badge variant="outline">{r.applied.length ? t.jobDetail.nFixed(r.applied.length) : t.jobDetail.clean}</Badge>}
         </div>
@@ -462,10 +462,10 @@ function NeedsProduct({ job, onDone }: { job: Job; onDone: () => void }) {
     onError: (e) => toast.error((e as Error).message),
   })
   return (
-    <Card className="border-amber-500/40 bg-amber-500/5">
+    <Card className="border-warn/40 bg-warn/5">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <PackageSearch className="size-4 text-amber-400" /> {t.jobDetail.notInLibrary}
+          <PackageSearch className="size-4 text-warn" /> {t.jobDetail.notInLibrary}
         </CardTitle>
       </CardHeader>
       <CardContent className="grid gap-4">

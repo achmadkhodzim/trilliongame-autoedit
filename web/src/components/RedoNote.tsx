@@ -109,8 +109,8 @@ function NoteFixes({ job }: { job: Job }) {
     <>
       {reading?.state === 'reading' && <Reading note={reading.note} started={reading.started} />}
       {reading?.state === 'failed' && (
-        <div className="grid gap-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
-          <p className="flex items-center gap-2 font-medium text-amber-300">
+        <div className="grid gap-2 rounded-md border border-warn/40 bg-warn/5 p-3 text-sm">
+          <p className="flex items-center gap-2 font-medium text-warn">
             <AlertTriangle className="size-4" /> {t.jobDetail.redo.cantRead}
           </p>
           <p className="text-xs text-muted-foreground">{reading.error}</p>
@@ -175,7 +175,7 @@ function NoteFixes({ job }: { job: Job }) {
             <p className="text-sm text-muted-foreground">{t.jobDetail.redo.noFix}</p>
           )}
           {proposal.not_possible.length > 0 && (
-            <p className="text-xs text-amber-300">{t.jobDetail.redo.cantDo(proposal.not_possible.join(' · '))}</p>
+            <p className="text-xs text-warn">{t.jobDetail.redo.cantDo(proposal.not_possible.join(' · '))}</p>
           )}
           <div className="flex flex-wrap gap-2">
             <Button disabled={!picked.length || apply.isPending || busy} onClick={() => apply.mutate(picked.map((f) => f.id))}>
