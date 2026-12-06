@@ -49,6 +49,20 @@
     })
   }
 
+  // Append item ids to the offer queue: digits only, no duplicates, not the page open now.
+  function enqueue(queue, ids, currentId) {
+    const out = Array.isArray(queue) ? queue.map(String) : []
+    const added = []
+    for (const raw of Array.isArray(ids) ? ids : []) {
+      if (raw == null) continue
+      const id = String(raw)
+      if (!/^\d{1,20}$/.test(id) || id === currentId || out.includes(id)) continue
+      out.push(id)
+      added.push(id)
+    }
+    return { queue: out, added }
+  }
+
   function toSaveItem(row, choice) {
     if (row.shop_id == null || row.shop_id === '') return null
     const stats = {}
@@ -66,7 +80,7 @@
     return item
   }
 
-  const api = { TTL_MS, RECENT_MS, mergeRows, applyOffer, expire, getAllTargets, toSaveItem }
+  const api = { TTL_MS, RECENT_MS, mergeRows, applyOffer, expire, getAllTargets, enqueue, toSaveItem }
   if (typeof module !== 'undefined') module.exports = api
   else root.AffResearch = Object.assign(root.AffResearch || {}, api)
 })(globalThis)

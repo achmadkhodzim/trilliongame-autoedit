@@ -17,7 +17,7 @@
   }
 
   window.addEventListener('message', (e) => {
-    if (e.source !== window || !e.data || e.data.source !== 'autoeditaff-hook') return
+    if (e.source !== window || !e.data || e.data.source !== 'autoeditaff-hook' || e.data.kind !== 'pdp') return
     const want = ids()
     const d = e.data
     if (want && d.item_id !== want.item_id) return // another product (recommendations)

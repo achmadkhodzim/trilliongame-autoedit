@@ -1,19 +1,20 @@
 {
   "manifest_version": 3,
   "name": "autoeditaff Shopee helper",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Fills product names and photos in the local autoeditaff app from Shopee product pages opened in your own logged-in Chrome.",
   "permissions": ["alarms", "storage", "tabs"],
   "host_permissions": [
     "http://localhost:8000/*",
     "http://127.0.0.1:8000/*",
-    "https://shopee.co.id/*"
+    "https://shopee.co.id/*",
+    "https://affiliate.shopee.co.id/*"
   ],
   "optional_host_permissions": ["http://*/*"],
   "background": { "service_worker": "background.js" },
   "content_scripts": [
     {
-      "matches": ["https://shopee.co.id/*"],
+      "matches": ["https://shopee.co.id/*", "https://affiliate.shopee.co.id/*"],
       "js": ["page-hook.js"],
       "run_at": "document_start",
       "world": "MAIN"
@@ -21,6 +22,11 @@
     {
       "matches": ["https://shopee.co.id/*"],
       "js": ["content.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://affiliate.shopee.co.id/*"],
+      "js": ["research/parse.js", "research/offer.js"],
       "run_at": "document_start"
     }
   ],

@@ -62,6 +62,28 @@
     }
   }
 
+  // Offer page fallback when no API answer was seen: only numbers that identify themselves.
+  // Needs exactly one distinct percentage among the texts and exactly one rupiah amount that
+  // is that percentage of another amount shown (the price). Anything else is unsure: null.
+  function offerFromTexts(texts) {
+    const pcts = new Set()
+    const amounts = new Set()
+    for (const t of Array.isArray(texts) ? texts : []) {
+      const p = percent(t)
+      if (p != null && p > 0 && p <= 100) pcts.add(p)
+      const a = rupiah(t)
+      if (a != null && a > 0) amounts.add(a)
+    }
+    if (pcts.size !== 1) return null
+    const pct = [...pcts][0]
+    const hits = new Set()
+    for (const c of amounts) {
+      for (const price of amounts) if (price > c && Math.abs((price * pct) / 100 - c) <= 1) hits.add(c)
+    }
+    if (hits.size !== 1) return null
+    return { item_id: null, creators: null, commission: [...hits][0], commission_pct: pct, seller: null, no_offer: false }
+  }
+
   function itemIdFromHref(href) {
     if (typeof href !== 'string') return null
     let m = href.match(/-i\.(\d+)\.(\d+)/)
@@ -69,7 +91,7 @@
     return m ? { shop_id: m[1], item_id: m[2] } : null
   }
 
-  const api = { parseSearch, parseOffer, rupiah, percent, itemIdFromHref }
+  const api = { parseSearch, parseOffer, offerFromTexts, rupiah, percent, itemIdFromHref }
   if (typeof module !== 'undefined') module.exports = api
   else root.AffResearch = Object.assign(root.AffResearch || {}, api)
 })(globalThis)

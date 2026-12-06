@@ -1,10 +1,22 @@
-// Runs in the page itself (MAIN world). Shopee's own product page asks its API for the
-// product; we read that answer as it passes by (no extra requests) and hand the name and
-// main photo id to content.js with postMessage.
+// Runs in the page itself (MAIN world). Shopee's own pages ask its API for data; we read
+// those answers as they pass by (no extra requests) and hand them to the isolated-world
+// scripts with postMessage:
+// - product page: the name and main photo id (kind 'pdp', for content.js)
+// - search page: the raw search_items answer (kind 'search', parsed in the isolated world)
+// - affiliate offer page: the raw offer answer (kind 'offer', parsed by research/offer.js)
 (() => {
   if (window.__autoeditaffHook) return
   window.__autoeditaffHook = true
-  const WANT = /\/api\/v4\/(pdp\/get|item\/get)/
+  const PDP = /\/api\/v4\/(pdp\/get|item\/get)/
+  const SEARCH = /\/api\/v4\/search\/search_items/
+  const OFFER = /\/api\/v3\/offer\/product(?:\?|$)/
+
+  function kindOf(url) {
+    if (PDP.test(url)) return 'pdp'
+    if (SEARCH.test(url)) return 'search'
+    if (OFFER.test(url)) return 'offer'
+    return null
+  }
 
   function pick(json) {
     const d = json && json.data
@@ -18,10 +30,15 @@
     return { item_id: String(id), shop_id: shop ? String(shop) : null, title: String(title), image: image ? String(image) : null }
   }
 
-  function send(url, text) {
+  function send(kind, url, text) {
     try {
-      const p = pick(JSON.parse(text))
-      if (p) window.postMessage({ source: 'autoeditaff-hook', kind: 'pdp', url, ...p }, location.origin)
+      const json = JSON.parse(text)
+      if (kind === 'pdp') {
+        const p = pick(json)
+        if (p) window.postMessage({ source: 'autoeditaff-hook', kind: 'pdp', url, ...p }, location.origin)
+      } else if (json && typeof json === 'object') {
+        window.postMessage({ source: 'autoeditaff-hook', kind, url, json }, location.origin)
+      }
     } catch { /* not JSON, ignore */ }
   }
 
@@ -29,8 +46,9 @@
   window.fetch = function (input, init) {
     const res = origFetch.apply(this, arguments)
     try {
-      const url = typeof input === 'string' ? input : (input && input.url) || ''
-      if (WANT.test(url)) res.then((r) => r.clone().text()).then((t) => send(url, t)).catch(() => {})
+      const url = typeof input === 'string' ? input : (input && input.url) || String(input || '')
+      const kind = kindOf(url)
+      if (kind) res.then((r) => r.clone().text()).then((t) => send(kind, url, t)).catch(() => {})
     } catch { /* never break the page */ }
     return res
   }
@@ -38,11 +56,12 @@
   const origOpen = XMLHttpRequest.prototype.open
   XMLHttpRequest.prototype.open = function (method, url) {
     try {
-      if (WANT.test(String(url))) {
+      const kind = kindOf(String(url))
+      if (kind) {
         this.addEventListener('load', () => {
           try {
-            if (this.responseType === '' || this.responseType === 'text') send(String(url), this.responseText)
-            else if (this.responseType === 'json') send(String(url), JSON.stringify(this.response))
+            if (this.responseType === '' || this.responseType === 'text') send(kind, String(url), this.responseText)
+            else if (this.responseType === 'json') send(kind, String(url), JSON.stringify(this.response))
           } catch { /* ignore */ }
         })
       }
