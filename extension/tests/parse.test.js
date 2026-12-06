@@ -2,7 +2,7 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
-const { parseSearch, parseOffer, rupiah, percent, itemIdFromHref } = require('../research/parse.js')
+const { parseSearch, parseOffer, rupiah, percent, itemIdFromHref, shopFromAnswer, shopForPage } = require('../research/parse.js')
 
 test('parseSearch reads exact counts and computes revenue', () => {
   const [r] = parseSearch({ items: [{ itemid: 1835009883, shopid: 62582411, adsid: null,
@@ -66,4 +66,31 @@ test('samples parse', { skip: !(fs.existsSync(sSearch) && fs.existsSync(sOffer))
 test('parseOffer blank creators is null', () => {
   assert.equal(parseOffer({ code: 0, data: { item_id: '1', affiliate_promoted_last_7days: ' ' } }).creators, null)
   assert.equal(parseOffer({ code: 0, data: { item_id: '1', affiliate_promoted_last_7days: '0' } }).creators, 0)
+})
+
+test('shopFromAnswer reads the shop id and the username asked for', () => {
+  assert.deepEqual(shopFromAnswer({ data: { shopid: 1346168602, account: { username: 'merahjingga' } } }),
+    { shop_id: '1346168602', username: 'merahjingga' })
+  assert.deepEqual(shopFromAnswer({ data: { shopid: 5 } }, '/api/v4/shop/get_shop_base?entry_point=x&username=Toko.Ku&version=1'),
+    { shop_id: '5', username: 'Toko.Ku' })
+  assert.deepEqual(shopFromAnswer({ data: { shop_id: '7' } }, 'not a url at all %%'), { shop_id: '7', username: null })
+  assert.equal(shopFromAnswer({ data: { shopid: 'abc' } }), null)
+  assert.equal(shopFromAnswer({ error: 4 }), null)
+  assert.equal(shopFromAnswer(null), null)
+})
+
+test('shopForPage: /shop/<id>, a username page with its answer, never /search or a product', () => {
+  const shop = { shop_id: '1346168602', username: 'MerahJingga' }
+  assert.equal(shopForPage('/shop/1346168602', null), '1346168602')
+  assert.equal(shopForPage('/shop/1346168602/', null), '1346168602')
+  assert.equal(shopForPage('/shop/1346168602/search', null), '1346168602')
+  assert.equal(shopForPage('/shop/1346168602/followers', null), null)
+  assert.equal(shopForPage('/merahjingga', shop), '1346168602') // username case differs
+  assert.equal(shopForPage('/merahjingga', null), null) // no answer yet
+  assert.equal(shopForPage('/someoneelse', shop), null) // the answer of the shop before
+  assert.equal(shopForPage('/search', shop), null)
+  assert.equal(shopForPage('/GM-Lip-Cream-i.1346168602.29911708676', shop), null)
+  assert.equal(shopForPage('/product/1346168602/29911708676', shop), null)
+  assert.equal(shopForPage('/', shop), null)
+  assert.equal(shopForPage('/merahjingga', { shop_id: '1', username: null }), null)
 })

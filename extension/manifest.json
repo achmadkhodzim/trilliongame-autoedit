@@ -26,7 +26,7 @@
     },
     {
       "matches": ["https://shopee.co.id/*"],
-      "js": ["research/parse.js", "research/rows.js", "research/format.js", "research/icons.js", "research/search.js"],
+      "js": ["research/parse.js", "research/rows.js", "research/format.js", "research/icons.js", "research/search.js", "research/shop.js"],
       "run_at": "document_idle"
     },
     {

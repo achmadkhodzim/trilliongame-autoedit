@@ -121,6 +121,8 @@ button:focus-visible { outline: 2px solid #ff7700; outline-offset: 1px; }
     } catch { /* extension reloaded */ }
   }
 
+  R.ui = { FONT, icon, useFont } // shared with research/shop.js
+
   function tickLook(b, on) {
     b.setAttribute('aria-checked', String(on))
     b.replaceChildren(icon(on ? 'check' : 'square'), on ? 'Dipilih' : 'Pilih')

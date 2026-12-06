@@ -50,6 +50,12 @@ listed. **Pilih** on a card only ticks it; **Offer** opens its affiliate offer p
 The look follows the old tgtools collector (orange), with icons from Lucide (ISC licence, the
 set the dashboard uses), drawn inline from `research/icons.js`.
 
+- On a shop page (`shopee.co.id/<shop username>`, `/shop/<id>` or `/shop/<id>/search`) a
+  **Riset toko ini** button (bottom left) opens the same shop as a search page,
+  `shopee.co.id/search?shop=<id>`, where the cards and the panel work. For a username address
+  the shop id comes from the shop-info answer the page loads (`/api/v4/shop/get_shop…`); if
+  the button never shows there, that answer has another name: capture it and adjust
+  `page-hook.js`.
 - The **Riset** button (bottom right) opens the research panel: every item seen, its numbers,
   and the offer progress. **Stop** ends the offer reading; a Shopee login or check page pauses
   it until you finish it: if the offer page then loads, it carries on by itself, otherwise press

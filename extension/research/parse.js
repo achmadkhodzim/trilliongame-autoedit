@@ -91,7 +91,38 @@
     return m ? { shop_id: m[1], item_id: m[2] } : null
   }
 
-  const api = { parseSearch, parseOffer, offerFromTexts, rupiah, percent, itemIdFromHref }
+  const SHOP_ID = /^\d{1,20}$/
+
+  // A shop-info answer from a shop page (/api/v4/shop/get_shop_*): its shop id, and the username
+  // it was asked for (from the answer, else the request's username= parameter). Null otherwise.
+  function shopFromAnswer(json, url) {
+    const d = json && typeof json === 'object' ? json.data : null
+    if (!d || typeof d !== 'object') return null
+    const id = String(d.shopid ?? d.shop_id ?? '')
+    if (!SHOP_ID.test(id)) return null
+    let username = (d.account && d.account.username) || d.username || d.shop_username || null
+    if (!username && typeof url === 'string') {
+      try { username = new URL(url, 'https://shopee.co.id').searchParams.get('username') } catch { /* bad url */ }
+    }
+    return { shop_id: id, username: username ? String(username) : null }
+  }
+
+  // The shop id of the shop page at pathname, or null when it is not a shop page:
+  // /shop/<id>[/...] directly; /<username>[/...] when a shop answer for that username came by.
+  // /search (already the research page), product pages and other Shopee pages give null.
+  function shopForPage(pathname, shop) {
+    const path = String(pathname || '')
+    const m = path.match(/^\/shop\/(\d{1,20})(\/search)?\/?$/) // the shop's home or its product list
+    if (m) return m[1]
+    if (/^\/shop\//.test(path) || /^\/search\/?$/.test(path) || /-i\.\d+\.\d+/.test(path) || /^\/product\//.test(path)) return null
+    const seg = path.split('/')[1]
+    if (!seg || !shop || !shop.username) return null
+    let name = seg
+    try { name = decodeURIComponent(seg) } catch { /* keep it raw */ }
+    return name.toLowerCase() === shop.username.toLowerCase() ? shop.shop_id : null
+  }
+
+  const api = { parseSearch, parseOffer, offerFromTexts, rupiah, percent, itemIdFromHref, shopFromAnswer, shopForPage }
   if (typeof module !== 'undefined') module.exports = api
   else root.AffResearch = Object.assign(root.AffResearch || {}, api)
 })(globalThis)
