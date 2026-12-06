@@ -43,6 +43,12 @@
         ],
         "createdAt": "2026-12-06T20:50:12.657Z",
         "reason": "Claude: Shopee's own search-result HTML pasted by the user as a reference sample (gitignored), not app UI"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "aff-roboto-flex",
+        "createdAt": "2026-12-06T23:01:54.061Z",
+        "reason": "Claude: alias for the documented Roboto Flex Variable (extension/fonts/roboto-flex.woff2), declared under its own name on Shopee's page so it never clashes with the site's fonts"
       }
     ]
   }
