@@ -1,0 +1,67 @@
+;(function (root) {
+  const TTL_MS = 3 * 86400000
+  const RECENT_MS = 86400000
+  const STAT_FIELDS = ['price', 'sold_total', 'sold_month', 'revenue_month', 'likes', 'location', 'listed_at',
+    'rating', 'is_ad', 'creators', 'commission', 'commission_pct', 'no_offer']
+  const KEEP = ['ticked', 'saved_at', 'offer_at', 'creators', 'commission', 'commission_pct', 'no_offer']
+
+  function mergeRows(store, rows, now) {
+    const out = { ...store }
+    for (const r of rows) {
+      const old = out[r.item_id] || {}
+      const kept = {}
+      for (const k of KEEP) if (k in old) kept[k] = old[k]
+      out[r.item_id] = { ...old, ...r, ...kept, seen_at: now }
+    }
+    return out
+  }
+
+  function applyOffer(store, offer, now) {
+    const out = { ...store }
+    const id = String(offer.item_id)
+    const row = { ...(out[id] || { item_id: id }) }
+    row.creators = offer.creators ?? null
+    row.commission = offer.commission ?? null
+    row.commission_pct = offer.commission_pct ?? null
+    row.no_offer = !!offer.no_offer
+    row.offer_at = now
+    if (!row.seller && offer.seller) row.seller = offer.seller
+    out[id] = row
+    return out
+  }
+
+  function expire(store, now) {
+    const out = {}
+    for (const [id, r] of Object.entries(store)) {
+      if (Math.max(r.seen_at ?? 0, r.offer_at ?? 0) + TTL_MS > now) out[id] = r
+    }
+    return out
+  }
+
+  function getAllTargets(pageItemIds, store, now) {
+    return pageItemIds.filter((id) => {
+      const at = store[id] && store[id].offer_at
+      return !(typeof at === 'number' && now - at < RECENT_MS)
+    })
+  }
+
+  function toSaveItem(row, choice) {
+    const stats = {}
+    for (const k of STAT_FIELDS) if (row[k] !== undefined && row[k] !== null) stats[k] = row[k]
+    const item = {
+      item_id: String(row.item_id),
+      shop_id: String(row.shop_id ?? ''),
+      name: row.name || '',
+      image: row.image || '',
+      seller: row.seller || '',
+      stats,
+      target: choice.target,
+    }
+    if (choice.target === 'existing') item.product_id = choice.product_id
+    return item
+  }
+
+  const api = { TTL_MS, RECENT_MS, mergeRows, applyOffer, expire, getAllTargets, toSaveItem }
+  if (typeof module !== 'undefined') module.exports = api
+  else root.AffResearch = Object.assign(root.AffResearch || {}, api)
+})(globalThis)

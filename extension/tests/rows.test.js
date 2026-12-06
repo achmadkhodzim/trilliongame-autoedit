@@ -1,0 +1,41 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { mergeRows, applyOffer, expire, getAllTargets, toSaveItem, TTL_MS, RECENT_MS } = require('../research/rows.js')
+
+test('mergeRows keeps ticks and offer data', () => {
+  let s = mergeRows({}, [{ item_id: '1', sold_month: 5 }], 1000)
+  s = applyOffer({ ...s, 1: { ...s['1'], ticked: true } }, { item_id: '1', commission: 10, no_offer: false }, 2000)
+  s = mergeRows(s, [{ item_id: '1', sold_month: 7 }], 3000)
+  assert.deepEqual([s['1'].sold_month, s['1'].ticked, s['1'].commission, s['1'].offer_at, s['1'].seen_at], [7, true, 10, 2000, 3000])
+})
+test('mergeRows does not mutate input', () => {
+  const a = {}
+  mergeRows(a, [{ item_id: '1' }], 1)
+  assert.deepEqual(a, {})
+})
+test('applyOffer creates row and fills seller only when missing', () => {
+  let s = applyOffer({}, { item_id: '2', seller: 'X', commission: 1, no_offer: false }, 5)
+  assert.equal(s['2'].seller, 'X')
+  s = applyOffer({ 3: { item_id: '3', seller: 'Own' } }, { item_id: '3', seller: 'X', no_offer: false }, 5)
+  assert.equal(s['3'].seller, 'Own')
+})
+test('expire drops only items past 3 days since last collected', () => {
+  const s = { a: { seen_at: 0 }, b: { seen_at: 0, offer_at: TTL_MS - 1 } }
+  assert.deepEqual(Object.keys(expire(s, TTL_MS)), ['b'])
+})
+test('getAllTargets keeps page order and skips offers read in the last 24 h', () => {
+  const s = { a: { offer_at: 0 }, b: { offer_at: RECENT_MS * 2 - 5 }, c: {} }
+  assert.deepEqual(getAllTargets(['c', 'b', 'a'], s, RECENT_MS * 2), ['c', 'a'])
+})
+test('toSaveItem shapes the save payload', () => {
+  const row = { item_id: '1', shop_id: '2', name: 'n', image: 'i', seller: 's', price: 100, sold_total: 9, sold_month: 3,
+    revenue_month: 300, likes: 4, location: 'L', listed_at: 7, rating: 4.5, is_ad: false, creators: 8, commission: 10, commission_pct: 5, ticked: true }
+  const n = toSaveItem(row, { target: 'new' })
+  assert.deepEqual([n.item_id, n.shop_id, n.name, n.image, n.seller, n.target, n.product_id], ['1', '2', 'n', 'i', 's', 'new', undefined])
+  assert.equal(n.stats.price, 100)
+  assert.equal(n.stats.commission, 10)
+  assert.equal('ticked' in n.stats, false)
+  assert.equal('name' in n.stats, false)
+  const e = toSaveItem(row, { target: 'existing', product_id: 42 })
+  assert.deepEqual([e.target, e.product_id], ['existing', 42])
+})
