@@ -7,13 +7,16 @@ import pytest
 from afstore import products as store
 from fastapi.testclient import TestClient
 
-from app import db, main, worker
+from app import db, main, research, worker
 
 
 @pytest.fixture
 def api(tmp_path, monkeypatch):
     monkeypatch.setenv("MEDIA_ROOT", str(tmp_path.resolve()))
     db.init()
+    research._items.clear()
+    research._jobs.clear()
+    research._thread = None
     with closing(store.connect(tmp_path / "dashboard.sqlite3")) as c:
         p1 = store.save_product(c, {"name": "Rider Vest"})
         store.add_link(c, p1["id"], "https://s.shopee.co.id/a", item_id="111", shop_id="9")
@@ -110,7 +113,8 @@ def test_save_unknown_or_missing_product_fails_that_item_only(api):
 def test_save_new_product_runs_in_background(api):
     r = api.post("/api/shopee/save", json={"items": [item("555", target="new")]}).json()
     assert r["results"][0]["state"] == "queued"
-    wait_until(lambda: api.get("/api/shopee/saves").json()[0]["state"] == "added")
+    wait_until(lambda: any(s["item_id"] == "555" and s["state"] == "added"
+                           for s in api.get("/api/shopee/saves").json()))
     lk = link_of(api, "555")
     assert lk["seller"] == "Cilubaa" and lk["stats"]["sold_month"] == 2000
     assert ["product-page", "555", "--shop", "9", "--title", "OMG Lip", "--image", "abc"] \
@@ -131,3 +135,31 @@ def test_save_rejects_bad_item_id(api):
     assert api.post("/api/shopee/save", json={"items": [item("1234", shop_id="x", target="new")]}
                     ).status_code == 400
     assert api.post("/api/shopee/known", json={"item_ids": ["zz"]}).status_code == 400
+
+
+def test_save_existing_error_fails_that_item_only(api, monkeypatch):
+    real = store.save_item_stats
+
+    def boom(c, iid, stats, at):
+        if iid == "777":
+            raise RuntimeError("disk full")
+        return real(c, iid, stats, at)
+
+    monkeypatch.setattr(store, "save_item_stats", boom)
+    r = api.post("/api/shopee/save", json={"items": [
+        item("777", target="existing", product_id="P0002"),
+        item("778", target="existing", product_id="P0002")]}).json()["results"]
+    assert (r[0]["state"], r[0]["error"]) == ("failed", "disk full")
+    assert r[1]["state"] == "linked"
+
+
+def test_new_product_numbers_failure_still_added(api, monkeypatch):
+    def boom(c, iid, stats, at):
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr(store, "save_item_stats", boom)
+    api.post("/api/shopee/save", json={"items": [item("888", target="new")]})
+    wait_until(lambda: any(s["item_id"] == "888" and s["state"] == "added"
+                           for s in api.get("/api/shopee/saves").json()))
+    s = next(s for s in api.get("/api/shopee/saves").json() if s["item_id"] == "888")
+    assert s["product_id"] and "disk full" in s["error"]

@@ -71,11 +71,12 @@ def save(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
                     try:
                         store.add_link(c, pid, f"https://shopee.co.id/product/{shop}/{iid}",
                                        item_id=iid, shop_id=shop)
+                        _finish(c, it)
+                        results.append(_result(iid, "linked", pid))
                     except store.LinkExists as e:
                         results.append(_result(iid, "updated", e.product_id))
-                        continue
-                    _finish(c, it)
-                    results.append(_result(iid, "linked", pid))
+                    except Exception as e:  # noqa: BLE001 - this item only
+                        results.append(_result(iid, "failed", pid, _one_line(e)))
             else:
                 with _lock:
                     if iid not in _jobs:
@@ -108,28 +109,48 @@ def _next() -> dict[str, Any] | None:
     return None
 
 
+def _one_line(e: Exception) -> str:
+    msg = str(e).strip().splitlines()[-1] if str(e).strip() else "failed"
+    return re.sub(r"^\w+(Error|Exception): ", "", msg)[:300]
+
+
+def _process(row: dict[str, Any]) -> dict[str, Any]:
+    it = _jobs[row["item_id"]]
+    args = ["product-page", it["item_id"], "--shop", it["shop_id"]]
+    for flag, v in (("--title", it.get("name")), ("--image", it.get("image"))):
+        if v:
+            args += [flag, v]
+    p = worker.run_engine_sync(args, timeout=240)
+    upd: dict[str, Any] = {"state": "added", "product_id": p.get("id")}
+    try:
+        with db() as c:
+            _finish(c, it)
+    except Exception as e:  # noqa: BLE001 - the product exists; say the numbers didn't save
+        upd["error"] = f"product added, numbers not saved: {_one_line(e)}"[:300]
+    return upd
+
+
 def _run() -> None:
-    while (row := _next()) is not None:
-        it = _jobs[row["item_id"]]
-        try:
-            args = ["product-page", it["item_id"], "--shop", it["shop_id"]]
-            for flag, v in (("--title", it.get("name")), ("--image", it.get("image"))):
-                if v:
-                    args += [flag, v]
-            p = worker.run_engine_sync(args, timeout=240)
-            with db() as c:
-                _finish(c, it)
-            upd = {"state": "added", "product_id": p.get("id")}
-        except Exception as e:  # noqa: BLE001 - shown on the row
-            msg = str(e).strip().splitlines()[-1] if str(e).strip() else "failed"
-            msg = re.sub(r"^\w+(Error|Exception): ", "", msg)
-            upd = {"state": "failed", "error": msg[:300]}
+    global _thread
+    try:
+        while (row := _next()) is not None:
+            try:
+                upd = _process(row)
+            except Exception as e:  # noqa: BLE001 - shown on the row
+                upd = {"state": "failed", "error": _one_line(e)}
+            with _lock:
+                row.update(upd)
+                _jobs.pop(row["item_id"], None)
+            try:
+                if upd["state"] == "added":
+                    events.emit("warning" if upd.get("error") else "success",
+                                "Product saved from Shopee",
+                                (upd.get("error") or row["name"] or "")[:120], "/products")
+                else:
+                    events.emit("error", "Couldn't save product",
+                                f"{row['item_id']} — {upd['error']}", "/products")
+            except Exception:  # noqa: BLE001, S110 - a notification must not stop the queue
+                pass
+    finally:
         with _lock:
-            row.update(upd)
-            _jobs.pop(row["item_id"], None)
-        if upd["state"] == "added":
-            events.emit("success", "Product saved from Shopee", (row["name"] or "")[:120],
-                        "/products")
-        else:
-            events.emit("error", "Couldn't save product", f"{row['item_id']} — {upd['error']}",
-                        "/products")
+            _thread = None
