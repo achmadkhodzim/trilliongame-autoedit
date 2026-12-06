@@ -9,7 +9,9 @@ logged-in browser, so this runs in your own Chrome.
 1. Open `chrome://extensions`, turn on **Developer mode**.
 2. **Load unpacked** → pick this `extension/` folder.
 3. Keep Chrome open and logged in to Shopee. The app must be running (default
-   `http://localhost:8000`; change it in the popup, e.g. for a LAN address).
+   `http://localhost:8000`; change it in the popup, e.g. for a LAN address) for name/photo
+   filling and for research **Simpan**; the research numbers on search cards and the offer
+   reading work without it.
 
 4. Paste your extension key in the popup (**Extension key**, under the app address) and press
    **Save**. Only owner and admin members have one: on the dashboard open **Your account**
@@ -49,7 +51,8 @@ one page at a time in one tab, a few seconds apart.
 
 - The **Riset** button (bottom right) opens the research panel: every item seen, its numbers,
   and the offer progress. **Stop** ends the offer reading; a Shopee login or check page pauses
-  it until you finish it and press **Resume** in the popup.
+  it until you finish it: if the offer page then loads, it carries on by itself, otherwise press
+  **Resume** in the popup.
 - **Ambil semua** ticks every item on the current results page and reads their offers (items
   read in the last 24 hours are skipped).
 - **Simpan** sends the ticked items to the app (needs the app and your extension key). Per item
@@ -58,7 +61,9 @@ one page at a time in one tab, a few seconds apart.
   A saved item gets a ✓ in the panel's **Saved** column and is unticked. A **Produk baru** item
   is first queued while the app makes the product; its ✓ appears once the product is made, even
   if you closed the dialog (the helper checks about once a minute while any are queued). An item
-  that failed stays ticked so you can try again.
+  that failed stays ticked so you can try again. An item whose offer is still queued or being
+  read shows *Komisi belum dibaca* and is left out of that save (it stays ticked); save it again
+  once it is read. Reading an item again after its save (a new search or offer) clears its ✓.
 - **Hapus semua** empties the list and stops the offer reading.
 
 Each item stays in the list for 3 days after it was last seen or read, then drops out by

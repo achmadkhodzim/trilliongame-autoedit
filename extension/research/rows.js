@@ -63,6 +63,20 @@
     return { queue: out, added }
   }
 
+  // When the row's numbers were last read (ms): the newer of the search answer and the offer page.
+  const capturedAt = (row) => Math.max(Number(row.seen_at) || 0, Number(row.offer_at) || 0)
+
+  // Saved, and nothing newer read since: a later read means the row needs saving again.
+  function isSaved(row) {
+    return typeof row.saved_at === 'number' && row.saved_at >= capturedAt(row)
+  }
+
+  // The offer page of this item is queued or being read now: its commission is not in yet.
+  function offerPending(itemId, queue, current) {
+    const id = String(itemId)
+    return (current != null && String(current) === id) || (Array.isArray(queue) && queue.map(String).includes(id))
+  }
+
   function toSaveItem(row, choice) {
     if (row.shop_id == null || row.shop_id === '') return null
     const stats = {}
@@ -77,10 +91,13 @@
       target: choice.target,
     }
     if (choice.target === 'existing') item.product_id = choice.product_id
+    const at = capturedAt(row)
+    if (at > 0) item.captured_at = at / 1000 // unix seconds, for the app's "numbers from"
     return item
   }
 
-  const api = { TTL_MS, RECENT_MS, mergeRows, applyOffer, expire, getAllTargets, enqueue, toSaveItem }
+  const api = { TTL_MS, RECENT_MS, mergeRows, applyOffer, expire, getAllTargets, enqueue, toSaveItem, capturedAt, isSaved,
+    offerPending }
   if (typeof module !== 'undefined') module.exports = api
   else root.AffResearch = Object.assign(root.AffResearch || {}, api)
 })(globalThis)

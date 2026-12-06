@@ -62,3 +62,23 @@ test('toSaveItem returns null without a shop id', () => {
   assert.equal(toSaveItem({ item_id: '1' }, { target: 'new' }), null)
   assert.equal(toSaveItem({ item_id: '1', shop_id: '' }, { target: 'new' }), null)
 })
+
+const { isSaved, offerPending, capturedAt } = require('../research/rows.js')
+test('isSaved only while nothing newer was read since the save', () => {
+  assert.equal(isSaved({ seen_at: 100 }), false)
+  assert.equal(isSaved({ seen_at: 100, offer_at: 200, saved_at: 200 }), true)
+  assert.equal(isSaved({ seen_at: 300, offer_at: 200, saved_at: 250 }), false) // seen again later
+  assert.equal(isSaved({ seen_at: 100, offer_at: 300, saved_at: 250 }), false) // offer read later
+  assert.equal(isSaved({ saved_at: 5 }), true)
+})
+test('offerPending: queued or being read now', () => {
+  assert.equal(offerPending('7', ['5', '7'], null), true)
+  assert.equal(offerPending(7, [], '7'), true)
+  assert.equal(offerPending('7', ['5'], '6'), false)
+  assert.equal(offerPending('7', undefined, null), false)
+})
+test('toSaveItem carries the capture time in unix seconds', () => {
+  assert.equal(capturedAt({ seen_at: 1000, offer_at: 3000 }), 3000)
+  assert.equal(toSaveItem({ item_id: '1', shop_id: '2', seen_at: 5000, offer_at: 2000 }, { target: 'new' }).captured_at, 5)
+  assert.equal('captured_at' in toSaveItem({ item_id: '1', shop_id: '2' }, { target: 'new' }), false)
+})

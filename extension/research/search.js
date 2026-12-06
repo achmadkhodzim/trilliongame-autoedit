@@ -355,7 +355,7 @@ button.hit { text-align: left; font-weight: 400; border-color: #e0e5ef; color: #
         td.colSpan = 3
         tr.append(td)
       } else tr.append(el('td', null, o.creators), el('td', null, o.commission), el('td', null, o.pct))
-      tr.append(el('td', 't', r.saved_at ? '✓' : ''))
+      tr.append(el('td', 't', R.isSaved(r) ? '✓' : '')) // a newer read than the save clears it
       return tr
     }
 
@@ -454,6 +454,7 @@ button.hit { text-align: left; font-weight: 400; border-color: #e0e5ef; color: #
           done: Number(r.done) || 0, total: Number(r.total) || 0, state: r.state || 'idle', message: r.message || null }
         if (r.rows && typeof r.rows === 'object') rows = r.rows
         renderSoon()
+        if (dlg && dlg.phase !== 'saving') paintAll(dlg) // an offer read finished or started
       }), 200)
     }
 
@@ -462,11 +463,17 @@ button.hit { text-align: left; font-weight: 400; border-color: #e0e5ef; color: #
     // Shopee or app text goes in through textContent (el()).
 
     const NO_SHOP = 'Belum bisa disimpan: buka lagi dari halaman pencarian'
+    const PENDING = 'Komisi belum dibaca — tunggu sebentar'
+    const SKIPPED = 'Tidak disimpan: komisi belum dibaca. Simpan lagi setelah selesai.'
     const APP_ITEM = /^\d{3,20}$/ // what the app takes as an item id
     let dlg = null
 
     const hitName = (h) => String(h.name || h.cover_title || h.title || h.id)
     const knownText = (k) => `Sudah ada di ${k.product_name || `produk ${k.product_id}`} — angka diperbarui`
+    // Its offer page is queued or being read: left out of a save until the commission is in.
+    const pending = (it) => R.offerPending(it.row.item_id, st.queue, st.current)
+    // The row as it is now (offers read since the dialog opened), not as it was then.
+    const liveRow = (it) => rows[it.row.item_id] || it.row
 
     function closeSave() {
       if (!dlg) return
@@ -515,6 +522,7 @@ button.hit { text-align: left; font-weight: 400; border-color: #e0e5ef; color: #
       d.box.tabIndex = -1 // focus inside at once, so Escape works before any click
       d.box.focus()
       check(d)
+      refresh() // the offer queue as it is now, for the "Komisi belum dibaca" rows
     }
 
     function showError(d, text) {
@@ -533,6 +541,8 @@ button.hit { text-align: left; font-weight: 400; border-color: #e0e5ef; color: #
     function paintItem(d, it) {
       if (!it.item) return it.body.replaceChildren(el('div', 'info warn', NO_SHOP))
       if (it.result) return it.body.replaceChildren(resultLine(it))
+      if (d.phase === 'done') return it.body.replaceChildren(el('div', 'info muted', SKIPPED))
+      if (pending(it)) return it.body.replaceChildren(el('div', 'info wait', PENDING))
       if (d.phase === 'checking') return it.body.replaceChildren(el('div', 'info muted', 'Memeriksa di aplikasi…'))
       if (d.phase === 'checkFailed') return it.body.replaceChildren(el('div', 'info muted', 'Belum diperiksa'))
       if (it.known) return it.body.replaceChildren(el('div', 'info', knownText(it.known)))
@@ -663,7 +673,8 @@ button.hit { text-align: left; font-weight: 400; border-color: #e0e5ef; color: #
       if (d.phase === 'checkFailed') return check(d)
       if (d.phase === 'done') return closeSave()
       if (d.phase !== 'ready') return
-      const todo = d.items.filter((it) => it.item && !it.result)
+      const todo = d.items.filter((it) => it.item && !it.result && !pending(it))
+      if (!todo.length) return showError(d, 'Tunggu komisi selesai dibaca dulu.')
       let missing = false
       for (const it of todo) {
         if (!it.known && it.choice === 'existing' && !it.product) {
@@ -673,13 +684,14 @@ button.hit { text-align: left; font-weight: 400; border-color: #e0e5ef; color: #
         }
       }
       if (missing) return showError(d, 'Ada item yang belum dipilih produknya.')
-      const items = todo.map((it) => R.toSaveItem(it.row, !it.known && it.choice === 'existing'
+      const items = todo.map((it) => R.toSaveItem(liveRow(it), !it.known && it.choice === 'existing'
         ? { target: 'existing', product_id: it.product.id } : { target: 'new' })).filter(Boolean)
       if (!items.length) return
       d.phase = 'saving'
       showError(d, '')
       lock(d, true)
       d.status.textContent = 'Menyimpan…'
+      const sent = new Set(items.map((x) => x.item_id))
       const r = await send({ type: 'save', items })
       if (!d.alive) return
       if (!r || !r.ok) { // offline, no key, 400: nothing saved, ticks and choices stay
@@ -691,6 +703,7 @@ button.hit { text-align: left; font-weight: 400; border-color: #e0e5ef; color: #
       const by = new Map((Array.isArray(r.result?.results) ? r.result.results : [])
         .filter((x) => x && x.item_id != null).map((x) => [String(x.item_id), x]))
       for (const it of todo) {
+        if (!sent.has(it.item.item_id)) continue
         it.result = by.get(it.item.item_id) || { state: 'failed', error: 'tidak ada jawaban dari aplikasi' }
       }
       d.phase = 'done'
