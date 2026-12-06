@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parsePref, resolveTheme } from './theme.ts'
+import { flipped, parsePref, resolveTheme } from './theme.ts'
 
 test('"device" follows the phone or PC setting', () => {
   assert.equal(resolveTheme('device', true), 'dark')
@@ -17,4 +17,9 @@ test('an unknown or missing stored value means "device"', () => {
   assert.equal(parsePref('purple'), 'device')
   assert.equal(parsePref('dark'), 'dark')
   assert.equal(parsePref('light'), 'light')
+})
+
+test('the top-bar button flips to the other mode', () => {
+  assert.equal(flipped('light'), 'dark')
+  assert.equal(flipped('dark'), 'light')
 })

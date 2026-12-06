@@ -2,6 +2,7 @@ import { CheckCircle2, CircleDashed, Clapperboard, Loader2, XCircle, Ban, ImageO
 import type { ReactNode } from 'react'
 import { ActivityPill } from '@/components/ActivityPill'
 import { NotificationBell } from '@/components/NotificationBell'
+import { ThemeToggle } from '@/components/ThemeToggle'
 import { Badge } from '@/components/ui/badge'
 import { stepLabel, type Job } from '@/lib/api'
 import { useT } from '@/lib/i18n'
@@ -19,6 +20,7 @@ export function PageHeader({ title, sub, children, className }: { title: string;
           {sub && <p className="truncate text-xs text-muted-foreground">{sub}</p>}
         </div>
         {children}
+        <ThemeToggle />
         {feed && <ActivityPill />}
         {feed && <NotificationBell />}
       </div>

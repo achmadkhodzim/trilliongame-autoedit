@@ -209,7 +209,7 @@ components:
 
 **Creative North Star: "The Dispatch Desk"**
 
-AutoEdit is the desk where takes arrive, edits run, and finished videos are sent out to Shopee and TikTok. The owner chose Google Material 3 Expressive as the language and "Navy with gold" as the palette: a deep navy seed (#1F3A68) run through material-color-utilities SchemeFidelity, so every surface, container and outline is a measured tone of the same blue family, and one basket gold stamps the moment you start new work. The desk works in daylight and at night: light and dark are both first-class, each device follows its own setting by default, and anyone can pin Light or Dark per device on the Your account page.
+AutoEdit is the desk where takes arrive, edits run, and finished videos are sent out to Shopee and TikTok. The owner chose Google Material 3 Expressive as the language and "Navy with gold" as the palette: a deep navy seed (#1F3A68) run through material-color-utilities SchemeFidelity, so every surface, container and outline is a measured tone of the same blue family, and one basket gold stamps the moment you start new work. The desk works in daylight and at night: light and dark are both first-class, each device follows its own setting by default, and anyone can flip it with the sun or moon button in every page header, or pick Like this device, Light or Dark on the Your account page (both per device).
 
 The feel is soft, tonal and pressable. Panels are white (or near-black) slabs on a slightly tinted page with no borders, controls are full pills, and presses answer with a spring. Status colours carry state and platform colours carry destination, each always with a word or icon, so the desk reads at a glance on a phone in a hand.
 
@@ -331,6 +331,7 @@ The gold New edit button: 56px, label beside the plus on the open drawer, icon o
 
 ### Selection controls
 - **Segmented buttons:** one outlined pill split into 40px segments; the picked one gets tonal blue and a check that pops in. Used for the theme switch (Like this device / Light / Dark) and the language switch.
+- **Top-bar icon buttons:** 40px round, ink-variant icon, an 8% ink wash on hover. The sun or moon flips this device between light and dark (the icon spins in as it changes); the bell sits beside it.
 - **Tabs:** a well-tinted pill track; the active tab is a card-coloured pill with level 1.
 - **Switch:** M3, 52 by 32px track; the thumb grows from 16px to 24px when on, on the spring ease.
 - **Slider:** 8px pill track in tonal blue, primary fill, a 6 by 24px bar handle that thins on press and shows a 15% halo on hover and focus.

@@ -49,3 +49,8 @@ export function useThemePref(): ThemePref {
 export function useTheme(): Theme {
   return useSyncExternalStore(subscribe, () => resolveTheme(pref, media().matches))
 }
+
+/** The other mode, for the top-bar button (it picks a fixed mode; "Like this device" is on Your account). */
+export function flipped(theme: Theme): Theme {
+  return theme === 'dark' ? 'light' : 'dark'
+}

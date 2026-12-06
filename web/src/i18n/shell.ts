@@ -34,8 +34,10 @@ const en = {
     languageSaved: 'Language saved',
     languageNotSaved: (err: string) => `Couldn't save the language on the server: ${err}`,
     theme: 'Light or dark',
-    themeHint: 'Only for this phone or PC. Like this device follows its own light or dark setting.',
+    themeHint: 'Only for this phone or PC. Like this device follows its own light or dark setting. The sun or moon at the top of each page switches too.',
     themes: { device: 'Like this device', light: 'Light', dark: 'Dark' },
+    toDark: 'Switch to dark',
+    toLight: 'Switch to light',
   },
   alerts: {
     open: 'Open',
@@ -139,8 +141,10 @@ const id: typeof en = {
     languageSaved: 'Bahasa tersimpan',
     languageNotSaved: (err: string) => `Bahasa gagal disimpan di server: ${err}`,
     theme: 'Terang atau gelap',
-    themeHint: 'Hanya untuk HP atau PC ini. Ikuti perangkat memakai pengaturan terang atau gelap perangkat itu.',
+    themeHint: 'Hanya untuk HP atau PC ini. Ikuti perangkat memakai pengaturan terang atau gelap perangkat itu. Ikon matahari atau bulan di atas tiap halaman juga bisa mengganti.',
     themes: { device: 'Ikuti perangkat', light: 'Terang', dark: 'Gelap' },
+    toDark: 'Ganti ke gelap',
+    toLight: 'Ganti ke terang',
   },
   alerts: {
     open: 'Buka',
