@@ -1406,6 +1406,7 @@ class SaveItem(BaseModel):
     stats: dict[str, Any] = {}
     target: Literal["existing", "new"] = "new"
     product_id: str | None = None
+    captured_at: float | None = None  # unix seconds the numbers were read (extension clock)
 
 
 class SaveBody(BaseModel):

@@ -43,7 +43,8 @@ def _finish(c: Any, item: dict[str, Any]) -> None:
         c.execute("UPDATE product_links SET seller=? WHERE id=? AND (seller IS NULL OR seller='')",
                   (item["seller"], lk["id"]))
         c.commit()
-    store.save_item_stats(c, item["item_id"], item.get("stats") or {}, at=time.time())
+    store.save_item_stats(c, item["item_id"], item.get("stats") or {},
+                          at=item.get("captured_at") or time.time())
 
 
 def _result(iid: str, state: str, pid: str | None = None, error: str | None = None
@@ -59,8 +60,11 @@ def save(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
             iid, shop = it["item_id"], it["shop_id"]
             held = store.link_for_item(c, iid)
             if held:
-                _finish(c, it)
-                results.append(_result(iid, "updated", held["product_id"]))
+                try:
+                    _finish(c, it)
+                    results.append(_result(iid, "updated", held["product_id"]))
+                except Exception as e:  # noqa: BLE001 - this item only
+                    results.append(_result(iid, "failed", held["product_id"], _one_line(e)))
             elif it.get("target") == "existing":
                 pid = it.get("product_id")
                 if not pid:
@@ -153,4 +157,5 @@ def _run() -> None:
                 pass
     finally:
         with _lock:
-            _thread = None
+            if _thread is threading.current_thread():
+                _thread = None

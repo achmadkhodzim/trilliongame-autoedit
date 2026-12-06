@@ -1,5 +1,6 @@
 """Saving Shopee research items (from the Chrome helper) onto products."""
 
+import threading
 import time
 from contextlib import closing
 
@@ -163,3 +164,56 @@ def test_new_product_numbers_failure_still_added(api, monkeypatch):
                            for s in api.get("/api/shopee/saves").json()))
     s = next(s for s in api.get("/api/shopee/saves").json() if s["item_id"] == "888")
     assert s["product_id"] and "disk full" in s["error"]
+
+
+def test_save_linked_item_error_fails_that_item_only(api, monkeypatch):
+    real = store.save_item_stats
+
+    def boom(c, iid, stats, at):
+        if iid == "111":
+            raise RuntimeError("Traceback\nOSError: disk full")
+        return real(c, iid, stats, at)
+
+    monkeypatch.setattr(store, "save_item_stats", boom)
+    r = api.post("/api/shopee/save", json={"items": [
+        item("111", target="new"),
+        item("222", target="existing", product_id="P0002")]}).json()["results"]
+    assert r[0] == {"item_id": "111", "state": "failed", "product_id": "P0001",
+                    "error": "disk full"}
+    assert r[1]["state"] == "linked"
+
+
+def test_stats_time_is_capture_time(api):
+    api.post("/api/shopee/save", json={"items": [
+        item("111", target="new", captured_at=1_700_000_000.0),
+        item("222", target="existing", product_id="P0002", captured_at=1_700_000_100.0),
+        item("555", target="new", captured_at=1_700_000_200.0)]})
+    assert link_of(api, "111")["stats_at"] == 1_700_000_000.0
+    assert link_of(api, "222")["stats_at"] == 1_700_000_100.0
+    wait_until(lambda: any(s["item_id"] == "555" and s["state"] == "added"
+                           for s in api.get("/api/shopee/saves").json()))
+    assert link_of(api, "555")["stats_at"] == 1_700_000_200.0
+    # an older capture saved later still merges its numbers but keeps the newer time
+    api.post("/api/shopee/save", json={"items": [
+        item("111", target="new", captured_at=1_600_000_000.0, stats={"likes": 7})]})
+    lk = link_of(api, "111")
+    assert lk["stats_at"] == 1_700_000_000.0 and lk["stats"]["likes"] == 7
+
+
+def test_stats_time_without_capture_time_is_now(api):
+    before = time.time()
+    api.post("/api/shopee/save", json={"items": [item("111", target="new")]})
+    assert link_of(api, "111")["stats_at"] >= before
+
+
+def test_finished_worker_keeps_a_newer_worker(monkeypatch):
+    newer = threading.Thread(target=lambda: None)
+
+    def idle():
+        research._thread = newer  # a save started a new worker as this one went idle
+        return None
+
+    monkeypatch.setattr(research, "_next", idle)
+    research._run()
+    assert research._thread is newer
+    research._thread = None

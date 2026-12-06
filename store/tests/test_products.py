@@ -121,6 +121,39 @@ def test_item_stats_merge_and_reach_links(c):
     assert lk["stats"]["commission"] == 47464 and lk["stats_at"] == 200.0
 
 
+def test_no_offer_drops_old_commission(c):
+    save_item_stats(c, "111", {"commission": 47464, "commission_pct": 17, "creators": 12,
+                               "no_offer": False, "sold_month": 5}, at=100.0)
+    merged = save_item_stats(c, "111", {"no_offer": True}, at=200.0)
+    stats, _ = item_stats(c, "111")
+    assert merged == stats == {"no_offer": True, "sold_month": 5}
+    save_item_stats(c, "111", {"commission": 900, "commission_pct": 9, "no_offer": False},
+                    at=300.0)
+    assert item_stats(c, "111")[0] == {"no_offer": False, "sold_month": 5, "commission": 900,
+                                       "commission_pct": 9}
+
+
+def test_stats_time_only_moves_forward(c):
+    save_item_stats(c, "111", {"price": 1000}, at=200.0)
+    save_item_stats(c, "111", {"sold_month": 3}, at=150.0)  # an older capture saved later
+    assert item_stats(c, "111") == ({"price": 1000, "sold_month": 3}, 200.0)
+    save_item_stats(c, "111", {"price": 1200}, at=250.0)
+    assert item_stats(c, "111") == ({"price": 1200, "sold_month": 3}, 250.0)
+
+
+def test_stats_merge_waits_for_another_writer(tmp_path):
+    db = tmp_path / "t.sqlite3"
+    a, b = connect(db), connect(db)
+    save_item_stats(a, "111", {"price": 1}, at=1.0)
+    a.execute("BEGIN IMMEDIATE")
+    a.execute("UPDATE link_stats SET data=? WHERE item_id='111'", ('{"price": 1, "likes": 4}',))
+    threading.Timer(0.3, a.commit).start()
+    assert save_item_stats(b, "111", {"rating": 4.9}, at=2.0) == {
+        "price": 1, "likes": 4, "rating": 4.9}  # read after a's commit, not before
+    a.close()
+    b.close()
+
+
 def test_link_without_stats_has_none(c):
     p = save_product(c, {"name": "X"})
     add_link(c, p["id"], "https://s.shopee.co.id/a", item_id="5")

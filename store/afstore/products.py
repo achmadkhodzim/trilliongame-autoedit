@@ -160,13 +160,26 @@ def item_stats(c: sqlite3.Connection, item_id: str) -> tuple[dict[str, Any], flo
 def save_item_stats(c: sqlite3.Connection, item_id: str, stats: dict[str, Any],
                     at: float) -> dict[str, Any]:
     """Merge `stats` into the latest numbers of a Shopee item: keys outside STAT_FIELDS are
-    dropped and None never overwrites a stored value. Returns the merged stats."""
-    old = item_stats(c, item_id)
-    merged = dict(old[0]) if old else {}
-    merged.update({k: v for k, v in stats.items() if k in STAT_FIELDS and v is not None})
-    c.execute("INSERT INTO link_stats(item_id, data, at) VALUES (?,?,?) ON CONFLICT(item_id) "
-              "DO UPDATE SET data=excluded.data, at=excluded.at",
-              (str(item_id), json.dumps(merged), at))
+    dropped and None never overwrites a stored value. A `no_offer` result drops the stored
+    commission, pct and creators. `at` (capture time) only moves forward: the newer of the
+    stored and the given time is kept. Read-merge-write is one transaction. Returns the merged
+    stats."""
+    if not c.in_transaction:
+        c.execute("BEGIN IMMEDIATE")  # no other writer can merge in between
+    try:
+        old = item_stats(c, item_id)
+        merged = dict(old[0]) if old else {}
+        merged.update({k: v for k, v in stats.items() if k in STAT_FIELDS and v is not None})
+        if stats.get("no_offer"):
+            for k in ("commission", "commission_pct", "creators"):
+                merged.pop(k, None)
+        at = max(at, old[1]) if old and old[1] is not None else at
+        c.execute("INSERT INTO link_stats(item_id, data, at) VALUES (?,?,?) "
+                  "ON CONFLICT(item_id) DO UPDATE SET data=excluded.data, at=excluded.at",
+                  (str(item_id), json.dumps(merged), at))
+    except Exception:
+        c.rollback()
+        raise
     c.commit()
     return merged
 
