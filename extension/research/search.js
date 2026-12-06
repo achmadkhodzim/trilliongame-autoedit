@@ -15,6 +15,11 @@
   const RELOADED = 'Helper dimuat ulang. Muat ulang halaman ini.'
 
   let pageItemIds = [] // the latest search answer on this tab
+  let pageUrl = location.pathname + location.search // where the page was when that answer came
+  let answerAt = 0
+  // An answer often lands just before Shopee updates the address: one younger than this
+  // still belongs to the page the address now shows.
+  const ANSWER_GRACE_MS = 2000
   let rows = {} // researchRows, kept current from storage while the UI runs
   let ui = null // { observer, panel } while on a /search page
 
@@ -44,6 +49,8 @@
     if (e.source !== window || !d || d.source !== 'autoeditaff-hook' || d.kind !== 'search') return
     const found = R.parseSearch(d.json)
     pageItemIds = found.map((r) => r.item_id)
+    pageUrl = location.pathname + location.search
+    answerAt = Date.now()
     if (found.length) send({ type: 'searchRows', rows: found, pageItemIds })
     if (ui) ui.panel.render()
   }))
@@ -74,9 +81,10 @@ button:focus-visible { outline: 2px solid #455e8e; outline-offset: 1px; }
 
   // Clicks inside our block never reach Shopee's card link or its handlers.
   function guard(host) {
-    for (const t of ['click', 'auxclick', 'dblclick']) {
+    for (const t of ['click', 'auxclick', 'dblclick', 'dragstart']) { // dragstart: no dragging the card link
       host.addEventListener(t, (e) => { e.preventDefault(); e.stopPropagation() })
     }
+    host.addEventListener('contextmenu', (e) => e.stopPropagation()) // the browser menu stays, Shopee's handlers don't see it
     for (const t of ['mousedown', 'mouseup', 'pointerdown', 'pointerup', 'touchstart', 'touchend', 'keydown', 'keyup']) {
       host.addEventListener(t, (e) => e.stopPropagation(), { passive: true })
     }
@@ -96,9 +104,13 @@ button:focus-visible { outline: 2px solid #455e8e; outline-offset: 1px; }
       if (b.dataset.act === 'link') window.open(OFFER_URL(itemId), '_blank', 'noopener')
       if (b.dataset.act === 'tick') {
         const on = b.getAttribute('aria-checked') !== 'true'
-        b.setAttribute('aria-checked', String(on)) // storage brings the real state back
-        b.textContent = on ? '☑ Dipilih' : '☐ Pilih'
-        send({ type: 'tick', item_id: itemId, on }).then((r) => { if (!r && ui) ui.panel.note(RELOADED) })
+        const show = (v) => { b.setAttribute('aria-checked', String(v)); b.textContent = v ? '☑ Dipilih' : '☐ Pilih' }
+        show(on) // storage brings the real state back
+        send({ type: 'tick', item_id: itemId, on }).then((r) => {
+          if (r && r.ok) return
+          if (b.isConnected) show(!on) // refused or no answer: back to what it was
+          if (!r && ui) ui.panel.note(RELOADED)
+        })
       }
     }))
     return host
@@ -186,11 +198,16 @@ button:focus-visible { outline: 2px solid #455e8e; outline-offset: 1px; }
       if (li.hasAttribute('data-aff')) li.removeAttribute('data-aff')
       return
     }
-    if (!host) {
-      host = makeBlock(id)
+    if (!host || host.hasAttribute('data-aff-fallback')) {
+      host = host || makeBlock(id)
       const box = photoBox(found.a)
-      if (box && box.parentNode) box.after(host)
-      else li.append(host) // no photo yet: at the end of the card rather than over it
+      if (box && box.parentNode) {
+        if (box.nextSibling !== host) box.after(host)
+        host.removeAttribute('data-aff-fallback')
+      } else if (!host.isConnected) { // no photo yet: at the end of the card rather than over it,
+        li.append(host) // moved under the photo by a later scan
+        host.setAttribute('data-aff-fallback', '')
+      }
     }
     if (li.getAttribute('data-aff') !== id) li.setAttribute('data-aff', id)
     renderBlock(host, row)
@@ -269,7 +286,7 @@ tr.page td { background: #fbfcff; }
       if (st.state === 'paused' && running()) return { text: `Dijeda (${st.done} / ${st.total}). Tekan Resume di helper.`, warn: true }
       if (running()) return { text: `Membaca offer ${st.done} / ${st.total}`, warn: false }
       if (st.total > 0) return { text: `Offer selesai ${st.done} / ${st.total}`, warn: false }
-      return { text: pageItemIds.length ? `${pageItemIds.length} item di halaman ini` : 'Belum ada hasil pencarian di tab ini', warn: false }
+      return { text: pageItemIds.length ? `${pageItemIds.length} item di halaman ini` : 'Belum ada hasil pencarian di halaman ini', warn: false }
     }
 
     function sortedRows() {
@@ -286,7 +303,12 @@ tr.page td { background: #fbfcff; }
       cb.checked = !!r.ticked
       cb.title = 'Centang untuk membaca Creator dan Komisi'
       cb.addEventListener('change', safe(() => {
-        send({ type: 'tick', item_id: r.item_id, on: cb.checked }).then((x) => { if (!x) note(RELOADED) })
+        const want = cb.checked
+        send({ type: 'tick', item_id: r.item_id, on: want }).then((x) => {
+          if (x && x.ok) return
+          cb.checked = !want // refused or no answer: back to what it was
+          if (!x) note(RELOADED)
+        })
       }))
       tdT.append(cb)
       const tdN = el('td', 'name')
@@ -331,7 +353,7 @@ tr.page td { background: #fbfcff; }
       const s = statusText()
       const all = el('button', 'main', 'Ambil semua')
       all.title = 'Centang dan baca offer semua item di halaman hasil ini (yang dibaca 24 jam terakhir dilewati)'
-      all.disabled = !pageItemIds.length
+      all.disabled = !pageItemIds.some((id) => rows[id]) // after "Hapus semua" until the next answer
       all.addEventListener('click', safe(async () => {
         all.disabled = true
         const r = await send({ type: 'getAll', pageItemIds })
@@ -449,6 +471,14 @@ tr.page td { background: #fbfcff; }
 
   const sync = safe(() => {
     if (!document.body) return
+    const url = location.pathname + location.search
+    if (url !== pageUrl) { // another search or results page: its own answer is still coming
+      pageUrl = url
+      if (Date.now() - answerAt > ANSWER_GRACE_MS && pageItemIds.length) {
+        pageItemIds = []
+        if (ui) ui.panel.render()
+      }
+    }
     if (onSearchPage() && !ui) start().catch(() => {})
     else if (!onSearchPage() && ui) stop()
   })

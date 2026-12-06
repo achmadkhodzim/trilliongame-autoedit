@@ -494,11 +494,15 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       const id = String(msg.item_id ?? '')
       if (!ID.test(id)) return reply({ ok: false })
       const on = !!msg.on
+      let known = true
       const added = await serial(async () => {
         const r = await research()
-        const rows = { ...r.rows, [id]: { ...(r.rows[id] || { item_id: id }), ticked: on } }
-        await chrome.storage.local.set({ researchRows: rows })
-        if (on) return addOffers(r, R.getAllTargets([id], rows, Date.now())) // skips offers read in 24 h
+        known = !!r.rows[id] // only rows a search answer made; an unknown id is never queued or created
+        if (known) {
+          const rows = { ...r.rows, [id]: { ...r.rows[id], ticked: on } }
+          await chrome.storage.local.set({ researchRows: rows })
+          if (on) return addOffers(r, R.getAllTargets([id], rows, Date.now())) // skips offers read in 24 h
+        } else if (on) return 0
         if (r.queue.includes(id)) { // unticked before its turn: drop it from the queue
           await chrome.storage.local.set({ offerQueue: r.queue.filter((x) => x !== id),
             offerRun: { done: r.run.done, total: Math.max(r.run.done, r.run.total - 1) } })
@@ -506,16 +510,17 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         return 0
       })
       if (added) tick()
-      return reply({ ok: true })
+      return reply({ ok: known })
     }
     if (msg.type === 'getAll') {
       const ids = (Array.isArray(msg.pageItemIds) ? msg.pageItemIds : []).map(String)
       const added = await serial(async () => {
         const r = await research()
-        const targets = R.getAllTargets(ids, r.rows, Date.now()).filter((id) => ID.test(id))
+        // Only rows a search answer made (after "Hapus semua" the page's ids have none).
+        const targets = R.getAllTargets(ids, r.rows, Date.now()).filter((id) => ID.test(id) && r.rows[id])
         if (targets.length) { // Get all ticks what it queues (an id already queued stays queued)
           const rows = { ...r.rows }
-          for (const id of targets) rows[id] = { ...(rows[id] || { item_id: id }), ticked: true }
+          for (const id of targets) rows[id] = { ...rows[id], ticked: true }
           await chrome.storage.local.set({ researchRows: rows })
         }
         return addOffers(r, targets)

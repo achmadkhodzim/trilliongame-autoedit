@@ -85,6 +85,7 @@ function makeEnv(opts = {}) {
     addTab: (url) => { const t = { id: nextTab++, url }; tabs.set(t.id, t); return t.id },
     moves: () => log.filter((l) => l.startsWith('create') || l.startsWith('update')).length,
     expire: () => { data.current.started = Date.now() - 46_000 },
+    seed: (ids) => env.send({ type: 'searchRows', rows: ids.map((item_id) => ({ item_id })) }), // rows from a search answer
   }
   return env
 }
@@ -118,6 +119,7 @@ test('queue set directly runs offline: opens, reads, closes; the app path waits'
 
 test('a late answer never touches the next page, and a timeout never counts twice', async () => {
   const e = makeEnv()
+  await e.seed(['1', '2', '3'])
   await e.send({ type: 'getAll', pageItemIds: ['1', '2', '3'] })
   const cur1 = { ...e.data.current }
   assert.equal(cur1.item_id, '1')
@@ -144,6 +146,7 @@ test('the idle "Open all now" tab is closed before an offer page opens; the watc
   const e = makeEnv()
   const watchTab = e.addTab('https://shopee.co.id/product/1/2')
   Object.assign(e.data, { watch: true, watchTab })
+  await e.seed(['5'])
   await e.send({ type: 'tick', item_id: '5', on: true })
   assert.equal(e.tabs.has(watchTab), false)
   assert.equal(e.data.watchTab, null)
@@ -154,6 +157,7 @@ test('the idle "Open all now" tab is closed before an offer page opens; the watc
 
 test('an offer tab sent to accounts.shopee.co.id waits for Resume, then goes on in that tab', async () => {
   const e = makeEnv()
+  await e.seed(['1', '2'])
   await e.send({ type: 'getAll', pageItemIds: ['1', '2'] })
   const tab = e.data.current.tabId
   await e.nav(tab, 'https://accounts.shopee.co.id/authenticate/login?next=x')
@@ -175,6 +179,7 @@ test('an offer tab sent to accounts.shopee.co.id waits for Resume, then goes on 
 
 test('a portal page reached between two offers is not navigated onward', async () => {
   const e = makeEnv()
+  await e.seed(['1', '2'])
   await e.send({ type: 'getAll', pageItemIds: ['1', '2'] })
   const tab = e.data.current.tabId
   await e.send({ type: 'offer', item_id: '1', data: answer(1) }, tab)
@@ -190,6 +195,7 @@ const STOP_CHECK = 'Stopped during a Shopee check. Finish it, then press Resume.
 
 test('Stop during an offer check pauses; with app work waiting nothing opens until Resume', async () => {
   const e = makeEnv({ fetch: appWithWork })
+  await e.seed(['1', '2', '3'])
   await e.send({ type: 'getAll', pageItemIds: ['1', '2', '3'] })
   const tab = e.data.current.tabId
   await e.nav(tab, 'https://shopee.co.id/verify/traffic')
@@ -213,6 +219,7 @@ test('Stop during an offer check pauses; with app work waiting nothing opens unt
 
 test("the popup's Stop during an offer check pauses and keeps the item for after Resume", async () => {
   const e = makeEnv({ fetch: appWithWork })
+  await e.seed(['1', '2'])
   await e.send({ type: 'getAll', pageItemIds: ['1', '2'] })
   const tab = e.data.current.tabId
   await e.nav(tab, 'https://accounts.shopee.co.id/authenticate/login')
@@ -246,6 +253,7 @@ test('Stop during a product page check pauses too (watch run)', async () => {
 
 test('a pending login redirect in the offer tab is not cancelled by the next page', async () => {
   const e = makeEnv()
+  await e.seed(['1', '2'])
   await e.send({ type: 'getAll', pageItemIds: ['1', '2'] })
   const tab = e.data.current.tabId
   await e.send({ type: 'offer', item_id: '1', data: answer(1) }, tab)
@@ -283,6 +291,7 @@ test('Stop racing the open leaves no offer page behind', async () => {
 
 test('browser startup empties the queue and drops the offer page', async () => {
   const e = makeEnv()
+  await e.seed(['1', '2', '3'])
   await e.send({ type: 'getAll', pageItemIds: ['1', '2', '3'] })
   assert.equal(e.data.current.kind, 'offer')
   e.listeners.startup()
@@ -295,6 +304,7 @@ test('browser startup empties the queue and drops the offer page', async () => {
 
 test('closing the offer tab stops the run', async () => {
   const e = makeEnv()
+  await e.seed(['1', '2'])
   await e.send({ type: 'getAll', pageItemIds: ['1', '2'] })
   await e.ctx.chrome.tabs.remove(e.data.current.tabId)
   await e.settle()
@@ -310,6 +320,7 @@ test('ticks, rows and the pdp guard', async () => {
   assert.equal(e.data.researchRows.bad, undefined)
   await e.send({ type: 'tick', item_id: '9', on: true })
   assert.equal(e.data.current.item_id, '9')
+  await e.seed(['4', '6'])
   await e.send({ type: 'tick', item_id: '4', on: true })
   await e.send({ type: 'tick', item_id: '6', on: true })
   await e.send({ type: 'tick', item_id: '4', on: false })
@@ -338,4 +349,25 @@ test('getAll ticks the rows it queues; a row read in the last 24 h is neither qu
   await e.send({ type: 'getAll', pageItemIds: ['2'] }) // already queued: stays queued and ticked
   assert.deepEqual(e.data.offerQueue, ['2'])
   assert.equal(e.data.researchRows['2'].ticked, true)
+})
+
+test('no rows, no queue: getAll and tick never create rows for ids no search answer gave', async () => {
+  const e = makeEnv()
+  await e.seed(['1', '2'])
+  await e.send({ type: 'clearRows' }) // "Hapus semua", then "Ambil semua"
+  const r = await e.send({ type: 'getAll', pageItemIds: ['1', '2'] })
+  assert.equal(r.added, 0)
+  assert.deepEqual(e.data.researchRows, {})
+  assert.equal(e.data.current ?? null, null)
+  assert.deepEqual(e.data.offerQueue ?? [], [])
+  const t = await e.send({ type: 'tick', item_id: '7', on: true }) // unknown id
+  assert.equal(t.ok, false)
+  assert.deepEqual(e.data.researchRows, {})
+  assert.deepEqual(e.data.offerQueue ?? [], [])
+  assert.equal(e.data.current ?? null, null)
+  await e.seed(['3'])
+  await e.send({ type: 'getAll', pageItemIds: ['3', '4'] }) // only the known row goes
+  assert.equal(e.data.current.item_id, '3')
+  assert.deepEqual(e.data.offerQueue, [])
+  assert.deepEqual(Object.keys(e.data.researchRows), ['3'])
 })
