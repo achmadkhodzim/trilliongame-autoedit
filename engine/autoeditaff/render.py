@@ -8,6 +8,7 @@ from typing import Any
 
 from .edl import base_crop, zoom_crop
 from .media import probe, run_ffmpeg, sdr_prefix
+from .trim import all_words
 
 
 def _rel(path: str | Path, start: Path) -> str:
@@ -140,10 +141,42 @@ def render(edl: dict[str, Any], tpl: dict[str, Any], workdir: Path,
             "size_mb": round(out_path.stat().st_size / 1e6, 2)}
 
 
+def last_spoken(transcript: dict[str, Any]) -> float | None:
+    """When the last word ends (stretched words clipped), or None when nothing was said."""
+    words = all_words(transcript)
+    return max(w["e"] for w in words) if words else None
+
+
+def edit_end(edl: dict[str, Any]) -> float | None:
+    """Where the kept speech ends in the take: the end of the last main segment (the hook
+    may come from late in the take, so it does not count). None for an empty edit."""
+    ends = [s["src"][1] for s in edl.get("segments") or [] if s.get("role") == "main"]
+    return max(ends) if ends else None
+
+
+def end_pose_frame(products: dict[str, Any], duration: float, speech_end: float,
+                   settle: float, thr: float) -> dict[str, Any] | None:
+    """The talent poses with the product after the last word: the frame there that shows
+    the product best, skipping the first moments of the pose and the last half second."""
+    tail = [fr for fr in products["frames"]
+            if speech_end + settle <= fr["t"] < duration - settle and fr["vis"] >= thr]
+    if not tail:
+        return None
+    return {**max(tail, key=lambda x: x["vis"]), "end_pose": True}
+
+
 def pick_thumbnail_times(products: dict[str, Any] | None, duration: float,
-                         cfg: dict[str, Any], thr: float) -> list[dict[str, Any]]:
+                         cfg: dict[str, Any], thr: float,
+                         speech_end: float | None = None) -> list[dict[str, Any]]:
+    """Cover frames: the end pose first (when there is one), then the frames that show the
+    product best, in time order."""
     n = cfg["count"]
     chosen: list[dict[str, Any]] = []
+    pose = None
+    if products and speech_end is not None and cfg.get("end_pose", True):
+        pose = end_pose_frame(products, duration, speech_end, cfg.get("pose_settle", 0.5), thr)
+    if pose:
+        chosen.append(pose)
     if products:
         for fr in sorted(products["frames"], key=lambda x: -x["vis"]):
             if fr["vis"] < thr:
@@ -156,18 +189,22 @@ def pick_thumbnail_times(products: dict[str, Any] | None, duration: float,
         for k in range(n - len(chosen)):
             t = duration * (k + 1) / (n - len(chosen) + 1)
             chosen.append({"t": round(t, 2), "vis": 0.0, "fallback": True})
-    return sorted(chosen, key=lambda c: c["t"])
+    rest = sorted((c for c in chosen if c is not pose), key=lambda c: c["t"])
+    return [pose, *rest] if pose else rest
 
 
 def thumbnails(source: Path, info: dict[str, Any], products: dict[str, Any] | None,
-               tpl: dict[str, Any], out_dir: Path, stem: str) -> list[dict[str, Any]]:
+               tpl: dict[str, Any], out_dir: Path, stem: str,
+               speech_end: float | None = None) -> list[dict[str, Any]]:
     cfg = tpl["thumbnails"]
     out = tpl["output"]
     thr = tpl["detect"]["min_visibility"]
     out_dir.mkdir(parents=True, exist_ok=True)
     res = []
-    for k, fr in enumerate(pick_thumbnail_times(products, info["duration"], cfg, thr), 1):
-        box = fr.get("box")
+    picks = pick_thumbnail_times(products, info["duration"], cfg, thr, speech_end)
+    for k, fr in enumerate(picks, 1):
+        pose = fr.get("end_pose", False)
+        box = None if pose else fr.get("box")  # the pose stays whole: face and product
         cx = (box[0] + box[2]) / 2 if box else 0.5
         base = base_crop(info, out["width"], out["height"], cx)
         crop = base
@@ -181,5 +218,5 @@ def thumbnails(source: Path, info: dict[str, Any], products: dict[str, Any] | No
         run_ffmpeg(["-v", "error", "-ss", f"{fr['t']:.2f}", "-i", str(source), "-frames:v", "1",
                     "-vf", vf, "-q:v", str(cfg["quality"]), str(p)])
         res.append({"path": str(p), "t": fr["t"], "vis": fr["vis"],
-                    "product_confirmed": not fr.get("fallback", False)})
+                    "product_confirmed": not fr.get("fallback", False), "end_pose": pose})
     return res

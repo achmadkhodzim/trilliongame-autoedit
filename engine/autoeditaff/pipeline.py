@@ -380,8 +380,13 @@ def step_thumbnails(job: Job) -> dict[str, Any]:
     meta, tpl = _ctx(job)
     products = job.read("products.json") if job.has("products.json") else None
     frames_dir = job.dir / "frames"
+    # The talent poses after the speech: the edit knows where the kept speech ends (stray
+    # words Whisper hears in the silence are not in it); else the last transcribed word.
+    speech_end = render.edit_end(job.read("edl.json")) if job.has("edl.json") else None
+    if speech_end is None and job.has("transcript.json"):
+        speech_end = render.last_spoken(job.read("transcript.json"))
     th = render.thumbnails(Path(meta["video"]), job.read("probe.json"), products, tpl,
-                           frames_dir, "frame")
+                           frames_dir, "frame", speech_end)
     job.write("thumbnails.json", th)
     return {"thumbnails": th}
 

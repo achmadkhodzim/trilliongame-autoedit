@@ -138,6 +138,9 @@ export default function Templates() {
           <Section title="Thumbnail cover" desc="Framed cover with the product title and a tagline from the video" on={get('cover.enabled')} onToggle={(v) => set('cover.enabled', v)}>
             <div className="grid gap-4 @md:grid-cols-2">
               <Num label="Background blur" path="cover.blur" min={0} max={80} step={2} get={get} set={set} fmt={(v) => (v === 0 ? 'sharp' : `${v}px`)} />
+              <Field label="Cover photo" hint="Cover 1 is the pose after the talent stops talking, when the product shows there">
+                <Toggle label="Start with the end pose" path="thumbnails.end_pose" get={get} set={set} />
+              </Field>
             </div>
           </Section>
     ) },

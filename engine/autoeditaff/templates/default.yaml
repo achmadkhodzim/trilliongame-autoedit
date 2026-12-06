@@ -143,6 +143,8 @@ bgm:
 thumbnails:
   count: 3
   min_gap: 2.0              # seconds between chosen frames
+  end_pose: true            # cover 1 = the talent's pose after the last spoken word
+  pose_settle: 0.5          # seconds skipped at the start of the pose and at the very end
   quality: 2                # ffmpeg -q:v for JPEG
 
 cover:
