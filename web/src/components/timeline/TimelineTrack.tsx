@@ -1,6 +1,7 @@
 import { ZoomIn, ZoomOut } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
 import { Slider } from '@/components/ui/slider'
+import { fmtNumber, useT } from '@/lib/i18n'
 import { dragEdge, pauseEdges, snap, toFrame, toOut, type Range, type TimelineData, type TLWord } from '@/lib/timeline'
 import { cn } from '@/lib/utils'
 import { fmtT, inKeep } from './fmt'
@@ -45,6 +46,7 @@ interface Props {
  * faded, kept edges draggable, drag to mark a range), loudness, words (click / shift-click /
  * drag to select) and the playhead. Horizontally zoomable and scrollable. */
 export function TimelineTrack({ data, keep, words, time, playing, sel, editable, outOffset, hookSrc, onSeek, onPause, onSelect, onEdit, onEditWord, range, onRange, splitMark = null, toolbar, end }: Props) {
+  const tl = useT().timeline
   const { duration, fps } = data
   const scroller = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
@@ -324,7 +326,7 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
         return (
           <span
             key={w.i}
-            title={`${w.w} (take ${fmtT(w.s)})${w.kept ? '' : ', cut'}${w.edited ? ', caption fixed' : ''}`}
+            title={`${tl.wordTip(w.w, fmtT(w.s))}${w.kept ? '' : tl.wordCut}${w.edited ? tl.wordFixed : ''}`}
             style={{ left: w.s * pps, width: px }}
             className={cn(
               'absolute top-1.5 bottom-1.5 rounded-sm',
@@ -352,7 +354,7 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
           </span>
         )
       }),
-    [words, sel, pps, duration],
+    [words, sel, pps, duration, tl],
   )
 
   const x = (t: number) => t * pps
@@ -364,18 +366,18 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {toolbar && <div className="flex flex-wrap items-center gap-1">{toolbar}</div>}
         <div className="ml-auto flex items-center gap-2 text-muted-foreground">
-          <IconButton label="Zoom out" tip="Zoom out" offTip="Zoomed out all the way" disabled={z <= 0} onClick={() => setZoomKeepCentre(Math.max(0, z - 10))}>
+          <IconButton label={tl.zoomOut} tip={tl.zoomOut} offTip={tl.zoomedOutAll} disabled={z <= 0} onClick={() => setZoomKeepCentre(Math.max(0, z - 10))}>
             <ZoomOut />
           </IconButton>
-          <Slider value={[z]} min={0} max={100} step={1} onValueChange={(v) => setZoomKeepCentre(v[0])} className="w-28 sm:w-40" aria-label="Zoom" />
-          <IconButton label="Zoom in" tip="Zoom in" offTip="Zoomed in all the way" disabled={z >= 100} onClick={() => setZoomKeepCentre(Math.min(100, z + 10))}>
+          <Slider value={[z]} min={0} max={100} step={1} onValueChange={(v) => setZoomKeepCentre(v[0])} className="w-28 sm:w-40" aria-label={tl.zoom} />
+          <IconButton label={tl.zoomIn} tip={tl.zoomIn} offTip={tl.zoomedInAll} disabled={z >= 100} onClick={() => setZoomKeepCentre(Math.min(100, z + 10))}>
             <ZoomIn />
           </IconButton>
         </div>
         <span className="flex items-center gap-3 text-xs text-muted-foreground">
-          <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-4 rounded-sm bg-clip" /> Kept</span>
-          <span className="flex items-center gap-1.5"><span className={cn('inline-block h-2.5 w-4 rounded-sm', CUT)} /> Cut</span>
-          {hookSrc && <span className="flex items-center gap-1.5"><span className="inline-block h-1 w-4 rounded-full bg-hook" /> Hook</span>}
+          <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-4 rounded-sm bg-clip" /> {tl.kept}</span>
+          <span className="flex items-center gap-1.5"><span className={cn('inline-block h-2.5 w-4 rounded-sm', CUT)} /> {tl.cutLegend}</span>
+          {hookSrc && <span className="flex items-center gap-1.5"><span className="inline-block h-1 w-4 rounded-full bg-hook" /> {tl.hook}</span>}
         </span>
         {end}
       </div>
@@ -383,7 +385,7 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
         <div ref={inner} className="relative" style={{ width: W }}>
           {/* time row: finished-video time; the only lane that moves the playhead */}
           <div
-            title="Click or drag here to move the playhead"
+            title={tl.timeRowTip}
             className={cn(lane, 'h-6 cursor-ew-resize touch-none bg-muted/40 hover:bg-muted/70')}
             onPointerDown={scrubDown}
             onPointerMove={scrubMove}
@@ -392,7 +394,7 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
           >
             {hookSrc && (
               <div
-                title="This part also plays first, as the hook"
+                title={tl.hookPartTip}
                 className="absolute top-0 h-1 rounded-b bg-hook"
                 style={{ left: x(hookSrc[0]), width: x(hookSrc[1] - hookSrc[0]) }}
               />
@@ -428,17 +430,17 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
                   <>
                     <div
                       role="slider"
-                      aria-label={`Start of kept part ${piece + 1}`}
+                      aria-label={tl.edgeStart(piece + 1)}
                       aria-valuenow={s}
-                      title="Drag to move this start (Alt: no snapping)"
+                      title={tl.edgeStartTip}
                       className="absolute -left-2 top-0 bottom-0 z-10 w-4 cursor-ew-resize touch-none before:absolute before:inset-y-1 before:left-2 before:w-1 before:rounded-full before:bg-white/85 hover:before:inset-y-0 hover:before:bg-white"
                       onPointerDown={(e) => edgeDown(e, piece, 'start')}
                     />
                     <div
                       role="slider"
-                      aria-label={`End of kept part ${piece + 1}`}
+                      aria-label={tl.edgeEnd(piece + 1)}
                       aria-valuenow={e}
-                      title="Drag to move this end (Alt: no snapping)"
+                      title={tl.edgeEndTip}
                       className="absolute -right-2 top-0 bottom-0 z-10 w-4 cursor-ew-resize touch-none before:absolute before:inset-y-1 before:right-2 before:w-1 before:rounded-full before:bg-white/85 hover:before:inset-y-0 hover:before:bg-white"
                       onPointerDown={(ev) => edgeDown(ev, piece, 'end')}
                     />
@@ -487,7 +489,7 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
               style={{ left: x(shownRange[0]), width: Math.max(x(shownRange[1] - shownRange[0]), 2) }}
             >
               <span className="absolute -top-px left-1/2 -translate-x-1/2 rounded-b bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground tabular-nums">
-                {(shownRange[1] - shownRange[0]).toFixed(1)} s
+                {tl.secs(fmtNumber(shownRange[1] - shownRange[0], { minimumFractionDigits: 1, maximumFractionDigits: 1 }))}
               </span>
             </div>
           )}
@@ -512,7 +514,7 @@ export function TimelineTrack({ data, keep, words, time, playing, sel, editable,
             <div className="pointer-events-none absolute top-6 z-30 -translate-x-1/2 rounded bg-popover px-1.5 py-0.5 text-[10px] text-popover-foreground shadow tabular-nums" style={{ left: x(draft.t) }}>
               {(() => {
                 const o = toOut(draft.keep, draft.t)
-                return o == null ? `take ${fmtT(draft.t, 2)}` : fmtT(o + outOffset, 2)
+                return o == null ? tl.takeAt(fmtT(draft.t, 2)) : fmtT(o + outOffset, 2)
               })()}
             </div>
           )}

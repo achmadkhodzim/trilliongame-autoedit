@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ProductLink } from './api.ts'
-import { linkPlatform, missingPicked, sortLinks, splitLinks } from './links.ts'
+import { msgs } from './i18n.ts'
+import { linkPlatform, linkSorts, missingPicked, sortLinks, splitLinks, videoCount } from './links.ts'
 
 test('linkPlatform tells Shopee and TikTok links apart, like the server', () => {
   assert.equal(linkPlatform('https://s.shopee.co.id/abc'), 'shopee')
@@ -37,4 +38,14 @@ test('missingPicked: picked links not shown, with their url when another product
     { id: 'L7', url: null },
   ])
   assert.deepEqual(missingPicked(['L1'], ['L1'], all), [])
+})
+
+test('videoCount and linkSorts follow the language', () => {
+  assert.equal(videoCount(3, msgs('en')), '3 videos')
+  assert.equal(videoCount(1, msgs('en')), '1 video')
+  assert.equal(videoCount(0, msgs('en')), 'No videos yet')
+  assert.equal(videoCount(3, msgs('id')), '3 video')
+  assert.equal(videoCount(undefined, msgs('id')), 'Belum ada video')
+  assert.deepEqual(linkSorts(msgs('en')).map((s) => s.value), ['fewest', 'most', 'last_used', 'newest'])
+  assert.equal(linkSorts(msgs('id'))[3].label, 'Terbaru')
 })

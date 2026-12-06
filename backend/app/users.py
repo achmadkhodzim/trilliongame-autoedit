@@ -16,6 +16,7 @@ from typing import Any
 from . import db
 
 ROLES = ("owner", "admin", "uploader", "talent")
+LANGUAGES = ("en", "id")  # dashboard UI languages: English, Bahasa Indonesia
 SESSION_DAYS = 30
 MIN_PASSWORD = 8
 _SLIDE_EVERY = 600  # seconds between session writes
@@ -61,7 +62,7 @@ def _user(r: sqlite3.Row | None) -> dict[str, Any] | None:
     return d
 
 
-_COLS = "id, username, display_name, role, active, created"
+_COLS = "id, username, display_name, role, active, created, language"
 
 
 def create_user(username: str, password: str, role: str,
@@ -141,6 +142,17 @@ def update_user(uid: str, *, display_name: Any = _UNSET, role: Any = _UNSET,
             c.execute("DELETE FROM api_keys WHERE user_id=?", (uid,))
         elif sets.get("role", "owner") not in ("owner", "admin"):
             c.execute("DELETE FROM api_keys WHERE user_id=?", (uid,))
+        return _user(c.execute(f"SELECT {_COLS} FROM users WHERE id=?", (uid,)).fetchone())  # type: ignore[return-value]
+
+
+def set_language(uid: str, language: str) -> dict[str, Any]:
+    """The dashboard language this member picked (en or id)."""
+    if language not in LANGUAGES:
+        raise ValueError(f"Unknown language: {language}")
+    with db.conn() as c:
+        if not c.execute("SELECT 1 FROM users WHERE id=?", (uid,)).fetchone():
+            raise ValueError("Unknown member")
+        c.execute("UPDATE users SET language=? WHERE id=?", (language, uid))
         return _user(c.execute(f"SELECT {_COLS} FROM users WHERE id=?", (uid,)).fetchone())  # type: ignore[return-value]
 
 

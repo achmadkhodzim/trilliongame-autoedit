@@ -1,5 +1,6 @@
 /** Sorting the Upload list. Missing values (not posted, no product, no video id) always go last;
  * ties keep the server's order (newest edit first). */
+import { getLang, msgs, type Lang } from './i18n.ts'
 
 export type SortKey = 'posted' | 'ready' | 'state' | 'product' | 'file' | 'video_id'
 export type SortDir = 'asc' | 'desc'
@@ -14,13 +15,15 @@ interface Sortable {
   posts: { shopee?: { reported_at: number }; tiktok?: { reported_at: number } }
 }
 
-export const SORT_LABEL: Record<SortKey, string> = {
-  posted: 'Posted date',
-  ready: 'Ready date',
-  state: 'Upload status',
-  product: 'Product',
-  file: 'File name',
-  video_id: 'Video id',
+export const SORT_KEYS: SortKey[] = ['posted', 'ready', 'state', 'product', 'file', 'video_id']
+
+export function isSortKey(k: unknown): k is SortKey {
+  return SORT_KEYS.includes(k as SortKey)
+}
+
+/** A sort column's long name ("Posted date") in the UI language. */
+export function sortLabel(key: SortKey, lang: Lang = getLang()): string {
+  return msgs(lang).upload.sortLabel[key]
 }
 
 const STATE_ORDER: Record<State, number> = { ready: 0, shopee: 1, tiktok: 2, both: 3 }

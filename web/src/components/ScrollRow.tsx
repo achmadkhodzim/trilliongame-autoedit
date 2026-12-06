@@ -2,6 +2,7 @@
 // arrows when there is more to see, and the active item (data-active) kept in view.
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 export function ScrollRow({
@@ -16,6 +17,7 @@ export function ScrollRow({
   /** whatever identifies the active item; when it changes, that item is scrolled into view */
   active?: string
 }) {
+  const t = useT()
   const ref = useRef<HTMLDivElement>(null)
   const [edges, setEdges] = useState({ left: false, right: false })
   const update = useCallback(() => {
@@ -59,7 +61,7 @@ export function ScrollRow({
         <button
           type="button"
           onClick={() => by(-1)}
-          aria-label="Scroll left"
+          aria-label={t.newJob.scrollLeft}
           className="absolute inset-y-0 left-0 flex w-9 items-center justify-start bg-gradient-to-r from-background via-background/90 to-transparent pl-0.5 text-muted-foreground hover:text-foreground"
         >
           <ChevronLeft className="size-5" />
@@ -69,7 +71,7 @@ export function ScrollRow({
         <button
           type="button"
           onClick={() => by(1)}
-          aria-label="Scroll right"
+          aria-label={t.newJob.scrollRight}
           className="absolute inset-y-0 right-0 flex w-9 items-center justify-end bg-gradient-to-l from-background via-background/90 to-transparent pr-0.5 text-muted-foreground hover:text-foreground"
         >
           <ChevronRight className="size-5" />

@@ -9,12 +9,14 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { api, type Settings as S } from '@/lib/api'
+import { useT } from '@/lib/i18n'
 import { parseLimit } from '@/lib/limits'
 import { disableSystem, enableSystem, systemSupported, useSystemEnabled } from '@/lib/taskAlerts'
 
 const WHISPER = ['large-v3', 'large-v3-turbo', 'medium', 'small']
 
 export default function Settings() {
+  const t = useT()
   const qc = useQueryClient()
   const { data: s } = useQuery({ queryKey: ['settings'], queryFn: () => api.get<S>('/api/settings') })
   const [m, setM] = useState({ llm: '', whisper: '', detector: '', similarity: '' })
@@ -42,7 +44,7 @@ export default function Settings() {
     onSuccess: (d) => {
       qc.setQueryData(['settings'], d)
       qc.invalidateQueries({ queryKey: ['tpl-base'] })
-      toast.success('Settings saved')
+      toast.success(t.settings.saved)
     },
     onError: (e) => toast.error((e as Error).message),
   })
@@ -51,7 +53,7 @@ export default function Settings() {
     mutationFn: (link_limits: S['link_limits']) => api.put<S>('/api/settings', { link_limits }),
     onSuccess: (d) => {
       qc.setQueryData(['settings'], d)
-      toast.success('Seller link limits saved')
+      toast.success(t.settings.limitsSaved)
     },
     onError: (e) => toast.error((e as Error).message),
   })
@@ -59,57 +61,57 @@ export default function Settings() {
     const out: Record<string, number | null> = {}
     for (const [k, label] of [['shopee', 'Shopee'], ['tiktok', 'TikTok']] as const) {
       const n = parseLimit(lim[k])
-      if (n === 'invalid') return toast.error(`${label}: enter a whole number of 1 or more, or leave it empty for no limit`)
+      if (n === 'invalid') return toast.error(t.settings.limitInvalid(label))
       out[k] = n
     }
     saveLimits.mutate(out as S['link_limits'])
   }
 
-  if (!s) return <PageHeader title="Settings" sub="Loading…" />
+  if (!s) return <PageHeader title={t.settings.title} sub={t.common.loading} />
   const port = location.port || '80'
 
   return (
     <>
-      <PageHeader title="Settings">
+      <PageHeader title={t.settings.title}>
         <Button size="sm" disabled={save.isPending} onClick={() => save.mutate()}>
-          {save.isPending && <Loader2 className="animate-spin" />} Save
+          {save.isPending && <Loader2 className="animate-spin" />} {t.common.save}
         </Button>
       </PageHeader>
       <Page className="grid grid-cols-[minmax(0,1fr)] gap-4 @3xl/main:grid-cols-2 @3xl/main:items-start">
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base"><Cpu className="size-4" /> This PC</CardTitle>
+            <CardTitle className="flex items-center gap-2 text-base"><Cpu className="size-4" /> {t.settings.pc.title}</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-2 text-sm">
-            <Status ok={!!s.gpu} label={s.gpu ? `GPU: ${s.gpu}` : 'GPU not found (nvidia-smi)'} />
-            <Status ok={s.ollama.ok} label={s.ollama.ok ? `Ollama running (${s.ollama.models.length} models)` : `Ollama not reachable at ${s.ollama.url}. Run “ollama serve”.`} />
+            <Status ok={!!s.gpu} label={s.gpu ? t.settings.pc.gpu(s.gpu) : t.settings.pc.noGpu} />
+            <Status ok={s.ollama.ok} label={s.ollama.ok ? t.settings.pc.ollamaOk(s.ollama.models.length) : t.settings.pc.ollamaDown(s.ollama.url)} />
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base"><Smartphone className="size-4" /> Open on your phone</CardTitle>
-            <CardDescription>Phone and PC on the same Wi-Fi.</CardDescription>
+            <CardTitle className="flex items-center gap-2 text-base"><Smartphone className="size-4" /> {t.settings.phone.title}</CardTitle>
+            <CardDescription>{t.settings.phone.sub}</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-2 text-sm">
             {s.lan_ips.map((ip) => (
               <code key={ip} className="rounded bg-muted px-2 py-1">http://{ip}:{port}</code>
             ))}
             <p className="text-xs text-muted-foreground">
-              iPhone: Safari → Share → Add to Home Screen. Android: Chrome menu → Add to Home screen.
+              {t.settings.phone.install}
             </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base"><FolderOpen className="size-4" /> Folders</CardTitle>
-            <CardDescription>Set MEDIA_ROOT in the .env file at the repo root, then restart the server.</CardDescription>
+            <CardTitle className="flex items-center gap-2 text-base"><FolderOpen className="size-4" /> {t.settings.folders.title}</CardTitle>
+            <CardDescription>{t.settings.folders.sub}</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-2 text-sm">
             {Object.entries(s.paths).map(([k, v]) => (
               <div key={k} className="grid gap-0.5">
-                <span className="text-xs capitalize text-muted-foreground">{k.replace('_', ' ')}</span>
+                <span className="text-xs capitalize text-muted-foreground">{t.settings.folders.names[k] ?? k.replace('_', ' ')}</span>
                 <code className="break-all text-xs">{v}</code>
               </div>
             ))}
@@ -118,11 +120,11 @@ export default function Settings() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">AI models</CardTitle>
-            <CardDescription>All run locally. Changes apply to new edits.</CardDescription>
+            <CardTitle className="text-base">{t.settings.models.title}</CardTitle>
+            <CardDescription>{t.settings.models.sub}</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-3">
-            <Field label="Language model (Ollama)">
+            <Field label={t.settings.models.llm}>
               <Select value={m.llm} onValueChange={(v) => setM({ ...m, llm: v })}>
                 <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -132,7 +134,7 @@ export default function Settings() {
                 </SelectContent>
               </Select>
             </Field>
-            <Field label="Speech-to-text (Whisper)">
+            <Field label={t.settings.models.whisper}>
               <Select value={m.whisper} onValueChange={(v) => setM({ ...m, whisper: v })}>
                 <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -142,10 +144,10 @@ export default function Settings() {
                 </SelectContent>
               </Select>
             </Field>
-            <Field label="Product detector">
+            <Field label={t.settings.models.detector}>
               <Input value={m.detector} onChange={(e) => setM({ ...m, detector: e.target.value })} />
             </Field>
-            <Field label="Photo matcher">
+            <Field label={t.settings.models.similarity}>
               <Input value={m.similarity} onChange={(e) => setM({ ...m, similarity: e.target.value })} />
             </Field>
           </CardContent>
@@ -153,18 +155,18 @@ export default function Settings() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Seller links per video</CardTitle>
-            <CardDescription>The most seller links one video can carry in its upload report. Leave a field empty for no limit.</CardDescription>
+            <CardTitle className="text-base">{t.settings.limits.title}</CardTitle>
+            <CardDescription>{t.settings.limits.sub}</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-3">
             <Field label="Shopee">
-              <Input inputMode="numeric" placeholder="No limit" value={lim.shopee} onChange={(e) => setLim({ ...lim, shopee: e.target.value })} />
+              <Input inputMode="numeric" placeholder={t.settings.limits.noLimit} value={lim.shopee} onChange={(e) => setLim({ ...lim, shopee: e.target.value })} />
             </Field>
             <Field label="TikTok">
-              <Input inputMode="numeric" placeholder="No limit" value={lim.tiktok} onChange={(e) => setLim({ ...lim, tiktok: e.target.value })} />
+              <Input inputMode="numeric" placeholder={t.settings.limits.noLimit} value={lim.tiktok} onChange={(e) => setLim({ ...lim, tiktok: e.target.value })} />
             </Field>
             <Button size="sm" className="justify-self-start" disabled={saveLimits.isPending} onClick={submitLimits}>
-              {saveLimits.isPending && <Loader2 className="animate-spin" />} Save limits
+              {saveLimits.isPending && <Loader2 className="animate-spin" />} {t.settings.limits.save}
             </Button>
           </CardContent>
         </Card>
@@ -174,16 +176,16 @@ export default function Settings() {
         <Card className="@3xl/main:col-span-2">
           <CardHeader className="flex-row items-start justify-between gap-3">
             <div>
-              <CardTitle className="text-base">Telegram bot</CardTitle>
-              <CardDescription>Coming soon: send a video to the bot and get the edit back. Settings are saved now.</CardDescription>
+              <CardTitle className="text-base">{t.settings.telegram.title}</CardTitle>
+              <CardDescription>{t.settings.telegram.sub}</CardDescription>
             </div>
-            <Switch checked={tg.enabled} onCheckedChange={(v) => setTg({ ...tg, enabled: v })} />
+            <Switch checked={tg.enabled} aria-label={t.settings.telegram.title} onCheckedChange={(v) => setTg({ ...tg, enabled: v })} />
           </CardHeader>
           <CardContent className="grid gap-3 @2xl/main:grid-cols-2">
-            <Field label="Bot token" hint={s.telegram.has_token ? 'saved' : undefined}>
-              <Input type="password" placeholder={s.telegram.has_token ? '•••••••• (leave empty to keep)' : 'from @BotFather'} value={tg.token} onChange={(e) => setTg({ ...tg, token: e.target.value })} />
+            <Field label={t.settings.telegram.token} hint={s.telegram.has_token ? t.settings.telegram.tokenSaved : undefined}>
+              <Input type="password" placeholder={s.telegram.has_token ? t.settings.telegram.tokenKeep : t.settings.telegram.tokenFrom} value={tg.token} onChange={(e) => setTg({ ...tg, token: e.target.value })} />
             </Field>
-            <Field label="Your chat ID">
+            <Field label={t.settings.telegram.chatId}>
               <Input value={tg.chat_id} onChange={(e) => setTg({ ...tg, chat_id: e.target.value })} />
             </Field>
           </CardContent>
@@ -194,36 +196,37 @@ export default function Settings() {
 }
 
 function NotifyCard() {
+  const t = useT()
   const on = useSystemEnabled()
   const ok = systemSupported()
   const blocked = ok && Notification.permission === 'denied'
   const toggle = async (v: boolean) => {
     if (!v) return disableSystem()
-    if (!(await enableSystem())) toast.error('The browser blocked notifications. Allow them in the site settings (lock icon in the address bar).')
+    if (!(await enableSystem())) toast.error(t.settings.notify.blockedToast)
   }
   return (
     <Card className="@3xl/main:col-span-2">
       <CardHeader className="flex-row items-start justify-between gap-3">
         <div>
-          <CardTitle className="flex items-center gap-2 text-base"><Bell className="size-4" /> Notifications</CardTitle>
+          <CardTitle className="flex items-center gap-2 text-base"><Bell className="size-4" /> {t.settings.notify.title}</CardTitle>
           <CardDescription>
-            A pop-up shows in the app whenever a task finishes: an edit done, failed or waiting for its product, a redo note read, a product added, a cover title ready.
-            {' '}Switch on to also get a system notification while this tab is in the background.
+            {t.settings.notify.sub}
+            {' '}{t.settings.notify.subSystem}
           </CardDescription>
         </div>
-        <Switch checked={on} disabled={!ok || blocked} onCheckedChange={(v) => void toggle(v)} />
+        <Switch checked={on} aria-label={t.settings.notify.toggle} disabled={!ok || blocked} onCheckedChange={(v) => void toggle(v)} />
       </CardHeader>
       <CardContent className="grid gap-3 text-sm text-muted-foreground">
         {(!ok || blocked) && (
           <p>
             {!ok
-              ? 'System notifications only work when the dashboard is opened on this PC at http://localhost:8000 (browsers block them on LAN addresses). In-app pop-ups work everywhere.'
-              : 'Blocked by the browser: allow notifications for this site (lock icon in the address bar), then switch on.'}
+              ? t.settings.notify.unsupported
+              : t.settings.notify.blocked}
           </p>
         )}
         <div>
-          <Button variant="outline" size="sm" onClick={() => void api.post('/api/events/test', {})}>Send a test</Button>
-          <span className="ml-2 text-xs">Shows up within a few seconds (switch to another tab first to test the system one).</span>
+          <Button variant="outline" size="sm" onClick={() => void api.post('/api/events/test', {})}>{t.settings.notify.test}</Button>
+          <span className="ml-2 text-xs">{t.settings.notify.testHint}</span>
         </div>
       </CardContent>
     </Card>

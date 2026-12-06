@@ -64,13 +64,14 @@ export function perDay(jobs: Job[], r: Range): DayCount[] {
   return out
 }
 
-/** Done edits per product that finished in the range, most first. */
-export function perProduct(jobs: Job[], r: Range): { id: string | null; name: string; n: number }[] {
+/** Done edits per product that finished in the range, most first. `unknown` names the jobs
+ *  without a product (pass the UI language's word). */
+export function perProduct(jobs: Job[], r: Range, unknown = 'Unknown product'): { id: string | null; name: string; n: number }[] {
   const m = new Map<string, { id: string | null; name: string; n: number }>()
   for (const j of jobs) {
     if (j.status !== 'done' || !inRange(finishedAt(j), r)) continue
     const k = j.product_id || `name:${j.product_name || ''}`
-    const row = m.get(k) || { id: j.product_id || null, name: j.product_name || 'Unknown product', n: 0 }
+    const row = m.get(k) || { id: j.product_id || null, name: j.product_name || unknown, n: 0 }
     row.n += 1
     m.set(k, row)
   }

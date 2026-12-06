@@ -7,23 +7,19 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { api, timeAgo, type Job } from '@/lib/api'
+import { fmtDateTime, useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 interface FileJob { id: string; status: Job['status']; step: string | null; progress: number; created: number; role: 'source' | 'output' | 'thumbnail' }
 interface Entry { name: string; path: string; dir: boolean; files?: number; kind?: 'video' | 'image' | 'other'; size_mb?: number; modified?: number; jobs?: FileJob[] }
 interface Listing { path: string; entries: Entry[] }
 
-const FOLDER_NOTE: Record<string, string> = {
-  input: 'Raw takes to edit',
-  output: 'Finished videos and thumbnails',
-  inbox: 'Drop folder',
-  reference: 'Reference edits and covers',
-}
-
 const raw = (p: string, download = false) => `/api/files/raw?path=${encodeURIComponent(p)}${download ? '&download=true' : ''}`
 const thumb = (p: string) => `/api/files/thumb?path=${encodeURIComponent(p)}`
 
 export default function Files() {
+  const t = useT()
+  const f = t.files
   const [sp, setSp] = useSearchParams()
   const path = sp.get('path') || ''
   const [q, setQ] = useState('')
@@ -69,11 +65,11 @@ export default function Files() {
 
   return (
     <>
-      <PageHeader title="Files" sub="Your media folders and which jobs use each file" />
+      <PageHeader title={f.title} sub={f.sub} />
       <Page className="grid grid-cols-[minmax(0,1fr)] gap-3">
         <nav className="flex flex-wrap items-center gap-1 text-sm">
           <button onClick={() => go('')} className={cn('rounded px-1.5 py-0.5 hover:bg-accent', !path && 'font-semibold')}>
-            Media
+            {f.media}
           </button>
           {crumbs.map((c, i) => (
             <span key={i} className="flex items-center gap-1">
@@ -92,17 +88,17 @@ export default function Files() {
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative min-w-0 flex-1">
               <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search files" className="pl-8" />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={f.searchFiles} className="pl-8" />
             </div>
             <div className="flex rounded-md border p-0.5 text-sm">
-              {(['all', 'video', 'image'] as const).map((t) => (
-                <button key={t} onClick={() => setType(t)} className={cn('rounded px-2.5 py-1 capitalize text-muted-foreground', type === t && 'bg-accent text-foreground')}>
-                  {t === 'all' ? 'All' : `${t}s`}
+              {(['all', 'video', 'image'] as const).map((k) => (
+                <button key={k} onClick={() => setType(k)} className={cn('rounded px-2.5 py-1 text-muted-foreground', type === k && 'bg-accent text-foreground')}>
+                  {k === 'all' ? t.common.all : f.type[k]}
                 </button>
               ))}
             </div>
             <div className="flex rounded-md border p-0.5">
-              {([['list', List, 'List'], ['grid', LayoutGrid, 'Large icons']] as const).map(([v, Icon, label]) => (
+              {([['list', List, f.viewList], ['grid', LayoutGrid, f.viewGrid]] as const).map(([v, Icon, label]) => (
                 <button key={v} onClick={() => setView(v)} title={label} aria-label={label} className={cn('rounded px-2 py-1 text-muted-foreground', view === v && 'bg-accent text-foreground')}>
                   <Icon className="size-4" />
                 </button>
@@ -115,21 +111,21 @@ export default function Files() {
           <div className="sticky top-16 z-20 flex flex-wrap items-center gap-2 rounded-lg border bg-background/95 px-3 py-2 backdrop-blur">
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" className="size-4 accent-[var(--primary)]" checked={allOn} onChange={toggleAll} />
-              Select all
+              {f.selectAll}
             </label>
             {unedited.length > 0 && unedited.length < editable.length && (
               <button className="text-xs text-primary hover:underline" onClick={() => setSel(new Set(unedited.map((e) => e.name)))}>
-                Select not edited ({unedited.length})
+                {f.selectNotEdited(unedited.length)}
               </button>
             )}
-            <span className="ml-auto text-xs text-muted-foreground">{sel.size ? `${sel.size} selected` : 'Pick videos to edit'}</span>
+            <span className="ml-auto text-xs text-muted-foreground">{sel.size ? f.selected(sel.size) : f.pickToEdit}</span>
             {sel.size > 0 && (
               <>
                 <Button size="sm" variant="ghost" onClick={() => setSel(new Set())}>
-                  Clear
+                  {f.clear}
                 </Button>
                 <Button size="sm" onClick={() => edit([...sel])}>
-                  <Scissors /> {sel.size > 1 ? `Edit ${sel.size} videos` : 'Edit video'}
+                  <Scissors /> {f.editVideos(sel.size)}
                 </Button>
               </>
             )}
@@ -138,7 +134,7 @@ export default function Files() {
 
         {list.error && <p className="text-sm text-bad">{(list.error as Error).message}</p>}
         {!list.isLoading && !list.error && entries.length === 0 && (
-          <Empty icon={<FolderOpen className="size-8" />} title={q ? 'No matching files' : 'This folder is empty'} />
+          <Empty icon={<FolderOpen className="size-8" />} title={q ? f.noMatch : f.emptyFolder} />
         )}
 
         {entries.length > 0 && path && view === 'grid' && (
@@ -151,7 +147,7 @@ export default function Files() {
                       <Folder className="size-12 text-primary" />
                     </span>
                     <span className="w-full truncate text-sm font-medium">{e.name}</span>
-                    <span className="text-xs text-muted-foreground">{e.files} files</span>
+                    <span className="text-xs text-muted-foreground">{f.nFiles(e.files ?? 0)}</span>
                   </button>
                 </li>
               ) : (
@@ -175,10 +171,10 @@ export default function Files() {
               <div className={cn('hidden gap-3 border-b px-3 py-2 text-xs text-muted-foreground @5xl/main:grid', selectable ? 'grid-cols-[20px_40px_minmax(0,1fr)_160px_80px_90px_150px]' : 'grid-cols-[40px_minmax(0,1fr)_160px_80px_90px_96px]')}>
                 {selectable && <span />}
                 <span />
-                <span>Name</span>
-                <span>Job</span>
-                <span className="text-right">Size</span>
-                <span className="text-right">Modified</span>
+                <span>{f.colName}</span>
+                <span>{f.colJob}</span>
+                <span className="text-right">{f.colSize}</span>
+                <span className="text-right">{f.colModified}</span>
                 <span />
               </div>
             )}
@@ -190,9 +186,9 @@ export default function Files() {
                       <Folder className="size-5 shrink-0 text-primary" />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium">{e.name}</span>
-                        {!path && FOLDER_NOTE[e.name] && <span className="block text-xs text-muted-foreground">{FOLDER_NOTE[e.name]}</span>}
+                        {!path && f.folderNote[e.name] && <span className="block text-xs text-muted-foreground">{f.folderNote[e.name]}</span>}
                       </span>
-                      <span className="text-xs text-muted-foreground">{e.files} files</span>
+                      <span className="text-xs text-muted-foreground">{f.nFiles(e.files ?? 0)}</span>
                       <ChevronRight className="size-4 text-muted-foreground" />
                     </button>
                   </li>
@@ -225,6 +221,8 @@ export default function Files() {
 }
 
 function PreviewDialog({ e, onClose, onPrev, onNext, onEdit }: { e: Entry | null; onClose: () => void; onPrev?: () => void; onNext?: () => void; onEdit: (name: string) => void }) {
+  const t = useT()
+  const f = t.files
   const [err, setErr] = useState(false)
   useEffect(() => setErr(false), [e?.path])
   useEffect(() => {
@@ -252,7 +250,7 @@ function PreviewDialog({ e, onClose, onPrev, onNext, onEdit }: { e: Entry | null
                 {e.kind === 'video' && err && (
                   <div className="grid justify-items-center gap-2 p-6 text-center text-sm text-muted-foreground">
                     <img src={thumb(e.path)} alt="" className="max-h-60 rounded" />
-                    This browser can't play this video format. Download it to watch.
+                    {f.cantPlay}
                   </div>
                 )}
                 {e.kind === 'image' && <img src={raw(e.path)} alt="" className="max-h-[70dvh] object-contain" />}
@@ -260,39 +258,39 @@ function PreviewDialog({ e, onClose, onPrev, onNext, onEdit }: { e: Entry | null
               </div>
               <div className="grid content-start gap-3 text-sm">
                 <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-                  <dt className="text-muted-foreground">Size</dt>
+                  <dt className="text-muted-foreground">{f.size}</dt>
                   <dd className="font-mono">{e.size_mb} MB</dd>
-                  <dt className="text-muted-foreground">Modified</dt>
-                  <dd>{e.modified ? new Date(e.modified * 1000).toLocaleString() : '–'}</dd>
-                  <dt className="text-muted-foreground">Folder</dt>
+                  <dt className="text-muted-foreground">{f.modified}</dt>
+                  <dd>{e.modified ? fmtDateTime(e.modified) : '–'}</dd>
+                  <dt className="text-muted-foreground">{f.folder}</dt>
                   <dd className="truncate">{e.path.split('/').slice(0, -1).join('/')}</dd>
                 </dl>
                 <div className="grid gap-1.5">
-                  <p className="text-xs font-medium">Jobs</p>
+                  <p className="text-xs font-medium">{f.jobs}</p>
                   {jobs.length ? (
                     jobs.map((j, i) => (
                       <Link key={`${j.id}-${i}`} to={`/jobs/${j.id}`} className="flex items-center gap-2 rounded-md border px-2 py-1.5 hover:bg-accent/40">
                         <StatusBadge job={j as unknown as Job} />
-                        <span className="text-xs text-muted-foreground">{j.role}</span>
+                        <span className="text-xs text-muted-foreground">{f.role[j.role] ?? j.role}</span>
                         <span className="ml-auto text-xs text-muted-foreground">{timeAgo(j.created)}</span>
                       </Link>
                     ))
                   ) : (
-                    <p className="text-xs text-muted-foreground">{canEdit ? 'Not edited yet.' : 'No job uses this file.'}</p>
+                    <p className="text-xs text-muted-foreground">{canEdit ? f.notEditedYet : f.noJobUses}</p>
                   )}
                 </div>
                 <div className="grid gap-1.5">
                   {canEdit && (
                     <Button size="sm" onClick={() => onEdit(e.name)}>
-                      <Scissors /> Edit this video
+                      <Scissors /> {f.editThis}
                     </Button>
                   )}
                   <div className="flex gap-1.5">
                     <Button size="sm" variant="outline" className="flex-1" asChild>
-                      <a href={raw(e.path)} target="_blank" rel="noreferrer"><ExternalLink /> Open</a>
+                      <a href={raw(e.path)} target="_blank" rel="noreferrer"><ExternalLink /> {t.common.open}</a>
                     </Button>
                     <Button size="sm" variant="outline" className="flex-1" asChild>
-                      <a href={raw(e.path, true)}><Download /> Download</a>
+                      <a href={raw(e.path, true)}><Download /> {t.common.download}</a>
                     </Button>
                   </div>
                 </div>
@@ -300,10 +298,10 @@ function PreviewDialog({ e, onClose, onPrev, onNext, onEdit }: { e: Entry | null
             </div>
             <div className="flex justify-between">
               <Button size="sm" variant="ghost" disabled={!onPrev} onClick={onPrev}>
-                <ChevronLeft /> Previous
+                <ChevronLeft /> {f.previous}
               </Button>
               <Button size="sm" variant="ghost" disabled={!onNext} onClick={onNext}>
-                Next <ChevronRight />
+                {f.next} <ChevronRight />
               </Button>
             </div>
           </>
@@ -320,6 +318,8 @@ function VideoThumb({ path }: { path: string }) {
 }
 
 function FileRow({ e, selectable, canEdit, checked, onCheck, onEdit, onOpen }: { e: Entry; selectable: boolean; canEdit: boolean; checked: boolean; onCheck: () => void; onEdit: () => void; onOpen: () => void }) {
+  const t = useT()
+  const f = t.files
   const onNew = onEdit
   const jobs = e.jobs || []
   const latest = jobs[0]
@@ -332,8 +332,8 @@ function FileRow({ e, selectable, canEdit, checked, onCheck, onEdit, onOpen }: {
         checked && 'bg-primary/5',
       )}
     >
-      {selectable && (canEdit ? <input type="checkbox" className="size-4 accent-[var(--primary)]" checked={checked} onChange={onCheck} aria-label={`Select ${e.name}`} /> : <span />)}
-      <button onClick={onOpen} title="Preview" className="flex size-10 items-center justify-center overflow-hidden rounded-md bg-muted ring-primary hover:ring-2">
+      {selectable && (canEdit ? <input type="checkbox" className="size-4 accent-[var(--primary)]" checked={checked} onChange={onCheck} aria-label={f.selectName(e.name)} /> : <span />)}
+      <button onClick={onOpen} title={f.preview} className="flex size-10 items-center justify-center overflow-hidden rounded-md bg-muted ring-primary hover:ring-2">
         {e.kind === 'image' ? (
           <img src={raw(e.path)} alt="" loading="lazy" className="size-full object-cover" />
         ) : e.kind === 'video' ? (
@@ -343,7 +343,7 @@ function FileRow({ e, selectable, canEdit, checked, onCheck, onEdit, onOpen }: {
         )}
       </button>
       <div className="min-w-0">
-        <button onClick={onOpen} className="block max-w-full truncate text-left text-sm font-medium hover:underline" title={`Preview ${e.name}`}>
+        <button onClick={onOpen} className="block max-w-full truncate text-left text-sm font-medium hover:underline" title={f.previewName(e.name)}>
           {e.name}
         </button>
         <p className="truncate text-xs text-muted-foreground @5xl/main:hidden">
@@ -360,19 +360,19 @@ function FileRow({ e, selectable, canEdit, checked, onCheck, onEdit, onOpen }: {
       <span className="hidden text-right text-xs text-muted-foreground @5xl/main:block">{e.modified ? timeAgo(e.modified) : ''}</span>
       <div className="flex items-center justify-end gap-1">
         {canEdit && (
-          <Button size="sm" variant="outline" className="h-7 px-2" onClick={onEdit} title="Edit this video">
-            <Scissors /> <span className="hidden @2xl/main:inline">Edit</span>
+          <Button size="sm" variant="outline" className="h-7 px-2" onClick={onEdit} title={f.editThis}>
+            <Scissors /> <span className="hidden @2xl/main:inline">{f.edit}</span>
           </Button>
         )}
         {latest && (
-          <Link to={`/jobs/${latest.id}`} className="hidden rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground @2xl/main:block" title="Open job">
+          <Link to={`/jobs/${latest.id}`} className="hidden rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground @2xl/main:block" title={f.openJob}>
             <Clapperboard className="size-4" />
           </Link>
         )}
-        <a href={raw(e.path)} target="_blank" rel="noreferrer" className="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" title="Open">
+        <a href={raw(e.path)} target="_blank" rel="noreferrer" className="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" title={t.common.open}>
           <ExternalLink className="size-4" />
         </a>
-        <a href={raw(e.path, true)} className="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" title="Download">
+        <a href={raw(e.path, true)} className="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" title={t.common.download}>
           <Download className="size-4" />
         </a>
       </div>
@@ -381,12 +381,14 @@ function FileRow({ e, selectable, canEdit, checked, onCheck, onEdit, onOpen }: {
 }
 
 function FileTile({ e, canEdit, checked, onCheck, onEdit, onOpen }: { e: Entry; canEdit: boolean; checked: boolean; onCheck: () => void; onEdit: () => void; onOpen: () => void }) {
+  const t = useT()
+  const f = t.files
   const jobs = e.jobs || []
   const latest = jobs[0]
   return (
     <li className={cn('grid content-start gap-1.5 rounded-xl border bg-card p-1.5', checked && 'border-primary bg-primary/5 ring-1 ring-primary')}>
       <div className="relative">
-        <button onClick={onOpen} title={`Preview ${e.name}`} className="flex aspect-[3/4] w-full items-center justify-center overflow-hidden rounded-lg bg-muted ring-primary hover:ring-2">
+        <button onClick={onOpen} title={f.previewName(e.name)} className="flex aspect-[3/4] w-full items-center justify-center overflow-hidden rounded-lg bg-muted ring-primary hover:ring-2">
           {e.kind === 'image' ? (
             <img src={raw(e.path)} alt="" loading="lazy" className="size-full object-cover" />
           ) : e.kind === 'video' ? (
@@ -397,7 +399,7 @@ function FileTile({ e, canEdit, checked, onCheck, onEdit, onOpen }: { e: Entry; 
         </button>
         {canEdit && (
           <label className="absolute left-1.5 top-1.5 flex size-7 cursor-pointer items-center justify-center rounded-md bg-black/55 backdrop-blur">
-            <input type="checkbox" className="size-4 accent-[var(--primary)]" checked={checked} onChange={onCheck} aria-label={`Select ${e.name}`} />
+            <input type="checkbox" className="size-4 accent-[var(--primary)]" checked={checked} onChange={onCheck} aria-label={f.selectName(e.name)} />
           </label>
         )}
         {e.kind === 'video' && <FileVideo className="pointer-events-none absolute bottom-1.5 right-1.5 size-4 text-white drop-shadow" />}
@@ -415,16 +417,16 @@ function FileTile({ e, canEdit, checked, onCheck, onEdit, onOpen }: { e: Entry; 
           <JobCell jobs={jobs} isInput={e.path.startsWith('input/')} onNew={onEdit} />
         </div>
         {canEdit && (
-          <Button size="sm" variant="outline" className="h-7 px-2" onClick={onEdit} title="Edit this video">
+          <Button size="sm" variant="outline" className="h-7 px-2" onClick={onEdit} title={f.editThis}>
             <Scissors />
           </Button>
         )}
         {latest && (
-          <Link to={`/jobs/${latest.id}`} className="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" title="Open job">
+          <Link to={`/jobs/${latest.id}`} className="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" title={f.openJob}>
             <Clapperboard className="size-4" />
           </Link>
         )}
-        <a href={raw(e.path, true)} className="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" title="Download">
+        <a href={raw(e.path, true)} className="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" title={t.common.download}>
           <Download className="size-4" />
         </a>
       </div>
@@ -433,20 +435,21 @@ function FileTile({ e, canEdit, checked, onCheck, onEdit, onOpen }: { e: Entry; 
 }
 
 function JobCell({ jobs, isInput, onNew }: { jobs: FileJob[]; isInput: boolean; onNew: () => void }) {
+  const f = useT().files
   if (!jobs.length)
     return isInput ? (
       <button onClick={onNew} className="flex items-center gap-1 text-xs text-primary hover:underline">
-        <Plus className="size-3" /> Not edited yet
+        <Plus className="size-3" /> {f.notEditedYet}
       </button>
     ) : (
-      <span className="text-xs text-muted-foreground">No job</span>
+      <span className="text-xs text-muted-foreground">{f.noJob}</span>
     )
   const j = jobs[0]
   return (
-    <Link to={`/jobs/${j.id}`} className="flex items-center gap-1.5" title={`${jobs.length} job(s) use this file`}>
+    <Link to={`/jobs/${j.id}`} className="flex items-center gap-1.5" title={f.jobsUse(jobs.length)}>
       <StatusBadge job={j as unknown as Job} />
       {jobs.length > 1 && <span className="text-xs text-muted-foreground">+{jobs.length - 1}</span>}
-      {j.role !== 'source' && <span className="text-[11px] text-muted-foreground">{j.role}</span>}
+      {j.role !== 'source' && <span className="text-[11px] text-muted-foreground">{f.role[j.role] ?? j.role}</span>}
     </Link>
   )
 }

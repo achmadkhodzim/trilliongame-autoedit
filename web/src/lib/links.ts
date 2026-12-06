@@ -1,4 +1,5 @@
 import type { ProductLink } from './api.ts'
+import { msgs, type Messages } from './i18n.ts'
 
 const SHORT_HOSTS = ['shp.ee', 'shope.ee']
 
@@ -21,12 +22,20 @@ export function splitLinks(links: ProductLink[]): { shopee: ProductLink[]; tikto
 
 export type LinkSort = 'fewest' | 'most' | 'last_used' | 'newest'
 
-export const LINK_SORTS: { value: LinkSort; label: string }[] = [
-  { value: 'fewest', label: 'Fewest videos' },
-  { value: 'most', label: 'Most videos' },
-  { value: 'last_used', label: 'Last used' },
-  { value: 'newest', label: 'Newest' },
-]
+const SORTS: LinkSort[] = ['fewest', 'most', 'last_used', 'newest']
+
+/** The sort options with their labels in a language (pass `t` from useT() in components). */
+export function linkSorts(t: Messages = msgs()): { value: LinkSort; label: string }[] {
+  return SORTS.map((value) => ({ value, label: t.products.sort[value] }))
+}
+
+/** @deprecated use linkSorts(t); the labels follow the current language when read. */
+export const LINK_SORTS: { readonly value: LinkSort; readonly label: string }[] = SORTS.map((value) => ({
+  value,
+  get label() {
+    return msgs().products.sort[value]
+  },
+}))
 
 /** A sorted copy of the links; every sort breaks ties by newest first. */
 export function sortLinks(links: ProductLink[], by: LinkSort): ProductLink[] {
@@ -47,7 +56,7 @@ export function missingPicked(picked: string[], shown: string[], all: Pick<Produ
   return picked.filter((id) => !shown.includes(id)).map((id) => ({ id, url: all.find((l) => l.id === id)?.url ?? null }))
 }
 
-/** "3 videos", "1 video", "No videos yet" */
-export function videoCount(n: number | undefined): string {
-  return !n ? 'No videos yet' : `${n} video${n === 1 ? '' : 's'}`
+/** "3 videos", "1 video", "No videos yet", in the language of `t` (the current one by default). */
+export function videoCount(n: number | undefined, t: Messages = msgs()): string {
+  return !n ? t.products.noVideos : t.products.videoCount(n)
 }

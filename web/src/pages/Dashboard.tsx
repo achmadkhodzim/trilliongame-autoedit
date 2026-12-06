@@ -9,11 +9,12 @@ import { DateRangePicker, useRangeChoice } from '@/components/DateRangePicker'
 import { ResourceMonitor } from '@/components/ResourceMonitor'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { api, fmtSec, jobTitle, STEP_LABEL, timeAgo, type UploadList } from '@/lib/api'
+import { api, fmtSec, jobTitle, stepLabel, timeAgo, type UploadList } from '@/lib/api'
 import { newTakes, perDay, perProduct, periodStats } from '@/lib/dashboard'
 import { dayKey, rangeFor, rangeLabel } from '@/lib/dateRange'
 import { uploadStats, type PostCount } from '@/lib/uploadStats'
 import { markSeen, readSeen, useInputs } from '@/lib/newTakes'
+import { useT } from '@/lib/i18n'
 import { useMe } from '@/lib/me'
 import { cn } from '@/lib/utils'
 import { useJobs } from '@/pages/Jobs'
@@ -28,6 +29,8 @@ const TIKTOK = '#1aa9a5'
 const inputThumb = (name: string) => `/api/files/thumb?path=${encodeURIComponent(`input/${name}`)}`
 
 export default function Dashboard() {
+  const t = useT()
+  const d = t.dashboard
   const isOwner = useMe().data?.role === 'owner' // /api/system is owner only
   const nav = useNavigate()
   const { data: jobs = [] } = useJobs()
@@ -56,7 +59,7 @@ export default function Dashboard() {
   const label = rangeLabel(choice, now)
   // the same request as the Upload page with no filters, so the two share it
   const upload = useQuery({ queryKey: ['upload', 'all', 'all'], queryFn: () => api.get<UploadList>('/api/upload') })
-  const up = uploadStats(upload.data?.videos ?? [], range)
+  const up = uploadStats(upload.data?.videos ?? [], range, d.noAccount)
 
   const takes = newTakes(inputs.data || [], seen)
   const freshNames = new Set(takes.fresh.map((v) => v.name))
@@ -68,7 +71,7 @@ export default function Dashboard() {
   const queued = jobs.filter((j) => j.status === 'queued').sort((a, b) => a.created - b.created)
   const period = periodStats(jobs, range)
   const days = perDay(jobs, range)
-  const products = perProduct(jobs, range)
+  const products = perProduct(jobs, range, d.unknownProduct)
   const recent = jobs
     .filter((j) => j.status === 'done')
     .sort((a, b) => (b.finished ?? b.updated) - (a.finished ?? a.updated))
@@ -81,17 +84,17 @@ export default function Dashboard() {
 
   return (
     <>
-      <PageHeader title="Dashboard" sub="What needs you, what is running, and how editing is going" />
+      <PageHeader title={d.title} sub={d.sub} />
       <Page className="grid grid-cols-[minmax(0,1fr)] gap-4">
         {/* needs you */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Needs you</CardTitle>
+            <CardTitle className="text-base">{d.needsYou}</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4">
             {caughtUp && (
               <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                <CheckCircle2 className="size-4 text-ok" /> All caught up: no new takes, nothing waiting.
+                <CheckCircle2 className="size-4 text-ok" /> {d.caughtUp}
               </p>
             )}
             {takes.unedited.length > 0 && (
@@ -99,17 +102,17 @@ export default function Dashboard() {
                 <div className="flex flex-wrap items-center gap-2">
                   <Film className="size-4 text-primary" />
                   <span className="text-sm font-medium">
-                    {takes.unedited.length} take{takes.unedited.length > 1 ? 's' : ''} not edited yet
+                    {d.takesNotEdited(takes.unedited.length)}
                   </span>
                   {takes.fresh.length > 0 && (
-                    <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">{takes.fresh.length} new</span>
+                    <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">{d.newCount(takes.fresh.length)}</span>
                   )}
                   <div className="ml-auto flex gap-2">
                     <Button size="sm" variant="outline" asChild>
-                      <Link to="/files?path=input">Review</Link>
+                      <Link to="/files?path=input">{d.reviewTakes}</Link>
                     </Button>
                     <Button size="sm" onClick={() => nav('/new', { state: { videos: takes.unedited.map((v) => v.name) } })}>
-                      <Scissors /> Edit all
+                      <Scissors /> {d.editAll}
                     </Button>
                   </div>
                 </div>
@@ -118,7 +121,7 @@ export default function Dashboard() {
                     <Link key={v.name} to="/files?path=input" title={`${v.name} · ${timeAgo(v.modified)}`} className="relative w-16 shrink-0">
                       <Thumb src={inputThumb(v.name)} className="aspect-[9/16] w-16 rounded-md" />
                       {freshNames.has(v.name) && (
-                        <span className="absolute left-1 top-1 rounded bg-primary px-1 text-[9px] font-bold text-primary-foreground">NEW</span>
+                        <span className="absolute left-1 top-1 rounded bg-primary px-1 text-[9px] font-bold text-primary-foreground">{d.newBadge}</span>
                       )}
                       <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">{v.name.replace(/\.[^.]+$/, '')}</span>
                     </Link>
@@ -136,21 +139,21 @@ export default function Dashboard() {
                 <div className="flex flex-wrap items-center gap-2">
                   <Eye className="size-4 text-primary" />
                   <span className="text-sm font-medium">
-                    {toReview.length} edit{toReview.length > 1 ? 's' : ''} to review
+                    {d.toReviewCount(toReview.length)}
                   </span>
                   <span className="text-xs text-muted-foreground">
-                    · {ready.length} of {finished.length} ready to upload
+                    · {d.readyOf(ready.length, finished.length)}
                   </span>
                   <div className="ml-auto flex gap-2">
                     <Button size="sm" variant="outline" asChild>
-                      <Link to="/jobs?filter=review">List</Link>
+                      <Link to="/jobs?filter=review">{d.list}</Link>
                     </Button>
                     <Button size="sm" onClick={() => nav(`/jobs/${toReview[0].id}`)}>
-                      <Eye /> Start reviewing
+                      <Eye /> {d.startReviewing}
                     </Button>
                   </div>
                 </div>
-                <div className="h-1.5 overflow-hidden rounded-full bg-muted" title={`${ready.length} of ${finished.length} finished edits marked ready to upload`}>
+                <div className="h-1.5 overflow-hidden rounded-full bg-muted" title={d.readyBarTitle(ready.length, finished.length)}>
                   <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${finished.length ? (ready.length / finished.length) * 100 : 0}%` }} />
                 </div>
                 <ScrollRow innerClassName="gap-2">
@@ -169,10 +172,10 @@ export default function Dashboard() {
               </div>
             )}
             {needsLink.length > 0 && (
-              <AttentionRow icon={<PackageSearch className="size-4 text-amber-400" />} text={`${needsLink.length} edit${needsLink.length > 1 ? 's' : ''} waiting for a product link`} action="Add links" />
+              <AttentionRow icon={<PackageSearch className="size-4 text-amber-400" />} text={d.waitingForLink(needsLink.length)} action={d.addLinks} />
             )}
             {failed.length > 0 && (
-              <AttentionRow icon={<AlertTriangle className="size-4 text-bad" />} text={`${failed.length} edit${failed.length > 1 ? 's' : ''} failed`} action="See why" />
+              <AttentionRow icon={<AlertTriangle className="size-4 text-bad" />} text={d.failedCount(failed.length)} action={d.seeWhy} />
             )}
           </CardContent>
         </Card>
@@ -180,12 +183,12 @@ export default function Dashboard() {
         {/* now */}
         <div className="grid gap-4">
           <section className="grid min-w-0 gap-2">
-            <h2 className="text-sm font-semibold">Now</h2>
+            <h2 className="text-sm font-semibold">{d.now}</h2>
             {working[0] && <RunningCard job={working[0]} compact />}
-            {!running.length && <p className="rounded-xl border px-4 py-3 text-sm text-muted-foreground">Idle — nothing is editing right now.</p>}
+            {!running.length && <p className="rounded-xl border px-4 py-3 text-sm text-muted-foreground">{d.idle}</p>}
             {(working.length > 1 || queued.length > 0) && (
               <Card className="gap-0 py-0">
-                <p className="px-4 pt-2.5 pb-1 text-xs font-medium text-muted-foreground">Up next</p>
+                <p className="px-4 pt-2.5 pb-1 text-xs font-medium text-muted-foreground">{d.upNext}</p>
                 <ol className="divide-y">
                   {working.slice(1).map((j) => (
                     <li key={j.id}>
@@ -194,7 +197,7 @@ export default function Dashboard() {
                         <span className="min-w-0 flex-1 truncate">
                           {jobTitle(j)}{j.product_name && <span className="text-muted-foreground"> · {j.product_name}</span>}
                         </span>
-                        <span className="text-xs text-muted-foreground">{STEP_LABEL[j.step || ''] || 'Running'}</span>
+                        <span className="text-xs text-muted-foreground">{stepLabel(j.step, t.common.running)}</span>
                       </Link>
                     </li>
                   ))}
@@ -205,14 +208,14 @@ export default function Dashboard() {
                         <span className="min-w-0 flex-1 truncate">
                           {jobTitle(j)}{j.product_name && <span className="text-muted-foreground"> · {j.product_name}</span>}
                         </span>
-                        <span className="shrink-0 text-xs text-muted-foreground">queued {timeAgo(j.created)}</span>
+                        <span className="shrink-0 text-xs text-muted-foreground">{d.queuedAgo(timeAgo(j.created))}</span>
                       </Link>
                     </li>
                   ))}
                   {queued.length > 5 && (
                     <li>
                       <Link to="/jobs" className="block px-4 py-2 text-xs text-muted-foreground hover:bg-accent/50">
-                        +{queued.length - 5} more in the queue →
+                        {d.moreInQueue(queued.length - 5)}
                       </Link>
                     </li>
                   )}
@@ -222,7 +225,7 @@ export default function Dashboard() {
           </section>
           {isOwner && (
             <section className="grid min-w-0 gap-2">
-              <h2 className="text-sm font-semibold">Machine</h2>
+              <h2 className="text-sm font-semibold">{d.machine}</h2>
               <ResourceMonitor />
             </section>
           )}
@@ -230,12 +233,12 @@ export default function Dashboard() {
 
         {/* review */}
         <section className="grid gap-2">
-          <h2 className="text-sm font-semibold">Review</h2>
+          <h2 className="text-sm font-semibold">{d.review}</h2>
           <div className="grid grid-cols-2 gap-3 @3xl/main:grid-cols-4">
-            <Tile label="To review" value={String(toReview.length)} hint={toReview.length ? 'finished, not checked yet' : 'all checked'} to="/jobs?filter=review" icon={<Eye className="size-3.5" />} />
-            <Tile label="Ready to upload" value={String(ready.length)} hint="watched and approved" to="/jobs?filter=ready" icon={<Upload className="size-3.5" />} />
-            <Tile label="Reviewed" value={finished.length ? `${Math.round((ready.length / finished.length) * 100)}%` : '–'} hint={`of ${finished.length} finished edits`} />
-            <Tile label="Marked ready, 7 days" value={String(ready.filter((j) => (j.ready ?? 0) > now - 7 * 86400).length)} hint="approved this week" />
+            <Tile label={d.toReview} value={String(toReview.length)} hint={toReview.length ? d.toReviewHint : d.allChecked} to="/jobs?filter=review" icon={<Eye className="size-3.5" />} />
+            <Tile label={t.common.readyToUpload} value={String(ready.length)} hint={d.readyHint} to="/jobs?filter=ready" icon={<Upload className="size-3.5" />} />
+            <Tile label={d.reviewed} value={finished.length ? `${Math.round((ready.length / finished.length) * 100)}%` : '–'} hint={d.ofFinished(finished.length)} />
+            <Tile label={d.readyWeek} value={String(ready.filter((j) => (j.ready ?? 0) > now - 7 * 86400).length)} hint={d.readyWeekHint} />
           </div>
         </section>
 
@@ -246,25 +249,25 @@ export default function Dashboard() {
         </div>
 
         <section className="grid gap-2">
-          <h3 className="text-xs font-medium text-muted-foreground">Edits</h3>
+          <h3 className="text-xs font-medium text-muted-foreground">{d.edits}</h3>
           <div className="grid grid-cols-2 gap-3 @3xl/main:grid-cols-4">
-            <Tile label="Edits finished" value={String(period.done)} />
-            <Tile label="Raw → final" value={period.rawSec ? `${fmtSec(period.rawSec)} → ${fmtSec(period.finalSec)}` : '–'} />
-            <Tile label="Cut out" value={period.cutPct == null ? '–' : `${period.cutPct}%`} hint="of the raw takes" />
-            <Tile label="Time per edit" value={period.avgEditSec == null ? '–' : fmtSec(period.avgEditSec)} hint="average, start to finish" />
+            <Tile label={d.editsFinished} value={String(period.done)} />
+            <Tile label={d.rawToFinal} value={period.rawSec ? `${fmtSec(period.rawSec)} → ${fmtSec(period.finalSec)}` : '–'} />
+            <Tile label={d.cutOut} value={period.cutPct == null ? '–' : `${period.cutPct}%`} hint={d.cutOutHint} />
+            <Tile label={d.timePerEdit} value={period.avgEditSec == null ? '–' : fmtSec(period.avgEditSec)} hint={d.timePerEditHint} />
           </div>
         </section>
 
         <section className="grid gap-2">
-          <h3 className="text-xs font-medium text-muted-foreground">Uploads</h3>
+          <h3 className="text-xs font-medium text-muted-foreground">{d.uploads}</h3>
           <div className="grid grid-cols-2 gap-3 @3xl/main:grid-cols-4">
-            <Tile label="Posted on Shopee" value={String(up.shopee)} hint="reports in this range" icon={<Swatch color={SHOPEE} label="" />} />
-            <Tile label="Posted on TikTok" value={String(up.tiktok)} hint="reports in this range" icon={<Swatch color={TIKTOK} label="" />} />
-            <Tile label="Marked ready" value={String(up.markedReady)} hint="approved in this range" />
+            <Tile label={d.postedOn('Shopee')} value={String(up.shopee)} hint={d.reportsInRange} icon={<Swatch color={SHOPEE} label="" />} />
+            <Tile label={d.postedOn('TikTok')} value={String(up.tiktok)} hint={d.reportsInRange} icon={<Swatch color={TIKTOK} label="" />} />
+            <Tile label={d.markedReady} value={String(up.markedReady)} hint={d.markedReadyHint} />
             <Tile
-              label="Still to post"
+              label={d.stillToPost}
               value={String(up.notPosted)}
-              hint={up.onePlatform ? `now · +${up.onePlatform} on one platform only` : 'right now'}
+              hint={up.onePlatform ? d.nowOnePlatform(up.onePlatform) : d.rightNow}
               to="/upload"
               icon={<UploadCloud className="size-3.5" />}
             />
@@ -275,23 +278,23 @@ export default function Dashboard() {
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 @5xl/main:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <Card>
             <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
-              <CardTitle className="text-base">Edits per day</CardTitle>
+              <CardTitle className="text-base">{d.editsPerDay}</CardTitle>
               <div className="flex gap-3 text-xs text-muted-foreground">
-                <Swatch color={DONE} label="Finished" />
-                <Swatch color={FAILED} label="Failed" />
+                <Swatch color={DONE} label={d.finished} />
+                <Swatch color={FAILED} label={t.common.failed} />
               </div>
             </CardHeader>
             <CardContent>
               <DayBars
-                days={days.map((d) => ({ day: d.day, label: d.label, values: [d.done, d.failed] }))}
-                series={[{ label: 'finished', color: DONE }, { label: 'failed', color: FAILED }]}
-                empty="No edits in this range."
+                days={days.map((x) => ({ day: x.day, label: x.label, values: [x.done, x.failed] }))}
+                series={[{ label: d.seriesFinished, color: DONE }, { label: d.seriesFailed, color: FAILED }]}
+                empty={d.noEditsInRange}
               />
             </CardContent>
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Finished edits per product</CardTitle>
+              <CardTitle className="text-base">{d.perProduct}</CardTitle>
             </CardHeader>
             <CardContent>
               <ProductBars rows={products} />
@@ -302,7 +305,7 @@ export default function Dashboard() {
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 @5xl/main:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <Card>
             <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
-              <CardTitle className="text-base">Posts per day</CardTitle>
+              <CardTitle className="text-base">{d.postsPerDay}</CardTitle>
               <div className="flex gap-3 text-xs text-muted-foreground">
                 <Swatch color={SHOPEE} label="Shopee" />
                 <Swatch color={TIKTOK} label="TikTok" />
@@ -310,19 +313,19 @@ export default function Dashboard() {
             </CardHeader>
             <CardContent>
               <DayBars
-                days={up.days.map((d) => ({ day: d.day, label: d.label, values: [d.shopee, d.tiktok] }))}
+                days={up.days.map((x) => ({ day: x.day, label: x.label, values: [x.shopee, x.tiktok] }))}
                 series={[{ label: 'Shopee', color: SHOPEE }, { label: 'TikTok', color: TIKTOK }]}
-                empty={upload.isLoading ? 'Loading…' : 'No posts reported in this range.'}
+                empty={upload.isLoading ? t.common.loading : d.noPostsReported}
               />
             </CardContent>
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Who posted where</CardTitle>
+              <CardTitle className="text-base">{d.whoPostedWhere}</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-4">
-              <PostRows title="Per account" rows={up.accounts} />
-              <PostRows title="Per uploader" rows={up.uploaders} />
+              <PostRows title={d.perAccount} rows={up.accounts} />
+              <PostRows title={d.perUploader} rows={up.uploaders} />
             </CardContent>
           </Card>
         </div>
@@ -330,9 +333,9 @@ export default function Dashboard() {
         {/* recent */}
         <section className="grid gap-2">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold">Recently finished</h2>
+            <h2 className="text-sm font-semibold">{d.recentlyFinished}</h2>
             <Link to="/jobs" className="text-xs text-primary hover:underline">
-              All jobs →
+              {d.allJobs}
             </Link>
           </div>
           {recent.length ? (
@@ -346,7 +349,7 @@ export default function Dashboard() {
               ))}
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">No finished edits yet.</p>
+            <p className="text-sm text-muted-foreground">{d.noFinishedYet}</p>
           )}
         </section>
       </Page>
@@ -401,6 +404,7 @@ type DayValues = { day: string; label: string; values: number[] }
 
 /** Stacked columns, one per day: the first series at the base, 2px surface gap between parts. */
 function DayBars({ days, series, empty: emptyText }: { days: DayValues[]; series: Series[]; empty: string }) {
+  const t = useT().dashboard
   const [hover, setHover] = useState<number | null>(null)
   const sum = (d: DayValues) => d.values.reduce((a, b) => a + b, 0)
   const max = Math.max(1, ...days.map(sum))
@@ -459,7 +463,7 @@ function DayBars({ days, series, empty: emptyText }: { days: DayValues[]; series
       <div className="flex justify-between text-[10px] text-muted-foreground">
         <span>{days[0]?.label}</span>
         {days.length > 2 && <span>{days[Math.floor(days.length / 2)]?.label}</span>}
-        {days.length > 1 && <span>{days.at(-1)?.day === today ? 'Today' : days.at(-1)?.label}</span>}
+        {days.length > 1 && <span>{days.at(-1)?.day === today ? t.today : days.at(-1)?.label}</span>}
       </div>
     </div>
   )
@@ -467,11 +471,12 @@ function DayBars({ days, series, empty: emptyText }: { days: DayValues[]; series
 
 /** Posts per name: Shopee and TikTok side by side in one bar, numbers beside the name. */
 function PostRows({ title, rows }: { title: string; rows: PostCount[] }) {
+  const t = useT().dashboard
   const max = Math.max(1, ...rows.map((r) => r.shopee + r.tiktok))
   return (
     <div className="grid gap-1.5">
       <p className="text-xs font-medium text-muted-foreground">{title}</p>
-      {!rows.length && <p className="text-sm text-muted-foreground">No posts in this range.</p>}
+      {!rows.length && <p className="text-sm text-muted-foreground">{t.noPostsInRange}</p>}
       <ul className="grid gap-1.5">
         {rows.slice(0, 8).map((r) => (
           <li key={r.name} className="grid gap-1">
@@ -495,10 +500,11 @@ function PostRows({ title, rows }: { title: string; rows: PostCount[] }) {
 /** Horizontal bars, one per product (top 6, the rest folded into "Other"). */
 /** Finished edits per product; a row opens that product's videos on the Jobs page. */
 function ProductBars({ rows }: { rows: { id: string | null; name: string; n: number }[] }) {
-  if (!rows.length) return <p className="text-sm text-muted-foreground">No finished edits yet.</p>
+  const t = useT().dashboard
+  if (!rows.length) return <p className="text-sm text-muted-foreground">{t.noFinishedYet}</p>
   const top = rows.slice(0, 6)
   const rest = rows.slice(6).reduce((a, r) => a + r.n, 0)
-  const list = rest ? [...top, { id: null, name: 'Other', n: rest }] : top
+  const list = rest ? [...top, { id: null, name: t.other, n: rest }] : top
   const max = Math.max(...list.map((r) => r.n))
   return (
     <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">
@@ -506,7 +512,7 @@ function ProductBars({ rows }: { rows: { id: string | null; name: string; n: num
         <li key={r.id || r.name}>
           <Link
             to={r.id ? `/jobs?product=${encodeURIComponent(r.id)}&filter=done` : '/jobs?filter=done'}
-            title={`${r.name}: ${r.n} finished — show the videos`}
+            title={t.productBarTitle(r.name, r.n)}
             className="group grid grid-cols-[minmax(0,1fr)] gap-1 rounded-md px-1.5 py-1 hover:bg-accent/50"
           >
             <div className="flex justify-between gap-2 text-xs">

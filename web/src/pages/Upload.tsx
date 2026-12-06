@@ -10,18 +10,12 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api, fmtSec, jobTitle, type Platform, type PostReport, type UploadList, type UploadVideo } from '@/lib/api'
-import { firstDir, postedAt, SORT_LABEL, sortUploads, type SortDir, type SortKey } from '@/lib/uploadSort'
+import { fmtDate, fmtTime, useT, type Messages } from '@/lib/i18n'
+import { firstDir, isSortKey, postedAt, sortLabel, sortUploads, type SortDir, type SortKey } from '@/lib/uploadSort'
 import { afterReport } from '@/lib/uploadState'
 import { cn } from '@/lib/utils'
 
-const STATES = [
-  { value: 'all', label: 'All' },
-  { value: 'ready', label: 'Not posted yet' },
-  { value: 'shopee', label: 'Shopee only' },
-  { value: 'tiktok', label: 'TikTok only' },
-  { value: 'both', label: 'Posted on both' },
-]
-const STATE_LABEL: Record<UploadVideo['state'], string> = { ready: 'Not posted yet', shopee: 'Shopee only', tiktok: 'TikTok only', both: 'Posted on both' }
+const STATES: UploadVideo['state'][] = ['ready', 'shopee', 'tiktok', 'both']
 /** Solid labels, dark text on each colour so they read at a glance. */
 const STATE_STYLE: Record<UploadVideo['state'], string> = {
   ready: 'bg-bad text-[#2b0606]',
@@ -54,21 +48,21 @@ type Lit = { id: string; platform: Platform }
 
 /** "10:12", or "6 Dec 10:12" when it was not today. */
 function when(ts: number): string {
-  const d = new Date(ts * 1000)
-  const t = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
-  return d.toDateString() === new Date().toDateString() ? t : `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${t}`
+  const t = fmtTime(ts)
+  return new Date(ts * 1000).toDateString() === new Date().toDateString() ? t : `${fmtDate(ts, { day: 'numeric', month: 'short' })} ${t}`
 }
 
 type Sort = { key: SortKey; dir: SortDir }
 function savedSort(): Sort {
   try {
     const s = JSON.parse(localStorage.getItem(SORT_KEY) ?? '') as Sort
-    if (s.key in SORT_LABEL && (s.dir === 'asc' || s.dir === 'desc')) return s
+    if (isSortKey(s.key) && (s.dir === 'asc' || s.dir === 'desc')) return s
   } catch { /* none saved */ }
   return { key: 'ready', dir: 'desc' }
 }
 
 export default function Upload() {
+  const t = useT()
   const qc = useQueryClient()
   const [account, setAccount] = useState('all')
   const [state, setState] = useState('ready')
@@ -106,15 +100,15 @@ export default function Upload() {
 
   return (
     <>
-      <PageHeader title="Upload" sub="Download finished videos and report where they were posted" />
+      <PageHeader title={t.upload.title} sub={t.upload.sub} />
       <Page className="grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-wrap gap-2">
           <Select value={account} onValueChange={setAccount}>
-            <SelectTrigger className="min-w-0 flex-1 sm:w-44 sm:flex-none" aria-label="Account">
+            <SelectTrigger className="min-w-0 flex-1 sm:w-44 sm:flex-none" aria-label={t.upload.account}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All accounts</SelectItem>
+              <SelectItem value="all">{t.upload.allAccounts}</SelectItem>
               {(data?.accounts ?? []).map((a) => (
                 <SelectItem key={a.id} value={a.id}>
                   {a.name}
@@ -123,23 +117,24 @@ export default function Upload() {
             </SelectContent>
           </Select>
           <Select value={state} onValueChange={setState}>
-            <SelectTrigger className="min-w-0 flex-1 sm:w-40 sm:flex-none" aria-label="Upload status">
+            <SelectTrigger className="min-w-0 flex-1 sm:w-40 sm:flex-none" aria-label={t.upload.uploadStatus}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
+              <SelectItem value="all">{t.common.all}</SelectItem>
               {STATES.map((s) => (
-                <SelectItem key={s.value} value={s.value}>
-                  {s.label}
+                <SelectItem key={s} value={s}>
+                  {t.upload.state[s]}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
-        {isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
+        {isLoading && <p className="text-sm text-muted-foreground">{t.common.loading}</p>}
         {error && <p className="text-sm text-bad">{(error as Error).message}</p>}
         {data && videos.length === 0 && (
-          <Empty icon={<UploadCloud className="size-8" />} title="Nothing to upload">
-            Videos marked ready to upload show up here.
+          <Empty icon={<UploadCloud className="size-8" />} title={t.upload.emptyTitle}>
+            {t.upload.emptyBody}
           </Empty>
         )}
         {videos.length > 0 && <UploadTable videos={videos} sort={sort} lit={lit} onSort={sortBy} onDone={refresh} onReport={onReport} />}
@@ -167,21 +162,23 @@ function facts(v: UploadVideo): string[] {
   return [st?.duration_out ? fmtSec(st.duration_out) : null, st?.size_mb ? `${Math.round(st.size_mb)} MB` : null].filter((x): x is string => !!x)
 }
 
-function downloadsText(v: UploadVideo): string {
+function downloadsText(v: UploadVideo, t: Messages): string {
   const dl = v.downloads
-  return dl.count > 0 && dl.last_at ? `downloaded by ${dl.last_by ?? 'someone'} ${when(dl.last_at)}${dl.count > 1 ? ` (${dl.count} times)` : ''}` : 'Not downloaded yet'
+  return dl.count > 0 && dl.last_at ? `${t.upload.downloadedBy(dl.last_by ?? t.upload.someone, when(dl.last_at))}${dl.count > 1 ? t.upload.downloadedTimes(dl.count) : ''}` : t.upload.notDownloaded
 }
 
 function StateBadge({ state, pop = false }: { state: UploadVideo['state']; pop?: boolean }) {
+  const t = useT()
   return (
     <Badge className={cn(STATE_STYLE[state], pop && 'animate-in fade-in zoom-in-50 duration-300 ease-out')}>
       {state === 'both' ? <CheckCheck /> : state !== 'ready' && <Check />}
-      {STATE_LABEL[state]}
+      {t.upload.state[state]}
     </Badge>
   )
 }
 
 function ReportChips({ v }: { v: UploadVideo }) {
+  const t = useT()
   return reportsOf(v).map(([p, r]) => (
     <a
       key={p}
@@ -189,22 +186,23 @@ function ReportChips({ v }: { v: UploadVideo }) {
       target="_blank"
       rel="noreferrer"
       className={cn('inline-flex w-fit items-center gap-1 rounded-full border px-2 py-0.5 text-xs whitespace-nowrap hover:border-primary hover:text-primary', TINT[p])}
-      title={`Reported by ${r.reported_by_name} ${when(r.reported_at)}`}
+      title={t.upload.reportedBy(r.reported_by_name, when(r.reported_at))}
     >
-      {PLATFORM_NAMES[p]} · {r.link_ids.length} link{r.link_ids.length === 1 ? '' : 's'} <ExternalLink className="size-3" />
+      {PLATFORM_NAMES[p]} · {t.upload.nLinks(r.link_ids.length)} <ExternalLink className="size-3" />
     </a>
   ))
 }
 
 /** Report (not posted yet: a bold outline) or Edit (posted: solid in the platform's colour, ticked). */
 function ReportButtons({ v, lit, onReport }: { v: UploadVideo; lit: Platform | null; onReport: (p: Platform) => void }) {
+  const t = useT()
   return PLATFORMS.map((p) =>
     v.posts[p] || lit === p ? (
-      <Button key={p} size="sm" className={cn(TAP, REPORTED[p])} onClick={() => onReport(p)} title={`Edit the ${PLATFORM_NAMES[p]} report`}>
+      <Button key={p} size="sm" className={cn(TAP, REPORTED[p])} onClick={() => onReport(p)} title={t.upload.editReportOf(PLATFORM_NAMES[p])}>
         <Check strokeWidth={3} /> {PLATFORM_NAMES[p]}
       </Button>
     ) : (
-      <Button key={p} size="sm" variant="outline" className={cn(TAP, TO_REPORT[p])} onClick={() => onReport(p)} title={`Report where it was posted on ${PLATFORM_NAMES[p]}`}>
+      <Button key={p} size="sm" variant="outline" className={cn(TAP, TO_REPORT[p])} onClick={() => onReport(p)} title={t.upload.reportOn(PLATFORM_NAMES[p])}>
         {PLATFORM_NAMES[p]}
       </Button>
     ),
@@ -213,11 +211,12 @@ function ReportButtons({ v, lit, onReport }: { v: UploadVideo; lit: Platform | n
 
 /** A sortable column header: shows which way the table is sorted when it is the sort column. */
 function Head({ k, sort, onSort, children }: { k: SortKey; sort: Sort; onSort: (k: SortKey) => void; children: React.ReactNode }) {
+  const t = useT()
   const on = sort.key === k
   const Icon = !on ? ArrowUpDown : sort.dir === 'asc' ? ArrowUp : ArrowDown
   return (
     <th aria-sort={on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'} className="px-2.5 py-2 font-medium">
-      <button type="button" onClick={() => onSort(k)} className={cn('inline-flex items-center gap-1 rounded whitespace-nowrap hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none', on && 'text-foreground')}>
+      <button type="button" onClick={() => onSort(k)} title={t.upload.sortBy(sortLabel(k))} className={cn('inline-flex items-center gap-1 rounded whitespace-nowrap hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none', on && 'text-foreground')}>
         {children}
         <Icon className={cn('size-3.5', !on && 'opacity-40')} />
       </button>
@@ -227,6 +226,7 @@ function Head({ k, sort, onSort, children }: { k: SortKey; sort: Sort; onSort: (
 
 /** One line per video, sorted by clicking a column header. Narrow screens scroll it sideways. */
 function UploadTable({ videos, sort, lit, onSort, onDone, onReport }: { videos: UploadVideo[]; sort: Sort; lit: Lit | null; onSort: (k: SortKey) => void; onDone: () => void; onReport: (id: string) => (p: Platform) => void }) {
+  const t = useT()
   const h = { sort, onSort }
   return (
     <Card className="relative overflow-x-auto py-0">
@@ -234,16 +234,16 @@ function UploadTable({ videos, sort, lit, onSort, onDone, onReport }: { videos: 
         <thead className="border-b text-left text-xs text-muted-foreground">
           <tr>
             <th className="w-14 px-2.5 py-2">
-              <span className="sr-only">Cover</span>
+              <span className="sr-only">{t.upload.col.cover}</span>
             </th>
-            <Head k="file" {...h}>File</Head>
-            <Head k="video_id" {...h}>Video id</Head>
-            <Head k="product" {...h}>Product</Head>
-            <Head k="state" {...h}>Status</Head>
-            <Head k="ready" {...h}>Ready</Head>
-            <Head k="posted" {...h}>Posted</Head>
+            <Head k="file" {...h}>{t.upload.col.file}</Head>
+            <Head k="video_id" {...h}>{t.upload.col.videoId}</Head>
+            <Head k="product" {...h}>{t.upload.col.product}</Head>
+            <Head k="state" {...h}>{t.upload.col.status}</Head>
+            <Head k="ready" {...h}>{t.upload.col.ready}</Head>
+            <Head k="posted" {...h}>{t.upload.col.posted}</Head>
             <th className="sticky right-0 z-10 border-l bg-card px-2.5 py-2 text-right font-medium">
-              <span className="sr-only">Actions</span>
+              <span className="sr-only">{t.upload.col.actions}</span>
             </th>
           </tr>
         </thead>
@@ -255,7 +255,7 @@ function UploadTable({ videos, sort, lit, onSort, onDone, onReport }: { videos: 
             return (
               <tr key={v.id} className={cn('group border-b align-top transition-colors duration-500 ease-out last:border-0', glow ? LIT_ROW[glow] : 'hover:bg-muted/40')}>
                 <td className="px-2.5 py-2">
-                  <Link to={`/jobs/${v.id}`} className="block w-12 overflow-hidden rounded-md ring-primary focus-visible:ring-2" aria-label={`Open ${jobTitle(v)}`}>
+                  <Link to={`/jobs/${v.id}`} className="block w-12 overflow-hidden rounded-md ring-primary focus-visible:ring-2" aria-label={t.upload.openName(jobTitle(v))}>
                     <Thumb src={jobThumbUrl(v)} className="aspect-[9/16] w-full" />
                   </Link>
                 </td>
@@ -267,16 +267,16 @@ function UploadTable({ videos, sort, lit, onSort, onDone, onReport }: { videos: 
                   <p className="truncate text-xs text-muted-foreground">
                     {v.account_name ? <span className="text-foreground/90">{v.account_name}</span> : <NeedsAccount className="text-xs" />}
                   </p>
-                  <p className="truncate text-[11px] text-muted-foreground" title={downloadsText(v)}>
-                    {downloadsText(v)}
+                  <p className="truncate text-[11px] text-muted-foreground" title={downloadsText(v, t)}>
+                    {downloadsText(v, t)}
                   </p>
                 </td>
                 <td className="px-2.5 py-2 font-mono text-xs whitespace-nowrap text-muted-foreground">{v.video_id ?? '–'}</td>
                 <td className="max-w-60 px-2.5 py-2">
-                  <p className="truncate">{v.product_name || <span className="text-muted-foreground">No product</span>}</p>
+                  <p className="truncate">{v.product_name || <span className="text-muted-foreground">{t.upload.noProduct}</span>}</p>
                   {v.cover?.title && (
                     <p className="truncate text-xs text-muted-foreground" title={[v.cover.title, v.cover.tagline].filter(Boolean).join(' · ')}>
-                      Cover: {v.cover.title}
+                      {t.upload.coverTitle(v.cover.title)}
                     </p>
                   )}
                 </td>

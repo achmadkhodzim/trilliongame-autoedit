@@ -1,4 +1,5 @@
 /** The Dashboard's date range: whole local days, `from` included, `to` (the next midnight) not. */
+import { fmtDate, getLang, msgs, type Lang } from './i18n.ts'
 
 export type Preset = 'today' | 'yesterday' | '7d' | '30d' | 'month' | 'custom'
 export interface RangeChoice {
@@ -11,14 +12,13 @@ export interface Range {
   to: number
 }
 
-export const PRESET_LABEL: Record<Preset, string> = {
-  today: 'Today',
-  yesterday: 'Yesterday',
-  '7d': 'Last 7 days',
-  '30d': 'Last 30 days',
-  month: 'This month',
-  custom: 'Custom',
+export const PRESETS: Preset[] = ['today', 'yesterday', '7d', '30d', 'month', 'custom']
+
+export function presetLabel(p: Preset, lang: Lang = getLang()): string {
+  return msgs(lang).shell.range.presets[p]
 }
+
+const DAY: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }
 
 const MAX_DAYS = 366
 
@@ -63,21 +63,21 @@ export function inRange(t: number | null | undefined, r: Range): boolean {
 }
 
 /** Every local day of the range, oldest first. */
-export function daysIn(r: Range): { key: string; label: string }[] {
+export function daysIn(r: Range, lang: Lang = getLang()): { key: string; label: string }[] {
   const out: { key: string; label: string }[] = []
   const s = new Date(r.from * 1000)
   for (let i = 0; ; i++) {
     const d = midnight(s.getFullYear(), s.getMonth(), s.getDate() + i)
     if (sec(d) >= r.to || i > MAX_DAYS) break
-    out.push({ key: dayKey(d), label: d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) })
+    out.push({ key: dayKey(d), label: fmtDate(d, DAY, lang) })
   }
   return out
 }
 
-export function rangeLabel(c: RangeChoice, now: number): string {
-  if (c.preset !== 'custom') return PRESET_LABEL[c.preset]
+export function rangeLabel(c: RangeChoice, now: number, lang: Lang = getLang()): string {
+  if (c.preset !== 'custom') return presetLabel(c.preset, lang)
   const r = rangeFor(c, now)
-  const fmt = (t: number) => new Date(t * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+  const fmt = (t: number) => fmtDate(t, DAY, lang)
   const last = r.to - 86400 / 2 // some time on the last day
   return fmt(r.from) === fmt(last) ? fmt(r.from) : `${fmt(r.from)} – ${fmt(last)}`
 }

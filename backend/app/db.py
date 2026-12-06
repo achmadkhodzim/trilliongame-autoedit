@@ -67,7 +67,8 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL,       -- owner | admin | uploader | talent
   active INTEGER NOT NULL DEFAULT 1,
-  created REAL NOT NULL
+  created REAL NOT NULL,
+  language TEXT             -- en | id: the dashboard language they picked (NULL: not picked)
 );
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY,
@@ -150,6 +151,8 @@ def init() -> None:
             c.execute("ALTER TABLE jobs ADD COLUMN video_id TEXT")
         if "account_id" not in have:  # the account whose folder the video came from
             c.execute("ALTER TABLE jobs ADD COLUMN account_id TEXT")
+        if "language" not in {r[1] for r in c.execute("PRAGMA table_info(users)")}:
+            c.execute("ALTER TABLE users ADD COLUMN language TEXT")
         c.execute("CREATE UNIQUE INDEX IF NOT EXISTS jobs_video_id ON jobs(video_id) "
                   "WHERE video_id IS NOT NULL")
     remap_legacy_products()

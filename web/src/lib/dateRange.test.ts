@@ -53,7 +53,15 @@ test('daysIn: one key per local day, oldest first', () => {
 })
 
 test('rangeLabel names presets and spells out custom ranges', () => {
-  assert.equal(rangeLabel({ preset: '7d' }, NOW), 'Last 7 days')
-  assert.equal(rangeLabel({ preset: 'today' }, NOW), 'Today')
-  assert.match(rangeLabel({ preset: 'custom', start: '2026-11-28', end: '2026-12-02' }, NOW), /28.*2/)
+  assert.equal(rangeLabel({ preset: '7d' }, NOW, 'en'), 'Last 7 days')
+  assert.equal(rangeLabel({ preset: 'today' }, NOW, 'en'), 'Today')
+  assert.match(rangeLabel({ preset: 'custom', start: '2026-11-28', end: '2026-12-02' }, NOW, 'en'), /28.*2/)
+})
+
+test('rangeLabel and day labels follow the language', () => {
+  assert.equal(rangeLabel({ preset: '7d' }, NOW, 'id'), '7 hari terakhir')
+  assert.equal(rangeLabel({ preset: 'month' }, NOW, 'id'), 'Bulan ini')
+  assert.equal(rangeLabel({ preset: 'custom', start: '2026-11-28', end: '2026-12-02' }, NOW, 'id'), '28 Nov – 2 Des')
+  assert.equal(daysIn(rangeFor({ preset: 'today' }, NOW), 'id')[0].label, '6 Des')
+  assert.equal(daysIn(rangeFor({ preset: 'today' }, NOW), 'en')[0].label, 'Dec 6')
 })

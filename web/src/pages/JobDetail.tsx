@@ -17,13 +17,18 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { api, fmtSec, jobTitle, STEP_LABEL, STEPS, timeAgo, type CutReview, type Job, type Template } from '@/lib/api'
+import { api, fmtSec, jobTitle, stepLabel, STEPS, timeAgo, type CutReview, type Job, type Template } from '@/lib/api'
+import { fmtNumber, useT } from '@/lib/i18n'
 import { TAG_COMFORT_PX, taglineFitPx } from '@/lib/coverFit'
 import { useMe } from '@/lib/me'
 import { cn } from '@/lib/utils'
 import { useJobs } from '@/pages/Jobs'
 
+/** A number with exactly `d` decimals, in the UI language (0.85 / 0,85). */
+const dec = (n: number, d: number) => fmtNumber(n, { minimumFractionDigits: d, maximumFractionDigits: d })
+
 export default function JobDetail() {
+  const t = useT()
   const isOwner = useMe().data?.role === 'owner' // /api/system and deleting a job are owner only
   const { id = '' } = useParams()
   const qc = useQueryClient()
@@ -74,7 +79,7 @@ export default function JobDetail() {
   const rerun = useMutation({
     mutationFn: (from: string) => api.post<Job>(`/api/jobs/${id}/rerun`, { from_step: from, template: tpl ?? job?.template }),
     onSuccess: () => {
-      toast.success('Queued again')
+      toast.success(t.jobDetail.queuedAgain)
       refresh()
     },
     onError: (e) => toast.error((e as Error).message),
@@ -87,7 +92,7 @@ export default function JobDetail() {
   const saveCover = useMutation({
     mutationFn: (b: { tagline: string | null; reset?: boolean }) => api.put<Job>(`/api/jobs/${id}/cover`, b),
     onSuccess: () => {
-      toast.success('Cover queued')
+      toast.success(t.jobDetail.coverQueued)
       refresh()
     },
     onError: (e) => toast.error((e as Error).message),
@@ -101,13 +106,13 @@ export default function JobDetail() {
     },
   })
 
-  if (isLoading) return <PageHeader title="Loading…" />
+  if (isLoading) return <PageHeader title={t.common.loading} />
   if (error || !job)
     return (
       <>
-        <PageHeader title="Not found" />
+        <PageHeader title={t.jobDetail.notFound} />
         <Page>
-          <Link to="/jobs" className="underline">Back to jobs</Link>
+          <Link to="/jobs" className="underline">{t.jobDetail.backToJobs}</Link>
         </Page>
       </>
     )
@@ -117,18 +122,18 @@ export default function JobDetail() {
   const chosen = job.chosen_thumb ?? 0
   const stepIdx = STEPS.indexOf(job.step || '')
   const tabs = [
-    { key: 'overview', label: 'Overview', show: true, dot: job.status === 'failed' || job.status === 'needs_product' },
-    { key: 'review', label: 'Edit review', show: !!job.review, dot: false },
-    { key: 'thumbnail', label: 'Thumbnail', show: job.n_thumbs > 0, dot: false },
-    { key: 'cover', label: 'Cover', show: !!job.cover, dot: !!job.cover?.needs_review },
-    { key: 'redo', label: 'Redo', show: true, dot: false },
-  ].filter((t) => t.show)
-  const cur = tabs.some((t) => t.key === tab) ? tab : 'overview'
+    { key: 'overview', label: t.jobDetail.tabs.overview, show: true, dot: job.status === 'failed' || job.status === 'needs_product' },
+    { key: 'review', label: t.jobDetail.tabs.review, show: !!job.review, dot: false },
+    { key: 'thumbnail', label: t.jobDetail.tabs.thumbnail, show: job.n_thumbs > 0, dot: false },
+    { key: 'cover', label: t.jobDetail.tabs.cover, show: !!job.cover, dot: !!job.cover?.needs_review },
+    { key: 'redo', label: t.jobDetail.tabs.redo, show: true, dot: false },
+  ].filter((x) => x.show)
+  const cur = tabs.some((x) => x.key === tab) ? tab : 'overview'
 
   return (
     <>
-      <PageHeader title={jobTitle(job)} sub={`${job.video_id ? `${job.video_id} · ` : ''}${job.product_name || (job.status === 'needs_product' ? 'Product link needed' : 'Matching product…')} · ${job.video_name}, ${timeAgo(job.created)}`}>
-        <Button variant="ghost" size="icon" onClick={goBack} aria-label="Back">
+      <PageHeader title={jobTitle(job)} sub={`${job.video_id ? `${job.video_id} · ` : ''}${job.product_name || (job.status === 'needs_product' ? t.jobDetail.productLinkNeeded : t.jobDetail.matchingProduct)} · ${job.video_name}, ${timeAgo(job.created)}`}>
+        <Button variant="ghost" size="icon" onClick={goBack} aria-label={t.common.back}>
           <ArrowLeft />
         </Button>
       </PageHeader>
@@ -149,7 +154,7 @@ export default function JobDetail() {
             ) : (
               <div className="flex size-full flex-col items-center justify-center gap-3 p-6 text-center text-sm text-muted-foreground">
                 {active ? <Loader2 className="size-8 animate-spin" /> : null}
-                {active ? 'Editing…' : 'No video yet'}
+                {active ? t.jobDetail.editing : t.jobDetail.noVideo}
               </div>
             )}
           </div>
@@ -159,18 +164,18 @@ export default function JobDetail() {
 
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
           <ScrollRow active={cur} className="-mx-1 bg-background/95 backdrop-blur @3xl/main:sticky @3xl/main:top-16 @3xl/main:z-20" innerClassName="px-1 py-1">
-            {tabs.map((t) => (
+            {tabs.map((x) => (
               <button
-                key={t.key}
-                data-active={t.key === cur}
-                onClick={() => switchTab(t.key)}
+                key={x.key}
+                data-active={x.key === cur}
+                onClick={() => switchTab(x.key)}
                 className={cn(
                   'flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-sm',
-                  t.key === cur ? 'bg-accent font-medium text-foreground' : 'text-muted-foreground hover:text-foreground',
+                  x.key === cur ? 'bg-accent font-medium text-foreground' : 'text-muted-foreground hover:text-foreground',
                 )}
               >
-                {t.label}
-                {t.dot && <span className="size-1.5 rounded-full bg-amber-400" />}
+                {x.label}
+                {x.dot && <span className="size-1.5 rounded-full bg-amber-400" />}
               </button>
             ))}
           </ScrollRow>
@@ -182,7 +187,7 @@ export default function JobDetail() {
               <JobAccount job={job} canEdit={isOwner} onDone={refresh} />
               <Card>
                 <CardHeader className="flex-row items-center justify-between gap-2">
-                  <CardTitle className="text-base">Status</CardTitle>
+                  <CardTitle className="text-base">{t.jobDetail.status}</CardTitle>
                   <StatusBadge job={job} />
                 </CardHeader>
                 <CardContent className="grid gap-3">
@@ -195,7 +200,7 @@ export default function JobDetail() {
                         return (
                           <li key={s} className={cn('flex items-center gap-1', done ? 'text-foreground' : 'text-muted-foreground', cur && 'text-primary')}>
                             {cur ? <Loader2 className="size-3 animate-spin" /> : done ? <CheckCircle2 className="size-3" /> : <Circle className="size-3" />}
-                            {STEP_LABEL[s]}
+                            {stepLabel(s)}
                           </li>
                         )
                       })}
@@ -203,7 +208,7 @@ export default function JobDetail() {
                   )}
                   {isOwner && job.status === 'running' && <ResourceMonitor compact />}
                   {job.status === 'queued' && stepIdx < 0 && (
-                    <p className="text-sm text-muted-foreground">Waiting for the GPU (one edit at a time).</p>
+                    <p className="text-sm text-muted-foreground">{t.jobDetail.waitingGpu}</p>
                   )}
                   {!active && job.started && <StepTimings id={job.id} total={job.started && job.finished ? job.finished - job.started : null} />}
                   {job.error && job.status !== 'needs_product' && (
@@ -211,21 +216,21 @@ export default function JobDetail() {
                   )}
                   {d && (
                     <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm @2xl/main:grid-cols-4">
-                      <Stat k="Length" v={`${fmtSec(d.trim?.duration_in)} → ${fmtSec(d.edl?.duration ?? d.render?.duration)}`} />
-                      <Stat k="Cut out" v={d.trim ? `${fmtSec(d.trim.removed)}, ${d.trim.n_fillers_cut} fillers` : '–'} />
-                      <Stat k="Zooms" v={d.edl ? `${d.edl.zoomed} of ${d.edl.segments}` : '–'} />
-                      <Stat k="File" v={d.render ? `${d.render.size_mb} MB` : '–'} />
+                      <Stat k={t.jobDetail.stat.length} v={`${fmtSec(d.trim?.duration_in)} → ${fmtSec(d.edl?.duration ?? d.render?.duration)}`} />
+                      <Stat k={t.jobDetail.stat.cutOut} v={d.trim ? t.jobDetail.cutOutValue(fmtSec(d.trim.removed), d.trim.n_fillers_cut) : '–'} />
+                      <Stat k={t.jobDetail.stat.zooms} v={d.edl ? t.jobDetail.zoomsValue(d.edl.zoomed, d.edl.segments) : '–'} />
+                      <Stat k={t.jobDetail.stat.file} v={d.render ? `${d.render.size_mb} MB` : '–'} />
                     </dl>
                   )}
                   {d?.hook && (
                     <div className="rounded-md border p-3 text-sm">
-                      <p className="mb-1 text-xs font-medium text-muted-foreground">Opening hook</p>
+                      <p className="mb-1 text-xs font-medium text-muted-foreground">{t.jobDetail.openingHook}</p>
                       {d.hook.hook ? (
                         <p>
-                          “{d.hook.hook.text}” <span className="text-xs text-muted-foreground">({fmtSec(d.hook.hook.start)}–{fmtSec(d.hook.hook.end)}, score {d.hook.hook.score?.toFixed(2)})</span>
+                          “{d.hook.hook.text}” <span className="text-xs text-muted-foreground">{t.jobDetail.hookMeta(fmtSec(d.hook.hook.start), fmtSec(d.hook.hook.end), d.hook.hook.score == null ? '–' : dec(d.hook.hook.score, 2))}</span>
                         </p>
                       ) : (
-                        <p className="text-muted-foreground">No hook used. {d.hook.note}</p>
+                        <p className="text-muted-foreground">{t.jobDetail.noHook} {d.hook.note}</p>
                       )}
                     </div>
                   )}
@@ -233,13 +238,13 @@ export default function JobDetail() {
               </Card>
               {job.status !== 'done' && log.data && (
                 <details className="rounded-xl border p-3 text-xs" open={job.status === 'failed'}>
-                  <summary className="cursor-pointer text-muted-foreground">Engine log</summary>
+                  <summary className="cursor-pointer text-muted-foreground">{t.jobDetail.engineLog}</summary>
                   <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap text-muted-foreground">{log.data}</pre>
                 </details>
               )}
               {d?.transcript && (
                 <p className="text-xs text-muted-foreground">
-                  <span className="font-medium">Transcript: </span>
+                  <span className="font-medium">{t.jobDetail.transcript}</span>
                   {d.transcript}…
                 </p>
               )}
@@ -249,7 +254,7 @@ export default function JobDetail() {
           {cur === 'thumbnail' && job.n_thumbs > 0 && (
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Thumbnail</CardTitle>
+                <CardTitle className="text-base">{t.jobDetail.tabs.thumbnail}</CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="grid grid-cols-3 gap-2">
@@ -259,7 +264,7 @@ export default function JobDetail() {
                       onClick={() => pick.mutate(n)}
                       className={cn('relative overflow-hidden rounded-lg border-2', n === chosen ? 'border-primary' : 'border-transparent opacity-80 hover:opacity-100')}
                     >
-                      <img src={`/api/jobs/${id}/thumb/${n}?v=${v}`} className="aspect-[9/16] w-full object-cover" alt={`Thumbnail ${n + 1}`} />
+                      <img src={`/api/jobs/${id}/thumb/${n}?v=${v}`} className="aspect-[9/16] w-full object-cover" alt={t.jobDetail.thumbAlt(n + 1)} />
                       {n === chosen && (
                         <span className="absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-full bg-primary text-primary-foreground">
                           <Check className="size-4" />
@@ -274,27 +279,27 @@ export default function JobDetail() {
           {cur === 'cover' && job.cover && (
             <Card>
               <CardHeader className="flex-row items-center justify-between gap-2">
-                <CardTitle className="text-base">Cover</CardTitle>
+                <CardTitle className="text-base">{t.jobDetail.tabs.cover}</CardTitle>
                 <div className="flex gap-1.5">
-                  {job.cover.source === 'generated' && <Badge variant="outline">generated</Badge>}
-                  {job.cover.needs_review && <Badge className="bg-amber-500/15 text-amber-300 border-amber-500/30">Needs review</Badge>}
+                  {job.cover.source === 'generated' && <Badge variant="outline">{t.jobDetail.generated}</Badge>}
+                  {job.cover.needs_review && <Badge className="bg-amber-500/15 text-amber-300 border-amber-500/30">{t.jobDetail.needsReview}</Badge>}
                 </div>
               </CardHeader>
               <CardContent className="grid gap-3">
                 <div className="flex items-baseline justify-between gap-2 text-sm">
                   <p>
-                    <span className="text-xs text-muted-foreground">Title: </span>
+                    <span className="text-xs text-muted-foreground">{t.jobDetail.coverTitle}</span>
                     <span className="font-medium">{job.cover.title || '–'}</span>
                   </p>
                   {job.product_id && (
-                    <Link to="/products" className="shrink-0 text-xs underline">Edit in Products</Link>
+                    <Link to="/products" className="shrink-0 text-xs underline">{t.jobDetail.editInProducts}</Link>
                   )}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Input
                     value={tagline}
                     onChange={(e) => setTagline(e.target.value)}
-                    placeholder="Tagline"
+                    placeholder={t.jobDetail.tagline}
                     maxLength={120}
                     className="min-w-0 flex-1 basis-48"
                   />
@@ -302,17 +307,17 @@ export default function JobDetail() {
                     disabled={!!active || saveCover.isPending || !tagline.trim() || tagline.trim() === job.cover.tagline}
                     onClick={() => saveCover.mutate({ tagline: tagline.trim() })}
                   >
-                    Save
+                    {t.common.save}
                   </Button>
                   <Button variant="outline" disabled={!!active || saveCover.isPending} onClick={() => saveCover.mutate({ tagline: null, reset: true })}>
-                    <RotateCcw /> Regenerate
+                    <RotateCcw /> {t.jobDetail.regenerate}
                   </Button>
                 </div>
                 {tagline.trim() && (() => {
                   const px = taglineFitPx(tagline)
                   return px !== null && px >= TAG_COMFORT_PX ? null : (
                     <p className="text-xs text-amber-300">
-                      {px === null ? 'Too long for one line on the cover: shorten it.' : 'Fits one line only with small letters: a shorter tagline reads better.'}
+                      {px === null ? t.jobDetail.taglineTooLong : t.jobDetail.taglineSmall}
                     </p>
                   )
                 })()}
@@ -323,7 +328,7 @@ export default function JobDetail() {
           {cur === 'redo' && (
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Redo</CardTitle>
+                <CardTitle className="text-base">{t.jobDetail.tabs.redo}</CardTitle>
               </CardHeader>
               <CardContent className="grid gap-3">
                 <div className="flex flex-wrap items-center gap-2">
@@ -332,25 +337,25 @@ export default function JobDetail() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {(templates.data || []).map((t) => (
-                        <SelectItem key={t.name} value={t.name}>{t.name === 'default' ? 'Default' : t.name}</SelectItem>
+                      {(templates.data || []).map((x) => (
+                        <SelectItem key={x.name} value={x.name}>{x.name === 'default' ? t.jobDetail.defaultStyle : x.name}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                   <Button disabled={!!active || rerun.isPending} onClick={() => rerun.mutate('edl')}>
-                    <RotateCcw /> Re-render with style
+                    <RotateCcw /> {t.jobDetail.rerenderWith}
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Re-render keeps the transcript and product detection and only redoes cuts, captions and export (fast).
+                  {t.jobDetail.rerenderHelp}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Button variant="outline" size="sm" disabled={!!active} onClick={() => rerun.mutate('transcribe')}>
-                    Redo everything
+                    {t.jobDetail.redoAll}
                   </Button>
                   {active && (
                     <Button variant="outline" size="sm" onClick={() => cancel.mutate()}>
-                      <Square /> Stop
+                      <Square /> {t.jobDetail.stop}
                     </Button>
                   )}
                   {isOwner && (
@@ -359,9 +364,9 @@ export default function JobDetail() {
                       size="sm"
                       className="text-bad"
                       disabled={!!active}
-                      onClick={() => confirm('Delete this edit and its output files?') && del.mutate(true)}
+                      onClick={() => confirm(t.jobDetail.deleteAsk) && del.mutate(true)}
                     >
-                      <Trash2 /> Delete
+                      <Trash2 /> {t.common.delete}
                     </Button>
                   )}
                 </div>
@@ -383,58 +388,50 @@ function Stat({ k, v }: { k: string; v: string }) {
   )
 }
 
-const KIND_LABEL: Record<string, string> = {
-  dangling: 'dangling words',
-  wrong_take: 'wrong take',
-  repeat: 'repeat',
-  nonsense: "doesn't make sense",
-  clipped: 'clipped word',
-  missing: 'word lost at a cut',
-  split: 'word split by a cut',
-}
-
 function ReviewCard({ r }: { r: CutReview }) {
+  const t = useT()
+  const kind = (k: string) => t.jobDetail.kind[k] ?? k
   const delta = r.kept_after - r.kept_before
   return (
     <Card>
       <CardHeader className="flex-row items-center justify-between gap-2">
-        <CardTitle className="text-base">Edit review</CardTitle>
+        <CardTitle className="text-base">{t.jobDetail.tabs.review}</CardTitle>
         <div className="flex gap-1.5">
-          {r.status === 'skipped' && <Badge className="bg-amber-500/15 text-amber-300 border-amber-500/30">Skipped</Badge>}
-          {r.status === 'disabled' && <Badge variant="outline">Off</Badge>}
-          {r.status === 'ok' && <Badge variant="outline">{r.applied.length ? `${r.applied.length} fixed` : 'Clean'}</Badge>}
+          {r.status === 'skipped' && <Badge className="bg-amber-500/15 text-amber-300 border-amber-500/30">{t.jobDetail.skipped}</Badge>}
+          {r.status === 'disabled' && <Badge variant="outline">{t.jobDetail.off}</Badge>}
+          {r.status === 'ok' && <Badge variant="outline">{r.applied.length ? t.jobDetail.nFixed(r.applied.length) : t.jobDetail.clean}</Badge>}
         </div>
       </CardHeader>
       <CardContent className="grid gap-3 text-sm">
-        {r.status === 'ok' && !r.applied.length && <p className="text-muted-foreground">Listened back to every cut: nothing to fix.</p>}
+        {r.status === 'ok' && !r.applied.length && <p className="text-muted-foreground">{t.jobDetail.nothingToFix}</p>}
         {r.applied.length > 0 && (
           <ul className="grid gap-1.5">
             {r.applied.map((a, i) => (
               <li key={i}>
-                <span className="font-medium">{a.action === 'removed' ? 'Removed' : 'Adjusted'}</span>{' '}
-                “{a.text}” <span className="text-muted-foreground">— {KIND_LABEL[a.kind] ?? a.kind}{a.reason ? `: ${a.reason}` : ''}</span>
+                <span className="font-medium">{a.action === 'removed' ? t.jobDetail.removed : t.jobDetail.adjusted}</span>{' '}
+                “{a.text}” <span className="text-muted-foreground">— {kind(a.kind)}{a.reason ? `: ${a.reason}` : ''}</span>
               </li>
             ))}
           </ul>
         )}
         {r.status === 'ok' && r.applied.length > 0 && (
           <p className="text-xs text-muted-foreground">
-            Kept {fmtSec(r.kept_before)} → {fmtSec(r.kept_after)} ({delta >= 0 ? '+' : ''}{delta.toFixed(1)}s; removed {r.removed_sec.toFixed(1)}s, added back {r.added_sec.toFixed(1)}s)
+            {t.jobDetail.keptSummary(fmtSec(r.kept_before), fmtSec(r.kept_after), `${delta >= 0 ? '+' : ''}${dec(delta, 1)}`, dec(r.removed_sec, 1), dec(r.added_sec, 1))}
           </p>
         )}
         {r.unfixed.length > 0 && (
           <div className="text-xs text-muted-foreground">
-            <p className="font-medium">Heard but not changed</p>
+            <p className="font-medium">{t.jobDetail.heardNotChanged}</p>
             <ul>
               {r.unfixed.map((u, i) => (
-                <li key={i}>“{u.text}” — {KIND_LABEL[u.kind] ?? u.kind}{u.reason ? `, ${u.reason}` : ''}</li>
+                <li key={i}>“{u.text}” — {kind(u.kind)}{u.reason ? `, ${u.reason}` : ''}</li>
               ))}
             </ul>
           </div>
         )}
         {r.rejected.length > 0 && (
           <details className="text-xs text-muted-foreground">
-            <summary>{r.rejected.length} suggestion{r.rejected.length > 1 ? 's' : ''} ignored by the safety rules</summary>
+            <summary>{t.jobDetail.nIgnored(r.rejected.length)}</summary>
             <ul className="mt-1">
               {r.rejected.map((x, i) => (
                 <li key={i}>“{x.text}” — {x.reason}</li>
@@ -449,6 +446,7 @@ function ReviewCard({ r }: { r: CutReview }) {
 }
 
 function NeedsProduct({ job, onDone }: { job: Job; onDone: () => void }) {
+  const t = useT()
   const [link, setLink] = useState('')
   const m = job.match_info
   const g = m?.guess
@@ -457,7 +455,7 @@ function NeedsProduct({ job, onDone }: { job: Job; onDone: () => void }) {
   const save = useMutation({
     mutationFn: (product: string) => api.post<Job>(`/api/jobs/${job.id}/product`, { product }),
     onSuccess: (j) => {
-      toast.success(`Product set: ${j.product_name}. The edit continues.`)
+      toast.success(t.jobDetail.productSet(j.product_name ?? ''))
       setLink('')
       onDone()
     },
@@ -467,7 +465,7 @@ function NeedsProduct({ job, onDone }: { job: Job; onDone: () => void }) {
     <Card className="border-amber-500/40 bg-amber-500/5">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <PackageSearch className="size-4 text-amber-400" /> Product not found in your library
+          <PackageSearch className="size-4 text-amber-400" /> {t.jobDetail.notInLibrary}
         </CardTitle>
       </CardHeader>
       <CardContent className="grid gap-4">
@@ -475,21 +473,23 @@ function NeedsProduct({ job, onDone }: { job: Job; onDone: () => void }) {
           {job.product_seen && (
             <img
               src={`/api/jobs/${job.id}/product-seen?v=${Math.floor(job.updated)}`}
-              alt="Product seen in the video"
+              alt={t.jobDetail.productSeenAlt}
               className="h-36 w-28 shrink-0 rounded-md border bg-black object-contain"
             />
           )}
           <div className="grid min-w-0 content-start gap-1.5 text-sm">
-            <p className="text-xs text-muted-foreground">{job.product_seen ? 'Seen in the video' : 'No product was clearly visible'}{g?.name ? ', and the speaker calls it' : ''}</p>
-            {g?.name ? <p className="text-base font-semibold">{g.name}</p> : <p className="text-muted-foreground">The name wasn't clear from the speech.</p>}
+            <p className="text-xs text-muted-foreground">
+              {job.product_seen ? (g?.name ? t.jobDetail.seenNamed : t.jobDetail.seen) : g?.name ? t.jobDetail.notSeenNamed : t.jobDetail.notSeen}
+            </p>
+            {g?.name ? <p className="text-base font-semibold">{g.name}</p> : <p className="text-muted-foreground">{t.jobDetail.nameUnclear}</p>}
             {query && (
               <a href={`https://shopee.co.id/search?keyword=${encodeURIComponent(query)}`} target="_blank" rel="noreferrer" className="inline-flex w-fit items-center gap-1 text-xs text-primary hover:underline">
-                <ExternalLink className="size-3" /> Search "{query}" on Shopee
+                <ExternalLink className="size-3" /> {t.jobDetail.searchOnShopee(query)}
               </a>
             )}
             {m?.name && closest !== null && (
               <p className="text-xs text-muted-foreground">
-                Closest in your library: {m.name} ({Math.round(closest * 100)}% match, too low to be sure)
+                {t.jobDetail.closest(m.name, Math.round(closest * 100))}
               </p>
             )}
           </div>
@@ -501,14 +501,14 @@ function NeedsProduct({ job, onDone }: { job: Job; onDone: () => void }) {
             if (link.trim()) save.mutate(link.trim())
           }}
         >
-          <Input value={link} onChange={(e) => setLink(e.target.value)} placeholder="Paste the Shopee link…" inputMode="url" />
+          <Input value={link} onChange={(e) => setLink(e.target.value)} placeholder={t.jobDetail.pasteShopee} inputMode="url" />
           <Button type="submit" disabled={!link.trim() || save.isPending}>
             {save.isPending ? <Loader2 className="animate-spin" /> : null}
-            {save.isPending ? 'Reading link…' : 'Continue edit'}
+            {save.isPending ? t.jobDetail.readingLink : t.jobDetail.continueEdit}
           </Button>
         </form>
         <div className="grid gap-1.5">
-          <p className="text-xs text-muted-foreground">Or it's a product already in your library:</p>
+          <p className="text-xs text-muted-foreground">{t.jobDetail.orInLibrary}</p>
           <ProductSearch onPick={(p) => save.mutate(p.id)} disabled={save.isPending} />
         </div>
       </CardContent>
@@ -520,10 +520,11 @@ function NeedsProduct({ job, onDone }: { job: Job; onDone: () => void }) {
  * are redone with it (the cut, hook and redo-note fixes stay). */
 /** The video's account. The owner can change it; the server refuses once it has upload reports. */
 function JobAccount({ job, canEdit, onDone }: { job: Job; canEdit: boolean; onDone: () => void }) {
+  const t = useT()
   const save = useMutation({
     mutationFn: (account_id: string) => api.put<Job>(`/api/jobs/${job.id}/account`, { account_id }),
     onSuccess: (j) => {
-      toast.success(`Account set to ${j.account_name ?? j.account_id}`)
+      toast.success(t.jobDetail.accountSet(j.account_name ?? j.account_id ?? ''))
       onDone()
     },
     onError: (e) => toast.error((e as Error).message),
@@ -532,8 +533,8 @@ function JobAccount({ job, canEdit, onDone }: { job: Job; canEdit: boolean; onDo
     <Card>
       <CardContent className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
-          <p className="text-xs text-muted-foreground">Account</p>
-          <p className="truncate text-sm font-medium">{job.account_name ?? 'No account'}</p>
+          <p className="text-xs text-muted-foreground">{t.jobDetail.account}</p>
+          <p className="truncate text-sm font-medium">{job.account_name ?? t.jobDetail.noAccount}</p>
         </div>
         {canEdit && (
           <div className="flex w-44 shrink-0 items-center gap-2">
@@ -547,13 +548,14 @@ function JobAccount({ job, canEdit, onDone }: { job: Job; canEdit: boolean; onDo
 }
 
 function ChangeProduct({ job, onDone }: { job: Job; onDone: () => void }) {
+  const t = useT()
   const [open, setOpen] = useState(false)
   const [pick, setPick] = useState<ProductHit | null>(null)
   const busy = job.status === 'running' || job.status === 'queued'
   const save = useMutation({
     mutationFn: (product: string) => api.post<Job>(`/api/jobs/${job.id}/change-product`, { product }),
     onSuccess: (j) => {
-      toast.success(`Product changed to ${j.product_name}. Redoing captions, video and cover.`)
+      toast.success(t.jobDetail.productChanged(j.product_name ?? ''))
       setOpen(false)
       setPick(null)
       onDone()
@@ -566,34 +568,36 @@ function ChangeProduct({ job, onDone }: { job: Job; onDone: () => void }) {
         <div className="flex items-center gap-3">
           <Thumb src={job.product_id ? `/api/products/${job.product_id}/photo` : null} className="size-12 shrink-0 rounded-md" />
           <div className="min-w-0 flex-1">
-            <p className="text-xs text-muted-foreground">Product</p>
+            <p className="text-xs text-muted-foreground">{t.jobDetail.product}</p>
             <p className="truncate text-sm font-medium">{job.product_name || '–'}</p>
           </div>
           {!open && (
             <Button variant="outline" size="sm" disabled={busy} onClick={() => setOpen(true)}>
-              Wrong product?
+              {t.jobDetail.wrongProduct}
             </Button>
           )}
         </div>
         {open && !pick && (
           <div className="grid gap-2">
-            <ProductSearch onPick={setPick} exclude={job.product_id ? [job.product_id] : []} placeholder="Search the right product…" autoFocus />
+            <ProductSearch onPick={setPick} exclude={job.product_id ? [job.product_id] : []} placeholder={t.jobDetail.searchRight} autoFocus />
             <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => setOpen(false)}>
-              Cancel
+              {t.common.cancel}
             </Button>
           </div>
         )}
         {pick && (
           <div className="grid gap-2 rounded-md border border-primary/40 bg-primary/5 p-3 text-sm">
             <p>
-              Switch to <span className="font-medium">{pick.name}</span>? The captions, video and cover are made again with it (about 15 seconds). The cut, hook and your fixes stay.
+              {t.jobDetail.switchBefore}
+              <span className="font-medium">{pick.name}</span>
+              {t.jobDetail.switchAfter}
             </p>
             <div className="flex gap-2">
               <Button size="sm" disabled={save.isPending || busy} onClick={() => save.mutate(pick.id)}>
-                {save.isPending && <Loader2 className="animate-spin" />} Switch product
+                {save.isPending && <Loader2 className="animate-spin" />} {t.jobDetail.switchProduct}
               </Button>
               <Button size="sm" variant="ghost" onClick={() => setPick(null)}>
-                Pick another
+                {t.jobDetail.pickAnother}
               </Button>
             </div>
           </div>
@@ -605,19 +609,20 @@ function ChangeProduct({ job, onDone }: { job: Job; onDone: () => void }) {
 
 /** Collapsed per-step timings of the last run (loaded when opened). */
 function StepTimings({ id, total }: { id: string; total: number | null }) {
+  const t = useT()
   const [open, setOpen] = useState(false)
   const tl = useTimeline(id, false, open)
   return (
     <details className="rounded-md border px-3 py-2 text-sm" onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="cursor-pointer text-xs text-muted-foreground">
-        Step timings{total ? ` · ${fmtSec(total)} in total` : ''}
+        {total ? t.jobDetail.stepTimingsTotal(fmtSec(total)) : t.jobDetail.stepTimings}
       </summary>
       <div className="mt-2 grid gap-2">
-        {tl.isLoading && <p className="text-xs text-muted-foreground">Loading steps…</p>}
-        {tl.data && (tl.data.steps.length ? <StepList steps={tl.data.steps} /> : <p className="text-xs text-muted-foreground">No step log for this job.</p>)}
+        {tl.isLoading && <p className="text-xs text-muted-foreground">{t.jobDetail.loadingSteps}</p>}
+        {tl.data && (tl.data.steps.length ? <StepList steps={tl.data.steps} /> : <p className="text-xs text-muted-foreground">{t.jobDetail.noStepLog}</p>)}
         {tl.data?.log && (
           <details className="text-xs">
-            <summary className="cursor-pointer text-muted-foreground">Full engine log{tl.data.truncated ? ' (last 400 lines)' : ''}</summary>
+            <summary className="cursor-pointer text-muted-foreground">{tl.data.truncated ? t.jobDetail.fullLogTruncated(400) : t.jobDetail.fullLog}</summary>
             <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap text-muted-foreground">{tl.data.log}</pre>
           </details>
         )}
@@ -629,6 +634,7 @@ function StepTimings({ id, total }: { id: string; total: number | null }) {
 /** One-by-one review: mark the edit ready to upload and go to the next one to review
  *  (oldest first), or skip it for now. */
 function ReviewBar({ job }: { job: Job }) {
+  const t = useT()
   const qc = useQueryClient()
   const nav = useNavigate()
   const all = useJobs()
@@ -642,8 +648,8 @@ function ReviewBar({ job }: { job: Job }) {
       qc.setQueryData(['job', job.id], (old: Job | undefined) => (old ? { ...old, ready: j.ready } : old))
       qc.invalidateQueries({ queryKey: ['jobs'] })
       if (!ready) return
-      toast.success(`${jobTitle(job)} is ready to upload`, {
-        action: { label: 'Undo', onClick: () => api.post(`/api/jobs/${job.id}/ready`, { ready: false }).then(() => qc.invalidateQueries()) },
+      toast.success(t.jobDetail.readyToast(jobTitle(job)), {
+        action: { label: t.common.undo, onClick: () => api.post(`/api/jobs/${job.id}/ready`, { ready: false }).then(() => qc.invalidateQueries()) },
       })
       goNext()
     },
@@ -654,28 +660,28 @@ function ReviewBar({ job }: { job: Job }) {
     return (
       <div className="grid gap-2 rounded-lg border border-primary/30 bg-primary/10 p-3 text-sm">
         <p className="flex items-center gap-2 font-medium text-primary">
-          <Upload className="size-4" /> Ready to upload
+          <Upload className="size-4" /> {t.common.readyToUpload}
           <button className="ml-auto text-xs font-normal text-muted-foreground underline" onClick={() => mark.mutate(false)} disabled={mark.isPending}>
-            Undo
+            {t.common.undo}
           </button>
         </p>
         <Button variant="secondary" size="sm" disabled={!next} onClick={goNext}>
-          {next ? <>Next to review ({left}) <ArrowRight /></> : 'Nothing left to review'}
+          {next ? <>{t.jobDetail.nextToReview(left)} <ArrowRight /></> : t.jobDetail.nothingLeft}
         </Button>
       </div>
     )
   return (
     <div className="grid gap-2 rounded-lg border p-3">
       <p className="text-xs text-muted-foreground">
-        Watched it and happy with it? {left > 0 ? `${left} more to review after this one.` : 'This is the last one to review.'}
+        {t.jobDetail.happyAsk} {left > 0 ? t.jobDetail.moreAfter(left) : t.jobDetail.lastOne}
       </p>
       <div className="grid grid-cols-[1fr_auto] gap-2">
         <Button onClick={() => mark.mutate(true)} disabled={mark.isPending}>
           {mark.isPending ? <Loader2 className="animate-spin" /> : <Check />}
-          {next ? 'Ready to upload · next' : 'Mark ready to upload'}
+          {next ? t.jobDetail.readyNext : t.jobDetail.markReady}
         </Button>
-        <Button variant="outline" disabled={!next} onClick={goNext} title="Leave it for later and open the next one">
-          Skip <ArrowRight />
+        <Button variant="outline" disabled={!next} onClick={goNext} title={t.jobDetail.skipHint}>
+          {t.jobDetail.skip} <ArrowRight />
         </Button>
       </div>
     </div>

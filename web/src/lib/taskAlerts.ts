@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
+import { msgs } from '@/lib/i18n'
 
 export interface TaskEvent {
   id: number
@@ -61,7 +62,7 @@ function show(e: TaskEvent, open: (link: string) => void) {
   const opts = {
     description: e.body || undefined,
     duration: e.level === 'error' || e.level === 'warning' ? 15000 : 8000,
-    action: e.link ? { label: 'Open', onClick: () => open(e.link!) } : undefined,
+    action: e.link ? { label: msgs().shell.alerts.open, onClick: () => open(e.link!) } : undefined,
   }
   const fn = e.level === 'info' ? toast : toast[e.level]
   fn(e.title, opts)
@@ -117,10 +118,11 @@ export function useTaskAlerts(open: (link: string) => void, enabled = true): voi
     if (!enabled || !systemSupported() || Notification.permission !== 'default' || localStorage.getItem(ASKED)) return
     const t = setTimeout(() => {
       localStorage.setItem(ASKED, '1') // asked once; Settings has the switch after that
-      toast('Get notified when edits finish?', {
-        description: 'A system notification when an edit, redo note or import is done while this tab is in the background.',
+      const t = msgs()
+      toast(t.shell.alerts.askTitle, {
+        description: t.shell.alerts.askBody,
         duration: 20000,
-        action: { label: 'Turn on', onClick: () => void enableSystem() },
+        action: { label: t.common.turnOn, onClick: () => void enableSystem() },
       })
     }, 1500)
     return () => clearTimeout(t)

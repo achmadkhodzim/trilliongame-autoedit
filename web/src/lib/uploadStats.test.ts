@@ -54,4 +54,6 @@ test('per account and per uploader, most posts first', () => {
 test('a video without an account is grouped as No account', () => {
   const s = uploadStats([V('x', { account_name: null, posts: { tiktok: P(at(11, 6), 'Rina') } })], week)
   assert.deepEqual(s.accounts, [{ name: 'No account', shopee: 0, tiktok: 1 }])
+  const id = uploadStats([V('x', { account_name: null, posts: { tiktok: P(at(11, 6), 'Rina') } })], week, 'Tanpa akun')
+  assert.equal(id.accounts[0].name, 'Tanpa akun') // the caller's word, in the UI language
 })
