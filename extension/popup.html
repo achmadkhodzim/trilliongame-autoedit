@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <style>
   /* Material 3 Expressive, Navy with gold (same tokens as the dashboard, web/src/index.css). Follows Chrome's light or dark. */
-  @font-face { font-family: 'Roboto Flex'; src: url(fonts/roboto-flex.woff2) format('woff2-variations'); font-weight: 100 1000; font-display: swap; }
+  @font-face { font-family: 'Roboto Flex Variable'; src: url(fonts/roboto-flex.woff2) format('woff2-variations'); font-weight: 100 1000; font-display: swap; }
   :root {
     color-scheme: light dark;
     --bg: #efedf2; --card: #ffffff; --fg: #1a1b1f; --muted: #44474f; --outline: #747780; --line: #c4c6d0;
@@ -21,7 +21,7 @@
     }
   }
   * { box-sizing: border-box; }
-  body { font: 14px/1.45 'Roboto Flex', Roboto, system-ui, sans-serif; width: 340px; margin: 0; padding: 12px; color: var(--fg); background: var(--bg); caret-color: var(--primary); accent-color: var(--primary); }
+  body { font: 14px/1.45 'Roboto Flex Variable', Roboto, system-ui, sans-serif; width: 340px; margin: 0; padding: 12px; color: var(--fg); background: var(--bg); caret-color: var(--primary); accent-color: var(--primary); }
   ::selection { background: var(--tonal); color: var(--on-tonal); }
   h1 { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 500; margin: 2px 4px 12px; }
   h1::before { content: ''; flex: none; width: 28px; height: 28px; border-radius: 10px; background: var(--brand) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233b2f00' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z'/%3E%3Cpath d='M3 6h18'/%3E%3Cpath d='M16 10a4 4 0 0 1-8 0'/%3E%3C/svg%3E") center / 16px no-repeat; }
