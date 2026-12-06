@@ -512,7 +512,13 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       const ids = (Array.isArray(msg.pageItemIds) ? msg.pageItemIds : []).map(String)
       const added = await serial(async () => {
         const r = await research()
-        return addOffers(r, R.getAllTargets(ids, r.rows, Date.now()))
+        const targets = R.getAllTargets(ids, r.rows, Date.now()).filter((id) => ID.test(id))
+        if (targets.length) { // Get all ticks what it queues (an id already queued stays queued)
+          const rows = { ...r.rows }
+          for (const id of targets) rows[id] = { ...(rows[id] || { item_id: id }), ticked: true }
+          await chrome.storage.local.set({ researchRows: rows })
+        }
+        return addOffers(r, targets)
       })
       if (added) tick()
       return reply({ ok: true, added })

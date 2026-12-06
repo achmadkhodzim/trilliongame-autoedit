@@ -30,6 +30,10 @@
     return { item_id: String(id), shop_id: shop ? String(shop) : null, title: String(title), image: image ? String(image) : null }
   }
 
+  // research/search.js starts at document_idle, often after the first search answer went by:
+  // keep the latest one and post it again when that script asks.
+  let lastSearch = null
+
   function send(kind, url, text) {
     try {
       const json = JSON.parse(text)
@@ -37,10 +41,19 @@
         const p = pick(json)
         if (p) window.postMessage({ source: 'autoeditaff-hook', kind: 'pdp', url, ...p }, location.origin)
       } else if (json && typeof json === 'object') {
+        if (kind === 'search') lastSearch = { url, json }
         window.postMessage({ source: 'autoeditaff-hook', kind, url, json }, location.origin)
       }
     } catch { /* not JSON, ignore */ }
   }
+
+  window.addEventListener('message', (e) => {
+    try {
+      const d = e.data
+      if (e.source !== window || !d || d.source !== 'autoeditaff-cs' || d.kind !== 'replay-search' || !lastSearch) return
+      window.postMessage({ source: 'autoeditaff-hook', kind: 'search', ...lastSearch }, location.origin)
+    } catch { /* never break the page */ }
+  })
 
   const origFetch = window.fetch
   window.fetch = function (input, init) {

@@ -324,3 +324,18 @@ test('ticks, rows and the pdp guard', async () => {
   await e.send({ type: 'clearRows' })
   assert.deepEqual(e.data.researchRows, {})
 })
+
+test('getAll ticks the rows it queues; a row read in the last 24 h is neither queued nor ticked', async () => {
+  const e = makeEnv()
+  await e.send({ type: 'searchRows', rows: [{ item_id: '1' }, { item_id: '2' }, { item_id: '3' }] })
+  e.data.researchRows['3'].offer_at = Date.now()
+  const r = await e.send({ type: 'getAll', pageItemIds: ['1', '2', '3', '2'] })
+  assert.equal(r.added, 2)
+  assert.equal(e.data.current.item_id, '1')
+  assert.deepEqual(e.data.offerQueue, ['2'])
+  assert.deepEqual(['1', '2', '3'].map((id) => e.data.researchRows[id].ticked), [true, true, undefined])
+  assert.equal(typeof e.data.researchRows['1'].seen_at, 'number') // ticking keeps the row's data
+  await e.send({ type: 'getAll', pageItemIds: ['2'] }) // already queued: stays queued and ticked
+  assert.deepEqual(e.data.offerQueue, ['2'])
+  assert.equal(e.data.researchRows['2'].ticked, true)
+})

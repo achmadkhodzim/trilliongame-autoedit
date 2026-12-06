@@ -25,6 +25,11 @@
       "run_at": "document_start"
     },
     {
+      "matches": ["https://shopee.co.id/*"],
+      "js": ["research/parse.js", "research/rows.js", "research/format.js", "research/search.js"],
+      "run_at": "document_idle"
+    },
+    {
       "matches": ["https://affiliate.shopee.co.id/*"],
       "js": ["research/parse.js", "research/offer.js"],
       "run_at": "document_start"
