@@ -1,4 +1,5 @@
 import { msgs } from './i18n.ts'
+import { errorText } from './serverText.ts'
 
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'canceled' | 'needs_product'
 
@@ -171,6 +172,18 @@ function toLogin() {
   window.location.replace(`/login?next=${encodeURIComponent(pathname + search)}`)
 }
 
+/** A failed API call. `message` is in the reader's language when the server sent a `code`. */
+export class ApiError extends Error {
+  status: number
+  code?: string
+  constructor(message: string, status: number, code?: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = code
+  }
+}
+
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const r = await fetch(url, {
     method,
@@ -180,11 +193,16 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   if (!r.ok) {
     if (r.status === 401 && url !== '/api/login') toLogin()
     let msg = `${r.status} ${r.statusText}`
+    let code: string | undefined
     try {
       const j = await r.json()
       if (j.detail) msg = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail)
+      if (typeof j.code === 'string') {
+        code = j.code
+        msg = errorText(j.code, j.params, msg)
+      }
     } catch { /* not json */ }
-    throw new Error(msg)
+    throw new ApiError(msg, r.status, code)
   }
   const ct = r.headers.get('content-type') || ''
   return (ct.includes('json') ? r.json() : r.text()) as Promise<T>
@@ -212,8 +230,16 @@ export function upload(url: string, files: File[], field: string, onProgress?: (
       else {
         if (x.status === 401) toLogin()
         let m = `${x.status}`
-        try { m = JSON.parse(x.responseText).detail } catch { /* */ }
-        reject(new Error(m))
+        let code: string | undefined
+        try {
+          const j = JSON.parse(x.responseText)
+          m = j.detail ?? m
+          if (typeof j.code === 'string') {
+            code = j.code
+            m = errorText(j.code, j.params, m)
+          }
+        } catch { /* */ }
+        reject(new ApiError(m, x.status, code))
       }
     }
     x.onerror = () => reject(new Error(msgs().common.networkError))

@@ -8,7 +8,8 @@ import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useNow } from '@/components/jobActivity'
 import { api, fmtSec, stepLabel, timeAgo } from '@/lib/api'
-import { useT } from '@/lib/i18n'
+import { useLang, useT } from '@/lib/i18n'
+import { eventText } from '@/lib/serverText'
 import type { TaskEvent } from '@/lib/taskAlerts'
 
 interface Activity {
@@ -21,6 +22,7 @@ interface Activity {
 
 export function ActivityPill() {
   const T = useT()
+  const lang = useLang()
   const t = T.shell.activity
   const [open, setOpen] = useState(false)
   const { data } = useQuery({
@@ -30,7 +32,7 @@ export function ActivityPill() {
   })
   // same list as the bell (one request for both)
   const recent = useQuery({ queryKey: ['events-recent'], queryFn: () => api.get<TaskEvent[]>('/api/events/recent?limit=30'), refetchInterval: 30000 })
-  const last = (recent.data || []).slice(0, 5)
+  const last = (recent.data || []).slice(0, 5).map((e) => ({ ...e, ...eventText(e, lang) })) // in the reader's language
   if (!data) return null
   const on = busy(data)
   const job = data.running[0]

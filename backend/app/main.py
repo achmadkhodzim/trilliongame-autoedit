@@ -33,6 +33,7 @@ from . import (
     auth,
     db,
     downloads,
+    errors,
     events,
     filenames,
     fixmerge,
@@ -83,6 +84,13 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="autoeditaff", lifespan=lifespan)
 
 
+@app.exception_handler(errors.CodedHTTPException)
+async def coded_error(_: Request, exc: errors.CodedHTTPException) -> JSONResponse:
+    """`detail` as usual, plus the `code` the dashboard words in each person's language."""
+    return JSONResponse(errors.body(str(exc.detail), exc.code, exc.params),
+                        status_code=exc.status_code, headers=exc.headers)
+
+
 def _route_template(scope: dict[str, Any]) -> str | None:
     """The registered path template (e.g. /api/jobs/{jid}) of the first route that fully matches."""
     for route in app.routes:
@@ -99,11 +107,12 @@ async def require_login(request: Request, call_next):
             and (request.method, path) not in auth.PUBLIC):
         user = await run_in_threadpool(auth.identify, request)
         if not user:
-            return JSONResponse({"detail": "Log in first"}, status_code=401)
+            return JSONResponse(errors.body("Log in first", "login_first"), status_code=401)
         request.state.user = user
         template = _route_template(request.scope)
         if template is not None and not access.allowed(request.method, template, user["role"]):
-            return JSONResponse({"detail": "Your role can't do this"}, status_code=403)
+            return JSONResponse(errors.body("Your role can't do this", "role_forbidden"),
+                                status_code=403)
     response = await call_next(request)
     token = getattr(request.state, "renew_cookie", None)
     if token:  # the server slid the session: keep the browser cookie as long-lived
@@ -119,10 +128,10 @@ class LoginIn(BaseModel):
 @app.post("/api/login")
 def login(body: LoginIn, request: Request, response: Response) -> dict[str, Any]:
     if not auth.limiter.try_acquire(body.username):
-        raise HTTPException(429, "Too many tries. Wait a minute and try again.")
+        raise errors.http(429, "Too many tries. Wait a minute and try again.", "too_many_tries")
     user = users.authenticate(body.username, body.password)
     if not user:
-        raise HTTPException(401, "Wrong username or password")
+        raise errors.http(401, "Wrong username or password", "wrong_login")
     auth.limiter.cleared(body.username)
     auth.set_cookie(response, request, users.new_session(user["id"]))
     return user
@@ -152,7 +161,7 @@ def set_my_language(body: LanguageIn, request: Request) -> dict[str, Any]:
     try:
         user = users.set_language(request.state.user["id"], body.language)
     except ValueError as e:
-        raise HTTPException(400, str(e)) from e
+        raise errors.http(400, e) from e
     return {**user, "has_api_key": users.has_api_key(user["id"])}
 
 
@@ -191,20 +200,20 @@ def add_member(body: MemberIn) -> dict[str, Any]:
     try:
         return users.create_user(body.username, body.password, body.role, body.display_name)
     except ValueError as e:
-        raise HTTPException(400, str(e)) from e
+        raise errors.http(400, e) from e
 
 
 @app.patch("/api/users/{uid}")
 def change_member(uid: str, body: MemberPatch) -> dict[str, Any]:
     if users.get_user(uid) is None:
-        raise HTTPException(404, "Unknown member")
+        raise errors.http(404, "Unknown member", "unknown_member")
     changes = {k: getattr(body, k) for k in body.model_fields_set}
     if any(changes.get(k, "x") is None for k in ("active", "role", "password")):
-        raise HTTPException(400, "Active, role and password cannot be empty")
+        raise errors.http(400, "Active, role and password cannot be empty", "member_fields_empty")
     try:
         return users.update_user(uid, **changes)
     except ValueError as e:
-        raise HTTPException(400, str(e)) from e
+        raise errors.http(400, e) from e
 
 
 # ---------- helpers ----------
@@ -239,7 +248,7 @@ def _unique(d: Path, name: str) -> Path:
 def _save_upload(f: UploadFile, d: Path, exts: set[str]) -> Path:
     name = _safe_name(f.filename or "upload")
     if Path(name).suffix.lower() not in exts:
-        raise HTTPException(400, f"{name}: unsupported file type")
+        raise errors.http(400, f"{name}: unsupported file type", "unsupported_file", name=name)
     p = _unique(d, name)
     with p.open("wb") as out:
         shutil.copyfileobj(f.file, out, length=4 * 1024 * 1024)
@@ -253,7 +262,7 @@ def _is_link(s: str) -> bool:
 def _job_or_404(jid: str) -> dict[str, Any]:
     j = db.get_job(jid)
     if not j:
-        raise HTTPException(404, "job not found")
+        raise errors.http(404, "job not found", "job_not_found")
     return j
 
 
@@ -374,7 +383,8 @@ def _resolve_product(s: str, fill_name: str | None = None,
         except Exception as e:  # noqa: BLE001
             msg = str(e).strip().splitlines()[-1] if str(e).strip() else "failed"
             msg = re.sub(r"^\w+(Error|Exception): ", "", msg)
-            raise HTTPException(400, f"could not read product link: {msg}") from e
+            raise errors.http(400, f"could not read product link: {msg}", "link_read_failed",
+                              error=msg) from e
         p = prod.get(p["id"]) or p
     if not p:
         return None, s  # plain product name
@@ -393,7 +403,7 @@ def _resolve_product(s: str, fill_name: str | None = None,
             p["note"] = None
         prod.save(p)
     if not p.get("name"):
-        raise HTTPException(400, NO_NAME)
+        raise errors.http(400, NO_NAME, "link_no_name")
     return p["id"], p["name"]
 
 
@@ -480,19 +490,21 @@ def upload_list(account: str | None = None,
 @app.post("/api/jobs")
 def create_jobs(body: JobCreate) -> list[dict[str, Any]]:
     if not body.videos:
-        raise HTTPException(400, "pick at least one video")
+        raise errors.http(400, "pick at least one video", "pick_video")
     try:
         tpl.get_overlay(body.template)
     except (KeyError, ValueError) as e:
-        raise HTTPException(400, f"unknown template {body.template}") from e
+        raise errors.http(400, f"unknown template {body.template}", "unknown_template",
+                          name=body.template) from e
     vids = []
     for v in body.videos:
         try:
             p = takes.resolve(v).resolve()
         except ValueError as e:
-            raise HTTPException(400, f"video not found in input: {v}") from e
+            raise errors.http(400, f"video not found in input: {v}", "video_not_found",
+                              name=v) from e
         if not p.exists():
-            raise HTTPException(400, f"video not found in input: {v}")
+            raise errors.http(400, f"video not found in input: {v}", "video_not_found", name=v)
         vids.append(p)
     vids.sort(key=lambda p: p.name.lower())  # queue in shooting order (IMG_6264 before 6265)
     cands =[x for x in (body.products or []) if x.strip()]
@@ -519,7 +531,8 @@ def create_jobs(body: JobCreate) -> list[dict[str, Any]]:
     else:
         ids = [pid for pid, _ in resolved]
         if None in ids:
-            raise HTTPException(400, "auto-match needs library products (with photos)")
+            raise errors.http(400, "auto-match needs library products (with photos)",
+                              "automatch_needs_photos")
         for v in vids:
             created.append(db.insert_job(id=_new_job_id(v), video=str(v), candidates=ids,
                                          template=body.template, status="queued",
@@ -559,7 +572,7 @@ def accounts_add(body: AccountIn) -> dict[str, Any]:
         return accounts.create_account(body.name, body.folder, body.studio,
                                        body.shopee_username, body.tiktok_username)
     except ValueError as e:
-        raise HTTPException(400, str(e)) from e
+        raise errors.http(400, e) from e
 
 
 @app.patch("/api/accounts/{aid}")
@@ -567,9 +580,9 @@ def accounts_edit(aid: str, body: AccountPatch) -> dict[str, Any]:
     try:
         return accounts.update_account(aid, **body.model_dump(exclude_unset=True))
     except KeyError as e:
-        raise HTTPException(404, "account not found") from e
+        raise errors.http(404, "account not found", "account_not_found") from e
     except ValueError as e:
-        raise HTTPException(400, str(e)) from e
+        raise errors.http(400, e) from e
 
 
 @app.put("/api/jobs/{jid}/account")
@@ -577,7 +590,7 @@ def job_set_account(jid: str, body: JobAccount) -> dict[str, Any]:
     _job_or_404(jid)
     _no_posts(jid)
     if body.account_id is not None and accounts.get_account(body.account_id) is None:
-        raise HTTPException(400, "unknown account")
+        raise errors.http(400, "unknown account", "account_not_found")
     db.update_job(jid, account_id=body.account_id)
     return _job_public(_job_or_404(jid))
 
@@ -665,16 +678,16 @@ def _queue_cover(jid: str) -> None:
 def edit_cover(jid: str, body: CoverEdit) -> dict[str, Any]:
     j = _job_or_404(jid)
     if j["status"] in ("running", "queued"):
-        raise HTTPException(409, "job is running or queued")
+        raise errors.http(409, "job is running or queued", "job_busy")
     cov = _read_cover(jid)
     if cov is None:
-        raise HTTPException(404, "no cover yet")
+        raise errors.http(404, "no cover yet", "no_cover")
     if body.reset:
         cov["edited"] = False
     else:
         tag = (body.tagline or "").strip()
         if not tag:
-            raise HTTPException(400, "tagline is empty")
+            raise errors.http(400, "tagline is empty", "tagline_empty")
         cov.update(tagline=tag, edited=True, needs_review=False)
     path = work_dir() / jid / "cover.json"
     tmp = path.with_suffix(".json.tmp")
@@ -696,7 +709,7 @@ def patch_job(jid: str, body: JobPatch) -> dict[str, Any]:
 def rerun_job(jid: str, body: JobRerun) -> dict[str, Any]:
     j = _job_or_404(jid)
     if j["status"] == "running":
-        raise HTTPException(409, "job is running")
+        raise errors.http(409, "job is running", "job_running")
     if body.from_step and body.from_step not in worker.STEPS:
         raise HTTPException(400, "unknown step")
     _queue_job(jid, body.from_step, body.template)
@@ -733,15 +746,15 @@ def propose_fixes(jid: str, body: NoteBody) -> dict[str, Any]:
     j = _job_or_404(jid)
     note = body.note.strip()
     if not note:
-        raise HTTPException(400, "write what is wrong first")
+        raise errors.http(400, "write what is wrong first", "note_empty")
     if j["status"] == "running":
-        raise HTTPException(409, "job is running")
+        raise errors.http(409, "job is running", "job_running")
     d = work_dir() / jid
     if not ((d / "edl.json").exists() and (d / "transcript.json").exists()):
-        raise HTTPException(409, "this job has no finished cut yet")
+        raise errors.http(409, "this job has no finished cut yet", "no_cut_yet")
     (d / "note_fixes.json").unlink(missing_ok=True)
     if not note_reader.start(jid, note[:2000]):
-        raise HTTPException(409, "already reading a note for this edit")
+        raise errors.http(409, "already reading a note for this edit", "note_reading")
     return _fixes_state(jid)
 
 
@@ -750,14 +763,14 @@ def apply_fixes(jid: str, body: FixPick) -> dict[str, Any]:
     """Add the picked fixes to the edit and re-run it from the cut (detection is kept)."""
     j = _job_or_404(jid)
     if j["status"] == "running":
-        raise HTTPException(409, "job is running")
+        raise errors.http(409, "job is running", "job_running")
     d = work_dir() / jid
     prop = _read_json(d / "note_fixes.json")
     if not prop:
-        raise HTTPException(409, "no proposed fixes")
+        raise errors.http(409, "no proposed fixes", "no_fixes")
     picked = [f for f in prop.get("fixes", []) if f["id"] in set(body.ids)]
     if not picked:
-        raise HTTPException(400, "pick at least one fix")
+        raise errors.http(400, "pick at least one fix", "pick_fix")
     cur = _read_json(d / "fixes.json") or {"notes": [], "items": []}
     # the newest instruction wins over older fixes on the same words
     cur["items"], _dropped = fixmerge.merge(cur.get("items", []), picked)
@@ -782,12 +795,12 @@ def remove_fix(jid: str, fid: str) -> dict[str, Any]:
     """Take one fix out of the edit and re-run it from the cut."""
     j = _job_or_404(jid)
     if j["status"] == "running":
-        raise HTTPException(409, "job is running")
+        raise errors.http(409, "job is running", "job_running")
     path = work_dir() / jid / "fixes.json"
     cur = _read_json(path) or {"notes": [], "items": []}
     items = [i for i in cur.get("items", []) if i["id"] != fid]
     if len(items) == len(cur.get("items", [])):
-        raise HTTPException(404, "fix not found")
+        raise errors.http(404, "fix not found", "fix_not_found")
     removed = next(i for i in cur.get("items", []) if i["id"] == fid)
     cur["items"] = items
     _write_json(path, cur)
@@ -805,7 +818,7 @@ def remove_fix(jid: str, fid: str) -> dict[str, Any]:
 def _timeline_idle(jid: str) -> dict[str, Any]:
     j = _job_or_404(jid)
     if j["status"] in ("queued", "running"):
-        raise HTTPException(409, "Wait for the current run to finish")
+        raise errors.http(409, "Wait for the current run to finish", "wait_run")
     return j
 
 
@@ -853,7 +866,7 @@ def _timeline_run(jid: str, args: list[str]) -> dict[str, Any]:
 def timeline_data(jid: str) -> dict[str, Any]:
     j = _job_or_404(jid)
     if not (work_dir() / jid / "edl.json").exists():
-        raise HTTPException(409, "this job has no finished cut yet")
+        raise errors.http(409, "this job has no finished cut yet", "no_cut_yet")
     data = _engine(["timeline-data", "--job", jid])
     data["preview"] = preview_maker.status(jid)
     data["busy"] = j["status"] in ("queued", "running")
@@ -871,7 +884,7 @@ def make_preview(jid: str) -> dict[str, Any]:
 def get_preview(jid: str) -> FileResponse:
     _job_or_404(jid)
     if preview_maker.status(jid)["state"] != "ready":
-        raise HTTPException(404, "no preview yet")
+        raise errors.http(404, "no preview yet", "no_preview")
     return FileResponse(_in_media(work_dir() / jid / "preview.mp4"), media_type="video/mp4")
 
 
@@ -910,7 +923,7 @@ def delete_job(jid: str, files: bool = False) -> dict[str, str]:
     j = _job_or_404(jid)
     _no_posts(jid)
     if j["status"] == "running":
-        raise HTTPException(409, "cancel it first")
+        raise errors.http(409, "cancel it first", "cancel_first")
     db.delete_job(jid)
     if files:
         shutil.rmtree(work_dir() / jid, ignore_errors=True)
@@ -924,7 +937,7 @@ def delete_job(jid: str, files: bool = False) -> dict[str, str]:
 def job_video(jid: str, download: bool = False) -> FileResponse:
     j = _job_or_404(jid)
     if not j.get("output"):
-        raise HTTPException(404, "no output yet")
+        raise errors.http(404, "no output yet", "no_output")
     p = _in_media(j["output"])
     return FileResponse(p, media_type="video/mp4",
                         filename=p.name if download else None)
@@ -932,12 +945,12 @@ def job_video(jid: str, download: bool = False) -> FileResponse:
 
 def _need_account(j: dict[str, Any]) -> None:
     if not j.get("account_id"):
-        raise HTTPException(409, "Set an account first")
+        raise errors.http(409, "Set an account first", "set_account_first")
 
 
 def _no_posts(jid: str) -> None:
     if posts.has_posts(jid):
-        raise HTTPException(409, "Remove its upload reports first")
+        raise errors.http(409, "Remove its upload reports first", "remove_reports_first")
 
 
 class PostBody(BaseModel):
@@ -947,10 +960,10 @@ class PostBody(BaseModel):
 
 def _post_errors(e: Exception) -> HTTPException:
     if isinstance(e, PermissionError):
-        return HTTPException(403, str(e))
+        return errors.http(403, e)
     if isinstance(e, LookupError):
-        return HTTPException(409, str(e.args[0]))
-    return HTTPException(400, str(e))
+        return errors.http(409, e)
+    return errors.http(400, e)
 
 
 @app.get("/api/jobs/{jid}/posts")
@@ -991,18 +1004,19 @@ def prepare_download(jid: str) -> dict[str, str]:
     j = _job_or_404(jid)
     _need_account(j)
     if j["status"] != "done":  # a re-run may change the product, cut or cover
-        raise HTTPException(409, "wait for the edit to finish")
+        raise errors.http(409, "wait for the edit to finish", "wait_edit")
     if not j.get("output") or not Path(j["output"]).exists():
-        raise HTTPException(409, "no video yet")
+        raise errors.http(409, "no video yet", "no_video")
     th = j.get("thumbnails") or []
     if not th:
-        raise HTTPException(409, "no cover yet")
+        raise errors.http(409, "no cover yet", "no_cover")
     n = j.get("chosen_thumb") or 0
     cover = _in_media(th[n if 0 <= n < len(th) else 0])
     try:
         downloads.prepare(j, _in_media(j["output"]), cover)
     except (RuntimeError, subprocess.TimeoutExpired) as e:
-        raise HTTPException(500, f"could not make the download: {e}") from e
+        raise errors.http(500, f"could not make the download: {e}", "download_failed",
+                          error=str(e)) from e
     return {"name": downloads.name(j), "url": f"/api/jobs/{jid}/download-file"}
 
 
@@ -1012,7 +1026,7 @@ def download_file(jid: str, request: Request) -> FileResponse:
     _need_account(j)
     p = downloads.file_path(jid)
     if not p.exists():
-        raise HTTPException(404, "make the download first")
+        raise errors.http(404, "make the download first", "make_download_first")
     # HEAD probes never count, nor the later pieces a phone fetches with Range
     rng = request.headers.get("range", "").replace(" ", "").lower()
     if request.method == "GET" and (not rng or rng.startswith("bytes=0-")):
@@ -1026,12 +1040,12 @@ def set_job_product(jid: str, body: JobProduct) -> dict[str, Any]:
     j = _job_or_404(jid)
     _no_posts(jid)
     if j["status"] in ("running", "queued"):
-        raise HTTPException(409, "job is running or queued")
+        raise errors.http(409, "job is running or queued", "job_busy")
     guess = ((j.get("match_info") or {}).get("guess") or {}).get("name")
     pid, name = _resolve_product(body.product, fill_name=guess,
                                  fill_photo=work_dir() / jid / "product_seen.jpg")
     if not pid:
-        raise HTTPException(400, "paste a Shopee product link")
+        raise errors.http(400, "paste a Shopee product link", "paste_shopee_link")
     p = prod.get(pid) or {}
     meta_path = work_dir() / jid / "job.json"
     if meta_path.exists():
@@ -1050,7 +1064,7 @@ def set_ready(jid: str, body: ReadyBody) -> dict[str, Any]:
     """Mark a finished edit ready to upload (or take the mark back)."""
     j = _job_or_404(jid)
     if body.ready and j["status"] != "done":
-        raise HTTPException(409, "only a finished edit can be marked ready")
+        raise errors.http(409, "only a finished edit can be marked ready", "only_done_ready")
     db.update_job(jid, ready=time.time() if body.ready else None)
     return _job_public(db.get_job(jid) or j)
 
@@ -1063,14 +1077,14 @@ def change_job_product(jid: str, body: JobProduct) -> dict[str, Any]:
     j = _job_or_404(jid)
     _no_posts(jid)
     if j["status"] in ("running", "queued"):
-        raise HTTPException(409, "job is running or queued")
+        raise errors.http(409, "job is running or queued", "job_busy")
     if j["status"] == "needs_product":
         return set_job_product(jid, body)
     pid, name = _resolve_product(body.product)
     if not pid:
-        raise HTTPException(400, "pick a product or paste its Shopee link")
+        raise errors.http(400, "pick a product or paste its Shopee link", "pick_product")
     if pid == j.get("product_id"):
-        raise HTTPException(400, "that is already the product of this edit")
+        raise errors.http(400, "that is already the product of this edit", "same_product")
     p = prod.get(pid) or {}
     d = work_dir() / jid
     meta_path = d / "job.json"
@@ -1177,9 +1191,9 @@ def upload_inputs(request: Request, files: list[UploadFile] = File(...),
     if account_id:
         acc = accounts.get_account(account_id)
         if acc is None or not acc["active"]:
-            raise HTTPException(400, "Unknown or inactive account")
+            raise errors.http(400, "Unknown or inactive account", "account_inactive")
     elif request.state.user["role"] == "talent":
-        raise HTTPException(400, "Pick an account")
+        raise errors.http(400, "Pick an account", "pick_account")
     folder = input_dir()
     if acc:
         folder = takes.folder_dir(acc["folder"])
@@ -1197,7 +1211,7 @@ def delete_input(name: str) -> dict[str, str]:
     try:
         p = takes.resolve(name)
     except ValueError as e:
-        raise HTTPException(400, str(e)) from e
+        raise errors.http(400, e) from e
     p.unlink(missing_ok=True)
     return {"deleted": takes.rel(p)}
 
@@ -1359,7 +1373,7 @@ def recent_events(limit: int = 30) -> list[dict[str, Any]]:
 @app.post("/api/events/test")
 def test_event() -> dict[str, Any]:
     """Settings > Notifications > Send a test."""
-    events.emit("success", "Test notification", "Pop-ups are working.", "/settings")
+    events.emit("success", "Test notification", "Pop-ups are working.", "/settings", "test")
     return {"ok": True}
 
 
@@ -1386,8 +1400,10 @@ def shopee_product(body: ShopeePage) -> dict[str, Any]:
         shopee_ext.done(body.item_id, None, msg)
         raise HTTPException(400, msg) from e
     shopee_ext.done(body.item_id, entry)
+    name = str(entry.get("name") or entry.get("id"))[:120]
     events.emit("warning" if entry.get("incomplete") else "success", "Product details read",
-                str(entry.get("name") or entry.get("id"))[:120], "/products")
+                name, "/products", "product_read",
+                {"name": name, "incomplete": bool(entry.get("incomplete"))})
     return {"id": entry.get("id"), "name": entry.get("name"),
             "incomplete": bool(entry.get("incomplete")), "note": entry.get("note")}
 
@@ -1431,20 +1447,21 @@ def add_product(body: ProductCreate) -> dict[str, Any]:
     try:
         return _with_stats(worker.run_engine_sync(args))
     except Exception as e:  # noqa: BLE001
-        raise HTTPException(400, f"could not add product: {e}") from e
+        raise errors.http(400, f"could not add product: {e}", "product_add_failed",
+                          error=str(e)) from e
 
 
 @app.patch("/api/products/{pid}")
 def patch_product(pid: str, body: ProductPatch) -> dict[str, Any]:
     p = prod.get(pid) or {}
     if not p:
-        raise HTTPException(404, "product not found")
+        raise errors.http(404, "product not found", "product_not_found")
     if body.name is not None:
         p["name"] = body.name.strip()
     if body.cover_title is not None:
         title = body.cover_title.strip()
         if not 1 <= len(title) <= 60:
-            raise HTTPException(400, "cover_title must be 1-60 characters")
+            raise errors.http(400, "cover_title must be 1-60 characters", "cover_title_length")
         p["cover_title"] = title
         p["cover_title_source"] = "user"
     if body.file_name is not None:
@@ -1483,17 +1500,18 @@ def suggest_title(pid: str) -> dict[str, Any]:
     """Cover title options (the LLM writes them from what the product is; checked to fit
     the cover frame in 2 lines). Not saved; the page fills the field."""
     if not prod.get(pid):
-        raise HTTPException(404, "product not found")
+        raise errors.http(404, "product not found", "product_not_found")
     try:
         return worker.run_engine_sync(["title", pid], timeout=120)
     except Exception as e:  # noqa: BLE001
-        raise HTTPException(502, f"could not suggest a title: {e}") from e
+        raise errors.http(502, f"could not suggest a title: {e}", "title_suggest_failed",
+                          error=str(e)) from e
 
 
 @app.post("/api/products/{pid}/rerender-covers")
 def rerender_covers(pid: str) -> dict[str, int]:
     if not prod.get(pid):
-        raise HTTPException(404, "product not found")
+        raise errors.http(404, "product not found", "product_not_found")
     n = 0
     for j in db.list_jobs(100000):
         wd = work_dir() / j["id"]
@@ -1518,7 +1536,8 @@ def delete_product(pid: str) -> dict[str, str]:
         ids = [r["id"] for r in c.execute("SELECT id FROM product_links WHERE product_id=?",
                                           (pid,))]
         if n := posts.reports_carrying(c, ids):
-            raise HTTPException(409, f"Its links are on {_reports(n)}; turn them off instead")
+            raise errors.http(409, f"Its links are on {_reports(n)}; turn them off instead",
+                              "product_links_reported", n=n)
         afstore.delete_product(c, pid)
     return {"deleted": pid}
 
@@ -1549,9 +1568,9 @@ def add_link(pid: str, body: LinkCreate) -> dict[str, Any]:
     url = body.url.strip()
     platform = afstore.platform_of(url)
     if platform is None:
-        raise HTTPException(400, "paste a Shopee or TikTok link")
+        raise errors.http(400, "paste a Shopee or TikTok link", "paste_link")
     if (prod.get(pid) or {}).get("id") != pid:  # an old item id is not a product id here
-        raise HTTPException(404, "product not found")
+        raise errors.http(404, "product not found", "product_not_found")
     seller = (body.seller or "").strip()[:120] or None
     if platform == "tiktok":
         with prod.db() as c:
@@ -1567,7 +1586,8 @@ def add_link(pid: str, body: LinkCreate) -> dict[str, Any]:
         msg = re.sub(r"^\w+(Error|Exception): ", "", msg)[:300]
         if ALREADY_ON.match(msg):
             raise HTTPException(409, msg) from e
-        raise HTTPException(400, f"could not read the link: {msg}") from e
+        raise errors.http(400, f"could not read the link: {msg}", "link_read_failed",
+                          error=msg) from e
     if seller:
         with prod.db() as c:
             for lk in (afstore.get_product(c, pid) or {}).get("links", []):
@@ -1579,7 +1599,7 @@ def add_link(pid: str, body: LinkCreate) -> dict[str, Any]:
 def _link_or_404(c: Any, lid: str) -> dict[str, Any]:
     lk = afstore.get_link(c, lid)
     if not lk:
-        raise HTTPException(404, "link not found")
+        raise errors.http(404, "link not found", "link_not_found")
     return lk
 
 
@@ -1603,9 +1623,9 @@ def move_link(lid: str, body: LinkMove) -> dict[str, Any]:
     with prod.db() as c:
         lk = _link_or_404(c, lid)
         if not afstore.get_product(c, body.product_id):
-            raise HTTPException(404, "product not found")
+            raise errors.http(404, "product not found", "product_not_found")
         if lk["product_id"] == body.product_id:
-            raise HTTPException(400, "the link is already on that product")
+            raise errors.http(400, "the link is already on that product", "link_already_there")
         afstore.move_link(c, lid, body.product_id)
         return _with_stats(afstore.get_product(c, body.product_id))
 
@@ -1617,7 +1637,8 @@ def delete_link(lid: str) -> dict[str, str]:
         c.execute("BEGIN IMMEDIATE")  # no report can take the link meanwhile
         _link_or_404(c, lid)
         if n := posts.reports_carrying(c, [lid]):
-            raise HTTPException(409, f"This link is on {_reports(n)}; turn it off instead")
+            raise errors.http(409, f"This link is on {_reports(n)}; turn it off instead",
+                              "link_reported", n=n)
         afstore.delete_link(c, lid)
     return {"deleted": lid}
 
@@ -1634,10 +1655,10 @@ def product_photo(pid: str) -> FileResponse:
 def upload_product_photo(pid: str, file: UploadFile = File(...)) -> dict[str, Any]:
     p = prod.get(pid)
     if not p:
-        raise HTTPException(404, "product not found")
+        raise errors.http(404, "product not found", "product_not_found")
     ext = Path(file.filename or "x.jpg").suffix.lower()
     if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
-        raise HTTPException(400, "photo must be jpg, png or webp")
+        raise errors.http(400, "photo must be jpg, png or webp", "photo_type")
     dest = products_dir() / f"ref_{pid}_{int(time.time())}{ext}"
     with dest.open("wb") as out:
         shutil.copyfileobj(file.file, out)
@@ -1662,7 +1683,7 @@ def save_template(name: str, overlay: dict[str, Any]) -> dict[str, str]:
     try:
         tpl.save(name, overlay)
     except ValueError as e:
-        raise HTTPException(400, str(e)) from e
+        raise errors.http(400, e) from e
     return {"saved": name}
 
 
@@ -1783,9 +1804,9 @@ def files_list(path: str = "") -> dict[str, Any]:
     try:
         return files.listing(path)
     except ValueError as e:
-        raise HTTPException(400, str(e)) from e
+        raise errors.http(400, e) from e
     except FileNotFoundError as e:
-        raise HTTPException(404, "folder not found") from e
+        raise errors.http(404, "folder not found", "folder_not_found") from e
 
 
 @app.get("/api/files/thumb")
@@ -1794,7 +1815,7 @@ def files_thumb(path: str) -> FileResponse:
     try:
         p = files.safe_path(path)
     except ValueError as e:
-        raise HTTPException(400, str(e)) from e
+        raise errors.http(400, e) from e
     if not p.is_file():
         raise HTTPException(404, "file not found")
     t = files.video_thumb(p)
@@ -1809,7 +1830,7 @@ def files_raw(path: str, download: bool = False) -> FileResponse:
     try:
         p = files.safe_path(path)
     except ValueError as e:
-        raise HTTPException(400, str(e)) from e
+        raise errors.http(400, e) from e
     if not p.is_file():
         raise HTTPException(404, "file not found")
     return FileResponse(p, filename=p.name if download else None)

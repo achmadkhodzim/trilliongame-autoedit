@@ -82,6 +82,8 @@ def _run() -> None:
         p = products.get(item["id"]) or {}
         name = (p.get("name") or item["id"])[:80]
         if upd["state"] == "ready":
-            events.emit("success", "Cover title ready", f"{name} — pick one", "/products")
+            events.emit("success", "Cover title ready", f"{name} — pick one", "/products",
+                        "title_ready", {"name": name})
         else:
-            events.emit("error", "Cover title failed", f"{name} — {upd['error']}", "/products")
+            events.emit("error", "Cover title failed", f"{name} — {upd['error']}", "/products",
+                        "title_failed", {"name": name, "error": upd["error"]})

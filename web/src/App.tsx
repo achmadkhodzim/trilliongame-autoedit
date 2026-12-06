@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { Logo } from '@/components/common'
 import { Button } from '@/components/ui/button'
-import type { Me } from '@/lib/api'
+import { ApiError, type Me } from '@/lib/api'
 import { useT } from '@/lib/i18n'
 import { useLanguageFromMe, useLogout, useMe } from '@/lib/me'
 import { useNewTakeAlerts } from '@/lib/newTakes'
@@ -48,7 +48,7 @@ export default function App() {
   if (path === '/login') return <Login />
   if (!me.data) {
     if (!me.isError) return null // loading
-    if ((me.error as Error).message === 'Log in first') return null // a 401 on its way to /login
+    if (me.error instanceof ApiError && me.error.status === 401) return null // on its way to /login
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-3 p-4 text-center">
         <p className="text-sm text-muted-foreground">{t.common.cantReachServer}</p>

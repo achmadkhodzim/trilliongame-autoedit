@@ -74,9 +74,12 @@ def _run() -> None:
         with _lock:
             item.update(upd)
         if upd["state"] == "added":
+            name = (upd["name"] or upd["id"] or item["url"])[:120]
             events.emit("warning" if upd["incomplete"] else "success", "Product added",
-                        (upd["name"] or upd["id"] or item["url"])[:120]
-                        + (" — name or photo missing" if upd["incomplete"] else ""), "/products")
+                        name + (" — name or photo missing" if upd["incomplete"] else ""),
+                        "/products", "product_added",
+                        {"name": name, "incomplete": upd["incomplete"]})
         else:
-            events.emit("error", "Couldn't add product", f"{item['url'][:80]} — {upd['error']}",
-                        "/products")
+            url = item["url"][:80]
+            events.emit("error", "Couldn't add product", f"{url} — {upd['error']}",
+                        "/products", "product_add_failed", {"url": url, "error": upd["error"]})

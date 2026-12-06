@@ -53,7 +53,9 @@ CREATE TABLE IF NOT EXISTS events (
   level TEXT NOT NULL,      -- success | error | warning | info
   title TEXT NOT NULL,
   body TEXT,
-  link TEXT                 -- dashboard path to open
+  link TEXT,                -- dashboard path to open
+  kind TEXT,                -- edit_done, note_read, ...: the dashboard words it per language
+  params TEXT               -- JSON that fills in the kind's text
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS file_counters (  -- retired: old per-stem download numbers
@@ -151,6 +153,10 @@ def init() -> None:
             c.execute("ALTER TABLE jobs ADD COLUMN video_id TEXT")
         if "account_id" not in have:  # the account whose folder the video came from
             c.execute("ALTER TABLE jobs ADD COLUMN account_id TEXT")
+        have_ev = {r[1] for r in c.execute("PRAGMA table_info(events)")}
+        for col in ("kind", "params"):  # events worded per language by the dashboard
+            if col not in have_ev:
+                c.execute(f"ALTER TABLE events ADD COLUMN {col} TEXT")
         if "language" not in {r[1] for r in c.execute("PRAGMA table_info(users)")}:
             c.execute("ALTER TABLE users ADD COLUMN language TEXT")
         c.execute("CREATE UNIQUE INDEX IF NOT EXISTS jobs_video_id ON jobs(video_id) "

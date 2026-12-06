@@ -6,14 +6,17 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { msgs } from '@/lib/i18n'
+import { eventText } from '@/lib/serverText'
 
 export interface TaskEvent {
   id: number
   t: number
   level: 'success' | 'error' | 'warning' | 'info'
-  title: string
+  title: string // English; the dashboard words it from kind + params (eventText)
   body: string
   link: string | null
+  kind?: string | null
+  params?: Record<string, unknown> | null
 }
 
 interface Feed {
@@ -59,17 +62,18 @@ export function useSystemEnabled(): boolean {
 }
 
 function show(e: TaskEvent, open: (link: string) => void) {
+  const { title, body } = eventText(e)
   const opts = {
-    description: e.body || undefined,
+    description: body || undefined,
     duration: e.level === 'error' || e.level === 'warning' ? 15000 : 8000,
     action: e.link ? { label: msgs().shell.alerts.open, onClick: () => open(e.link!) } : undefined,
   }
   const fn = e.level === 'info' ? toast : toast[e.level]
-  fn(e.title, opts)
+  fn(title, opts)
   if (document.visibilityState === 'visible' && document.hasFocus()) return
   if (!systemEnabled()) return
   try {
-    const n = new Notification(e.title, { body: e.body, tag: `autoedit-${e.id}`, icon: '/pwa-192.png' })
+    const n = new Notification(title, { body, tag: `autoedit-${e.id}`, icon: '/pwa-192.png' })
     n.onclick = () => {
       window.focus()
       if (e.link) open(e.link)
