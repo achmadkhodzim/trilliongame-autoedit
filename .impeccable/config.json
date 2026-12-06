@@ -34,6 +34,15 @@
         "rule": "design-system-font",
         "value": "flex variable\",roboto,system-ui,sans-serif",
         "createdAt": "2026-12-06T19:52:37.317Z"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "extension/samples/search_card.html"
+        ],
+        "createdAt": "2026-12-06T20:50:12.657Z",
+        "reason": "Claude: Shopee's own search-result HTML pasted by the user as a reference sample (gitignored), not app UI"
       }
     ]
   }

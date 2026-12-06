@@ -55,3 +55,6 @@ Thumbs.db
 
 # graphify output (regenerate with /graphify .)
 graphify-out/
+
+# Raw Shopee responses saved for development (can hold session ids)
+extension/samples/
