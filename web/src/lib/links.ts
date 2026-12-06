@@ -20,9 +20,9 @@ export function splitLinks(links: ProductLink[]): { shopee: ProductLink[]; tikto
   return { shopee: links.filter((l) => l.platform === 'shopee'), tiktok: links.filter((l) => l.platform === 'tiktok') }
 }
 
-export type LinkSort = 'fewest' | 'most' | 'last_used' | 'newest'
+export type LinkSort = 'fewest' | 'most' | 'last_used' | 'newest' | 'commission' | 'sold_month'
 
-const SORTS: LinkSort[] = ['fewest', 'most', 'last_used', 'newest']
+const SORTS: LinkSort[] = ['fewest', 'most', 'last_used', 'newest', 'commission', 'sold_month']
 
 /** The sort options with their labels in a language (pass `t` from useT() in components). */
 export function linkSorts(t: Messages = msgs()): { value: LinkSort; label: string }[] {
@@ -41,11 +41,14 @@ export const LINK_SORTS: { readonly value: LinkSort; readonly label: string }[] 
 export function sortLinks(links: ProductLink[], by: LinkSort): ProductLink[] {
   const posts = (l: ProductLink) => l.posts ?? 0
   const last = (l: ProductLink) => l.last_post ?? -Infinity // never used goes last
+  const stat = (l: ProductLink, k: 'commission' | 'sold_month') => l.stats?.[k] ?? -Infinity // no numbers goes last
   const key: Record<LinkSort, (a: ProductLink, b: ProductLink) => number> = {
     fewest: (a, b) => posts(a) - posts(b),
     most: (a, b) => posts(b) - posts(a),
     last_used: (a, b) => (last(a) === last(b) ? 0 : last(b) > last(a) ? 1 : -1),
     newest: () => 0,
+    commission: (a, b) => stat(b, 'commission') - stat(a, 'commission'),
+    sold_month: (a, b) => stat(b, 'sold_month') - stat(a, 'sold_month'),
   }
   return [...links].sort((a, b) => key[by](a, b) || b.created - a.created)
 }

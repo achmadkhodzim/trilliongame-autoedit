@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api, type Product, type ProductLink } from '@/lib/api'
 import { useT } from '@/lib/i18n'
+import { extraLine, statLine } from '@/lib/linkStats'
 import { linkPlatform, linkSorts, sortLinks, splitLinks, videoCount, type LinkSort } from '@/lib/links'
 import { useCanEditProducts } from '@/lib/me'
 import { cn } from '@/lib/utils'
@@ -89,8 +90,11 @@ function LinkRow({ link, product, canEdit }: { link: ProductLink; product: Produ
     onError: (e) => toast.error((e as Error).message),
   })
   const label = link.seller || (link.item_id ? t.products.item(link.item_id) : t.products.noSeller)
+  const stats = link.stats
+  const lines = stats ? [statLine(stats, t), extraLine(stats, t)].filter(Boolean) : []
   return (
-    <li className={cn('flex items-center gap-1 rounded-md border px-2 py-1 text-xs', !link.active && 'opacity-60')}>
+    <li className={cn('grid gap-0.5 rounded-md border px-2 py-1 text-xs', !link.active && 'opacity-60')}>
+      <div className="flex items-center gap-1">
       <a href={link.url} target="_blank" rel="noreferrer" className="flex min-w-0 flex-1 items-center gap-1 hover:text-primary" title={link.url}>
         <span className="truncate">{label}</span>
         <ExternalLink className="size-3 shrink-0" />
@@ -123,6 +127,10 @@ function LinkRow({ link, product, canEdit }: { link: ProductLink; product: Produ
       </button>
       </>
       )}
+      </div>
+      {lines.map((s) => (
+        <p key={s} className="text-[11px] text-muted-foreground">{s}</p>
+      ))}
     </li>
   )
 }

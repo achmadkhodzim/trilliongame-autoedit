@@ -5,8 +5,9 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { api, type Platform, type PostReport, type Product, type UploadVideo } from '@/lib/api'
+import { api, type LinkStats, type Platform, type PostReport, type Product, type ProductLink, type UploadVideo } from '@/lib/api'
 import { useT } from '@/lib/i18n'
+import { dataFrom, statLine } from '@/lib/linkStats'
 import { linkPlatform, linkSorts, missingPicked, sortLinks, videoCount, type LinkSort } from '@/lib/links'
 
 export const PLATFORM_NAMES: Record<Platform, string> = { shopee: 'Shopee', tiktok: 'TikTok' }
@@ -90,7 +91,10 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
                 <li key={l.id}>
                   <label className="flex cursor-pointer items-center gap-2 rounded-md border px-2 py-1.5 text-xs has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
                     <input type="checkbox" checked={on} disabled={busy || (!on && full)} onChange={(e) => toggle(l.id, e.target.checked)} />
-                    <span className="min-w-0 flex-1 truncate" title={l.url}>{label}</span>
+                    <span className="grid min-w-0 flex-1">
+                      <span className="truncate" title={l.url}>{label}{l.stats?.location ? ` · ${l.stats.location}` : ''}</span>
+                      {l.stats && <StatLines link={l} stats={l.stats} />}
+                    </span>
                     <span className="shrink-0 text-[10px] text-muted-foreground">{videoCount(l.posts, t)}</span>
                     <a href={l.url} target="_blank" rel="noreferrer" aria-label={u.openName(label)} className="shrink-0 text-muted-foreground hover:text-primary" onClick={(e) => e.stopPropagation()}>
                       <ExternalLink className="size-3" />
@@ -133,5 +137,25 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** Numbers under a seller link: commission and sales, creators in the warning colour (more
+ *  creators, more competition), and how old the numbers are. */
+function StatLines({ link, stats }: { link: ProductLink; stats: LinkStats }) {
+  const t = useT()
+  const line = statLine({ ...stats, creators: undefined }, t)
+  const creators = stats.creators === undefined ? '' : statLine({ creators: stats.creators }, t)
+  return (
+    <>
+      {(line || creators) && (
+        <span className="text-[11px] text-muted-foreground">
+          {line}
+          {line && creators && ' · '}
+          {creators && <span className="text-warn">{creators}</span>}
+        </span>
+      )}
+      {link.stats_at != null && <span className="text-[10px] text-muted-foreground/70">{dataFrom(link.stats_at, t)}</span>}
+    </>
   )
 }

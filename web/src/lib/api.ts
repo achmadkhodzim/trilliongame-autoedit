@@ -105,6 +105,23 @@ export interface Product {
   links?: ProductLink[]
 }
 
+/** Shopee research numbers saved per item (all optional; rupiah are whole rupiah). */
+export interface LinkStats {
+  price?: number
+  sold_total?: number
+  sold_month?: number
+  revenue_month?: number
+  likes?: number
+  location?: string
+  listed_at?: number // Shopee ctime, unix seconds
+  rating?: number
+  is_ad?: boolean
+  creators?: number
+  commission?: number // Rp per sale
+  commission_pct?: number // 17 or 9.5
+  no_offer?: boolean
+}
+
 export interface ProductLink {
   id: string // L0001
   product_id: string
@@ -117,6 +134,8 @@ export interface ProductLink {
   created: number
   posts?: number // posted videos (GET /api/products only)
   last_post?: number | null // when it was last reported
+  stats?: LinkStats | null // Shopee research numbers (GET /api/products only)
+  stats_at?: number | null // when they were read, unix seconds
 }
 
 export interface ProductImport { url: string; state: 'waiting' | 'adding' | 'added' | 'failed'; id: string | null; name: string | null; incomplete: boolean; error: string | null; queued: number }

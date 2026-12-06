@@ -46,6 +46,6 @@ test('videoCount and linkSorts follow the language', () => {
   assert.equal(videoCount(0, msgs('en')), 'No videos yet')
   assert.equal(videoCount(3, msgs('id')), '3 video')
   assert.equal(videoCount(undefined, msgs('id')), 'Belum ada video')
-  assert.deepEqual(linkSorts(msgs('en')).map((s) => s.value), ['fewest', 'most', 'last_used', 'newest'])
+  assert.deepEqual(linkSorts(msgs('en')).map((s) => s.value), ['fewest', 'most', 'last_used', 'newest', 'commission', 'sold_month'])
   assert.equal(linkSorts(msgs('id'))[3].label, 'Terbaru')
 })
