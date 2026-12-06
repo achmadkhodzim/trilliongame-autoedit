@@ -21,16 +21,14 @@ const STATES = [
   { value: 'both', label: 'Posted on both' },
 ]
 const STATE_LABEL: Record<UploadVideo['state'], string> = { ready: 'Not posted yet', shopee: 'Shopee only', tiktok: 'TikTok only', both: 'Posted on both' }
+/** Solid labels, dark text on each colour so they read at a glance. */
 const STATE_STYLE: Record<UploadVideo['state'], string> = {
-  ready: 'bg-bad/15 text-bad',
-  shopee: 'bg-shopee/15 text-shopee',
-  tiktok: 'bg-tiktok/15 text-tiktok',
-  both: 'bg-ok/15 text-ok',
+  ready: 'bg-bad text-[#2b0606]',
+  shopee: 'bg-shopee text-[#2a0c00]',
+  tiktok: 'bg-tiktok text-[#002624]',
+  both: 'bg-ok text-[#00261c]',
 }
-/** The stripe down a card's left edge: nothing until it is posted somewhere. */
-const STRIPE: Record<UploadVideo['state'], string> = { ready: '', shopee: 'bg-shopee', tiktok: 'bg-tiktok', both: 'bg-ok' }
-const STICKER: Record<Platform, string> = { shopee: 'bg-shopee text-[#2a0c00] -rotate-3', tiktok: 'bg-tiktok text-[#002624] rotate-2' }
-const TINT: Record<Platform, string> = { shopee: 'border-shopee/50 text-shopee', tiktok: 'border-tiktok/50 text-tiktok' }
+const TINT: Record<Platform, string> = { shopee: 'border-shopee text-shopee', tiktok: 'border-tiktok text-tiktok' }
 const PLATFORMS: Platform[] = ['shopee', 'tiktok']
 const SORT_KEY = 'upload-sort'
 
@@ -79,7 +77,7 @@ export default function Upload() {
   return (
     <>
       <PageHeader title="Upload" sub="Download finished videos and report where they were posted" />
-      <Page className="grid max-w-7xl gap-4">
+      <Page className="grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-wrap gap-2">
           <Select value={account} onValueChange={setAccount}>
             <SelectTrigger className="min-w-0 flex-1 sm:w-44 sm:flex-none" aria-label="Account">
@@ -106,24 +104,6 @@ export default function Upload() {
               ))}
             </SelectContent>
           </Select>
-          {/* the table sorts by its headers; the cards need a menu */}
-          <div className="flex w-full gap-2 sm:ml-auto sm:w-auto @5xl/main:hidden">
-            <Select value={sort.key} onValueChange={(k) => setSort({ key: k as SortKey, dir: firstDir(k as SortKey) })}>
-              <SelectTrigger className="min-w-0 flex-1 sm:w-40 sm:flex-none" aria-label="Sort by">
-                <span className="text-muted-foreground">Sort:</span> <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {(Object.keys(SORT_LABEL) as SortKey[]).map((k) => (
-                  <SelectItem key={k} value={k}>
-                    {SORT_LABEL[k]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Button variant="outline" size="icon" onClick={() => setSort({ ...sort, dir: sort.dir === 'asc' ? 'desc' : 'asc' })} aria-label={sort.dir === 'asc' ? 'Ascending; switch to descending' : 'Descending; switch to ascending'}>
-              {sort.dir === 'asc' ? <ArrowUp /> : <ArrowDown />}
-            </Button>
-          </div>
         </div>
         {isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
         {error && <p className="text-sm text-bad">{(error as Error).message}</p>}
@@ -132,18 +112,7 @@ export default function Upload() {
             Videos marked ready to upload show up here.
           </Empty>
         )}
-        {videos.length > 0 && (
-          <>
-            <ul className="grid gap-3 @5xl/main:hidden">
-              {videos.map((v) => (
-                <li key={v.id}>
-                  <CardRow video={v} onDone={refresh} onReport={onReport(v.id)} />
-                </li>
-              ))}
-            </ul>
-            <UploadTable videos={videos} sort={sort} onSort={sortBy} onDone={refresh} onReport={onReport} />
-          </>
-        )}
+        {videos.length > 0 && <UploadTable videos={videos} sort={sort} onSort={sortBy} onDone={refresh} onReport={onReport} />}
       </Page>
       {open && report && <ReportPanel key={`${open.id}-${report.platform}`} video={open} platform={report.platform} limit={data?.limits[report.platform] ?? null} onClose={() => setReport(null)} onSaved={refresh} />}
     </>
@@ -189,15 +158,15 @@ function ReportChips({ v }: { v: UploadVideo }) {
 }
 
 /** Report (not posted yet) or Edit (posted, ticked and in the platform's colour). */
-function ReportButtons({ v, onReport, short = false }: { v: UploadVideo; onReport: (p: Platform) => void; short?: boolean }) {
+function ReportButtons({ v, onReport }: { v: UploadVideo; onReport: (p: Platform) => void }) {
   return PLATFORMS.map((p) =>
     v.posts[p] ? (
       <Button key={p} size="sm" variant="outline" className={cn('bg-transparent', TINT[p])} onClick={() => onReport(p)} title={`Edit the ${PLATFORM_NAMES[p]} report`}>
-        <Check strokeWidth={3} /> {short ? PLATFORM_NAMES[p] : `Edit ${PLATFORM_NAMES[p]}`}
+        <Check strokeWidth={3} /> {PLATFORM_NAMES[p]}
       </Button>
     ) : (
       <Button key={p} size="sm" variant="outline" onClick={() => onReport(p)} title={`Report where it was posted on ${PLATFORM_NAMES[p]}`}>
-        {short ? PLATFORM_NAMES[p] : `Report ${PLATFORM_NAMES[p]}`}
+        {PLATFORM_NAMES[p]}
       </Button>
     ),
   )
@@ -217,12 +186,12 @@ function Head({ k, sort, onSort, children }: { k: SortKey; sort: Sort; onSort: (
   )
 }
 
-/** Wide screens: one line per video, sorted by clicking a column header. */
+/** One line per video, sorted by clicking a column header. Narrow screens scroll it sideways. */
 function UploadTable({ videos, sort, onSort, onDone, onReport }: { videos: UploadVideo[]; sort: Sort; onSort: (k: SortKey) => void; onDone: () => void; onReport: (id: string) => (p: Platform) => void }) {
   const h = { sort, onSort }
   return (
-    <Card className="hidden overflow-x-auto py-0 @5xl/main:block">
-      <table className="w-full text-sm">
+    <Card className="relative overflow-x-auto py-0">
+      <table className="w-full min-w-[980px] text-sm">
         <thead className="border-b text-left text-xs text-muted-foreground">
           <tr>
             <th className="w-14 px-2.5 py-2">
@@ -271,7 +240,7 @@ function UploadTable({ videos, sort, onSort, onDone, onReport }: { videos: Uploa
                   )}
                 </td>
                 <td className="px-2.5 py-2">
-                  <div className="grid gap-1">
+                  <div className="grid min-w-max gap-1">
                     <StateBadge state={v.state} />
                     <ReportChips v={v} />
                   </div>
@@ -282,7 +251,7 @@ function UploadTable({ videos, sort, onSort, onDone, onReport }: { videos: Uploa
                   {v.account_id ? (
                     <div className="ml-auto grid w-44 grid-cols-2 gap-1.5 [&>*:first-child]:col-span-2">
                       <DownloadButton compact job={{ id: v.id, status: v.status, n_thumbs: v.has_cover ? 1 : 0, download_name: v.download_name }} onDone={onDone} />
-                      <ReportButtons short v={v} onReport={onReport(v.id)} />
+                      <ReportButtons v={v} onReport={onReport(v.id)} />
                     </div>
                   ) : (
                     <p className="text-right">
@@ -295,69 +264,6 @@ function UploadTable({ videos, sort, onSort, onDone, onReport }: { videos: Uploa
           })}
         </tbody>
       </table>
-    </Card>
-  )
-}
-
-/** Narrow screens: one card per video, its actions stacked under the details. */
-function CardRow({ video: v, onDone, onReport }: { video: UploadVideo; onDone: () => void; onReport: (p: Platform) => void }) {
-  const reports = reportsOf(v)
-  const line = [...facts(v), v.ready_at ? `ready ${when(v.ready_at)}` : null].filter(Boolean)
-  return (
-    <Card className="relative overflow-hidden py-0">
-      {STRIPE[v.state] && <span aria-hidden className={cn('absolute inset-y-0 left-0 w-1', STRIPE[v.state])} />}
-      <div className="grid grid-cols-[72px_minmax(0,1fr)] gap-x-3 gap-y-3 p-3 @2xl/main:grid-cols-[96px_minmax(0,1fr)_minmax(200px,240px)] @2xl/main:gap-x-4">
-        <Link to={`/jobs/${v.id}`} className="relative self-start overflow-hidden rounded-md ring-primary focus-visible:ring-2" aria-label={`Open ${jobTitle(v)}`}>
-          <Thumb src={jobThumbUrl(v)} className="aspect-[9/16] w-full" />
-          {reports.length > 0 && (
-            <span className="absolute inset-x-1 bottom-1.5 grid justify-items-center gap-1">
-              {reports.map(([p]) => (
-                <span key={p} className={cn('inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] leading-none font-extrabold shadow-md shadow-black/50', STICKER[p])}>
-                  <Check className="size-3" strokeWidth={3.5} />
-                  {PLATFORM_NAMES[p]}
-                </span>
-              ))}
-            </span>
-          )}
-        </Link>
-
-        <div className="grid min-w-0 content-start gap-1">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <Link to={`/jobs/${v.id}`} className="min-w-0 truncate font-semibold hover:text-primary">
-              {jobTitle(v)}
-            </Link>
-            {v.video_id && <span className="font-mono text-[11px] text-muted-foreground">{v.video_id}</span>}
-            <StateBadge state={v.state} />
-          </div>
-          <p className="truncate text-sm">{v.product_name || 'No product'}</p>
-          {v.cover?.title && (
-            <p className="line-clamp-2 text-xs text-muted-foreground">
-              Cover: <span className="text-foreground/90">{v.cover.title}</span>
-              {v.cover.tagline && ` · ${v.cover.tagline}`}
-            </p>
-          )}
-          {line.length > 0 && <p className="text-xs tabular-nums text-muted-foreground">{line.join(' · ')}</p>}
-          <p className="text-xs text-muted-foreground">
-            {v.account_name ? <span className="text-foreground/90">{v.account_name}</span> : <NeedsAccount className="text-xs" />}
-            {' · '}
-            {downloadsText(v)}
-          </p>
-          {reports.length > 0 && (
-            <div className="mt-1 flex flex-wrap gap-1.5">
-              <ReportChips v={v} />
-            </div>
-          )}
-        </div>
-
-        {v.account_id && (
-          <div className="col-span-2 grid content-start gap-2 @2xl/main:col-span-1">
-            <DownloadButton job={{ id: v.id, status: v.status, n_thumbs: v.has_cover ? 1 : 0, download_name: v.download_name }} onDone={onDone} />
-            <div className="grid grid-cols-2 gap-2">
-              <ReportButtons v={v} onReport={onReport} />
-            </div>
-          </div>
-        )}
-      </div>
     </Card>
   )
 }
