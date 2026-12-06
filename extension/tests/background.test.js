@@ -9,7 +9,14 @@ const vm = require('node:vm')
 const DIR = path.join(__dirname, '..')
 const OFFER = 'https://affiliate.shopee.co.id/offer/product_offer/'
 
-function makeEnv() {
+// The app, when a test wants one: /api/shopee/pending always has this product to fill.
+const PENDING = { item: { item_id: '77', shop_id: '1', page: 'https://shopee.co.id/product/1/77' }, left: 1 }
+const appWithWork = async (url) => {
+  const body = String(url).endsWith('/api/shopee/pending') ? PENDING : {}
+  return { status: 200, ok: true, json: async () => structuredClone(body) }
+}
+
+function makeEnv(opts = {}) {
   const data = {}
   const listeners = {}
   const tabs = new Map()
@@ -51,7 +58,11 @@ function makeEnv() {
   const ctx = {
     chrome, console, structuredClone, Promise, Date, Number, String, Array, Object, Math, Set, JSON, Error,
     setTimeout: (f) => { timers.push(f); return timers.length },
-    fetch: async (url) => { fetched.push(String(url)); throw new Error('offline') },
+    fetch: async (url, init) => {
+      fetched.push(String(url))
+      if (opts.fetch) return opts.fetch(url, init)
+      throw new Error('offline')
+    },
   }
   ctx.globalThis = ctx
   ctx.importScripts = (...files) => {
@@ -175,36 +186,92 @@ test('a portal page reached between two offers is not navigated onward', async (
   assert.equal(e.data.current.item_id, '2')
 })
 
-test('Stop during a check navigates nothing and resets progress', async () => {
-  const e = makeEnv()
+const STOP_CHECK = 'Stopped during a Shopee check. Finish it, then press Resume.'
+
+test('Stop during an offer check pauses; with app work waiting nothing opens until Resume', async () => {
+  const e = makeEnv({ fetch: appWithWork })
   await e.send({ type: 'getAll', pageItemIds: ['1', '2', '3'] })
   const tab = e.data.current.tabId
   await e.nav(tab, 'https://shopee.co.id/verify/traffic')
   assert.equal(e.data.state, 'needs_check')
   const before = e.log.length
-  await e.send({ type: 'stopWatch' }) // the popup's Stop: the offer check keeps waiting
-  assert.equal(e.data.state, 'needs_check')
-  assert.equal(e.data.current.item_id, '1')
   await e.send({ type: 'stopOffers' })
-  await e.alarm()
-  await e.runTimers()
-  assert.equal(e.log.length, before) // no create, update or remove
-  assert.equal(e.tabs.get(tab).url, 'https://shopee.co.id/verify/traffic')
+  assert.deepEqual([e.data.state, e.data.paused, e.data.message], ['paused', true, STOP_CHECK])
+  for (let i = 0; i < 3; i++) { await e.alarm(); await e.runTimers() }
+  assert.equal(e.log.length, before) // no tabs.create, tabs.update or tabs.remove
+  assert.equal(e.data.message, STOP_CHECK)
+  assert.equal(e.tabs.get(tab).url, 'https://shopee.co.id/verify/traffic') // left open
   assert.equal(e.data.current, null)
+  assert.equal(e.data.offerTab, null) // forgotten
   assert.deepEqual(e.data.offerQueue, [])
-  assert.equal(e.data.offerTab, null)
   const st = await e.send({ type: 'researchState' })
   assert.deepEqual([st.done, st.total, st.current, st.queue.length], [0, 0, null, 0])
+  await e.send({ type: 'resume' }) // now the app's product page may open, in a new tab
+  assert.ok(e.log.slice(before).some((l) => l === 'create https://shopee.co.id/product/1/77'))
+  assert.equal(e.tabs.get(tab).url, 'https://shopee.co.id/verify/traffic')
+})
+
+test("the popup's Stop during an offer check pauses and keeps the item for after Resume", async () => {
+  const e = makeEnv({ fetch: appWithWork })
+  await e.send({ type: 'getAll', pageItemIds: ['1', '2'] })
+  const tab = e.data.current.tabId
+  await e.nav(tab, 'https://accounts.shopee.co.id/authenticate/login')
+  const before = e.log.length
+  await e.send({ type: 'stopWatch' })
+  assert.deepEqual([e.data.state, e.data.paused, e.data.message], ['paused', true, STOP_CHECK])
+  assert.deepEqual(e.data.offerQueue, ['1', '2'])
+  for (let i = 0; i < 3; i++) { await e.alarm(); await e.runTimers() }
+  assert.equal(e.log.length, before)
+  await e.send({ type: 'resume' })
+  assert.equal(e.data.current.item_id, '1')
+  assert.notEqual(e.data.current.tabId, tab) // a new offer tab; the check tab is the user's
+  assert.equal(e.tabs.get(tab).url, 'https://accounts.shopee.co.id/authenticate/login')
+})
+
+test('Stop during a product page check pauses too (watch run)', async () => {
+  const e = makeEnv({ fetch: appWithWork })
+  await e.send({ type: 'watch' })
+  const tab = e.data.current.tabId
+  assert.equal(e.data.watchTab, tab)
+  await e.nav(tab, 'https://shopee.co.id/buyer/login?next=x')
+  assert.equal(e.data.state, 'needs_check')
+  const before = e.log.length
+  await e.send({ type: 'stopWatch' })
+  assert.deepEqual([e.data.state, e.data.paused, e.data.message, e.data.watch], ['paused', true, STOP_CHECK, false])
+  for (let i = 0; i < 3; i++) { await e.alarm(); await e.runTimers() }
+  assert.equal(e.log.length, before) // the login tab was not closed, and nothing opened
+  assert.equal(e.data.watchTab, null)
+  assert.equal(e.tabs.get(tab).url, 'https://shopee.co.id/buyer/login?next=x')
+})
+
+test('a pending login redirect in the offer tab is not cancelled by the next page', async () => {
+  const e = makeEnv()
+  await e.send({ type: 'getAll', pageItemIds: ['1', '2'] })
+  const tab = e.data.current.tabId
+  await e.send({ type: 'offer', item_id: '1', data: answer(1) }, tab)
+  e.tabs.get(tab).pendingUrl = 'https://accounts.shopee.co.id/authenticate/login' // committed url still the offer
+  const moves = e.moves()
+  await e.runTimers()
+  assert.equal(e.moves(), moves)
+  assert.equal(e.data.state, 'needs_check')
 })
 
 test('Stop racing the open leaves no offer page behind', async () => {
   const orders = new Set()
-  for (const yields of [0, 1, 2, 3, 5, 8, 13, 21, 34, 55]) { // Stop lands at different points of the open
+  const cases = []
+  for (const stopFirst of [false, true]) for (const y of [0, 1, 2, 3, 5, 8, 13, 21, 34, 55]) cases.push([stopFirst, y])
+  for (const [stopFirst, yields] of cases) { // Stop lands at different points of the open
     const e = makeEnv()
     e.data.offerQueue = ['1', '2']
-    e.listeners.alarm({ name: 'tick' })
+    const stop = () => new Promise((res) => e.listeners.message({ type: 'stopOffers' }, {}, res))
+    let stopped
+    if (stopFirst) stopped = stop()
+    else e.listeners.alarm({ name: 'tick' })
     for (let i = 0; i < yields; i++) await Promise.resolve()
-    await e.send({ type: 'stopOffers' })
+    if (stopFirst) e.listeners.alarm({ name: 'tick' })
+    else stopped = stop()
+    await stopped
+    await e.settle()
     await e.runTimers()
     orders.add(e.log.some((l) => l.startsWith('create')) ? 'opened then stopped' : 'stopped first')
     assert.ok(!e.data.current)

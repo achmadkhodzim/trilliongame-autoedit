@@ -162,7 +162,7 @@ async function openOffer(id, r) {
   if (r.offerTab != null) {
     let t = null
     try { t = await chrome.tabs.get(r.offerTab) } catch { t = null }
-    const at = t ? t.url || t.pendingUrl || '' : ''
+    const at = t ? t.pendingUrl || t.url || '' : '' // pending first: never cancel a redirect under way
     if (t && SHOPEE_TAB.test(at)) { // otherwise the tab is gone or the user took it elsewhere: leave it
       if (!OFFER_PAGE.test(at) && !r.resumed) {
         await store.set({ current: { kind: 'offer', item_id: id, tabId: t.id, started } })
@@ -299,7 +299,7 @@ async function step() {
       if (s.watch) return after()
     }
   }
-  if (s.paused) return setState('paused', 'Paused from the extension')
+  if (s.paused) return setState('paused', s.state === 'paused' && s.message ? s.message : 'Paused from the extension')
   if (await serveOffers()) return // offers first; the app path below runs only when none are queued
   let next
   try {
@@ -328,6 +328,25 @@ async function startupStop() {
     return was
   })
   if (wasOffer) await setState('idle', 'Browser restarted: stopped reading offers')
+}
+
+// Stop pressed while a check page waits (offer or product page): the user may be halfway
+// through a login there. Pause everything, leave that tab open and forget it (never closed,
+// never navigated); nothing opens a Shopee tab until Resume. `stopOffers` also empties the
+// offer queue; otherwise an interrupted offer item goes back to the front. False: no check.
+const STOP_CHECK_MSG = 'Stopped during a Shopee check. Finish it, then press Resume.'
+async function pauseOnCheck(stopOffers) {
+  return serial(async () => {
+    const { current, state, watchTab } = await store.get()
+    if (!current || state !== 'needs_check') return false
+    const r = await research()
+    await store.set({ current: null, paused: true, ...(current.tabId === watchTab ? { watchTab: null } : {}) })
+    const o = r.offerTab === current.tabId ? { offerTab: null, offerResume: false } : {}
+    if (stopOffers) Object.assign(o, { offerQueue: [], offerRun: NO_RUN, offerResume: false })
+    else if (offerItem(current)) o.offerQueue = [current.item_id, ...r.queue.filter((x) => x !== current.item_id)]
+    await chrome.storage.local.set(o)
+    return true
+  })
 }
 
 chrome.runtime.onStartup.addListener(() => {
@@ -403,10 +422,14 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       return reply({ ok: true })
     }
     if (msg.type === 'stopWatch') {
-      const { current, state } = await store.get()
+      if (await pauseOnCheck(false)) { // the offer queue keeps its items for after Resume
+        await stopWatch(null)
+        await setState('paused', STOP_CHECK_MSG)
+        return reply({ ok: true })
+      }
+      const { current } = await store.get()
       if (current && current.kind !== 'offer') await store.set({ current: null }) // an offer page keeps going
-      // An offer page waiting on a check keeps waiting for Resume (its tab is never navigated).
-      await stopWatch(offerItem(current) && state === 'needs_check' ? null : 'Stopped')
+      await stopWatch('Stopped')
       return reply({ ok: true })
     }
     if (msg.type === 'pause') {
@@ -495,20 +518,20 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       return reply({ ok: true, added })
     }
     if (msg.type === 'stopOffers') {
+      if (await pauseOnCheck(true)) {
+        await setState('paused', STOP_CHECK_MSG)
+        return reply({ ok: true })
+      }
       const r = await serial(async () => {
         const { offerTab } = await research()
         const { current, state } = await store.get()
         const wasOffer = !!offerItem(current)
-        const onCheck = wasOffer && state === 'needs_check'
         if (wasOffer) await store.set({ current: null })
         await chrome.storage.local.set({ offerQueue: [], offerTab: null, offerRun: NO_RUN, offerResume: false })
-        // A tab on a check page is left alone (not closed, never navigated): it is the user's now.
-        if (offerTab != null && !onCheck) closeTab(offerTab)
-        return { wasOffer, onCheck, hadTab: offerTab != null, state }
+        if (offerTab != null) closeTab(offerTab)
+        return { wasOffer, hadTab: offerTab != null, state }
       })
-      if (r.wasOffer || (r.hadTab && r.state === 'working')) {
-        await setState('idle', r.onCheck ? 'Stopped reading offers; the check page was left open' : 'Stopped reading offers')
-      }
+      if (r.wasOffer || (r.hadTab && r.state === 'working')) await setState('idle', 'Stopped reading offers')
       return reply({ ok: true })
     }
     if (msg.type === 'researchState') {
