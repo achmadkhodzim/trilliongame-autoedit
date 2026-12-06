@@ -384,8 +384,8 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
     }
 
     function statusText() {
-      if (st.state === 'needs_check') return { text: 'Shopee minta login atau cek. Selesaikan di tab itu, lalu tekan Resume di helper.', warn: true }
-      if (st.state === 'paused' && running()) return { text: `Dijeda (${st.done} / ${st.total}). Tekan Resume di helper.`, warn: true }
+      if (st.state === 'needs_check') return { text: 'Shopee minta login atau cek. Selesaikan di tab itu, lalu tekan Lanjutkan.', warn: true }
+      if (st.state === 'paused' && running()) return { text: `Dijeda (${st.done} / ${st.total}). Tekan Lanjutkan.`, warn: true }
       if (running()) return { text: `Membaca komisi ${st.done} / ${st.total}`, warn: false, busy: true }
       if (st.total > 0) return { text: `Komisi selesai dibaca ${st.done} / ${st.total}`, warn: false }
       return { text: pageItemIds.length ? `${pageItemIds.length} item di halaman ini` : 'Belum ada hasil pencarian di halaman ini', warn: false }
@@ -477,7 +477,16 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
       const bar = el('div', 'bar')
       const s = statusText()
       const want = toRead().length
-      const read = btn('main', 'percent', `Baca komisi (${F.num(want)})`)
+      // Waiting on a login/check, or paused mid-run: the same Resume as the popup's.
+      const waiting = st.state === 'needs_check' || (st.state === 'paused' && running())
+      const resume = btn('main', 'play', 'Lanjutkan')
+      resume.title = 'Lanjutkan setelah login atau cek di Shopee selesai (sama dengan Resume di popup)'
+      resume.addEventListener('click', safe(async () => {
+        resume.disabled = true
+        if (!(await send({ type: 'resume' }))) note(RELOADED)
+        refresh()
+      }))
+      const read = btn(waiting ? null : 'main', 'percent', `Baca komisi (${F.num(want)})`)
       read.title = want ? 'Baca komisi produk yang dipilih, satu per satu (yang dibaca 24 jam terakhir dilewati)'
         : 'Pilih produk dulu (yang dibaca 24 jam terakhir dilewati)'
       read.disabled = !want
@@ -516,7 +525,7 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
       }))
       const status = el('div', s.warn ? 'status warn' : 'status')
       status.append(icon(s.warn ? 'circle-alert' : s.busy ? 'loader-circle' : 'chart-column'), s.text)
-      bar.append(status, read, all, stop, save, clear)
+      bar.append(status, ...(waiting ? [resume] : []), read, all, stop, save, clear)
 
       const parts = [head, bar]
       if (noteText) parts.push(el('div', 'note', noteText))

@@ -274,24 +274,6 @@ async function openPage(item, watch) {
   return tab
 }
 
-function summarize(rows) {
-  const busy = rows.filter((r) => r.state === 'waiting' || r.state === 'adding').length
-  return { total: rows.length, busy: busy > 0, done: rows.length - busy,
-    added: rows.filter((r) => r.state === 'added').length, failed: rows.filter((r) => r.state === 'failed').length }
-}
-
-// After pasted links are added in the app, start "Open all now" for them.
-async function watchImports() {
-  const { openAfterImport } = await chrome.storage.local.get('openAfterImport')
-  if (!openAfterImport) return
-  let im
-  try { im = summarize(await api('/api/product-imports')) } catch { return }
-  if (im.busy) return void setTimeout(watchImports, 2000)
-  await chrome.storage.local.set({ openAfterImport: false })
-  await store.set({ watch: true, paused: false })
-  tick()
-}
-
 let ticking = false
 async function tick() {
   if (ticking) return
@@ -464,7 +446,6 @@ chrome.runtime.onStartup.addListener(() => {
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name !== 'tick') return
   tick()
-  watchImports()
   expireRows().catch(() => {})
   followSaves().catch(() => {})
 })
@@ -564,22 +545,8 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     if (msg.type === 'status') {
       const s = await store.get()
       let app = null
-      let imports = null
-      try {
-        app = await api('/api/shopee/status')
-        imports = summarize(await api('/api/product-imports'))
-      } catch { /* offline */ }
-      const { openAfterImport } = await chrome.storage.local.get('openAfterImport')
-      return reply({ ...s, appStatus: app, imports, openAfterImport: !!openAfterImport })
-    }
-    if (msg.type === 'addLinks') { // pasted links: the app adds them one by one (resolving short links)
-      try {
-        await api('/api/product-imports', { urls: msg.urls })
-        await chrome.storage.local.set({ openAfterImport: !!msg.open })
-        if (msg.open) watchImports()
-        reply({ ok: true })
-      } catch (e) { reply({ ok: false, error: e.message }) }
-      return
+      try { app = await api('/api/shopee/status') } catch { /* offline */ }
+      return reply({ ...s, appStatus: app })
     }
     if (msg.type === 'setApp') {
       await store.set({ app: msg.app, key: (msg.key || '').trim() })

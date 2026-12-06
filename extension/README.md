@@ -34,9 +34,8 @@ After editing these files, press the reload icon on the extension's card. The po
 - A product whose page gives no data 3 times is skipped (**Try again** on the Products page).
 - **Open all now** in the popup goes through the whole list right away in one visible tab,
   a few seconds apart, so you can watch; **Stop** (or closing that tab) ends it.
-- **Paste links** in the popup (one per line or several at once): the app adds them one by one
-  (short links are resolved there), and with *Open them right after* ticked the popup then
-  runs **Open all now** for the ones that still need a name or photo.
+- To add many Shopee links at once, paste them on the dashboard's Products page; the helper
+  then fills the ones that still need a name or photo.
 - **Add this product** in the popup adds the Shopee product page you are looking at.
 
 It never solves captchas and never clicks anything on Shopee.
@@ -54,7 +53,7 @@ set the dashboard uses), drawn inline from `research/icons.js`.
 - The **Riset** button (bottom right) opens the research panel: every item seen, its numbers,
   and the offer progress. **Stop** ends the offer reading; a Shopee login or check page pauses
   it until you finish it: if the offer page then loads, it carries on by itself, otherwise press
-  **Resume** in the popup.
+  **Lanjutkan** in the panel (the same as **Resume** in the popup).
 - The box in the table's header ticks every item in the list, or unticks them all once all are
   ticked (it only ticks; nothing is read until **Baca komisi**).
 - **Baca komisi (N)** reads the affiliate offer page (creators, commission in rupiah and in %)

@@ -10,12 +10,6 @@ const LABEL = {
 }
 let pageData = null
 
-/** Every http(s) link in pasted text, in order, without duplicates (same as the app). */
-function parseLinks(text) {
-  const found = text.match(/https?:\/\/[^\s<>"']+/g) || []
-  return [...new Set(found.map((u) => u.replace(/[),.;]+$/, '')))]
-}
-
 async function refresh() {
   const s = await send({ type: 'status' })
   const el = $('state')
@@ -26,11 +20,6 @@ async function refresh() {
   $('resume').disabled = !(s.paused || s.state === 'needs_check' || s.state === 'app_offline')
   $('pause').disabled = s.paused
   $('show').style.display = s.current ? '' : 'none'
-  const im = s.imports
-  $('importing').textContent = im && im.total
-    ? (im.busy ? `Adding links ${im.done} of ${im.total}…` : `Added ${im.added} of ${im.total} link(s)` + (im.failed ? `, ${im.failed} failed (see the app's Products page)` : ''))
-      + (s.openAfterImport && im.busy ? ' Opening them after.' : '')
-    : ''
   const a = s.appStatus
   $('watch').style.display = s.watch ? 'none' : ''
   $('stopwatch').style.display = s.watch ? '' : 'none'
@@ -67,22 +56,6 @@ async function checkThisPage() {
 
 $('watch').onclick = async () => { await send({ type: 'watch' }); refresh() }
 $('stopwatch').onclick = async () => { await send({ type: 'stopWatch' }); refresh() }
-const linkCount = () => {
-  const n = parseLinks($('links').value).length
-  $('addLinks').disabled = !n
-  $('addLinks').textContent = n ? `Add ${n} link(s)` : 'Add links'
-}
-$('links').oninput = linkCount
-$('addLinks').onclick = async () => {
-  const urls = parseLinks($('links').value)
-  if (!urls.length) return
-  $('addLinks').disabled = true
-  const r = await send({ type: 'addLinks', urls, open: $('openAfter').checked })
-  if (r.ok) $('links').value = ''
-  else $('importing').textContent = `Failed: ${r.error}`
-  linkCount()
-  refresh()
-}
 $('resume').onclick = async () => { await send({ type: 'resume' }); refresh() }
 $('pause').onclick = async () => { await send({ type: 'pause' }); refresh() }
 $('show').onclick = () => send({ type: 'showTab' })
