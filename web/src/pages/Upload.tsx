@@ -24,7 +24,7 @@ const STATE_LABEL: Record<UploadVideo['state'], string> = { ready: 'Not posted y
 /** Solid labels, dark text on each colour so they read at a glance. */
 const STATE_STYLE: Record<UploadVideo['state'], string> = {
   ready: 'bg-bad text-[#2b0606]',
-  shopee: 'bg-shopee text-[#2a0c00]',
+  shopee: 'bg-shopee font-bold text-white',
   tiktok: 'bg-tiktok text-[#002624]',
   both: 'bg-ok text-[#00261c]',
 }
