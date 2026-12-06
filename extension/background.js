@@ -66,8 +66,11 @@ async function after() {
 // ---- Product research: rows and the offer queue (no app calls here) ----
 
 const OFFER_URL = (id) => `https://affiliate.shopee.co.id/offer/product_offer/${id}`
+const OFFER_PAGE = /^https:\/\/affiliate\.shopee\.co\.id\/offer\/product_offer\//
 const SHOPEE_TAB = /^https:\/\/([a-z0-9-]+\.)*shopee\.co\.id\//
 const ID = /^\d{1,20}$/
+const CHECK_MSG = 'Shopee wants a login or a check. Open the waiting tab, finish it, then press Resume.'
+const NO_RUN = { done: 0, total: 0 }
 
 // Storage read-modify-writes of the research keys run one after another.
 let chain = Promise.resolve()
@@ -78,17 +81,21 @@ function serial(fn) {
 }
 
 async function research() {
-  const s = await chrome.storage.local.get(['researchRows', 'offerQueue', 'offerRun', 'offerTab'])
+  const s = await chrome.storage.local.get(['researchRows', 'offerQueue', 'offerRun', 'offerTab', 'offerResume'])
   const run = s.offerRun && typeof s.offerRun === 'object' ? s.offerRun : {}
   return {
     rows: s.researchRows && typeof s.researchRows === 'object' ? s.researchRows : {},
     queue: Array.isArray(s.offerQueue) ? s.offerQueue.map(String) : [],
     run: { done: Number(run.done) || 0, total: Number(run.total) || 0 },
     offerTab: typeof s.offerTab === 'number' ? s.offerTab : null,
+    resumed: s.offerResume === true, // the user pressed Resume: the offer tab may be navigated again
   }
 }
 
 const offerItem = (cur) => (cur && cur.kind === 'offer' ? cur.item_id : null)
+// The same offer page as when we looked: a late answer or timeout must not touch the next one.
+const sameOffer = (a, b) => !!a && !!b && a.kind === 'offer' && b.kind === 'offer' &&
+  a.item_id === b.item_id && a.started === b.started && a.tabId === b.tabId
 
 // Call inside serial(): append ids, starting a fresh {done, total} when nothing was running.
 async function addOffers(r, ids) {
@@ -115,69 +122,97 @@ function cleanOffer(d) {
 
 async function finishOffer(cur, data) {
   const now = Date.now()
-  await serial(async () => {
+  const applied = await serial(async () => {
+    const { current } = await store.get()
+    if (!sameOffer(current, cur)) return false // timed out or stopped meanwhile
     const r = await research()
     const rows = R.applyOffer(r.rows, cleanOffer(data), now, cur.item_id)
     delete rows[cur.item_id].offer_failed_at // applyOffer returned a fresh copy of this row
     await chrome.storage.local.set({ researchRows: rows, offerRun: { done: r.run.done + 1, total: Math.max(r.run.total, r.run.done + 1) } })
     await store.set({ current: null })
+    return true
   })
+  if (!applied) return
   await setState('working', data.no_offer ? `No affiliate offer for ${cur.item_id}` : `Read the offer of ${cur.item_id}`)
   setTimeout(tick, WATCH_GAP) // next offer, or close the tab when the queue is empty
 }
 
-async function offerFailed(id) {
+// Timeout of the offer page `cur`. False when its answer (or a stop) got there first.
+async function offerFailed(cur) {
   const now = Date.now()
-  await serial(async () => {
+  return serial(async () => {
+    const { current } = await store.get()
+    if (!sameOffer(current, cur)) return false
     const r = await research()
+    const id = cur.item_id
     const rows = { ...r.rows, [id]: { ...(r.rows[id] || { item_id: id }), offer_failed_at: now } }
     await chrome.storage.local.set({ researchRows: rows, offerRun: { done: r.run.done + 1, total: Math.max(r.run.total, r.run.done + 1) } })
-  })
-}
-
-async function openOffer(id) {
-  const url = OFFER_URL(id)
-  const { offerTab } = await research()
-  let tab = null
-  if (offerTab != null) {
-    try {
-      const t = await chrome.tabs.get(offerTab)
-      // Reuse it only while it is still on Shopee (tab ids can be reused after a restart).
-      if (SHOPEE_TAB.test(t.url || t.pendingUrl || '')) tab = await chrome.tabs.update(offerTab, { url, active: true })
-    } catch { tab = null }
-  }
-  if (!tab) tab = await chrome.tabs.create({ url, active: true })
-  await chrome.storage.local.set({ offerTab: tab.id })
-  await store.set({ current: { kind: 'offer', item_id: id, tabId: tab.id, started: Date.now() } })
-  setTimeout(tick, PAGE_TIMEOUT + 500) // notice a page that never gives data
-}
-
-// Serve the offer queue first. Returns true when it used the slot this step.
-async function serveOffers() {
-  const pick = await serial(async () => {
-    const r = await research()
-    r.queue = r.queue.filter((x) => ID.test(x)) // the key can be set by hand; only item ids reach a URL
-    if (!r.queue.length) {
-      if (r.offerTab != null) await chrome.storage.local.set({ offerTab: null }) // before closing: onRemoved must not see it
-      return { id: null, closeTab: r.offerTab }
-    }
-    const [id, ...rest] = r.queue
-    let run = r.run
-    if (r.offerTab == null && run.done >= run.total) run = { done: 0, total: r.queue.length } // queue set directly
-    else if (run.done + r.queue.length > run.total) run = { done: run.done, total: run.done + r.queue.length }
-    await chrome.storage.local.set({ offerQueue: rest, offerRun: run })
-    return { id, left: rest.length }
-  })
-  if (!pick.id) {
-    if (pick.closeTab == null) return false
-    closeTab(pick.closeTab)
-    const { run } = await research()
-    await setState('idle', `Offers done (${run.done} / ${run.total})`)
+    await store.set({ current: null })
     return true
+  })
+}
+
+// Call inside serial(). Opens the offer page of `id` in the offer tab. A tab that left the offer
+// pages (login, check, portal home) is never navigated onward until the user presses Resume:
+// the item waits as a check instead. Returns 'open' or 'check'.
+async function openOffer(id, r) {
+  const url = OFFER_URL(id)
+  const started = Date.now()
+  let tabId = null
+  if (r.offerTab != null) {
+    let t = null
+    try { t = await chrome.tabs.get(r.offerTab) } catch { t = null }
+    const at = t ? t.url || t.pendingUrl || '' : ''
+    if (t && SHOPEE_TAB.test(at)) { // otherwise the tab is gone or the user took it elsewhere: leave it
+      if (!OFFER_PAGE.test(at) && !r.resumed) {
+        await store.set({ current: { kind: 'offer', item_id: id, tabId: t.id, started } })
+        await setState('needs_check', CHECK_MSG)
+        return 'check'
+      }
+      await store.set({ current: { kind: 'offer', item_id: id, tabId: t.id, started } })
+      try { await chrome.tabs.update(t.id, { url, active: true }); tabId = t.id } catch { tabId = null }
+    }
   }
-  await openOffer(pick.id)
-  await setState('working', `Reading the offer of ${pick.id} (${pick.left} left)`)
-  return true
+  if (tabId == null) {
+    const tab = await chrome.tabs.create({ url, active: true })
+    tabId = tab.id
+    await store.set({ current: { kind: 'offer', item_id: id, tabId, started } })
+  }
+  await chrome.storage.local.set({ offerTab: tabId, offerResume: false })
+  setTimeout(tick, PAGE_TIMEOUT + 500) // notice a page that never gives data
+  return 'open'
+}
+
+// Serve the offer queue first. Returns true when it used the slot this step. Pop and open
+// happen in one serial step, so a Stop or untick can never land between them.
+async function serveOffers() {
+  const res = await serial(async () => {
+    const { current, watchTab } = await store.get()
+    if (current) return { busy: true }
+    const r = await research()
+    const queue = r.queue.filter((x) => ID.test(x)) // the key can be set by hand; only item ids reach a URL
+    if (!queue.length) {
+      if (r.offerTab == null) return { busy: false }
+      await chrome.storage.local.set({ offerTab: null, offerResume: false }) // before closing: onRemoved must not see it
+      closeTab(r.offerTab)
+      return { busy: true, done: r.run }
+    }
+    const [id, ...rest] = queue
+    let run = r.run
+    if (r.offerTab == null && run.done >= run.total) run = { done: 0, total: queue.length } // queue set directly
+    else if (run.done + queue.length > run.total) run = { done: run.done, total: run.done + queue.length }
+    await chrome.storage.local.set({ offerQueue: rest, offerRun: run })
+    if (watchTab != null && watchTab !== r.offerTab) {
+      // One Shopee tab at a time: the idle "Open all now" tab goes; the watch run itself goes on
+      // (watch stays true) and opens a new tab when it is its turn again.
+      await store.set({ watchTab: null }) // first, so onRemoved does not read it as the user stopping
+      closeTab(watchTab)
+    }
+    return { busy: true, id, left: rest.length, how: await openOffer(id, r) }
+  })
+  if (res.done) await setState('idle', `Offers done (${res.done.done} / ${res.done.total})`)
+  else if (res.how === 'open') await setState('working', `Reading the offer of ${res.id} (${res.left} left)`)
+  return res.busy
 }
 
 async function expireRows() {
@@ -253,11 +288,11 @@ async function step() {
   if (cur) {
     if (s.state === 'needs_check') return setState('needs_check', s.message) // still waiting for the user
     if (Date.now() - cur.started < PAGE_TIMEOUT) return
-    await store.set({ current: null })
     if (cur.kind === 'offer') { // the offer tab stays for the next item; no app call
-      await offerFailed(cur.item_id)
+      if (!(await offerFailed(cur))) return // its answer came first; that schedules the next page
       await setState('idle', `No offer data on the page of ${cur.item_id}`)
     } else {
+      await store.set({ current: null })
       if (cur.tabId !== s.watchTab) closeTab(cur.tabId)
       await api('/api/shopee/fail', { item_id: cur.item_id, reason: 'the page gave no product data in 45 s' }).catch(() => {})
       await setState('idle', `No product data on the page of ${cur.item_id}`)
@@ -283,41 +318,52 @@ async function step() {
 }
 
 chrome.runtime.onInstalled.addListener(() => chrome.alarms.create('tick', { periodInMinutes: TICK_MIN, delayInMinutes: 0.1 }))
+// Closing the browser counts as Stop for the offer run (tab ids also start over).
+async function startupStop() {
+  const wasOffer = await serial(async () => {
+    const { current } = await store.get()
+    const was = !!offerItem(current)
+    if (was) await store.set({ current: null })
+    await chrome.storage.local.set({ offerTab: null, offerQueue: [], offerRun: NO_RUN, offerResume: false })
+    return was
+  })
+  if (wasOffer) await setState('idle', 'Browser restarted: stopped reading offers')
+}
+
 chrome.runtime.onStartup.addListener(() => {
-  chrome.storage.local.set({ offerTab: null }) // tab ids start over after a browser restart
+  startupStop().catch(() => {})
   chrome.alarms.create('tick', { periodInMinutes: TICK_MIN })
 })
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'tick') { tick(); watchImports(); expireRows().catch(() => {}) } })
 
-// A login or check page in our tab: stop and let the user handle it in that tab. On the
-// affiliate portal, leaving /offer/product_offer/ (e.g. to its login page) counts as a check.
+// A login or check page in our tab: stop and let the user handle it in that tab. For an offer
+// page, any web address other than /offer/product_offer/ on the affiliate portal is a check
+// (portal home, accounts.shopee.co.id login, anything else).
 chrome.tabs.onUpdated.addListener(async (tabId, info) => {
   if (!info.url) return
   const { current } = await store.get()
   if (!current || current.tabId !== tabId) return
-  const leftOffer = current.kind === 'offer' && /^https:\/\/affiliate\.shopee\.co\.id\//.test(info.url) &&
-    !info.url.includes('/offer/product_offer/')
+  const leftOffer = current.kind === 'offer' && /^https?:/.test(info.url) && !OFFER_PAGE.test(info.url)
   if (leftOffer || /shopee\.co\.id\/(verify|buyer\/login)/.test(info.url)) {
-    await setState('needs_check', 'Shopee wants a login or a check. Open the waiting tab, finish it, then press Resume.')
+    await setState('needs_check', CHECK_MSG)
   }
 })
 
 chrome.tabs.onRemoved.addListener(async (tabId) => {
-  const { current, state, watchTab } = await store.get()
+  const { watchTab } = await store.get()
   if (watchTab === tabId) await store.set({ watch: false, watchTab: null }) // closing it stops the run
-  const offerTabClosed = await serial(async () => { // closing the offer tab stops the offer run
+  const r = await serial(async () => {
+    const { current, state } = await store.get()
     const { offerTab } = await research()
-    if (offerTab !== tabId) return false
-    await chrome.storage.local.set({ offerTab: null, offerQueue: [] })
-    return true
+    const offerTabClosed = offerTab === tabId // closing the offer tab stops the offer run
+    if (offerTabClosed) await chrome.storage.local.set({ offerTab: null, offerQueue: [], offerRun: NO_RUN, offerResume: false })
+    const wasCurrent = !!current && current.tabId === tabId
+    if (wasCurrent) await store.set({ current: null })
+    return { offerTabClosed, wasCurrent, state }
   })
-  if (current && current.tabId === tabId) {
-    await store.set({ current: null })
-    if (state === 'needs_check') await setState('paused', 'The check tab was closed. Press Resume when ready.')
-    else if (state === 'working') await setState('idle', offerTabClosed ? 'Offer tab closed: stopped reading offers' : null)
-  } else if (offerTabClosed && state === 'working') {
-    await setState('idle', 'Offer tab closed: stopped reading offers')
-  }
+  const msg = r.offerTabClosed ? 'Offer tab closed: stopped reading offers' : null
+  if (r.wasCurrent && r.state === 'needs_check') await setState('paused', 'The check tab was closed. Press Resume when ready.')
+  else if (r.state === 'working' && (r.wasCurrent || r.offerTabClosed)) await setState('idle', msg)
 })
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
@@ -337,14 +383,15 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       return
     }
     if (msg.type === 'resume') {
-      const { current } = await store.get()
-      if (current) await store.set({ current: null })
-      if (offerItem(current)) { // the interrupted offer page goes back to the front of the queue
-        await serial(async () => {
+      await serial(async () => {
+        const { current } = await store.get()
+        if (current) await store.set({ current: null })
+        if (offerItem(current)) { // the interrupted offer page goes back to the front of the queue
           const r = await research()
-          await chrome.storage.local.set({ offerQueue: [current.item_id, ...r.queue.filter((x) => x !== current.item_id)] })
-        })
-      }
+          await chrome.storage.local.set({ offerQueue: [current.item_id, ...r.queue.filter((x) => x !== current.item_id)],
+            offerResume: true }) // the user dealt with the check: the offer tab may be used again
+        }
+      })
       await store.set({ paused: false })
       await setState('idle', 'Resumed')
       tick()
@@ -356,9 +403,10 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       return reply({ ok: true })
     }
     if (msg.type === 'stopWatch') {
-      const { current } = await store.get()
+      const { current, state } = await store.get()
       if (current && current.kind !== 'offer') await store.set({ current: null }) // an offer page keeps going
-      await stopWatch('Stopped')
+      // An offer page waiting on a check keeps waiting for Resume (its tab is never navigated).
+      await stopWatch(offerItem(current) && state === 'needs_check' ? null : 'Stopped')
       return reply({ ok: true })
     }
     if (msg.type === 'pause') {
@@ -447,17 +495,19 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       return reply({ ok: true, added })
     }
     if (msg.type === 'stopOffers') {
-      const tabId = await serial(async () => {
-        const r = await research()
-        await chrome.storage.local.set({ offerQueue: [], offerTab: null })
-        return r.offerTab
+      const r = await serial(async () => {
+        const { offerTab } = await research()
+        const { current, state } = await store.get()
+        const wasOffer = !!offerItem(current)
+        const onCheck = wasOffer && state === 'needs_check'
+        if (wasOffer) await store.set({ current: null })
+        await chrome.storage.local.set({ offerQueue: [], offerTab: null, offerRun: NO_RUN, offerResume: false })
+        // A tab on a check page is left alone (not closed, never navigated): it is the user's now.
+        if (offerTab != null && !onCheck) closeTab(offerTab)
+        return { wasOffer, onCheck, hadTab: offerTab != null, state }
       })
-      const { current, state } = await store.get()
-      const wasOffer = !!offerItem(current)
-      if (wasOffer) await store.set({ current: null })
-      if (tabId != null) closeTab(tabId)
-      if (wasOffer || (tabId != null && state === 'working')) {
-        await setState('idle', 'Stopped reading offers')
+      if (r.wasOffer || (r.hadTab && r.state === 'working')) {
+        await setState('idle', r.onCheck ? 'Stopped reading offers; the check page was left open' : 'Stopped reading offers')
       }
       return reply({ ok: true })
     }

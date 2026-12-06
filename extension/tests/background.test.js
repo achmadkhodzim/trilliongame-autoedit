@@ -1,0 +1,259 @@
+// background.js in a vm with a fake chrome API. No network (fetch always fails, as if the app
+// were offline), no real Chrome. Timers are collected and run by hand.
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const vm = require('node:vm')
+
+const DIR = path.join(__dirname, '..')
+const OFFER = 'https://affiliate.shopee.co.id/offer/product_offer/'
+
+function makeEnv() {
+  const data = {}
+  const listeners = {}
+  const tabs = new Map()
+  const log = []
+  const fetched = []
+  const timers = []
+  let nextTab = 100
+  const on = (name) => ({ addListener: (f) => { listeners[name] = f } })
+  const chrome = {
+    runtime: { getManifest: () => ({ version: 'test' }), onInstalled: on('installed'), onStartup: on('startup'), onMessage: on('message') },
+    alarms: { create() {}, onAlarm: on('alarm') },
+    action: { setBadgeText() {}, setBadgeBackgroundColor() {} },
+    storage: { local: {
+      get: async (keys) => {
+        const o = {}
+        for (const k of [].concat(keys)) if (k in data) o[k] = structuredClone(data[k])
+        return o
+      },
+      set: async (o) => { Object.assign(data, structuredClone(o)) },
+    } },
+    tabs: {
+      create: async ({ url }) => { const t = { id: nextTab++, url }; tabs.set(t.id, t); log.push(`create ${url}`); return { ...t } },
+      update: async (id, props) => {
+        const t = tabs.get(id)
+        if (!t) throw new Error('no tab')
+        if (props.url) { t.url = props.url; log.push(`update ${id} ${props.url}`) }
+        return { ...t }
+      },
+      get: async (id) => { const t = tabs.get(id); if (!t) throw new Error('no tab'); return { ...t } },
+      remove: async (id) => {
+        if (!tabs.delete(id)) throw new Error('no tab')
+        log.push(`remove ${id}`)
+        setImmediate(() => listeners.removed && listeners.removed(id)) // like Chrome: fires after
+      },
+      onUpdated: on('updated'), onRemoved: on('removed'),
+    },
+    windows: { update: async () => {} },
+  }
+  const ctx = {
+    chrome, console, structuredClone, Promise, Date, Number, String, Array, Object, Math, Set, JSON, Error,
+    setTimeout: (f) => { timers.push(f); return timers.length },
+    fetch: async (url) => { fetched.push(String(url)); throw new Error('offline') },
+  }
+  ctx.globalThis = ctx
+  ctx.importScripts = (...files) => {
+    for (const f of files) vm.runInContext(fs.readFileSync(path.join(DIR, f), 'utf8'), ctx, { filename: f })
+  }
+  vm.createContext(ctx)
+  vm.runInContext(fs.readFileSync(path.join(DIR, 'background.js'), 'utf8'), ctx, { filename: 'background.js' })
+
+  const settle = () => new Promise((r) => setTimeout(r, 15))
+  const env = {
+    ctx, data, tabs, log, fetched, listeners, settle,
+    send: async (msg, tabId) => {
+      const r = await new Promise((res) => listeners.message(msg, tabId ? { tab: { id: tabId } } : {}, res))
+      await settle()
+      return r
+    },
+    alarm: async () => { listeners.alarm({ name: 'tick' }); await settle() },
+    runTimers: async () => { for (const f of timers.splice(0)) f(); await settle() },
+    nav: async (tabId, url) => { tabs.get(tabId).url = url; await listeners.updated(tabId, { url }); await settle() },
+    addTab: (url) => { const t = { id: nextTab++, url }; tabs.set(t.id, t); return t.id },
+    moves: () => log.filter((l) => l.startsWith('create') || l.startsWith('update')).length,
+    expire: () => { data.current.started = Date.now() - 46_000 },
+  }
+  return env
+}
+
+const answer = (n) => ({ creators: n, commission: 47464, commission_pct: 17, seller: 'S', no_offer: false })
+
+test('queue set directly runs offline: opens, reads, closes; the app path waits', async () => {
+  const e = makeEnv()
+  e.data.offerQueue = ['43874202159']
+  await e.alarm()
+  assert.equal(e.data.current.kind, 'offer')
+  const tab = e.data.current.tabId
+  assert.equal(e.tabs.get(tab).url, OFFER + '43874202159')
+  assert.deepEqual(e.data.offerRun, { done: 0, total: 1 })
+  assert.ok(!e.fetched.some((u) => u.includes('/pending')))
+  await e.send({ type: 'offer', item_id: '43874202159', data: answer(1) }, 999) // another tab
+  await e.send({ type: 'offer', item_id: '1', data: answer(1) }, tab) // another item
+  assert.ok(e.data.current)
+  await e.send({ type: 'offer', item_id: '43874202159', data: answer(12) }, tab)
+  const row = e.data.researchRows['43874202159']
+  assert.deepEqual([row.creators, row.commission, row.commission_pct, typeof row.offer_at], [12, 47464, 17, 'number'])
+  assert.equal(e.data.current, null)
+  await e.runTimers() // the gap: queue empty, so the tab closes and the app path still waits
+  assert.equal(e.tabs.has(tab), false)
+  assert.equal(e.data.offerTab, null)
+  assert.ok(!e.fetched.some((u) => u.includes('/pending')))
+  await e.alarm()
+  assert.ok(e.fetched.some((u) => u.includes('/pending')))
+  assert.equal(e.data.state, 'app_offline')
+})
+
+test('a late answer never touches the next page, and a timeout never counts twice', async () => {
+  const e = makeEnv()
+  await e.send({ type: 'getAll', pageItemIds: ['1', '2', '3'] })
+  const cur1 = { ...e.data.current }
+  assert.equal(cur1.item_id, '1')
+  e.expire()
+  await e.alarm() // timeout of 1: failed, 2 opens in the same tab
+  assert.equal(e.data.current.item_id, '2')
+  assert.equal(e.data.current.tabId, cur1.tabId)
+  await e.ctx.finishOffer(cur1, answer(5)) // 1's answer arrives late
+  await e.settle()
+  assert.equal(e.data.current.item_id, '2')
+  assert.equal(e.data.researchRows['1'].offer_at, undefined)
+  assert.equal(typeof e.data.researchRows['1'].offer_failed_at, 'number')
+  assert.deepEqual(e.data.offerRun, { done: 1, total: 3 })
+  // the other order: 2's answer is applied, then its (stale) timeout runs
+  const cur2 = { ...e.data.current }
+  await e.send({ type: 'offer', item_id: '2', data: answer(7) }, cur2.tabId)
+  assert.equal(await e.ctx.offerFailed(cur2), false)
+  assert.equal(e.data.researchRows['2'].offer_failed_at, undefined)
+  assert.equal(e.data.researchRows['2'].creators, 7)
+  assert.deepEqual(e.data.offerRun, { done: 2, total: 3 })
+})
+
+test('the idle "Open all now" tab is closed before an offer page opens; the watch run goes on', async () => {
+  const e = makeEnv()
+  const watchTab = e.addTab('https://shopee.co.id/product/1/2')
+  Object.assign(e.data, { watch: true, watchTab })
+  await e.send({ type: 'tick', item_id: '5', on: true })
+  assert.equal(e.tabs.has(watchTab), false)
+  assert.equal(e.data.watchTab, null)
+  assert.equal(e.data.watch, true) // onRemoved did not read it as the user stopping
+  assert.equal(e.data.current.item_id, '5')
+  assert.equal([...e.tabs.values()].filter((t) => /shopee\.co\.id/.test(t.url)).length, 1)
+})
+
+test('an offer tab sent to accounts.shopee.co.id waits for Resume, then goes on in that tab', async () => {
+  const e = makeEnv()
+  await e.send({ type: 'getAll', pageItemIds: ['1', '2'] })
+  const tab = e.data.current.tabId
+  await e.nav(tab, 'https://accounts.shopee.co.id/authenticate/login?next=x')
+  assert.equal(e.data.state, 'needs_check')
+  const moves = e.moves()
+  e.expire()
+  await e.alarm()
+  await e.runTimers()
+  await e.alarm()
+  assert.equal(e.moves(), moves) // nothing opened or navigated
+  assert.equal(e.data.state, 'needs_check')
+  assert.equal(e.data.current.item_id, '1')
+  await e.send({ type: 'resume' })
+  assert.equal(e.data.current.item_id, '1') // re-queued at the front
+  assert.equal(e.data.current.tabId, tab)
+  assert.equal(e.tabs.get(tab).url, OFFER + '1')
+  assert.deepEqual(e.data.offerQueue, ['2'])
+})
+
+test('a portal page reached between two offers is not navigated onward', async () => {
+  const e = makeEnv()
+  await e.send({ type: 'getAll', pageItemIds: ['1', '2'] })
+  const tab = e.data.current.tabId
+  await e.send({ type: 'offer', item_id: '1', data: answer(1) }, tab)
+  e.tabs.get(tab).url = 'https://affiliate.shopee.co.id/' // redirected in the gap (no current)
+  const moves = e.moves()
+  await e.runTimers()
+  assert.equal(e.moves(), moves)
+  assert.equal(e.data.state, 'needs_check')
+  assert.equal(e.data.current.item_id, '2')
+})
+
+test('Stop during a check navigates nothing and resets progress', async () => {
+  const e = makeEnv()
+  await e.send({ type: 'getAll', pageItemIds: ['1', '2', '3'] })
+  const tab = e.data.current.tabId
+  await e.nav(tab, 'https://shopee.co.id/verify/traffic')
+  assert.equal(e.data.state, 'needs_check')
+  const before = e.log.length
+  await e.send({ type: 'stopWatch' }) // the popup's Stop: the offer check keeps waiting
+  assert.equal(e.data.state, 'needs_check')
+  assert.equal(e.data.current.item_id, '1')
+  await e.send({ type: 'stopOffers' })
+  await e.alarm()
+  await e.runTimers()
+  assert.equal(e.log.length, before) // no create, update or remove
+  assert.equal(e.tabs.get(tab).url, 'https://shopee.co.id/verify/traffic')
+  assert.equal(e.data.current, null)
+  assert.deepEqual(e.data.offerQueue, [])
+  assert.equal(e.data.offerTab, null)
+  const st = await e.send({ type: 'researchState' })
+  assert.deepEqual([st.done, st.total, st.current, st.queue.length], [0, 0, null, 0])
+})
+
+test('Stop racing the open leaves no offer page behind', async () => {
+  const orders = new Set()
+  for (const yields of [0, 1, 2, 3, 5, 8, 13, 21, 34, 55]) { // Stop lands at different points of the open
+    const e = makeEnv()
+    e.data.offerQueue = ['1', '2']
+    e.listeners.alarm({ name: 'tick' })
+    for (let i = 0; i < yields; i++) await Promise.resolve()
+    await e.send({ type: 'stopOffers' })
+    await e.runTimers()
+    orders.add(e.log.some((l) => l.startsWith('create')) ? 'opened then stopped' : 'stopped first')
+    assert.ok(!e.data.current)
+    assert.deepEqual(e.data.offerQueue, [])
+    assert.equal([...e.tabs.values()].filter((t) => t.url.startsWith(OFFER)).length, 0)
+  }
+  assert.equal(orders.size, 2) // both orders were exercised
+})
+
+test('browser startup empties the queue and drops the offer page', async () => {
+  const e = makeEnv()
+  await e.send({ type: 'getAll', pageItemIds: ['1', '2', '3'] })
+  assert.equal(e.data.current.kind, 'offer')
+  e.listeners.startup()
+  await e.settle()
+  assert.deepEqual(e.data.offerQueue, [])
+  assert.equal(e.data.current, null)
+  assert.equal(e.data.offerTab, null)
+  assert.deepEqual(e.data.offerRun, { done: 0, total: 0 })
+})
+
+test('closing the offer tab stops the run', async () => {
+  const e = makeEnv()
+  await e.send({ type: 'getAll', pageItemIds: ['1', '2'] })
+  await e.ctx.chrome.tabs.remove(e.data.current.tabId)
+  await e.settle()
+  assert.deepEqual(e.data.offerQueue, [])
+  assert.equal(e.data.current, null)
+  assert.equal(e.data.offerTab, null)
+})
+
+test('ticks, rows and the pdp guard', async () => {
+  const e = makeEnv()
+  await e.send({ type: 'searchRows', rows: [{ item_id: '9', sold_month: 3 }, { item_id: 'bad' }], pageItemIds: ['9'] })
+  assert.equal(e.data.researchRows['9'].sold_month, 3)
+  assert.equal(e.data.researchRows.bad, undefined)
+  await e.send({ type: 'tick', item_id: '9', on: true })
+  assert.equal(e.data.current.item_id, '9')
+  await e.send({ type: 'tick', item_id: '4', on: true })
+  await e.send({ type: 'tick', item_id: '6', on: true })
+  await e.send({ type: 'tick', item_id: '4', on: false })
+  assert.deepEqual(e.data.offerQueue, ['6'])
+  assert.deepEqual(e.data.offerRun, { done: 0, total: 2 })
+  assert.equal(e.data.researchRows['9'].ticked, true)
+  await e.send({ type: 'pdp', data: { item_id: '9' } }, e.data.current.tabId)
+  assert.equal(e.data.current.item_id, '9') // a pdp message never finishes an offer page
+  await e.send({ type: 'offer', item_id: '9', data: answer(3) }, e.data.current.tabId)
+  const r = await e.send({ type: 'getAll', pageItemIds: ['9'] }) // read just now: skipped
+  assert.equal(r.added, 0)
+  await e.send({ type: 'clearRows' })
+  assert.deepEqual(e.data.researchRows, {})
+})
