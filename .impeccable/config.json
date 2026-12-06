@@ -1,0 +1,35 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "engine/autoeditaff/covers/cover-frame/index.html"
+        ],
+        "createdAt": "2026-12-06T17:57:37.892Z",
+        "reason": "Claude: #photo src is filled at render time by engine/autoeditaff/cover.py (photo uri)"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "coverfont",
+        "files": [
+          "engine/autoeditaff/covers/cover-frame/style.css"
+        ],
+        "createdAt": "2026-12-06T17:57:37.970Z",
+        "reason": "Claude: cover thumbnail template follows the owner's reference cover, not the dashboard DESIGN.md"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "arial",
+        "files": [
+          "engine/autoeditaff/covers/cover-frame/style.css"
+        ],
+        "createdAt": "2026-12-06T17:57:38.062Z",
+        "reason": "Claude: cover thumbnail template follows the owner's reference cover, not the dashboard DESIGN.md"
+      }
+    ]
+  }
+}
