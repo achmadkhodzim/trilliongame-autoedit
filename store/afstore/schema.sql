@@ -32,3 +32,8 @@ CREATE TABLE IF NOT EXISTS product_links (
 CREATE UNIQUE INDEX IF NOT EXISTS product_links_item ON product_links(item_id)
   WHERE item_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS product_links_product ON product_links(product_id);
+CREATE TABLE IF NOT EXISTS link_stats (  -- latest Shopee numbers per item (research helper)
+  item_id TEXT PRIMARY KEY,
+  data TEXT NOT NULL,                     -- JSON, keys from STAT_FIELDS
+  at REAL NOT NULL                        -- when the numbers were captured
+);

@@ -15,6 +15,9 @@ from urllib.parse import urlparse
 SCHEMA = (Path(__file__).with_name("schema.sql")).read_text(encoding="utf-8")
 PRODUCT_FIELDS = ("name", "title", "cover_title", "cover_title_source", "file_name",
                   "ref_photo", "note", "incomplete", "detect_prompt", "filled_from")
+STAT_FIELDS = ("price", "sold_total", "sold_month", "revenue_month", "likes", "location",
+               "listed_at", "rating", "is_ad", "creators", "commission", "commission_pct",
+               "no_offer")
 _SHORT_HOSTS = ("shp.ee", "shope.ee")
 _UNSET: Any = object()
 
@@ -62,6 +65,9 @@ def _link(r: sqlite3.Row | None) -> dict[str, Any] | None:
         return None
     d = dict(r)
     d["active"] = bool(d["active"])
+    raw = d.pop("stats_json", None)
+    d["stats"] = json.loads(raw) if raw else None
+    d.setdefault("stats_at", None)
     return d
 
 
@@ -75,7 +81,9 @@ def link_for_item(c: sqlite3.Connection, item_id: str) -> dict[str, Any] | None:
 
 
 def _links_of(c: sqlite3.Connection, pid: str) -> list[dict[str, Any]]:
-    rows = c.execute("SELECT * FROM product_links WHERE product_id=? ORDER BY rowid", (pid,))
+    rows = c.execute("SELECT l.*, s.data AS stats_json, s.at AS stats_at FROM product_links l "
+                     "LEFT JOIN link_stats s ON s.item_id = l.item_id "
+                     "WHERE l.product_id=? ORDER BY l.rowid", (pid,))
     return [_link(r) for r in rows]  # type: ignore[misc]
 
 
@@ -140,6 +148,27 @@ def move_link(c: sqlite3.Connection, lid: str, pid: str) -> dict[str, Any]:
 def delete_link(c: sqlite3.Connection, lid: str) -> None:
     c.execute("DELETE FROM product_links WHERE id=?", (lid,))
     c.commit()
+
+
+# ---------- Shopee item stats ----------
+
+def item_stats(c: sqlite3.Connection, item_id: str) -> tuple[dict[str, Any], float] | None:
+    r = c.execute("SELECT data, at FROM link_stats WHERE item_id=?", (str(item_id),)).fetchone()
+    return (json.loads(r["data"]), r["at"]) if r else None
+
+
+def save_item_stats(c: sqlite3.Connection, item_id: str, stats: dict[str, Any],
+                    at: float) -> dict[str, Any]:
+    """Merge `stats` into the latest numbers of a Shopee item: keys outside STAT_FIELDS are
+    dropped and None never overwrites a stored value. Returns the merged stats."""
+    old = item_stats(c, item_id)
+    merged = dict(old[0]) if old else {}
+    merged.update({k: v for k, v in stats.items() if k in STAT_FIELDS and v is not None})
+    c.execute("INSERT INTO link_stats(item_id, data, at) VALUES (?,?,?) ON CONFLICT(item_id) "
+              "DO UPDATE SET data=excluded.data, at=excluded.at",
+              (str(item_id), json.dumps(merged), at))
+    c.commit()
+    return merged
 
 
 # ---------- products ----------

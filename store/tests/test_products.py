@@ -11,8 +11,10 @@ from afstore.products import (
     get_link,
     get_product,
     import_legacy,
+    item_stats,
     move_link,
     next_id,
+    save_item_stats,
     save_product,
 )
 
@@ -103,3 +105,24 @@ def test_a_second_writer_waits_instead_of_failing(tmp_path):  # Review Focus 1
     assert save_product(b, {"name": "late"})["id"] == "P0001"
     a.close()
     b.close()
+
+
+def test_item_stats_merge_and_reach_links(c):
+    p = save_product(c, {"name": "OMG"})
+    add_link(c, p["id"], "https://shopee.co.id/product/9/111", item_id="111", shop_id="9")
+    save_item_stats(c, "111", {"sold_month": 2000, "price": 27919, "junk": 1}, at=100.0)
+    save_item_stats(c, "111", {"commission": 47464, "commission_pct": 17, "sold_month": None},
+                    at=200.0)
+    stats, at = item_stats(c, "111")
+    assert stats == {"sold_month": 2000, "price": 27919, "commission": 47464,
+                     "commission_pct": 17}
+    assert at == 200.0
+    lk = get_product(c, p["id"])["links"][0]
+    assert lk["stats"]["commission"] == 47464 and lk["stats_at"] == 200.0
+
+
+def test_link_without_stats_has_none(c):
+    p = save_product(c, {"name": "X"})
+    add_link(c, p["id"], "https://s.shopee.co.id/a", item_id="5")
+    lk = get_product(c, p["id"])["links"][0]
+    assert lk["stats"] is None and lk["stats_at"] is None
