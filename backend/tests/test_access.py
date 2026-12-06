@@ -47,6 +47,8 @@ def test_unruled_routes_are_owner_only():
     ("talent", "POST", "/api/jobs", 403),
     ("uploader", "POST", "/api/products/P0001/links", 403),
     ("uploader", "DELETE", "/api/jobs/j1", 403),
+    ("uploader", "POST", "/api/shopee/save", 403),
+    ("talent", "POST", "/api/shopee/known", 403),
     ("admin", "POST", "/api/jobs/j1/download", 403),
     ("admin", "GET", "/api/jobs/j1/downloads", 403),
     ("talent", "GET", "/api/jobs/j1/downloads", 403),

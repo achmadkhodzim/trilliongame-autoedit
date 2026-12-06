@@ -41,6 +41,7 @@ from . import (
     notify,
     posts,
     preview_maker,
+    research,
     shopee_ext,
     takes,
     title_queue,
@@ -1390,6 +1391,47 @@ def shopee_product(body: ShopeePage) -> dict[str, Any]:
                 str(entry.get("name") or entry.get("id"))[:120], "/products")
     return {"id": entry.get("id"), "name": entry.get("name"),
             "incomplete": bool(entry.get("incomplete")), "note": entry.get("note")}
+
+
+class KnownBody(BaseModel):
+    item_ids: list[str]
+
+
+class SaveItem(BaseModel):
+    item_id: str
+    shop_id: str
+    name: str = ""
+    image: str = ""
+    seller: str = ""
+    stats: dict[str, Any] = {}
+    target: Literal["existing", "new"] = "new"
+    product_id: str | None = None
+
+
+class SaveBody(BaseModel):
+    items: list[SaveItem]
+
+
+@app.post("/api/shopee/known")
+def shopee_known(body: KnownBody) -> dict[str, Any]:
+    """For the Chrome helper: which of these Shopee items are already on a product."""
+    if not all(re.fullmatch(r"\d{3,20}", i) for i in body.item_ids):
+        raise HTTPException(400, "not a Shopee item id")
+    return research.known(body.item_ids)
+
+
+@app.post("/api/shopee/save")
+def shopee_save(body: SaveBody) -> dict[str, Any]:
+    """For the Chrome helper: save researched items (numbers, seller) onto products."""
+    for it in body.items:
+        if not re.fullmatch(r"\d{3,20}", it.item_id) or not re.fullmatch(r"\d{1,20}", it.shop_id):
+            raise HTTPException(400, "not a Shopee item or shop id")
+    return {"results": research.save([it.model_dump() for it in body.items])}
+
+
+@app.get("/api/shopee/saves")
+def shopee_saves() -> list[dict[str, Any]]:
+    return research.saves()
 
 
 @app.post("/api/shopee/fail")

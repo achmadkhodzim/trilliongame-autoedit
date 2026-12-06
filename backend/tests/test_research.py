@@ -1,0 +1,133 @@
+"""Saving Shopee research items (from the Chrome helper) onto products."""
+
+import time
+from contextlib import closing
+
+import pytest
+from afstore import products as store
+from fastapi.testclient import TestClient
+
+from app import db, main, worker
+
+
+@pytest.fixture
+def api(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEDIA_ROOT", str(tmp_path.resolve()))
+    db.init()
+    with closing(store.connect(tmp_path / "dashboard.sqlite3")) as c:
+        p1 = store.save_product(c, {"name": "Rider Vest"})
+        store.add_link(c, p1["id"], "https://s.shopee.co.id/a", item_id="111", shop_id="9")
+        store.save_product(c, {"name": "Sunsilk Pouch"})
+    calls: list[list[str]] = []
+
+    def engine(args, timeout=0):
+        calls.append(args)
+        assert args[0] == "product-page"
+        item, shop = args[1], args[args.index("--shop") + 1]
+        if item == "666":
+            raise RuntimeError("Traceback (most recent call last):\nValueError: no page")
+        with closing(store.connect(tmp_path / "dashboard.sqlite3")) as c:
+            p = store.save_product(c, {"name": args[args.index("--title") + 1]})
+            store.add_link(c, p["id"], f"https://shopee.co.id/product/{shop}/{item}",
+                           item_id=item, shop_id=shop)
+            return store.get_product(c, p["id"])
+
+    monkeypatch.setattr(worker, "run_engine_sync", engine)
+    client = TestClient(main.app)
+    client.calls = calls  # type: ignore[attr-defined]
+    return client
+
+
+def item(iid, **kw):
+    return {"item_id": iid, "shop_id": "9", "name": "OMG Lip", "image": "abc",
+            "seller": "Cilubaa",
+            "stats": {"sold_month": 2000, "commission": 47464, "commission_pct": 17}, **kw}
+
+
+def link_of(api, iid):
+    for p in api.get("/api/products").json():
+        for lk in p["links"]:
+            if lk["item_id"] == iid:
+                return lk
+    raise AssertionError(iid)
+
+
+def wait_until(fn, timeout=5.0):
+    end = time.time() + timeout
+    while time.time() < end:
+        if fn():
+            return
+        time.sleep(0.05)
+    raise AssertionError("timed out")
+
+
+def test_known_lists_linked_items(api):
+    assert api.post("/api/shopee/known", json={"item_ids": ["111", "999"]}).json() == {
+        "111": {"product_id": "P0001", "product_name": "Rider Vest"}}
+
+
+def test_save_updates_linked_item_stats_and_empty_seller(api):
+    r = api.post("/api/shopee/save", json={"items": [item("111", target="new")]}).json()
+    assert r["results"][0]["state"] == "updated"
+    lk = link_of(api, "111")
+    assert lk["seller"] == "Cilubaa" and lk["stats"]["commission"] == 47464
+
+
+def test_save_keeps_typed_seller(api):
+    api.patch(f"/api/links/{link_of(api, '111')['id']}", json={"seller": "Typed"})
+    api.post("/api/shopee/save", json={"items": [item("111", target="new")]})
+    assert link_of(api, "111")["seller"] == "Typed"
+
+
+def test_save_to_existing_product_adds_link(api):
+    r = api.post("/api/shopee/save",
+                 json={"items": [item("222", target="existing", product_id="P0002")]}).json()
+    assert r["results"][0] == {"item_id": "222", "state": "linked", "product_id": "P0002",
+                               "error": None}
+    lk = link_of(api, "222")
+    assert lk["url"] == "https://shopee.co.id/product/9/222"
+    assert lk["seller"] == "Cilubaa" and lk["stats"]["sold_month"] == 2000
+
+
+def test_save_reports_item_on_other_product(api):
+    r = api.post("/api/shopee/save", json={"items": [
+        item("111", target="existing", product_id="P0002"),
+        item("333", target="existing", product_id="P0002")]}).json()
+    got = {x["item_id"]: (x["state"], x["product_id"]) for x in r["results"]}
+    assert got == {"111": ("updated", "P0001"), "333": ("linked", "P0002")}
+
+
+def test_save_unknown_or_missing_product_fails_that_item_only(api):
+    r = api.post("/api/shopee/save", json={"items": [
+        item("444", target="existing", product_id="P9999"),
+        item("445", target="existing"),
+        item("446", target="existing", product_id="P0002")]}).json()["results"]
+    assert r[0]["state"] == "failed" and "P9999" in r[0]["error"]
+    assert r[1]["state"] == "failed"
+    assert r[2]["state"] == "linked"
+
+
+def test_save_new_product_runs_in_background(api):
+    r = api.post("/api/shopee/save", json={"items": [item("555", target="new")]}).json()
+    assert r["results"][0]["state"] == "queued"
+    wait_until(lambda: api.get("/api/shopee/saves").json()[0]["state"] == "added")
+    lk = link_of(api, "555")
+    assert lk["seller"] == "Cilubaa" and lk["stats"]["sold_month"] == 2000
+    assert ["product-page", "555", "--shop", "9", "--title", "OMG Lip", "--image", "abc"] \
+        in api.calls
+
+
+def test_save_new_product_failure_is_one_line(api):
+    api.post("/api/shopee/save", json={"items": [item("666", target="new")]})
+    wait_until(lambda: any(s["item_id"] == "666" and s["state"] == "failed"
+                           for s in api.get("/api/shopee/saves").json()))
+    s = next(s for s in api.get("/api/shopee/saves").json() if s["item_id"] == "666")
+    assert s["error"] == "no page"
+
+
+def test_save_rejects_bad_item_id(api):
+    assert api.post("/api/shopee/save", json={"items": [item("12ab", target="new")]}
+                    ).status_code == 400
+    assert api.post("/api/shopee/save", json={"items": [item("1234", shop_id="x", target="new")]}
+                    ).status_code == 400
+    assert api.post("/api/shopee/known", json={"item_ids": ["zz"]}).status_code == 400
