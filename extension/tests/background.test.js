@@ -149,6 +149,7 @@ test('the idle "Open all now" tab is closed before an offer page opens; the watc
   Object.assign(e.data, { watch: true, watchTab })
   await e.seed(['5'])
   await e.send({ type: 'tick', item_id: '5', on: true })
+  await e.send({ type: 'readTicked' })
   assert.equal(e.tabs.has(watchTab), false)
   assert.equal(e.data.watchTab, null)
   assert.equal(e.data.watch, true) // onRemoved did not read it as the user stopping
@@ -320,10 +321,15 @@ test('ticks, rows and the pdp guard', async () => {
   assert.equal(e.data.researchRows['9'].sold_month, 3)
   assert.equal(e.data.researchRows.bad, undefined)
   await e.send({ type: 'tick', item_id: '9', on: true })
+  assert.equal(e.data.researchRows['9'].ticked, true)
+  assert.equal(e.data.current ?? null, null) // ticking alone opens nothing
+  assert.deepEqual(e.data.offerQueue ?? [], [])
+  assert.equal((await e.send({ type: 'readTicked' })).added, 1)
   assert.equal(e.data.current.item_id, '9')
   await e.seed(['4', '6'])
   await e.send({ type: 'tick', item_id: '4', on: true })
   await e.send({ type: 'tick', item_id: '6', on: true })
+  assert.equal((await e.send({ type: 'readTicked' })).added, 2) // 9 is open now: not queued twice
   await e.send({ type: 'tick', item_id: '4', on: false })
   assert.deepEqual(e.data.offerQueue, ['6'])
   assert.deepEqual(e.data.offerRun, { done: 0, total: 2 })
@@ -335,6 +341,19 @@ test('ticks, rows and the pdp guard', async () => {
   assert.equal(r.added, 0)
   await e.send({ type: 'clearRows' })
   assert.deepEqual(e.data.researchRows, {})
+})
+
+test('readTicked queues only ticked rows not read in the last 24 h', async () => {
+  const e = makeEnv()
+  await e.send({ type: 'searchRows', rows: [{ item_id: '1' }, { item_id: '2' }, { item_id: '3' }, { item_id: '4' }] })
+  for (const id of ['1', '2', '3']) e.data.researchRows[id].ticked = true
+  e.data.researchRows['2'].offer_at = Date.now() // read just now
+  e.data.researchRows['3'].offer_at = Date.now() - 2 * 86400000 // read two days ago
+  const r = await e.send({ type: 'readTicked' })
+  assert.equal(r.added, 2)
+  assert.equal(e.data.current.item_id, '1')
+  assert.deepEqual(e.data.offerQueue, ['3'])
+  assert.equal((await e.send({ type: 'readTicked' })).added, 0) // already open or queued
 })
 
 test('getAll ticks the rows it queues; a row read in the last 24 h is neither queued nor ticked', async () => {

@@ -1,6 +1,6 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { num, rp, pct, dateText, listedText, offerCells } = require('../research/format.js')
+const { num, rp, rpShort, pct, dateText, listedText, offerCells } = require('../research/format.js')
 
 // 2023-01-28 10:00 WIB (UTC+7)
 const JAN28_2023 = Date.UTC(2023, 0, 28, 3) / 1000
@@ -67,4 +67,19 @@ test('offerCells: unread, no offer, failed, read', () => {
     { state: 'read', creators: '1.200', commission: 'Rp 47.464', pct: '17%' })
   assert.deepEqual(offerCells({ offer_at: 9, creators: null, commission: 47464, commission_pct: null }),
     { state: 'read', creators: '–', commission: 'Rp 47.464', pct: '–' })
+})
+
+test('rpShort keeps one decimal and the Indonesian unit', () => {
+  assert.equal(rpShort(558398000), 'Rp558,4jt')
+  assert.equal(rpShort(42500000), 'Rp42,5jt')
+  assert.equal(rpShort(1000000), 'Rp1jt')
+  assert.equal(rpShort(1234567890), 'Rp1,2M')
+  assert.equal(rpShort(1250000000000), 'Rp1.250M')
+  assert.equal(rpShort(850000), 'Rp850rb')
+  assert.equal(rpShort(999960), 'Rp1jt')
+  assert.equal(rpShort(999990000), 'Rp1M')
+  assert.equal(rpShort(999), 'Rp999')
+  assert.equal(rpShort(500), 'Rp500')
+  assert.equal(rpShort(0), 'Rp0')
+  assert.equal(rpShort(null), '–')
 })

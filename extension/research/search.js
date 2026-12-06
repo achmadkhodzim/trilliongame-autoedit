@@ -1,4 +1,4 @@
-// Isolated world on shopee.co.id, after parse.js, rows.js and format.js.
+// Isolated world on shopee.co.id, after parse.js, rows.js, format.js and icons.js.
 // - Every page: takes the search_items answers page-hook.js passes on, turns them into rows
 //   and hands them to the background (searchRows). The latest answer's item ids are this
 //   tab's "page" for Get all.
@@ -58,26 +58,73 @@
 
   // ---- Card blocks ----
 
+  // The old tgtools palette: orange #ff7700, buttons #ff6600, commission #b45309 on #fff7e6,
+  // borders #e5e5e5, text #333 / #777. Font: the Roboto Flex the helper ships (see useFont).
+  const FONT = '"aff-roboto-flex", Roboto, "Helvetica Neue", Arial, sans-serif'
   const CARD_CSS = `
 :host { all: initial; display: block; }
-.box { font: 11px/1.4 Roboto, "Helvetica Neue", Arial, sans-serif; color: #222; background: #f4f6fb;
-  border-top: 1px solid #dde3f0; border-bottom: 1px solid #dde3f0; padding: 5px 8px 6px; cursor: default;
+.box { font: 11px/1.35 ${FONT}; color: #333; background: #fff; font-variant-numeric: tabular-nums;
+  border-top: 1px solid #e5e5e5; border-bottom: 1px solid #e5e5e5; padding: 6px 8px 8px; cursor: default;
   -webkit-user-select: text; user-select: text; }
-.l { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-b { font-weight: 600; color: #111; }
-.ad { display: inline-block; background: #ee4d2d; color: #fff; border-radius: 2px; padding: 0 4px;
-  margin-right: 4px; font-size: 10px; line-height: 14px; font-weight: 600; }
-.muted { color: #777; }
-.warn { color: #a46b00; }
-.acts { display: flex; gap: 4px; margin-top: 5px; }
-button { all: unset; box-sizing: border-box; font: 600 11px/1 Roboto, Arial, sans-serif; padding: 5px 6px;
-  border-radius: 3px; cursor: pointer; text-align: center; white-space: nowrap; }
-button:focus-visible { outline: 2px solid #455e8e; outline-offset: 1px; }
-.link { flex: 1; background: #455e8e; color: #fff; }
-.link:hover { background: #374b73; }
-.tick { border: 1px solid #455e8e; color: #455e8e; background: #fff; }
-.tick[aria-checked="true"] { background: #e3e9f6; }
+.i { width: 13px; height: 13px; flex: none; color: #ff7700; }
+.shop { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: #222;
+  margin-bottom: 4px; min-width: 0; }
+.shop .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shop .n.none { color: #777; font-weight: 400; }
+.ad { background: #ff7700; color: #fff; border-radius: 3px; padding: 0 4px; font-size: 10px; line-height: 14px;
+  font-weight: 600; flex: none; }
+.r { display: flex; align-items: center; gap: 5px; padding: 2px 0; color: #777; border-bottom: 1px dotted #eee; min-width: 0; }
+.r.end { border-bottom: 0; }
+.r .lb { flex: none; white-space: nowrap; }
+.r .v { margin-left: auto; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: 12.5px; font-weight: 650; color: #222; font-variation-settings: 'wdth' 85; }
+.r .v.s { font-size: 11px; font-weight: 500; }
+.r .v.wait { font-size: 11px; font-weight: 400; color: #999; }
+.r .v.warn { font-size: 11px; font-weight: 500; color: #c2410c; }
+.r.k, .r.k .i, .r.k .v { color: #b45309; }
+.acts { display: flex; gap: 4px; margin-top: 7px; }
+button { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 3px;
+  font: 600 11px/1 ${FONT}; padding: 4px 6px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+button .i { width: 12px; height: 12px; color: inherit; }
+button:focus-visible { outline: 2px solid #ff7700; outline-offset: 1px; }
+.tick { flex: 1; border: 1.5px solid #ff6600; color: #ff6600; background: #fff; }
+.tick:hover { background: #fff7e6; }
+.tick[aria-checked="true"] { background: #ff6600; color: #fff; }
+.link { border: 1px solid #e5e5e5; color: #ff7700; background: #fff; }
+.link:hover { background: #fff7e6; }
 `
+
+  const SVG_NS = 'http://www.w3.org/2000/svg'
+  // An inline Lucide icon (research/icons.js); decorative, so hidden from screen readers.
+  function icon(name, cls) {
+    const s = document.createElementNS(SVG_NS, 'svg')
+    const a = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2',
+      'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', class: cls ? `i ${cls}` : 'i' }
+    for (const [k, v] of Object.entries(a)) s.setAttribute(k, v)
+    for (const [tag, attrs] of (R.icons && R.icons[name]) || []) {
+      const n = document.createElementNS(SVG_NS, tag)
+      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v))
+      s.append(n)
+    }
+    return s
+  }
+
+  // Roboto Flex from the helper's own files, declared once on the page (a font declared inside a
+  // shadow root is not used). Without it the blocks fall back to Roboto/Arial.
+  function useFont() {
+    if (document.getElementById('aff-font')) return
+    try {
+      const st = el('style', null, `@font-face { font-family: "aff-roboto-flex"; font-weight: 100 1000; font-display: swap;
+  src: url("${chrome.runtime.getURL('fonts/roboto-flex.woff2')}") format("woff2-variations"); }`)
+      st.id = 'aff-font'
+      ;(document.head || document.documentElement).append(st)
+    } catch { /* extension reloaded */ }
+  }
+
+  function tickLook(b, on) {
+    b.setAttribute('aria-checked', String(on))
+    b.replaceChildren(icon(on ? 'check' : 'square'), on ? 'Dipilih' : 'Pilih')
+  }
 
   // Clicks inside our block never reach Shopee's card link or its handlers.
   function guard(host) {
@@ -104,7 +151,7 @@ button:focus-visible { outline: 2px solid #455e8e; outline-offset: 1px; }
       if (b.dataset.act === 'link') window.open(OFFER_URL(itemId), '_blank', 'noopener')
       if (b.dataset.act === 'tick') {
         const on = b.getAttribute('aria-checked') !== 'true'
-        const show = (v) => { b.setAttribute('aria-checked', String(v)); b.textContent = v ? '☑ Dipilih' : '☐ Pilih' }
+        const show = (v) => tickLook(b, v)
         show(on) // storage brings the real state back
         send({ type: 'tick', item_id: itemId, on }).then((r) => {
           if (r && r.ok) return
@@ -123,39 +170,45 @@ button:focus-visible { outline: 2px solid #455e8e; outline-offset: 1px; }
     if (keyOf.get(host) === key) return
     keyOf.set(host, key)
     const box = host.shadowRoot.querySelector('.box')
-    const top = el('div', 'l')
-    if (row.is_ad) top.append(el('span', 'ad', 'Ad'))
-    top.append(el('b', null, F.num(row.sold_total)), ' Terjual')
-    const lines = [
-      top,
-      [el('b', null, F.num(row.sold_month)), ' Terjual/bulan'],
-      [el('b', null, F.rp(row.revenue_month)), '/bulan'],
-      ['♥ ', el('b', null, F.num(row.likes))],
-    ]
-    const o = F.offerCells(row)
-    if (o.state === 'read' || o.state === 'unread') {
-      lines.push([el('b', null, o.creators), ' Creator'], ['Komisi ', el('b', null, o.commission)],
-        ['Komisi ', el('b', null, o.pct)])
-    } else {
-      lines.push(el('div', 'l warn', o.creators))
+    const shop = el('div', 'shop')
+    if (row.is_ad) shop.append(el('span', 'ad', 'Ad'))
+    shop.append(icon('store'), el('span', row.seller ? 'n' : 'n none', row.seller || 'Toko –'))
+    if (row.seller) shop.title = row.seller
+    // label left, value right; vcls: '' (number), 's' (text), 'wait' (not read yet), 'warn'
+    const line = (ic, label, value, vcls = '', rcls = '') => {
+      const d = el('div', rcls ? `r ${rcls}` : 'r')
+      const v = el('span', vcls ? `v ${vcls}` : 'v', value)
+      v.title = value
+      d.append(icon(ic), el('span', 'lb', label), v)
+      return d
     }
-    lines.push(el('div', 'l muted', row.location || '–'), el('div', 'l muted', F.listedText(row.listed_at, Date.now())))
+    const o = F.offerCells(row)
+    const offer = o.state === 'read'
+      ? [line('percent', 'Komisi', `${o.pct} · ${o.commission}`, '', 'k'), line('users', 'Creator', o.creators)]
+      : o.state === 'unread'
+        ? [line('percent', 'Komisi', 'belum dibaca', 'wait'), line('users', 'Creator', 'belum dibaca', 'wait')]
+        : [line('percent', 'Komisi', o.creators, 'warn'), line('users', 'Creator', '–', 'wait')] // no offer / failed
+    const lines = [
+      line('trending-up', 'Terjual/bln', F.num(row.sold_month)),
+      line('banknote', 'Omzet/bln', F.rpShort(row.revenue_month)),
+      line('package', 'Total terjual', F.num(row.sold_total)),
+      line('heart', 'Suka', F.num(row.likes)),
+      ...offer,
+      line('map-pin', 'Lokasi', row.location || '–', 's'),
+      line('calendar', 'Umur', F.listedText(row.listed_at, Date.now()), 's', 'end'),
+    ]
     const acts = el('div', 'acts')
-    const link = el('button', 'link', 'Link Affiliate')
-    link.dataset.act = 'link'
-    link.title = 'Buka halaman offer affiliate di tab baru'
-    const tick = el('button', 'tick', row.ticked ? '☑ Dipilih' : '☐ Pilih')
+    const tick = el('button', 'tick')
     tick.dataset.act = 'tick'
     tick.setAttribute('role', 'checkbox')
-    tick.setAttribute('aria-checked', String(!!row.ticked))
-    tick.title = 'Centang untuk membaca Creator dan Komisi'
-    acts.append(link, tick)
-    box.replaceChildren(...lines.map((x) => {
-      if (x instanceof Element) return x
-      const d = el('div', 'l')
-      d.append(...x)
-      return d
-    }), acts)
+    tickLook(tick, !!row.ticked)
+    tick.title = 'Pilih untuk Baca komisi atau Simpan (di panel riset)'
+    const link = el('button', 'link')
+    link.append(icon('external-link'), 'Offer')
+    link.dataset.act = 'link'
+    link.title = 'Buka halaman offer affiliate di tab baru'
+    acts.append(tick, link)
+    box.replaceChildren(shop, ...lines, acts)
   }
 
   function cardLink(li) {
@@ -229,66 +282,81 @@ button:focus-visible { outline: 2px solid #455e8e; outline-offset: 1px; }
 :host { all: initial; }
 * { box-sizing: border-box; }
 .wrap { position: fixed; right: 16px; bottom: 96px; z-index: 2147483000;
-  font: 12px/1.4 Roboto, "Helvetica Neue", Arial, sans-serif; color: #222; }
-button { font: 600 12px/1 Roboto, Arial, sans-serif; border-radius: 4px; padding: 7px 10px; cursor: pointer;
-  border: 1px solid #455e8e; background: #fff; color: #455e8e; }
-button:hover:not(:disabled) { background: #eef2fa; }
+  font: 12px/1.4 ${FONT}; color: #333; font-variant-numeric: tabular-nums; }
+.i { width: 13px; height: 13px; flex: none; }
+button { display: inline-flex; align-items: center; gap: 4px; font: 600 12px/1 ${FONT}; border-radius: 6px;
+  padding: 5px 9px; cursor: pointer; border: 1.5px solid #ff6600; background: #fff; color: #ff6600; }
+button:hover:not(:disabled) { background: #fff7e6; }
 button:disabled { opacity: .45; cursor: default; }
-button:focus-visible { outline: 2px solid #455e8e; outline-offset: 1px; }
-button.main { background: #455e8e; color: #fff; }
-button.main:hover:not(:disabled) { background: #374b73; }
-button.danger { border-color: #b3261e; color: #b3261e; }
-.pill { box-shadow: 0 2px 10px rgba(0,0,0,.2); border-radius: 18px; padding: 9px 14px; background: #455e8e; color: #fff; }
-.pill:hover { background: #374b73 !important; }
+button:focus-visible { outline: 2px solid #ff7700; outline-offset: 1px; }
+button.main { background: #ff6600; color: #fff; }
+button.main:hover:not(:disabled) { background: #ff5500; }
+button.quiet { border-color: #e5e5e5; color: #777; }
+button.quiet:hover:not(:disabled) { background: #fafafa; }
+.badge { background: #fff; color: #ff7700; border-radius: 999px; padding: 1px 7px; font-size: 11px; font-weight: 700; }
+.pill { box-shadow: 0 2px 10px rgba(0,0,0,.2); border: 0; border-radius: 999px; padding: 8px 14px;
+  background: #ff7700; color: #fff; gap: 6px; }
+.pill:hover:not(:disabled) { background: #ff5500 !important; }
 .card { width: min(760px, calc(100vw - 32px)); max-height: min(70vh, calc(100vh - 120px)); display: flex;
-  flex-direction: column; background: #fff; border: 1px solid #ccd3e2; border-radius: 8px;
-  box-shadow: 0 6px 24px rgba(0,0,0,.18); overflow: hidden; }
-.head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #455e8e; color: #fff; }
-.head .title { font-weight: 600; flex: 1; }
-.head button { border-color: #fff; background: transparent; color: #fff; padding: 5px 8px; }
-.head button:hover { background: rgba(255,255,255,.15) !important; }
-.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid #e4e8f0; }
-.status { flex: 1; min-width: 140px; color: #444; }
-.status.warn { color: #a46b00; font-weight: 600; }
-.note { padding: 6px 10px; background: #fff7e0; color: #5a4300; border-bottom: 1px solid #f0e2b0; }
+  flex-direction: column; background: #fff; border: 1px solid #e5e5e5; border-radius: 12px;
+  box-shadow: 0 5px 20px rgba(0,0,0,.2); overflow: hidden; }
+.head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #ff7700; color: #fff;
+  border-bottom: 1px solid #ff9945; }
+.head .title { font-weight: 600; }
+.head .grow { flex: 1; }
+.head button { border: 1px solid rgba(255,255,255,.7); background: transparent; color: #fff; padding: 4px 8px; }
+.head button:hover:not(:disabled) { background: rgba(255,255,255,.15) !important; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid #e5e5e5;
+  background: #fafafa; }
+.status { flex: 1 0 100%; display: flex; align-items: center; gap: 5px; color: #777; font-size: 11.5px; }
+.status .i { color: #ff7700; }
+.status.warn { color: #b45309; font-weight: 600; }
+.status.warn .i { color: #b45309; }
+.note { padding: 6px 10px; background: #fff7e6; color: #7a3d06; border-bottom: 1px solid #f1d6ad; }
 .scroll { overflow: auto; flex: 1; }
 table { border-collapse: collapse; width: 100%; }
-th, td { padding: 5px 6px; border-bottom: 1px solid #eef0f5; text-align: right; white-space: nowrap; vertical-align: top; }
-th { position: sticky; top: 0; background: #f4f6fb; font-weight: 600; color: #444; z-index: 1; }
+th, td { padding: 5px 6px; border-bottom: 1px solid #e5e5e5; text-align: right; white-space: nowrap; vertical-align: top; }
+th { position: sticky; top: 0; background: #ff7700; color: #fff; font-weight: 600; z-index: 1; }
 th.name, td.name { text-align: left; white-space: normal; min-width: 200px; max-width: 280px; }
 th.t, td.t { text-align: center; width: 28px; }
-td.name a { color: #222; text-decoration: none; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-td.name a:hover { text-decoration: underline; }
+td.t input { accent-color: #ff6600; margin: 0; }
+td.name a { color: #333; text-decoration: none; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+td.name a:hover { text-decoration: underline; color: #ff6600; }
 td.name .seller { color: #777; font-size: 11px; }
-td.warn { color: #a46b00; text-align: left; }
-tr.page td { background: #fbfcff; }
-.empty { padding: 16px 10px; color: #666; }
+td.k { color: #b45309; font-weight: 600; }
+td.warn { color: #c2410c; text-align: left; }
+td.ok { color: #22a745; font-weight: 700; }
+tr.page td { background: #fffaf4; }
+tbody tr:hover td { background: #fff7e6; }
+.empty { padding: 16px 10px; color: #777; }
 .back { position: fixed; inset: 0; z-index: 2147483001; background: rgba(0,0,0,.35); display: flex;
-  align-items: center; justify-content: center; font: 12px/1.4 Roboto, "Helvetica Neue", Arial, sans-serif; color: #222; }
+  align-items: center; justify-content: center; font: 12px/1.4 ${FONT}; color: #333; }
 .dlg { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 64px); display: flex; flex-direction: column;
-  background: #fff; border-radius: 8px; box-shadow: 0 8px 32px rgba(0,0,0,.25); overflow: hidden; }
+  background: #fff; border-radius: 12px; box-shadow: 0 8px 32px rgba(0,0,0,.25); overflow: hidden; }
 .dlg:focus { outline: none; }
 .list { overflow: auto; flex: 1; padding: 0 12px; }
-.item { padding: 9px 0; border-bottom: 1px solid #eef0f5; }
+.item { padding: 9px 0; border-bottom: 1px solid #e5e5e5; }
 .item:last-child { border-bottom: 0; }
 .nm { font-weight: 600; }
 .nm .id, .hit .id, .picked .id { color: #777; font-weight: 400; }
-.info { margin-top: 3px; color: #444; }
+.info { margin-top: 3px; color: #555; }
 .muted { color: #777; }
-.warn { color: #a46b00; }
-.ok { color: #2e6b2e; font-weight: 600; }
-.bad { color: #b3261e; font-weight: 600; }
-.wait { color: #455e8e; font-weight: 600; }
+.warn { color: #c2410c; }
+.ok { color: #22a745; font-weight: 600; }
+.bad { color: #c62828; font-weight: 600; }
+.wait { color: #ff7700; font-weight: 600; }
 .choice { display: flex; gap: 14px; margin-top: 4px; }
 .choice label { display: flex; gap: 4px; align-items: center; cursor: pointer; }
+.choice input { accent-color: #ff6600; }
 .find { margin-top: 6px; }
-.find input { width: 100%; padding: 6px 8px; border: 1px solid #ccd3e2; border-radius: 4px; font: 12px Roboto, Arial, sans-serif; }
-.find input:focus { outline: 2px solid #455e8e; outline-offset: 0; }
+.find input { width: 100%; padding: 6px 8px; border: 1px solid #e5e5e5; border-radius: 6px; font: 12px ${FONT}; }
+.find input:focus { outline: 2px solid #ff7700; outline-offset: 0; }
 .picked { margin-bottom: 4px; }
 .hits { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
-button.hit { text-align: left; font-weight: 400; border-color: #e0e5ef; color: #222; padding: 6px 8px; line-height: 1.3; }
+button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; color: #333; padding: 6px 8px; line-height: 1.3; }
 .err { padding: 8px 12px; background: #fdecea; color: #8c1d18; border-bottom: 1px solid #f3c7c3; }
-.foot { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-top: 1px solid #e4e8f0; }
+.foot { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-top: 1px solid #e5e5e5; }
+.foot .status { flex: 1 1 auto; }
 `
 
   function makePanel() {
@@ -306,12 +374,20 @@ button.hit { text-align: left; font-weight: 400; border-color: #e0e5ef; color: #
 
     const count = () => Object.keys(rows).length
     const running = () => !!st.current || st.queue.length > 0
+    const tickedIds = () => Object.values(rows).filter((r) => r && r.ticked).map((r) => String(r.item_id))
+    // What "Baca komisi" would queue: ticked, not read in 24 h, not queued or open now.
+    const toRead = () => R.getAllTargets(tickedIds(), rows, Date.now()).filter((id) => !R.offerPending(id, st.queue, st.current))
+    const btn = (cls, ic, text) => {
+      const b = el('button', cls)
+      b.append(icon(ic), text)
+      return b
+    }
 
     function statusText() {
       if (st.state === 'needs_check') return { text: 'Shopee minta login atau cek. Selesaikan di tab itu, lalu tekan Resume di helper.', warn: true }
       if (st.state === 'paused' && running()) return { text: `Dijeda (${st.done} / ${st.total}). Tekan Resume di helper.`, warn: true }
-      if (running()) return { text: `Membaca offer ${st.done} / ${st.total}`, warn: false }
-      if (st.total > 0) return { text: `Offer selesai ${st.done} / ${st.total}`, warn: false }
+      if (running()) return { text: `Membaca komisi ${st.done} / ${st.total}`, warn: false, busy: true }
+      if (st.total > 0) return { text: `Komisi selesai dibaca ${st.done} / ${st.total}`, warn: false }
       return { text: pageItemIds.length ? `${pageItemIds.length} item di halaman ini` : 'Belum ada hasil pencarian di halaman ini', warn: false }
     }
 
@@ -327,7 +403,7 @@ button.hit { text-align: left; font-weight: 400; border-color: #e0e5ef; color: #
       const cb = el('input')
       cb.type = 'checkbox'
       cb.checked = !!r.ticked
-      cb.title = 'Centang untuk membaca Creator dan Komisi'
+      cb.title = 'Pilih untuk Baca komisi atau Simpan'
       cb.addEventListener('change', safe(() => {
         const want = cb.checked
         send({ type: 'tick', item_id: r.item_id, on: want }).then((x) => {
@@ -354,8 +430,9 @@ button.hit { text-align: left; font-weight: 400; border-color: #e0e5ef; color: #
         const td = el('td', 'warn', o.creators)
         td.colSpan = 3
         tr.append(td)
-      } else tr.append(el('td', null, o.creators), el('td', null, o.commission), el('td', null, o.pct))
-      tr.append(el('td', 't', R.isSaved(r) ? '✓' : '')) // a newer read than the save clears it
+      } else tr.append(el('td', null, o.creators), el('td', o.state === 'read' ? 'k' : null, o.commission),
+        el('td', o.state === 'read' ? 'k' : null, o.pct))
+      tr.append(el('td', 't ok', R.isSaved(r) ? '✓' : '')) // a newer read than the save clears it
       return tr
     }
 
@@ -363,7 +440,9 @@ button.hit { text-align: left; font-weight: 400; border-color: #e0e5ef; color: #
       clearTimeout(renderTimer)
       renderTimer = 0
       if (!open) {
-        const pill = el('button', 'pill', `Riset · ${F.num(count())} item  ▴`)
+        const pill = btn('pill', 'chart-column', `Riset · ${F.num(count())} item`)
+        const n = tickedIds().length
+        if (n) pill.append(el('span', 'badge', `${F.num(n)} dipilih`))
         pill.title = 'Buka panel riset'
         pill.addEventListener('click', safe(() => { open = true; render(); refresh() }))
         wrap.replaceChildren(pill)
@@ -371,13 +450,26 @@ button.hit { text-align: left; font-weight: 400; border-color: #e0e5ef; color: #
       }
       const card = el('div', 'card')
       const head = el('div', 'head')
-      const close = el('button', null, 'Tutup ▾')
+      const close = btn(null, 'chevron-down', 'Tutup')
       close.addEventListener('click', safe(() => { open = false; render() }))
-      head.append(el('div', 'title', `Riset produk · ${F.num(count())} item`), close)
+      head.append(icon('chart-column'), el('div', 'title', 'Riset produk'), el('span', 'badge', `${F.num(count())} item`),
+        el('div', 'grow'), close)
 
       const bar = el('div', 'bar')
       const s = statusText()
-      const all = el('button', 'main', 'Ambil semua')
+      const want = toRead().length
+      const read = btn('main', 'percent', `Baca komisi (${F.num(want)})`)
+      read.title = want ? 'Baca komisi produk yang dipilih, satu per satu (yang dibaca 24 jam terakhir dilewati)'
+        : 'Pilih produk dulu (yang dibaca 24 jam terakhir dilewati)'
+      read.disabled = !want
+      read.addEventListener('click', safe(async () => {
+        read.disabled = true
+        const r = await send({ type: 'readTicked' })
+        if (!r) return note(RELOADED)
+        note(r.added ? `${r.added} item masuk antrean` : 'Semua yang dipilih sudah dibaca atau sudah antre')
+        refresh()
+      }))
+      const all = btn(null, 'list-checks', 'Ambil semua')
       all.title = 'Centang dan baca offer semua item di halaman hasil ini (yang dibaca 24 jam terakhir dilewati)'
       all.disabled = !pageItemIds.some((id) => rows[id]) // after "Hapus semua" until the next answer
       all.addEventListener('click', safe(async () => {
@@ -387,23 +479,25 @@ button.hit { text-align: left; font-weight: 400; border-color: #e0e5ef; color: #
         note(r.added ? `${r.added} item masuk antrean` : 'Semua item di halaman ini sudah dibaca atau sudah antre')
         refresh()
       }))
-      const stop = el('button', null, 'Stop')
+      const stop = btn(null, 'circle-stop', 'Stop')
       stop.disabled = !running() && st.state !== 'needs_check'
       stop.addEventListener('click', safe(async () => {
         stop.disabled = true
         if (!(await send({ type: 'stopOffers' }))) note(RELOADED)
         refresh()
       }))
-      const save = el('button', null, 'Simpan')
+      const save = btn(null, 'save', 'Simpan')
       save.disabled = !count()
       save.addEventListener('click', safe(() => openSave(Object.values(rows).filter((r) => r.ticked))))
-      const clear = el('button', 'danger', 'Hapus semua')
+      const clear = btn('quiet', 'trash', 'Hapus semua')
       clear.disabled = !count()
       clear.addEventListener('click', safe(async () => {
         if (!window.confirm(`Hapus semua ${count()} item dari daftar riset?`)) return
         if (!(await send({ type: 'clearRows' }))) note(RELOADED)
       }))
-      bar.append(el('div', s.warn ? 'status warn' : 'status', s.text), all, stop, save, clear)
+      const status = el('div', s.warn ? 'status warn' : 'status')
+      status.append(icon(s.warn ? 'circle-alert' : s.busy ? 'loader-circle' : 'chart-column'), s.text)
+      bar.append(status, read, all, stop, save, clear)
 
       const parts = [head, bar]
       if (noteText) parts.push(el('div', 'note', noteText))
@@ -414,7 +508,7 @@ button.hit { text-align: left; font-weight: 400; border-color: #e0e5ef; color: #
       } else {
         const table = el('table')
         const hr = el('tr')
-        const heads = [['t', '✓'], ['name', 'Nama'], ['', 'Terjual'], ['', 'Terjual/bulan'], ['', 'Omset/bulan'],
+        const heads = [['t', '✓'], ['name', 'Nama'], ['', 'Terjual'], ['', 'Terjual/bulan'], ['', 'Omzet/bulan'],
           ['', 'Creator'], ['', 'Komisi'], ['', '% Komisi'], ['t', 'Saved']]
         for (const [c, t] of heads) hr.append(el('th', c, t))
         const thead = el('thead')
@@ -498,7 +592,7 @@ button.hit { text-align: left; font-weight: 400; border-color: #e0e5ef; color: #
       d.back.addEventListener('click', safe((e) => { if (e.target === d.back && d.phase !== 'saving') closeSave() }))
       d.back.addEventListener('keydown', safe((e) => { if (e.key === 'Escape' && d.phase !== 'saving') closeSave() }))
       const head = el('div', 'head')
-      head.append(el('div', 'title', `Simpan ke aplikasi · ${F.num(d.items.length)} item`))
+      head.append(icon('save'), el('div', 'title', 'Simpan ke aplikasi'), el('span', 'badge', `${F.num(d.items.length)} item`))
       d.errBox = el('div', 'err')
       d.errBox.hidden = true
       const list = el('div', 'list')
@@ -512,7 +606,7 @@ button.hit { text-align: left; font-weight: 400; border-color: #e0e5ef; color: #
       }
       const foot = el('div', 'foot')
       d.status = el('div', 'status muted')
-      d.cancel = el('button', null, 'Batal')
+      d.cancel = el('button', 'quiet', 'Batal')
       d.cancel.addEventListener('click', safe(closeSave))
       d.ok = el('button', 'main', 'Simpan')
       d.ok.addEventListener('click', safe(() => submit(d)))
@@ -745,6 +839,7 @@ button.hit { text-align: left; font-weight: 400; border-color: #e0e5ef; color: #
   const onSearchPage = () => /^\/search\/?$/.test(location.pathname)
 
   async function start() {
+    useFont()
     const observer = new MutationObserver(scanSoon)
     const panel = makePanel()
     ui = { observer, panel }

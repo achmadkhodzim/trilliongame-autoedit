@@ -44,15 +44,20 @@ It never solves captchas and never clicks anything on Shopee.
 ## Product research
 
 On Shopee search pages (`shopee.co.id/search?...`) the helper reads the search results Shopee
-already loads and puts the numbers right in each product card, under the photo: sold in total,
-sold per month, revenue per month, likes, location and how long ago it was listed. Ticking a
-card (**Pilih**) also reads its affiliate offer page (creators, commission in rupiah and in %),
-one page at a time in one tab, a few seconds apart.
+already loads and puts the numbers right in each product card, under the photo, one per line:
+the shop's name, sold per month, revenue per month, sold in total, likes, commission (% and
+rupiah per sale) and creators once the offer page was read, location and how long ago it was
+listed. **Pilih** on a card only ticks it; **Offer** opens its affiliate offer page in a new tab.
+The look follows the old tgtools collector (orange), with icons from Lucide (ISC licence, the
+set the dashboard uses), drawn inline from `research/icons.js`.
 
 - The **Riset** button (bottom right) opens the research panel: every item seen, its numbers,
   and the offer progress. **Stop** ends the offer reading; a Shopee login or check page pauses
   it until you finish it: if the offer page then loads, it carries on by itself, otherwise press
   **Resume** in the popup.
+- **Baca komisi (N)** reads the affiliate offer page (creators, commission in rupiah and in %)
+  of every ticked item, one page at a time in one tab, a few seconds apart. N counts the ticked
+  items not read in the last 24 hours and not already queued.
 - **Ambil semua** ticks every item on the current results page and reads their offers (items
   read in the last 24 hours are skipped).
 - **Simpan** sends the ticked items to the app (needs the app and your extension key). Per item

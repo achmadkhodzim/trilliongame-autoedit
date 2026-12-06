@@ -15,6 +15,17 @@
 
   const rp = (n) => (isNum(n) ? 'Rp ' + num(n) : DASH)
 
+  // Short rupiah for the narrow card: "Rp558,4jt", "Rp1,2M", "Rp850rb", "Rp500" (one decimal, ",0" dropped).
+  function rpShort(n) {
+    if (!isNum(n)) return DASH
+    const a = Math.abs(n)
+    const up = (x) => Math.round(a / (x / 10)) * (x / 10) >= x * 1000 // rounds up into the next unit
+    const [div, unit] = a >= 1e9 || up(1e6) ? [1e9, 'M'] : a >= 1e6 || up(1e3) ? [1e6, 'jt'] : a >= 1e3 ? [1e3, 'rb'] : [1, '']
+    if (div === 1) return 'Rp' + num(n)
+    const v = Math.round((n / div) * 10) / 10
+    return 'Rp' + num(Math.trunc(v)) + (v % 1 ? ',' + Math.round(Math.abs(v % 1) * 10) : '') + unit
+  }
+
   function pct(n) {
     if (!isNum(n)) return DASH
     return String(Math.round(n * 100) / 100).replace('.', ',') + '%'
@@ -59,7 +70,7 @@
     return { state: 'read', creators: num(r.creators), commission: rp(r.commission), pct: pct(r.commission_pct) }
   }
 
-  const api = { num, rp, pct, dateText, listedText, offerCells }
+  const api = { num, rp, rpShort, pct, dateText, listedText, offerCells }
   if (typeof module !== 'undefined') module.exports = api
   else root.AffResearch = Object.assign(root.AffResearch || {}, { format: api })
 })(globalThis)

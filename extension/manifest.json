@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "autoeditaff Shopee helper",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Fills product names and photos in the local autoeditaff app from Shopee product pages opened in your own logged-in Chrome. On Shopee search pages it also shows research numbers (sales, commission) and saves chosen items to the app.",
   "permissions": ["alarms", "storage", "tabs", "unlimitedStorage"],
   "host_permissions": [
@@ -26,7 +26,7 @@
     },
     {
       "matches": ["https://shopee.co.id/*"],
-      "js": ["research/parse.js", "research/rows.js", "research/format.js", "research/search.js"],
+      "js": ["research/parse.js", "research/rows.js", "research/format.js", "research/icons.js", "research/search.js"],
       "run_at": "document_idle"
     },
     {
@@ -35,5 +35,6 @@
       "run_at": "document_start"
     }
   ],
+  "web_accessible_resources": [{ "resources": ["fonts/roboto-flex.woff2"], "matches": ["https://shopee.co.id/*"] }],
   "action": { "default_popup": "popup.html", "default_title": "autoeditaff" }
 }

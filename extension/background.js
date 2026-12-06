@@ -604,27 +604,31 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       }
       return reply({ ok: true })
     }
-    if (msg.type === 'tick') {
+    if (msg.type === 'tick') { // only marks the row; "Baca komisi" (readTicked) reads offers
       const id = String(msg.item_id ?? '')
       if (!ID.test(id)) return reply({ ok: false })
       const on = !!msg.on
       let known = true
-      const added = await serial(async () => {
+      await serial(async () => {
         const r = await research()
-        known = !!r.rows[id] // only rows a search answer made; an unknown id is never queued or created
-        if (known) {
-          const rows = { ...r.rows, [id]: { ...r.rows[id], ticked: on } }
-          await chrome.storage.local.set({ researchRows: rows })
-          if (on) return addOffers(r, R.getAllTargets([id], rows, Date.now())) // skips offers read in 24 h
-        } else if (on) return 0
-        if (r.queue.includes(id)) { // unticked before its turn: drop it from the queue
+        known = !!r.rows[id] // only rows a search answer made; an unknown id is never created
+        if (!known) return
+        await chrome.storage.local.set({ researchRows: { ...r.rows, [id]: { ...r.rows[id], ticked: on } } })
+        if (!on && r.queue.includes(id)) { // unticked before its turn: drop it from the queue
           await chrome.storage.local.set({ offerQueue: r.queue.filter((x) => x !== id),
             offerRun: { done: r.run.done, total: Math.max(r.run.done, r.run.total - 1) } })
         }
-        return 0
+      })
+      return reply({ ok: known })
+    }
+    if (msg.type === 'readTicked') { // "Baca komisi": every ticked row, skipping offers read in 24 h
+      const added = await serial(async () => {
+        const r = await research()
+        const ticked = Object.values(r.rows).filter((x) => x && x.ticked).map((x) => String(x.item_id))
+        return addOffers(r, R.getAllTargets(ticked, r.rows, Date.now()).filter((id) => ID.test(id)))
       })
       if (added) tick()
-      return reply({ ok: known })
+      return reply({ ok: true, added })
     }
     if (msg.type === 'getAll') {
       const ids = (Array.isArray(msg.pageItemIds) ? msg.pageItemIds : []).map(String)

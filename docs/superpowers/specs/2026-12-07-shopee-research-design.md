@@ -19,7 +19,7 @@ where links are chosen (upload report, Products page).
 1. On `shopee.co.id/search`, every product card shows exact stats read from the
    `search_items` answer the page loads anyway.
 2. A collapsible table panel on the Shopee page lists every item seen, with tick boxes.
-3. Ticked items (or every item on the current results page, with "Get all") get their
+3. Ticked items, on "Baca komisi" (or every item on the current results page, with "Get all"), get their
    affiliate offer page opened one at a time to read creators and commission.
 4. Collected data stays in the browser; each item is removed 3 days after its data was
    collected. Only a **Save** the user
@@ -119,6 +119,9 @@ The user picked 1, with a Save button into the app's Products.
   The overlay shows: Ad tag, total sold, sold/month, revenue/month, likes, creators*,
   commission Rp*, commission %*, location, listed date, a tick box and "Link Affiliate"
   (opens the offer page in a new tab). *Empty until the offer page was read.
+  Look (user decided, 2026-12-07): the shop name on top, then one line per number (icon, label
+  left, value right), in the old tgtools collector's orange palette and the helper's Roboto
+  Flex; the panel and save dialog use the same palette.
 - **Table panel.** A collapsible panel on Shopee pages listing every item collected (newest
   search first), with tick boxes, "Get all" (tick all + read offers), "Save", "Clear".
   Items from further result pages and new searches are added to the same list (deduped by
@@ -132,7 +135,9 @@ The user picked 1, with a Save button into the app's Products.
   its timer. The check runs on the helper's existing alarm and when the panel opens. "Clear"
   is a separate manual button that removes all rows. Saving does not remove a row; it just
   marks it "saved" until its timer runs out.
-- **Offer queue.** Ticking an item queues its offer page. The background opens one page at a
+- **Offer queue.** Ticking only marks an item (user decided, 2026-12-07, after trying it: a
+  tick that opened a tab at once was unwanted). The panel's "Baca komisi (N)" queues the offer
+  pages of the ticked items, skipping those read in the last 24 hours. The background opens one page at a
   time (same tab handling, timeout and verify/login stop as today; add the affiliate
   portal's login path to the stop check), reads the answer, closes the tab. Pace: the
   existing "Open all now" gap of a few seconds between pages. The existing app-driven
