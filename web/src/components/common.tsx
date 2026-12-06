@@ -3,7 +3,8 @@ import type { ReactNode } from 'react'
 import { ActivityPill } from '@/components/ActivityPill'
 import { NotificationBell } from '@/components/NotificationBell'
 import { Badge } from '@/components/ui/badge'
-import { STEP_LABEL, type Job } from '@/lib/api'
+import { stepLabel, type Job } from '@/lib/api'
+import { useT } from '@/lib/i18n'
 import { useMe } from '@/lib/me'
 import { cn } from '@/lib/utils'
 
@@ -30,47 +31,48 @@ export function Page({ children, className }: { children: ReactNode; className?:
 }
 
 export function StatusBadge({ job }: { job: Job }) {
+  const t = useT().common
   const s = job.status
   if (s === 'running')
     return (
       <Badge className="gap-1 bg-run/15 text-run border-run/30">
         <Loader2 className="size-3 animate-spin" />
-        {STEP_LABEL[job.step || ''] || 'Running'}
+        {stepLabel(job.step, t.running)}
       </Badge>
     )
   if (s === 'queued')
     return (
       <Badge variant="outline" className="gap-1">
-        <CircleDashed className="size-3" /> Queued
+        <CircleDashed className="size-3" /> {t.queued}
       </Badge>
     )
   if (s === 'done' && job.ready)
     return (
       <Badge className="gap-1 bg-primary/15 text-primary border-primary/30">
-        <Upload className="size-3" /> Ready to upload
+        <Upload className="size-3" /> {t.readyToUpload}
       </Badge>
     )
   if (s === 'done')
     return (
       <Badge className="gap-1 bg-ok/15 text-ok border-ok/30">
-        <CheckCircle2 className="size-3" /> Done
+        <CheckCircle2 className="size-3" /> {t.statusDone}
       </Badge>
     )
   if (s === 'needs_product')
     return (
       <Badge className="gap-1 bg-amber-500/15 text-amber-300 border-amber-500/30">
-        <PackageSearch className="size-3" /> Needs link
+        <PackageSearch className="size-3" /> {t.needsLink}
       </Badge>
     )
   if (s === 'failed')
     return (
       <Badge className="gap-1 bg-bad/15 text-bad border-bad/30">
-        <XCircle className="size-3" /> Failed
+        <XCircle className="size-3" /> {t.failed}
       </Badge>
     )
   return (
     <Badge variant="outline" className="gap-1 text-muted-foreground">
-      <Ban className="size-3" /> Canceled
+      <Ban className="size-3" /> {t.canceled}
     </Badge>
   )
 }

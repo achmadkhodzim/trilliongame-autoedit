@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Thumb } from '@/components/common'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
+import { useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 export interface ProductHit {
@@ -24,7 +25,7 @@ export function ProductSearch({
   selected = [],
   exclude = [],
   disabled = false,
-  placeholder = 'Search your products…',
+  placeholder,
   autoFocus = false,
 }: {
   onPick: (p: ProductHit) => void
@@ -34,11 +35,12 @@ export function ProductSearch({
   placeholder?: string
   autoFocus?: boolean
 }) {
+  const t = useT()
   const [q, setQ] = useState('')
   const [dq, setDq] = useState('')
   useEffect(() => {
-    const t = setTimeout(() => setDq(q.trim()), WAIT_MS)
-    return () => clearTimeout(t)
+    const id = setTimeout(() => setDq(q.trim()), WAIT_MS)
+    return () => clearTimeout(id)
   }, [q])
   const typing = dq.replace(/\s/g, '').length >= MIN_CHARS
   const found = useQuery({
@@ -64,11 +66,11 @@ export function ProductSearch({
         <Input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder={placeholder}
+          placeholder={placeholder ?? t.products.search.placeholder}
           disabled={disabled}
           autoFocus={autoFocus}
           className="pl-8"
-          aria-label="Search products"
+          aria-label={t.products.search.aria}
         />
         {waiting && q.trim().length >= MIN_CHARS && (
           <Loader2 className="absolute top-1/2 right-2.5 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
@@ -77,13 +79,13 @@ export function ProductSearch({
       <p className="text-[11px] text-muted-foreground">
         {typing
           ? found.data && !rows.length && !waiting
-            ? `Nothing matches "${dq}".`
+            ? t.products.search.nothing(dq)
             : null
           : q.trim()
-            ? 'Type one more letter…'
+            ? t.products.search.oneMore
             : rows.length
-              ? 'Used lately — or type 2+ letters of the name, brand or Shopee title'
-              : 'Type 2+ letters of the name, brand or Shopee title'}
+              ? t.products.search.recentHint
+              : t.products.search.typeHint}
       </p>
       {rows.length > 0 && (
         <ul className="grid max-h-72 grid-cols-[minmax(0,1fr)] gap-1 overflow-x-hidden overflow-y-auto">

@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
 import { api, upload, type Dict, type FileItem, type Job, type Template } from '@/lib/api'
+import { useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 const SYSTEM_FONTS = ['Arial Black', 'Impact', 'Arial', 'Segoe UI Black', 'Segoe UI', 'Verdana', 'Tahoma', 'Trebuchet MS', 'Georgia']
@@ -37,6 +38,7 @@ function diff(cur: Dict, base: Dict): Dict {
 }
 
 export default function Templates() {
+  const m = useT() // UI strings (`t` is the template)
   const qc = useQueryClient()
   const base = useQuery({ queryKey: ['tpl-base'], queryFn: () => api.get<Dict>('/api/templates/base') })
   const list = useQuery({ queryKey: ['templates'], queryFn: () => api.get<Template[]>('/api/templates') })
@@ -86,7 +88,7 @@ export default function Templates() {
       await qc.invalidateQueries({ queryKey: ['templates'] })
       setName(as)
       setDirty(false)
-      toast.success(`Saved “${as}”`)
+      toast.success(m.templates.savedAs(as))
     },
     onError: (e) => toast.error((e as Error).message),
   })
@@ -101,65 +103,65 @@ export default function Templates() {
     mutationFn: () => api.del('/api/templates/default'),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['templates'] })
-      toast.success('Default reset to built-in')
+      toast.success(m.templates.defaultReset)
     },
     onError: (e) => toast.error((e as Error).message),
   })
   const saveAs = () => {
-    const n = prompt('Template name', name === 'default' ? 'My style' : `${name} copy`)?.trim()
+    const n = prompt(m.templates.namePrompt, name === 'default' ? m.templates.myStyle : m.templates.copyName(name))?.trim()
     if (n) save.mutate(n)
   }
 
-  if (!t || !base.data) return <PageHeader title="Templates" sub="Loading…" />
+  if (!t || !base.data) return <PageHeader title={m.templates.title} sub={m.common.loading} />
   const builtin = name === 'default'
   const sections = [
-    { key: 'captions', label: 'Captions', on: get('captions.enabled'), node: (
-          <Section title="Captions" desc="Word-by-word captions burned into the video" on={get('captions.enabled')} onToggle={(v) => set('captions.enabled', v)}>
+    { key: 'captions', label: m.templates.tabs.captions, on: get('captions.enabled'), node: (
+          <Section title={m.templates.captions.title} desc={m.templates.captions.desc} on={get('captions.enabled')} onToggle={(v) => set('captions.enabled', v)}>
             <div className="grid gap-4 @md:grid-cols-2">
-              <Field label="Font" hint="must be installed or uploaded">
+              <Field label={m.templates.captions.font} hint={m.templates.captions.fontHint}>
                 <FontSelect value={get('captions.font')} fonts={fonts.data || []} onChange={(v) => set('captions.font', v)} onUploaded={() => qc.invalidateQueries({ queryKey: ['fonts'] })} />
               </Field>
-              <Num label="Size" path="captions.size" min={40} max={140} step={2} get={get} set={set} />
-              <Num label="Position (height)" path="captions.y" min={0} max={1} step={0.01} get={get} set={set} fmt={(v) => `${Math.round(v * 100)}%`} />
-              <Num label="Side margin" path="captions.side_margin" min={0} max={250} step={5} get={get} set={set} fmt={(v) => `${v}px`} />
-              <Num label="Word spacing" path="captions.word_spacing" min={0} max={80} step={1} get={get} set={set} fmt={(v) => `+${v}px`} />
-              <Num label="Words per line" path="captions.max_words" min={1} max={6} step={1} get={get} set={set} />
-              <Num label="Outline" path="captions.outline" min={0} max={12} step={1} get={get} set={set} />
-              <Color label="Text" path="captions.primary_color" get={get} set={set} />
-              <Color label="Current word" path="captions.highlight_color" get={get} set={set} />
-              <Color label="Keywords (price, promo)" path="captions.emphasis_color" get={get} set={set} />
-              <Color label="Outline color" path="captions.outline_color" get={get} set={set} />
-              <Toggle label="UPPERCASE" path="captions.uppercase" get={get} set={set} />
-              <Toggle label="Pop current word" path="captions.pop" get={get} set={set} />
+              <Num label={m.templates.captions.size} path="captions.size" min={40} max={140} step={2} get={get} set={set} />
+              <Num label={m.templates.captions.position} path="captions.y" min={0} max={1} step={0.01} get={get} set={set} fmt={(v) => `${Math.round(v * 100)}%`} />
+              <Num label={m.templates.captions.sideMargin} path="captions.side_margin" min={0} max={250} step={5} get={get} set={set} fmt={(v) => `${v}px`} />
+              <Num label={m.templates.captions.wordSpacing} path="captions.word_spacing" min={0} max={80} step={1} get={get} set={set} fmt={(v) => `+${v}px`} />
+              <Num label={m.templates.captions.wordsPerLine} path="captions.max_words" min={1} max={6} step={1} get={get} set={set} />
+              <Num label={m.templates.captions.outline} path="captions.outline" min={0} max={12} step={1} get={get} set={set} />
+              <Color label={m.templates.captions.text} path="captions.primary_color" get={get} set={set} />
+              <Color label={m.templates.captions.currentWord} path="captions.highlight_color" get={get} set={set} />
+              <Color label={m.templates.captions.keywords} path="captions.emphasis_color" get={get} set={set} />
+              <Color label={m.templates.captions.outlineColor} path="captions.outline_color" get={get} set={set} />
+              <Toggle label={m.templates.captions.uppercase} path="captions.uppercase" get={get} set={set} />
+              <Toggle label={m.templates.captions.pop} path="captions.pop" get={get} set={set} />
             </div>
           </Section>
     ) },
-    { key: 'cover', label: 'Cover', on: get('cover.enabled'), node: (
-          <Section title="Thumbnail cover" desc="Framed cover with the product title and a tagline from the video" on={get('cover.enabled')} onToggle={(v) => set('cover.enabled', v)}>
+    { key: 'cover', label: m.templates.tabs.cover, on: get('cover.enabled'), node: (
+          <Section title={m.templates.cover.title} desc={m.templates.cover.desc} on={get('cover.enabled')} onToggle={(v) => set('cover.enabled', v)}>
             <div className="grid gap-4 @md:grid-cols-2">
-              <Num label="Background blur" path="cover.blur" min={0} max={80} step={2} get={get} set={set} fmt={(v) => (v === 0 ? 'sharp' : `${v}px`)} />
-              <Field label="Cover photo" hint="Cover 1 is the pose after the talent stops talking, when the product shows there">
-                <Toggle label="Start with the end pose" path="thumbnails.end_pose" get={get} set={set} />
+              <Num label={m.templates.cover.blur} path="cover.blur" min={0} max={80} step={2} get={get} set={set} fmt={(v) => (v === 0 ? m.templates.cover.sharp : `${v}px`)} />
+              <Field label={m.templates.cover.photo} hint={m.templates.cover.photoHint}>
+                <Toggle label={m.templates.cover.endPose} path="thumbnails.end_pose" get={get} set={set} />
               </Field>
             </div>
           </Section>
     ) },
-    { key: 'zoom', label: 'Zoom', on: get('zoom.enabled'), node: (
-          <Section title="Zoom" desc="Light zoom on alternate cuts, eased in like a pinch, centered on the product" on={get('zoom.enabled')} onToggle={(v) => set('zoom.enabled', v)}>
+    { key: 'zoom', label: m.templates.tabs.zoom, on: get('zoom.enabled'), node: (
+          <Section title={m.templates.zoom.title} desc={m.templates.zoom.desc} on={get('zoom.enabled')} onToggle={(v) => set('zoom.enabled', v)}>
             <div className="grid gap-4 @md:grid-cols-2">
-              <Num label="Strength" path="zoom.amount" min={1} max={1.35} step={0.01} get={get} set={set} fmt={(v) => `${Math.round((v - 1) * 100)}%`} />
-              <Num label="Zoom every Nth cut" path="zoom.every" min={1} max={4} step={1} get={get} set={set} />
-              <Num label="Zoom-in speed" path="zoom.ramp" min={0} max={1} step={0.05} get={get} set={set} fmt={(v) => (v > 0 ? `eases in over ${v} s` : 'instant punch-in')} />
-              <Toggle label="Follow product" path="zoom.follow_product" get={get} set={set} />
+              <Num label={m.templates.zoom.strength} path="zoom.amount" min={1} max={1.35} step={0.01} get={get} set={set} fmt={(v) => `${Math.round((v - 1) * 100)}%`} />
+              <Num label={m.templates.zoom.every} path="zoom.every" min={1} max={4} step={1} get={get} set={set} />
+              <Num label={m.templates.zoom.speed} path="zoom.ramp" min={0} max={1} step={0.05} get={get} set={set} fmt={(v) => (v > 0 ? m.templates.zoom.easesIn(v) : m.templates.zoom.instant)} />
+              <Toggle label={m.templates.zoom.follow} path="zoom.follow_product" get={get} set={set} />
             </div>
           </Section>
     ) },
-    { key: 'hook', label: 'Hook', on: get('hook.enabled'), node: (
-          <Section title="Hook" desc="A 2–4 s highlight moved to the very start" on={get('hook.enabled')} onToggle={(v) => set('hook.enabled', v)}>
+    { key: 'hook', label: m.templates.tabs.hook, on: get('hook.enabled'), node: (
+          <Section title={m.templates.hook.title} desc={m.templates.hook.desc} on={get('hook.enabled')} onToggle={(v) => set('hook.enabled', v)}>
             <div className="grid gap-4 @md:grid-cols-2">
-              <Field label="Pick hook by" hint={`${Math.round(get('hook.weight_text') * 100)}% words, ${Math.round(get('hook.weight_product') * 100)}% product`}>
+              <Field label={m.templates.hook.pickBy} hint={m.templates.hook.weights(Math.round(get('hook.weight_text') * 100), Math.round(get('hook.weight_product') * 100))}>
                 <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                  <span>Visual</span>
+                  <span>{m.templates.hook.visual}</span>
                   <Slider
                     value={[get('hook.weight_text')]}
                     min={0}
@@ -170,35 +172,35 @@ export default function Templates() {
                       set('hook.weight_product', Math.round((1 - v) * 100) / 100)
                     }}
                   />
-                  <span>Audio</span>
+                  <span>{m.templates.hook.audio}</span>
                 </div>
               </Field>
-              <Num label="Max length" path="hook.max_len" min={2} max={6} step={0.5} get={get} set={set} fmt={(v) => `${v}s`} />
-              <Toggle label="White flash after hook" path="hook.flash" get={get} set={set} />
+              <Num label={m.templates.hook.maxLen} path="hook.max_len" min={2} max={6} step={0.5} get={get} set={set} fmt={(v) => `${v}s`} />
+              <Toggle label={m.templates.hook.flash} path="hook.flash" get={get} set={set} />
             </div>
           </Section>
     ) },
-    { key: 'cta', label: 'CTA', on: get('cta.enabled'), node: (
-          <Section title="Call to action" desc="End card on the frozen last frame" on={get('cta.enabled')} onToggle={(v) => set('cta.enabled', v)}>
+    { key: 'cta', label: m.templates.tabs.cta, on: get('cta.enabled'), node: (
+          <Section title={m.templates.cta.title} desc={m.templates.cta.desc} on={get('cta.enabled')} onToggle={(v) => set('cta.enabled', v)}>
             <div className="grid gap-4 @md:grid-cols-2">
-              <Field label="Text">
+              <Field label={m.templates.cta.text}>
                 <Input value={get('cta.text') || ''} onChange={(e) => set('cta.text', e.target.value)} />
               </Field>
-              <Field label="Small text">
+              <Field label={m.templates.cta.smallText}>
                 <Input value={get('cta.subtext') || ''} onChange={(e) => set('cta.subtext', e.target.value)} />
               </Field>
-              <Color label="Color" path="cta.color" get={get} set={set} />
-              <Num label="Duration" path="cta.duration" min={1} max={5} step={0.5} get={get} set={set} fmt={(v) => `${v}s`} />
+              <Color label={m.templates.cta.color} path="cta.color" get={get} set={set} />
+              <Num label={m.templates.cta.duration} path="cta.duration" min={1} max={5} step={0.5} get={get} set={set} fmt={(v) => `${v}s`} />
             </div>
           </Section>
     ) },
-    { key: 'bgm', label: 'Music', on: get('bgm.enabled'), node: (
-          <Section title="Background music" desc="Quiet music that ducks under your voice" on={get('bgm.enabled')} onToggle={(v) => set('bgm.enabled', v)}>
+    { key: 'bgm', label: m.templates.tabs.bgm, on: get('bgm.enabled'), node: (
+          <Section title={m.templates.bgm.title} desc={m.templates.bgm.desc} on={get('bgm.enabled')} onToggle={(v) => set('bgm.enabled', v)}>
             <div className="grid gap-4 @md:grid-cols-2">
-              <Field label="Track">
+              <Field label={m.templates.bgm.track}>
                 <BgmSelect value={get('bgm.file') || ''} files={bgm.data || []} onChange={(v) => set('bgm.file', v || null)} onUploaded={() => qc.invalidateQueries({ queryKey: ['bgm'] })} />
               </Field>
-              <Num label="Volume" path="bgm.volume_db" min={-35} max={-6} step={1} get={get} set={set} fmt={(v) => `${v} dB`} />
+              <Num label={m.templates.bgm.volume} path="bgm.volume_db" min={-35} max={-6} step={1} get={get} set={set} fmt={(v) => `${v} dB`} />
             </div>
           </Section>
     ) },
@@ -208,14 +210,14 @@ export default function Templates() {
 
   return (
     <>
-      <PageHeader title="Templates" sub="Caption look, zoom, hook, call-to-action and music. Cutting is automatic.">
+      <PageHeader title={m.templates.title} sub={m.templates.sub}>
         {dirty && (
           <Button size="sm" disabled={save.isPending} onClick={() => save.mutate(name)}>
-            {save.isPending ? <Loader2 className="animate-spin" /> : <Save />} Save
+            {save.isPending ? <Loader2 className="animate-spin" /> : <Save />} {m.common.save}
           </Button>
         )}
         <Button size="sm" variant="outline" onClick={saveAs}>
-          {builtin ? <Plus /> : <Copy />} {builtin ? 'Save as new' : 'Duplicate'}
+          {builtin ? <Plus /> : <Copy />} {builtin ? m.templates.saveAsNew : m.templates.duplicate}
         </Button>
       </PageHeader>
       <Page className="grid grid-cols-[minmax(0,1fr)] gap-4 @3xl/main:grid-cols-[minmax(0,1fr)_auto] @3xl/main:items-start">
@@ -225,17 +227,17 @@ export default function Templates() {
               <button
                 key={x.name}
                 onClick={() => {
-                  if (dirty && !confirm('Discard unsaved changes?')) return
+                  if (dirty && !confirm(m.templates.discardAsk)) return
                   setName(x.name)
                 }}
                 className={cn('rounded-full border px-3 py-1 text-sm', x.name === name ? 'border-primary bg-primary text-primary-foreground' : 'text-muted-foreground')}
               >
-                {x.name === 'default' ? 'Default' : x.name}
+                {x.name === 'default' ? m.templates.defaultName : x.name}
               </button>
             ))}
             {!builtin && (
-              <Button variant="ghost" size="sm" className="ml-auto text-bad" onClick={() => confirm(`Delete “${name}”?`) && remove.mutate()}>
-                <Trash2 /> Delete
+              <Button variant="ghost" size="sm" className="ml-auto text-bad" onClick={() => confirm(m.templates.deleteAsk(name)) && remove.mutate()}>
+                <Trash2 /> {m.common.delete}
               </Button>
             )}
             {builtin && current?.customized && (
@@ -244,15 +246,15 @@ export default function Templates() {
                 size="sm"
                 className="ml-auto text-bad"
                 disabled={reset.isPending}
-                onClick={() => confirm('Reset Default to the built-in settings? Your saved changes to Default will be removed.') && reset.mutate()}
+                onClick={() => confirm(m.templates.resetAsk) && reset.mutate()}
               >
-                <RotateCcw /> Reset to built-in
+                <RotateCcw /> {m.templates.resetToBuiltin}
               </Button>
             )}
           </div>
           {builtin && (
             <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
-              Changes to Default are saved in place and apply to jobs on their next run. Use “Save as new” for an extra style.
+              {m.templates.defaultNote}
             </p>
           )}
 
@@ -356,6 +358,7 @@ function Toggle({ label, path, get, set }: GetSet & { label: string; path: strin
 }
 
 function FontSelect({ value, fonts, onChange, onUploaded }: { value: string; fonts: FileItem[]; onChange: (v: string) => void; onUploaded: () => void }) {
+  const m = useT()
   const ref = useRef<HTMLInputElement>(null)
   // GUESS: an uploaded font's family name matches its file name (e.g. Montserrat-Black.ttf -> "Montserrat Black").
   const uploaded = fonts.map((f) => f.name.replace(/\.(ttf|otf)$/i, '').replace(/[-_]+/g, ' '))
@@ -386,13 +389,13 @@ function FontSelect({ value, fonts, onChange, onUploaded }: { value: string; fon
             await upload('/api/fonts', [f], 'files')
             onUploaded()
             onChange(f.name.replace(/\.(ttf|otf)$/i, '').replace(/[-_]+/g, ' '))
-            toast.success('Font uploaded')
+            toast.success(m.templates.fontUploaded)
           } catch (err) {
             toast.error((err as Error).message)
           }
         }}
       />
-      <Button variant="outline" size="icon" onClick={() => ref.current?.click()} aria-label="Upload font">
+      <Button variant="outline" size="icon" onClick={() => ref.current?.click()} aria-label={m.templates.uploadFont}>
         <Upload />
       </Button>
     </div>
@@ -400,6 +403,7 @@ function FontSelect({ value, fonts, onChange, onUploaded }: { value: string; fon
 }
 
 function BgmSelect({ value, files, onChange, onUploaded }: { value: string; files: FileItem[]; onChange: (v: string) => void; onUploaded: () => void }) {
+  const m = useT()
   const ref = useRef<HTMLInputElement>(null)
   return (
     <div className="grid gap-2">
@@ -409,7 +413,7 @@ function BgmSelect({ value, files, onChange, onUploaded }: { value: string; file
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="__none">No music</SelectItem>
+            <SelectItem value="__none">{m.templates.bgm.none}</SelectItem>
             {files.map((f) => (
               <SelectItem key={f.name} value={f.name}>{f.name}</SelectItem>
             ))}
@@ -427,13 +431,13 @@ function BgmSelect({ value, files, onChange, onUploaded }: { value: string; file
               const [n] = await upload('/api/bgm', [f], 'files')
               onUploaded()
               onChange(n)
-              toast.success('Music uploaded')
+              toast.success(m.templates.bgm.uploaded)
             } catch (err) {
               toast.error((err as Error).message)
             }
           }}
         />
-        <Button variant="outline" size="icon" onClick={() => ref.current?.click()} aria-label="Upload music">
+        <Button variant="outline" size="icon" onClick={() => ref.current?.click()} aria-label={m.templates.bgm.upload}>
           <Music />
         </Button>
       </div>
@@ -444,6 +448,7 @@ function BgmSelect({ value, files, onChange, onUploaded }: { value: string; file
 
 /** 9:16 phone preview with TikTok/Reels UI safe zones. Sizes are in 1080x1920 output pixels. */
 function Preview({ t, bg, cover, mode, onMode, cta, onCta, zoom, width }: { t: Dict; bg: string | null; cover: { title: string; tagline: string | null }; mode: 'video' | 'cover'; onMode: (m: 'video' | 'cover') => void; cta: boolean; onCta: (v: boolean) => void; zoom?: boolean; width: number }) {
+  const m = useT() // UI strings (`t` is the template)
   const [zones, setZones] = useState(true)
   const W = width
   const s = W / 1080
@@ -524,9 +529,9 @@ function Preview({ t, bg, cover, mode, onMode, cta, onCta, zoom, width }: { t: D
 
   const tabs = (
     <div className="flex justify-center gap-1">
-      {(['video', 'cover'] as const).map((m) => (
-        <Button key={m} variant={mode === m ? 'secondary' : 'ghost'} size="sm" onClick={() => onMode(m)}>
-          {m === 'video' ? 'Video' : 'Cover'}
+      {(['video', 'cover'] as const).map((v) => (
+        <Button key={v} variant={mode === v ? 'secondary' : 'ghost'} size="sm" onClick={() => onMode(v)}>
+          {v === 'video' ? m.templates.preview.video : m.templates.preview.cover}
         </Button>
       ))}
     </div>
@@ -536,7 +541,7 @@ function Preview({ t, bg, cover, mode, onMode, cta, onCta, zoom, width }: { t: D
       <div className="mx-auto grid gap-2" style={{ width: Math.max(W, 220) }}>
         {tabs}
         <CoverPreview width={W} template={t.cover?.template || 'cover-frame'} photo={bg} title={cover.title} tagline={cover.tagline} blur={Number(t.cover?.blur ?? 40)} />
-        <p className="hidden text-center text-[11px] text-muted-foreground @3xl/main:block">Live cover from the real template.</p>
+        <p className="hidden text-center text-[11px] text-muted-foreground @3xl/main:block">{m.templates.preview.liveCover}</p>
       </div>
     )
 
@@ -547,14 +552,14 @@ function Preview({ t, bg, cover, mode, onMode, cta, onCta, zoom, width }: { t: D
         {bg && <img src={bg} className="absolute inset-0 size-full object-cover" style={{ transform: `scale(${scale})`, transformOrigin: '50% 45%', transition: easing ? `transform ${ramp}s cubic-bezier(0.33, 1, 0.68, 1)` : 'none' }} alt="" />}
         {zoom && (
           <span className="absolute left-2 top-[10%] z-10 rounded bg-black/70 px-1.5 py-0.5 text-[10px] text-white">
-            Cut {cut + 1} · {zoomed ? `zoom +${Math.round((amount - 1) * 100)}%${ramp > 0 ? ` · ${ramp}s ease` : ''}` : 'no zoom'}
+            {m.templates.preview.cutN(cut + 1)} · {zoomed ? `${m.templates.preview.zoomPct(Math.round((amount - 1) * 100))}${ramp > 0 ? ` · ${m.templates.preview.ease(ramp)}` : ''}` : m.templates.preview.noZoom}
           </span>
         )}
         {zones && !cta && (
           <>
-            <div className="absolute inset-x-0 top-0 flex items-start justify-center bg-red-500/25 pt-1 text-[9px] text-white/80" style={{ height: '9%' }}>top bar</div>
-            <div className="absolute inset-x-0 bottom-0 flex items-end justify-center bg-red-500/25 pb-1 text-[9px] text-white/80" style={{ height: '20%' }}>username · caption · music</div>
-            <div className="absolute right-0 flex items-center justify-center bg-red-500/25 text-[9px] text-white/80 [writing-mode:vertical-rl]" style={{ top: '40%', height: '40%', width: '12%' }}>buttons</div>
+            <div className="absolute inset-x-0 top-0 flex items-start justify-center bg-red-500/25 pt-1 text-[9px] text-white/80" style={{ height: '9%' }}>{m.templates.preview.topBar}</div>
+            <div className="absolute inset-x-0 bottom-0 flex items-end justify-center bg-red-500/25 pb-1 text-[9px] text-white/80" style={{ height: '20%' }}>{m.templates.preview.bottomBar}</div>
+            <div className="absolute right-0 flex items-center justify-center bg-red-500/25 text-[9px] text-white/80 [writing-mode:vertical-rl]" style={{ top: '40%', height: '40%', width: '12%' }}>{m.templates.preview.buttons}</div>
           </>
         )}
         {!cta && c.enabled && (
@@ -562,7 +567,7 @@ function Preview({ t, bg, cover, mode, onMode, cta, onCta, zoom, width }: { t: D
             className={`pointer-events-none absolute inset-y-0 border-x-2 border-dashed border-yellow-300 bg-yellow-300/10 transition-opacity duration-300 ${guides ? 'opacity-100' : 'opacity-0'}`}
             style={{ left: margin * s, right: margin * s }}
           >
-            <span className="absolute left-1/2 top-[45%] -translate-x-1/2 rounded bg-black/70 px-1.5 py-0.5 text-[9px] text-yellow-200">caption area · {margin}px each side</span>
+            <span className="absolute left-1/2 top-[45%] -translate-x-1/2 rounded bg-black/70 px-1.5 py-0.5 text-[9px] text-yellow-200">{m.templates.preview.captionArea(margin)}</span>
           </div>
         )}
         {cta ? (
@@ -600,7 +605,7 @@ function Preview({ t, bg, cover, mode, onMode, cta, onCta, zoom, width }: { t: D
               <span
                 key={k}
                 className={cn('flex h-6 w-7 items-center justify-center rounded text-[10px]', zk ? 'bg-primary/25 text-primary' : 'bg-muted text-muted-foreground', k === cut && 'ring-2 ring-foreground')}
-                title={zk ? 'zoomed cut' : 'cut'}
+                title={zk ? m.templates.preview.zoomedCut : m.templates.preview.cut}
               >
                 {zk ? 'Z' : k + 1}
               </span>
@@ -610,19 +615,20 @@ function Preview({ t, bg, cover, mode, onMode, cta, onCta, zoom, width }: { t: D
       )}
       <div className="flex justify-center gap-2">
         <Button variant="ghost" size="sm" onClick={() => setZones(!zones)}>
-          {zones ? <EyeOff /> : <Eye />} Safe zones
+          {zones ? <EyeOff /> : <Eye />} {m.templates.preview.safeZones}
         </Button>
         <Button variant={cta ? 'secondary' : 'ghost'} size="sm" onClick={() => onCta(!cta)}>
-          CTA card
+          {m.templates.preview.ctaCard}
         </Button>
       </div>
-      <p className="hidden text-center text-[11px] text-muted-foreground @3xl/main:block">Preview is approximate. Keep captions out of the red areas.</p>
+      <p className="hidden text-center text-[11px] text-muted-foreground @3xl/main:block">{m.templates.preview.approx}</p>
     </div>
   )
 }
 
 /** The real cover HTML template in a same-origin iframe (1080x1920 scaled to `width`), re-rendered live. */
 function CoverPreview({ width, template, photo, title, tagline, blur }: { width: number; template: string; photo: string | null; title: string; tagline: string | null; blur: number }) {
+  const m = useT()
   const ref = useRef<HTMLIFrameElement>(null)
   const [ready, setReady] = useState(false)
   const [err, setErr] = useState('')
@@ -630,20 +636,20 @@ function CoverPreview({ width, template, photo, title, tagline, blur }: { width:
     if (!ready || !photo) return
     const id = setTimeout(() => {
       const w = ref.current?.contentWindow as (Window & { renderCover?: (a: unknown) => Promise<unknown> }) | null | undefined
-      if (!w?.renderCover) return setErr('Cover template has no renderCover')
+      if (!w?.renderCover) return setErr(m.templates.preview.noRenderCover)
       w.renderCover({ photo: new URL(photo, location.href).href, title, tagline, options: { blur } })
         .then(() => setErr(''))
         .catch((e: Error) => setErr(e.message))
     }, 150)
     return () => clearTimeout(id)
-  }, [ready, photo, title, tagline, blur])
+  }, [ready, photo, title, tagline, blur, m])
   const s = width / 1080
   return (
     <div className="mx-auto overflow-hidden rounded-2xl border bg-zinc-900" style={{ width, height: width * (16 / 9) }}>
       <iframe
         ref={ref}
         key={template}
-        title="Cover preview"
+        title={m.templates.preview.frameTitle}
         src={`/api/covers/${encodeURIComponent(template)}/index.html`}
         onLoad={() => setReady(true)}
         style={{ width: 1080, height: 1920, border: 0, transform: `scale(${s})`, transformOrigin: 'top left' }}

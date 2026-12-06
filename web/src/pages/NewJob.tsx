@@ -12,11 +12,14 @@ import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api, timeAgo, upload, type InputVideo, type Job, type Template } from '@/lib/api'
+import { useT } from '@/lib/i18n'
 import { useMe } from '@/lib/me'
 import { groupTakes } from '@/lib/takes'
 import { cn } from '@/lib/utils'
 
 export default function NewJob() {
+  const t = useT()
+  const n = t.newJob
   const qc = useQueryClient()
   const canUpload = useMe().data?.role === 'owner' // uploaders start edits from existing takes
   const nav = useNavigate()
@@ -43,9 +46,9 @@ export default function NewJob() {
       const names = await upload('/api/inputs', Array.from(files), 'files', setUp, { account_id: account })
       await qc.invalidateQueries({ queryKey: ['inputs'] })
       setVideos((v) => [...new Set([...v, ...names])])
-      toast.success(`Uploaded ${names.length} video${names.length > 1 ? 's' : ''}`)
+      toast.success(n.uploaded(names.length))
     } catch (e) {
-      toast.error(`Upload failed: ${(e as Error).message}`)
+      toast.error(n.uploadFailed((e as Error).message))
     } finally {
       setUp(null)
       if (fileRef.current) fileRef.current.value = ''
@@ -63,7 +66,7 @@ export default function NewJob() {
     onSuccess: (jobs) => {
       qc.invalidateQueries({ queryKey: ['jobs'] })
       qc.invalidateQueries({ queryKey: ['products'] })
-      toast.success(`${jobs.length} edit${jobs.length > 1 ? 's' : ''} queued${!link.trim() && !prods.length ? ', detecting products' : ''}`)
+      toast.success(!link.trim() && !prods.length ? n.queuedDetect(jobs.length) : n.queued(jobs.length))
       nav(jobs.length === 1 ? `/jobs/${jobs[0].id}` : '/jobs')
     },
     onError: (e) => toast.error((e as Error).message),
@@ -77,12 +80,12 @@ export default function NewJob() {
 
   return (
     <>
-      <PageHeader title="New edit" sub="Pick videos, the product, and a style" />
+      <PageHeader title={n.title} sub={n.sub} />
       <Page className="grid grid-cols-[minmax(0,1fr)] gap-4 @5xl/main:grid-cols-[minmax(0,1fr)_380px] @5xl/main:items-start">
         <Card>
           <CardHeader className="flex-row items-center justify-between">
             <CardTitle className="flex items-center gap-2 text-base">
-              <Film className="size-4" /> 1. Videos
+              <Film className="size-4" /> {n.videos}
               {videos.length > 0 && <span className="text-primary">({videos.length})</span>}
             </CardTitle>
           </CardHeader>
@@ -97,7 +100,7 @@ export default function NewJob() {
             />}
             {canUpload && (
               <div className="grid gap-1">
-                <span className="text-xs text-muted-foreground">Upload to account</span>
+                <span className="text-xs text-muted-foreground">{n.uploadToAccount}</span>
                 <AccountSelect value={account} onChange={setAccount} disabled={up !== null} />
               </div>
             )}
@@ -115,28 +118,30 @@ export default function NewJob() {
                 <>
                   <Upload className="size-6" />
                   <span>
-                    <b className="text-foreground">Upload videos</b> from this device (or drop here){!account && <span className="block text-xs">Pick an account first</span>}
+                    <b className="text-foreground">{n.uploadVideos}</b>
+                    {n.fromDevice}
+                    {!account && <span className="block text-xs">{n.pickAccountFirst}</span>}
                   </span>
                 </>
               ) : (
                 <div className="w-full max-w-xs">
-                  <p className="mb-2">Uploading… {Math.round(up * 100)}%</p>
+                  <p className="mb-2">{n.uploading(Math.round(up * 100))}</p>
                   <Progress value={up * 100} />
                 </div>
               )}
             </button>}
 
             <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>{canUpload ? 'Or pick from the input folder' : 'Pick from the input folder'}</span>
+              <span>{canUpload ? n.orPickInput : n.pickInput}</span>
               {hiddenUsed > 0 && (
                 <button className="underline" onClick={() => setShowUsed(!showUsed)}>
-                  {showUsed ? 'Hide already edited' : `Show ${hiddenUsed} already edited`}
+                  {showUsed ? n.hideEdited : n.showEdited(hiddenUsed)}
                 </button>
               )}
             </div>
             <div className="grid max-h-80 gap-1.5 overflow-y-auto">
-              {list.length === 0 && <p className="py-4 text-center text-sm text-muted-foreground">No new videos</p>}
-              {groupTakes(list).map((g) => (
+              {list.length === 0 && <p className="py-4 text-center text-sm text-muted-foreground">{n.noNewVideos}</p>}
+              {groupTakes(list, t.takes.noAccount).map((g) => (
                 <div key={g.account_id ?? 'none'} className="grid gap-1.5">
                   <p className="sticky top-0 bg-card py-1 text-xs font-medium text-muted-foreground">
                     {g.account_name} ({g.takes.length})
@@ -158,7 +163,7 @@ export default function NewJob() {
                     <span className="min-w-0 flex-1 truncate">{v.name}</span>
                     <span className="shrink-0 text-xs text-muted-foreground">
                       {v.size_mb} MB, {timeAgo(v.modified)}
-                      {v.jobs > 0 && `, edited ${v.jobs}×`}
+                      {v.jobs > 0 && n.editedTimes(v.jobs)}
                     </span>
                   </button>
                 )
@@ -173,20 +178,18 @@ export default function NewJob() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
-                <Package className="size-4" /> 2. Product
+                <Package className="size-4" /> {n.product}
               </CardTitle>
             </CardHeader>
             <CardContent className="grid gap-3">
               <Input
-                placeholder="Paste a Shopee link…"
+                placeholder={n.pasteShopee}
                 value={link}
                 onChange={(e) => setLink(e.target.value)}
                 inputMode="url"
               />
               <p className="text-xs text-muted-foreground">
-                {link.trim()
-                  ? 'The product is added to your library automatically.'
-                  : 'Optional. Leave it empty and each video is matched to a product in your library by photo. If the product is not in your library, the edit stops and asks you for its link.'}
+                {link.trim() ? n.linkAdded : n.linkOptional}
               </p>
               {!link.trim() && (
                 <div className="grid gap-2">
@@ -196,24 +199,24 @@ export default function NewJob() {
                         <li key={p.id} className="flex items-center gap-1.5 rounded-md border border-primary bg-primary/10 py-1 pr-1 pl-1 text-xs">
                           <Thumb src={p.has_photo ? `/api/products/${p.id}/photo` : null} className="size-6 rounded" />
                           <span className="max-w-40 truncate font-medium">{p.name || p.id}</span>
-                          <button type="button" aria-label={`Remove ${p.name}`} onClick={() => togglePick(p)} className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
+                          <button type="button" aria-label={n.removeName(p.name || p.id)} onClick={() => togglePick(p)} className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
                             <X className="size-3.5" />
                           </button>
                         </li>
                       ))}
                     </ul>
                   )}
-                  <ProductSearch onPick={togglePick} selected={prods} placeholder="Or pick from your products…" />
+                  <ProductSearch onPick={togglePick} selected={prods} placeholder={n.pickProducts} />
                 </div>
               )}
               {autoDetect && (
                 <p className="flex items-center gap-1.5 rounded-md bg-primary/10 px-2.5 py-1.5 text-xs text-primary">
-                  <Sparkles className="size-3.5" /> Auto-detect: each video gets the product it shows
+                  <Sparkles className="size-3.5" /> {n.autoDetect}
                 </p>
               )}
               {autoMatch && (
                 <p className="flex items-center gap-1.5 rounded-md bg-primary/10 px-2.5 py-1.5 text-xs text-primary">
-                  <Sparkles className="size-3.5" /> Auto-match: each video gets the product it shows
+                  <Sparkles className="size-3.5" /> {n.autoMatch}
                 </p>
               )}
             </CardContent>
@@ -221,7 +224,7 @@ export default function NewJob() {
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">3. Style template</CardTitle>
+              <CardTitle className="text-base">{n.styleTemplate}</CardTitle>
             </CardHeader>
             <CardContent>
               <Select value={template} onValueChange={setTemplate}>
@@ -229,9 +232,9 @@ export default function NewJob() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {(templates.data || []).map((t) => (
-                    <SelectItem key={t.name} value={t.name}>
-                      {t.name === 'default' ? 'Default' : t.name}
+                  {(templates.data || []).map((tpl) => (
+                    <SelectItem key={tpl.name} value={tpl.name}>
+                      {tpl.name === 'default' ? n.defaultTemplate : tpl.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -241,7 +244,7 @@ export default function NewJob() {
 
           <Button size="lg" disabled={!ready || start.isPending} onClick={() => start.mutate()} className="h-12 text-base">
             {start.isPending ? <Loader2 className="animate-spin" /> : <Sparkles />}
-            {start.isPending && link.trim() ? 'Reading link…' : `Start ${videos.length > 1 ? `${videos.length} edits` : 'edit'}`}
+            {start.isPending && link.trim() ? n.readingLink : n.start(videos.length)}
           </Button>
         </div>
       </Page>

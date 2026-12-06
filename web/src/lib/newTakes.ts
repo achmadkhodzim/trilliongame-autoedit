@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { api, type InputVideo } from '@/lib/api'
 import { newTakes } from '@/lib/dashboard'
+import { msgs } from '@/lib/i18n'
 
 const SEEN_KEY = 'dash.seenNames'
 const SEEN_EVENT = 'dash-seen'
@@ -55,9 +56,10 @@ export function useNewTakeAlerts(quiet: boolean, onOpen: () => void, enabled = t
     known.current = new Set(data.map((v) => v.name))
     if (!prev || quiet) return
     const added = data.filter((v) => v.jobs === 0 && !prev.has(v.name))
+    const t = msgs().shell.alerts
     if (added.length)
-      toast(added.length === 1 ? `New take: ${added[0].name}` : `${added.length} new takes in input`, {
-        action: { label: 'Show', onClick: onOpen },
+      toast(added.length === 1 ? t.newTake(added[0].name) : t.newTakes(added.length), {
+        action: { label: t.show, onClick: onOpen },
       })
     // onOpen is a fresh closure each render; the toast only needs the latest one
   }, [data, quiet]) // eslint-disable-line react-hooks/exhaustive-deps

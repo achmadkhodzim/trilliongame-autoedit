@@ -47,7 +47,8 @@ function tally(m: Map<string, PostCount>, name: string, p: Platform) {
 const mostFirst = (m: Map<string, PostCount>) =>
   [...m.values()].sort((a, b) => b.shopee + b.tiktok - (a.shopee + a.tiktok) || a.name.localeCompare(b.name))
 
-export function uploadStats(videos: Video[], r: Range): UploadStats {
+/** `noAccount` groups the videos without an account (pass the UI language's word). */
+export function uploadStats(videos: Video[], r: Range, noAccount = 'No account'): UploadStats {
   const days: PostDay[] = daysIn(r).map((d) => ({ day: d.key, label: d.label, shopee: 0, tiktok: 0 }))
   const byDay = new Map(days.map((d) => [d.day, d]))
   const accounts = new Map<string, PostCount>()
@@ -63,7 +64,7 @@ export function uploadStats(videos: Video[], r: Range): UploadStats {
       out[p] += 1
       const d = byDay.get(dayKey(new Date(post.reported_at * 1000)))
       if (d) d[p] += 1
-      tally(accounts, v.account_name || 'No account', p)
+      tally(accounts, v.account_name || noAccount, p)
       tally(uploaders, post.reported_by_name, p)
     }
   }

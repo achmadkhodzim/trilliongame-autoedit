@@ -6,6 +6,7 @@ import { Popover } from 'radix-ui'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, timeAgo } from '@/lib/api'
+import { useT } from '@/lib/i18n'
 import type { TaskEvent } from '@/lib/taskAlerts'
 import { cn } from '@/lib/utils'
 
@@ -21,6 +22,7 @@ const ICON = {
 }
 
 export function NotificationBell() {
+  const t = useT().shell.bell
   const nav = useNavigate()
   const [open, setOpen] = useState(false)
   const [read, setRead] = useState(readId)
@@ -55,7 +57,7 @@ export function NotificationBell() {
   return (
     <Popover.Root open={open} onOpenChange={onOpen}>
       <Popover.Trigger asChild>
-        <button className="relative flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" aria-label={unread ? `Notifications, ${unread} new` : 'Notifications'}>
+        <button className="relative flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" aria-label={t.aria(unread)}>
           <Bell className="size-5" />
           {unread > 0 && (
             <span className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-primary px-1 text-center text-[10px] font-semibold leading-4 text-primary-foreground">
@@ -67,15 +69,15 @@ export function NotificationBell() {
       <Popover.Portal>
         <Popover.Content align="end" sideOffset={6} collisionPadding={8} className="z-50 w-[22rem] max-w-[calc(100vw-1rem)] rounded-lg border bg-popover text-popover-foreground shadow-lg">
           <div className="flex items-center justify-between border-b px-3 py-2">
-            <p className="text-sm font-medium">Notifications</p>
+            <p className="text-sm font-medium">{t.title}</p>
             {unread > 0 && (
               <button className="text-xs text-muted-foreground underline" onClick={markRead}>
-                Mark all read
+                {t.markAllRead}
               </button>
             )}
           </div>
           <div className="max-h-[70vh] overflow-y-auto py-1">
-            {data.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted-foreground">Nothing yet. Finished edits, redo notes and imports show up here.</p>}
+            {data.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted-foreground">{t.empty}</p>}
             {data.map((e) => (
               <button
                 key={e.id}

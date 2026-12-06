@@ -6,7 +6,9 @@ import { Logo } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { LanguageSwitch } from '@/components/LanguageSwitch'
 import { api, type Me } from '@/lib/api'
+import { setLang, useLang, useT, type Lang } from '@/lib/i18n'
 import { canOpen, homeFor } from '@/lib/roles'
 
 export default function Login() {
@@ -17,13 +19,21 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const t = useT().shell.login
+  const lang = useLang()
+  const [picked, setPicked] = useState(false) // chosen here: saved on the account after logging in
+  const pick = (l: Lang) => {
+    setLang(l)
+    setPicked(true)
+  }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setBusy(true)
     setError('')
     try {
-      const me = await api.post<Me>('/api/login', { username: username.trim(), password })
+      let me = await api.post<Me>('/api/login', { username: username.trim(), password })
+      if (picked && me.language !== lang) me = await api.put<Me>('/api/me/language', { language: lang }).catch(() => me)
       qc.clear()
       qc.setQueryData(['me'], me)
       // only same-site paths; a page the role can't open falls back to its home
@@ -44,17 +54,18 @@ export default function Login() {
           <span className="font-semibold tracking-tight">AutoEdit</span>
         </div>
         <div className="grid gap-1.5">
-          <Label htmlFor="username">Username</Label>
+          <Label htmlFor="username">{t.username}</Label>
           <Input id="username" autoComplete="username" autoCapitalize="none" autoFocus value={username} onChange={(e) => setUsername(e.target.value)} />
         </div>
         <div className="grid gap-1.5">
-          <Label htmlFor="password">Password</Label>
+          <Label htmlFor="password">{t.password}</Label>
           <Input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </div>
         <Button type="submit" disabled={busy || !username.trim() || !password}>
-          {busy && <Loader2 className="animate-spin" />} Log in
+          {busy && <Loader2 className="animate-spin" />} {t.logIn}
         </Button>
         {error && <p role="alert" className="text-sm text-bad">{error}</p>}
+        <LanguageSwitch value={lang} onChange={pick} label={t.language} className="max-w-none" />
       </form>
     </div>
   )

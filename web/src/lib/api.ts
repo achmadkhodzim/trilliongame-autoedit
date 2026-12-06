@@ -1,3 +1,5 @@
+import { msgs } from './i18n.ts'
+
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'canceled' | 'needs_product'
 
 export interface Job {
@@ -158,6 +160,7 @@ export interface Member {
   role: Role
   active: boolean
   created: number
+  language?: 'en' | 'id' | null // the dashboard language they picked; null: not picked yet
 }
 export interface Me extends Member { has_api_key: boolean }
 
@@ -213,36 +216,13 @@ export function upload(url: string, files: File[], field: string, onProgress?: (
         reject(new Error(m))
       }
     }
-    x.onerror = () => reject(new Error('network error'))
+    x.onerror = () => reject(new Error(msgs().common.networkError))
     x.send(fd)
   })
 }
 
 export const STEPS = ['probe', 'transcribe', 'retakes', 'trim', 'detect', 'hook', 'edl', 'review', 'captions', 'render', 'thumbnails', 'cover']
-export const STEP_LABEL: Record<string, string> = {
-  match: 'Matching product',
-  guess: 'Naming product',
-  probe: 'Reading video',
-  transcribe: 'Transcribing',
-  trim: 'Cutting silences',
-  retakes: 'Removing retakes',
-  detect: 'Finding product',
-  hook: 'Picking hook',
-  edl: 'Planning edit',
-  review: 'Reviewing cut',
-  captions: 'Captions',
-  render: 'Rendering',
-  thumbnails: 'Thumbnails',
-  cover: 'Cover',
-}
-
-export function timeAgo(ts: number): string {
-  const s = Math.max(0, Date.now() / 1000 - ts)
-  if (s < 60) return 'just now'
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`
-  if (s < 86400) return `${Math.floor(s / 3600)}h ago`
-  return new Date(ts * 1000).toLocaleDateString()
-}
+export { stepLabel, timeAgo } from './i18n.ts'
 
 export function fmtSec(s?: number | null): string {
   if (s == null) return '–'

@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
 import { useNow } from '@/components/jobActivity'
 import { api, fmtSec, type Job } from '@/lib/api'
+import { useT } from '@/lib/i18n'
 
 interface Fix {
   id: string
@@ -25,15 +26,16 @@ interface FixState {
 /** Redo tab, two ways to fix the cut: describe what is wrong (a note the LLM turns into fixes
  * the user ticks), or fix it by hand on the timeline (its own page). */
 export function RedoNote({ job }: { job: Job }) {
+  const t = useT()
   const nav = useNavigate()
   return (
     <Card>
       <CardHeader className="flex flex-wrap items-center justify-between gap-3">
         <CardTitle className="flex items-center gap-2 text-base">
-          <MessageSquareWarning className="size-4" /> Something wrong in the video?
+          <MessageSquareWarning className="size-4" /> {t.jobDetail.redo.wrongAsk}
         </CardTitle>
         <Button size="sm" variant="outline" onClick={() => nav(`/jobs/${job.id}/timeline`, { state: { fromJob: true } })}>
-          <SlidersHorizontal /> Fix on the timeline
+          <SlidersHorizontal /> {t.jobDetail.redo.fixOnTimeline}
         </Button>
       </CardHeader>
       <CardContent className="grid gap-3">
@@ -46,6 +48,7 @@ export function RedoNote({ job }: { job: Job }) {
 /** The user writes what is wrong, the LLM proposes fixes, the user ticks the right ones and
  * re-renders. Applied fixes stay with the edit and can be taken out again. */
 function NoteFixes({ job }: { job: Job }) {
+  const t = useT()
   const qc = useQueryClient()
   const key = ['job-fixes', job.id]
   const { data } = useQuery({
@@ -69,7 +72,7 @@ function NoteFixes({ job }: { job: Job }) {
   const busy = job.status === 'running' || job.status === 'queued'
   const set = (r: FixState) => qc.setQueryData(key, r)
   const queued = () => {
-    toast.success('Queued again with your fixes')
+    toast.success(t.jobDetail.redo.queuedWithFixes)
     qc.invalidateQueries({ queryKey: key })
     qc.invalidateQueries({ queryKey: ['job', job.id] })
     qc.invalidateQueries({ queryKey: ['jobs'] })
@@ -108,12 +111,12 @@ function NoteFixes({ job }: { job: Job }) {
       {reading?.state === 'failed' && (
         <div className="grid gap-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
           <p className="flex items-center gap-2 font-medium text-amber-300">
-            <AlertTriangle className="size-4" /> Couldn't read the note
+            <AlertTriangle className="size-4" /> {t.jobDetail.redo.cantRead}
           </p>
           <p className="text-xs text-muted-foreground">{reading.error}</p>
           <div className="flex gap-2">
             <Button size="sm" disabled={propose.isPending || busy} onClick={() => propose.mutate(reading.note)}>
-              Try again
+              {t.common.tryAgain}
             </Button>
             <Button
               size="sm"
@@ -123,7 +126,7 @@ function NoteFixes({ job }: { job: Job }) {
                 discard.mutate()
               }}
             >
-              Change the note
+              {t.jobDetail.redo.changeNote}
             </Button>
           </div>
         </div>
@@ -135,15 +138,15 @@ function NoteFixes({ job }: { job: Job }) {
             onChange={(e) => setNote(e.target.value)}
             rows={3}
             maxLength={2000}
-            placeholder={'Describe it with the time or the words, e.g. "0:12 masih ada \'jadi gini\', buang aja", "kata serumnya di 0:31 kepotong", "caption 0:20 harusnya serumnya", "hook-nya gak usah"'}
+            placeholder={t.jobDetail.redo.placeholder('"0:12 masih ada \'jadi gini\', buang aja", "kata serumnya di 0:31 kepotong", "caption 0:20 harusnya serumnya", "hook-nya gak usah"')}
           />
           <div className="flex flex-wrap items-center gap-2">
             <Button disabled={!note.trim() || propose.isPending || busy} onClick={() => propose.mutate(note.trim())}>
               {propose.isPending && <Loader2 className="animate-spin" />}
-              Find fixes
+              {t.jobDetail.redo.findFixes}
             </Button>
             <span className="text-xs text-muted-foreground">
-              {busy ? 'Wait until this edit finishes.' : 'You check the fixes before anything is re-rendered. It can cut, put back cut words, fix caption words and remove the hook.'}
+              {busy ? t.jobDetail.redo.waitFinish : t.jobDetail.redo.checkFirst}
             </span>
           </div>
         </>
@@ -151,7 +154,8 @@ function NoteFixes({ job }: { job: Job }) {
       {proposal && (
         <div className="grid gap-2">
           <p className="text-xs text-muted-foreground">
-            Your note: <span className="text-foreground">“{proposal.note}”</span>
+            {t.jobDetail.redo.yourNote}
+            <span className="text-foreground">“{proposal.note}”</span>
           </p>
           {proposal.fixes.length ? (
             <ul className="grid gap-1.5">
@@ -168,15 +172,15 @@ function NoteFixes({ job }: { job: Job }) {
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-muted-foreground">No fix found in that note. Try naming the words or the time.</p>
+            <p className="text-sm text-muted-foreground">{t.jobDetail.redo.noFix}</p>
           )}
           {proposal.not_possible.length > 0 && (
-            <p className="text-xs text-amber-300">Can't do from a note yet: {proposal.not_possible.join(' · ')}</p>
+            <p className="text-xs text-amber-300">{t.jobDetail.redo.cantDo(proposal.not_possible.join(' · '))}</p>
           )}
           <div className="flex flex-wrap gap-2">
             <Button disabled={!picked.length || apply.isPending || busy} onClick={() => apply.mutate(picked.map((f) => f.id))}>
               {apply.isPending && <Loader2 className="animate-spin" />}
-              Apply {picked.length} fix{picked.length === 1 ? '' : 'es'} & re-render
+              {t.jobDetail.redo.apply(picked.length)}
             </Button>
             <Button
               variant="ghost"
@@ -186,21 +190,21 @@ function NoteFixes({ job }: { job: Job }) {
                 discard.mutate()
               }}
             >
-              Change the note
+              {t.jobDetail.redo.changeNote}
             </Button>
           </div>
         </div>
       )}
       {!!data?.applied.length && (
         <div className="grid gap-1 border-t pt-3">
-          <p className="text-xs font-medium text-muted-foreground">Your fixes in this edit</p>
+          <p className="text-xs font-medium text-muted-foreground">{t.jobDetail.redo.yourFixes}</p>
           {data.applied.map((f) => (
             <div key={f.id} className="flex items-center gap-2 text-sm">
               <span className="min-w-0 flex-1 truncate">{f.label}</span>
               <button
                 type="button"
-                title="Take this fix out (re-renders)"
-                aria-label={`Take out: ${f.label}`}
+                title={t.jobDetail.redo.takeOutHint}
+                aria-label={t.jobDetail.redo.takeOut(f.label)}
                 disabled={busy || remove.isPending}
                 onClick={() => remove.mutate(f.id)}
                 className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40"
@@ -217,19 +221,20 @@ function NoteFixes({ job }: { job: Job }) {
 
 /** Live status while the server reads the note (survives tab switches and reloads). */
 function Reading({ note, started }: { note: string; started: number }) {
+  const t = useT()
   const now = useNow()
   const sec = Math.max(0, now - started)
   return (
     <div className="grid gap-2 rounded-md border border-primary/40 bg-primary/5 p-3 text-sm">
       <p className="flex items-center gap-2 font-medium">
-        <Loader2 className="size-4 animate-spin text-primary" /> Reading your note… <span className="font-mono text-xs text-muted-foreground">{fmtSec(sec)}</span>
+        <Loader2 className="size-4 animate-spin text-primary" /> {t.jobDetail.redo.reading} <span className="font-mono text-xs text-muted-foreground">{fmtSec(sec)}</span>
       </p>
       <p className="text-xs text-muted-foreground">
-        Your note: <span className="text-foreground">“{note}”</span>
+        {t.jobDetail.redo.yourNote}
+        <span className="text-foreground">“{note}”</span>
       </p>
       <p className="text-xs text-muted-foreground">
-        The local AI is matching your note to the words and times of this video, then the fixes are checked against the cut. It usually
-        takes 20–60 seconds; longer while other edits in the queue use the AI. You can leave this page — the fixes wait here.
+        {t.jobDetail.redo.readingHelp}
       </p>
     </div>
   )

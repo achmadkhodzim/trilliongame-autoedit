@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useAccounts } from '@/lib/accounts'
 import { api, fmtSec, jobTitle, timeAgo, type Job, type Template } from '@/lib/api'
+import { useT, type Messages } from '@/lib/i18n'
 import { accountTargets, byAccount } from '@/lib/jobAccounts'
 import { useMe } from '@/lib/me'
 import { cn } from '@/lib/utils'
@@ -21,14 +22,7 @@ function JobLink({ readOnly, ...p }: LinkProps & { readOnly?: boolean }) {
   return readOnly ? <div className={p.className}>{p.children as React.ReactNode}</div> : <Link {...p} />
 }
 
-const FILTERS = [
-  { k: 'all', label: 'All' },
-  { k: 'active', label: 'In progress' },
-  { k: 'review', label: 'To review' },
-  { k: 'ready', label: 'Ready to upload' },
-  { k: 'done', label: 'Done' },
-  { k: 'failed', label: 'Needs attention' },
-] as const
+const FILTERS = ['all', 'active', 'review', 'ready', 'done', 'failed'] as const
 
 /** The newest 200 edits, or every edit of one product. */
 export function useJobs(product?: string | null) {
@@ -41,6 +35,7 @@ export function useJobs(product?: string | null) {
 }
 
 export default function Jobs() {
+  const t = useT()
   const [sp, setSp] = useSearchParams()
   const product = sp.get('product')
   const { data: jobs = [], isLoading } = useJobs(product)
@@ -53,7 +48,7 @@ export default function Jobs() {
       else n.delete('product')
       return n
     })
-  const fromUrl = (): (typeof FILTERS)[number]['k'] => {
+  const fromUrl = (): (typeof FILTERS)[number] => {
     const v = sp.get('filter')
     return v === 'attention' ? 'failed' : v === 'done' || v === 'review' || v === 'ready' || v === 'active' ? v : 'all'
   }
@@ -93,19 +88,19 @@ export default function Jobs() {
   return (
     <>
       <PageHeader
-        title="Jobs"
+        title={t.jobs.title}
         sub={
           product
-            ? `${jobs.length} edit${jobs.length === 1 ? '' : 's'} of ${jobs[0]?.product_name || 'this product'}`
+            ? t.jobs.subProduct(jobs.length, jobs[0]?.product_name || t.jobs.thisProduct)
             : active.length
-              ? `${active.length} in progress`
-              : `${jobs.length} edits`
+              ? t.jobs.subActive(active.length)
+              : t.jobs.subAll(jobs.length)
         }
       >
         {role === 'owner' && <SetAccount jobs={shown} />}
         {!readOnly && (
           <Button size="sm" className="md:hidden" onClick={() => nav('/new')}>
-            <Plus /> New
+            <Plus /> {t.jobs.newShort}
           </Button>
         )}
       </PageHeader>
@@ -113,30 +108,30 @@ export default function Jobs() {
         <div className="mb-4 flex items-center gap-2">
         <ScrollRow active={f} className="flex-1" innerClassName="gap-2">
           <ProductFilter product={product} name={jobs[0]?.product_name} onChange={setProduct} />
-          {FILTERS.map((x) => (
+          {FILTERS.map((k) => (
             <button
-              key={x.k}
-              data-active={f === x.k}
-              onClick={() => setF(x.k)}
+              key={k}
+              data-active={f === k}
+              onClick={() => setF(k)}
               className={cn(
                 'shrink-0 rounded-full border px-3 py-1 text-sm',
-                f === x.k ? 'border-primary bg-primary text-primary-foreground' : 'text-muted-foreground',
+                f === k ? 'border-primary bg-primary text-primary-foreground' : 'text-muted-foreground',
               )}
             >
-              {x.label}
-              {x.k === 'active' && active.length > 0 && ` (${active.length})`}
-              {count(x.k) > 0 && ` (${count(x.k)})`}
+              {t.jobs.filters[k]}
+              {k === 'active' && active.length > 0 && ` (${active.length})`}
+              {count(k) > 0 && ` (${count(k)})`}
             </button>
           ))}
         </ScrollRow>
           {accounts.length > 0 && (
             <Select value={acct} onValueChange={setAcct}>
-              <SelectTrigger size="sm" className="w-36 shrink-0" aria-label="Account">
+              <SelectTrigger size="sm" className="w-36 shrink-0" aria-label={t.jobs.account}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All accounts</SelectItem>
-                <SelectItem value="none">No account</SelectItem>
+                <SelectItem value="all">{t.jobs.allAccounts}</SelectItem>
+                <SelectItem value="none">{t.jobs.noAccount}</SelectItem>
                 {accounts.map((a) => (
                   <SelectItem key={a.id} value={a.id}>
                     {a.name}
@@ -150,7 +145,7 @@ export default function Jobs() {
               <button
                 key={v}
                 onClick={() => setView(v)}
-                aria-label={v === 'list' ? 'List view' : 'Grid view'}
+                aria-label={v === 'list' ? t.jobs.listView : t.jobs.gridView}
                 className={cn('rounded p-1.5 text-muted-foreground', view === v && 'bg-accent text-foreground')}
               >
                 {v === 'list' ? <List className="size-4" /> : <LayoutGrid className="size-4" />}
@@ -160,10 +155,10 @@ export default function Jobs() {
         </div>
 
         {!isLoading && shown.length === 0 && (
-          <Empty icon={<Clapperboard className="size-8" />} title={jobs.length ? 'Nothing here' : 'No edits yet'}>
+          <Empty icon={<Clapperboard className="size-8" />} title={jobs.length ? t.jobs.nothingHere : t.jobs.noEdits}>
             {!readOnly && (
               <Button onClick={() => nav('/new')}>
-                <Plus /> New edit
+                <Plus /> {t.jobs.newEdit}
               </Button>
             )}
           </Empty>
@@ -180,12 +175,12 @@ export default function Jobs() {
             <div className="overflow-hidden rounded-xl border bg-card">
               <div className="hidden grid-cols-[48px_minmax(0,1fr)_120px_110px_70px_70px_80px_36px] gap-3 border-b px-3 py-2 text-xs text-muted-foreground @5xl/main:grid">
                 <span />
-                <span>Video</span>
-                <span>Status</span>
-                <span>Length</span>
-                <span>Cut</span>
-                <span>Size</span>
-                <span className="text-right">Created</span>
+                <span>{t.jobs.col.video}</span>
+                <span>{t.jobs.col.status}</span>
+                <span>{t.jobs.col.length}</span>
+                <span>{t.jobs.col.cut}</span>
+                <span>{t.jobs.col.size}</span>
+                <span className="text-right">{t.jobs.col.created}</span>
               </div>
               <ul className="divide-y">
                 {shown.map((j) => (
@@ -201,6 +196,7 @@ export default function Jobs() {
 }
 
 function JobCard({ job, readOnly }: { job: Job; readOnly?: boolean }) {
+  const t = useT()
   const running = job.status === 'running'
   return (
     <JobLink
@@ -231,7 +227,7 @@ function JobCard({ job, readOnly }: { job: Job; readOnly?: boolean }) {
       <div className="p-2.5">
         <p className="truncate text-sm font-semibold leading-tight">{jobTitle(job)}{job.video_id && <span className="ml-1.5 font-mono text-[10px] font-normal text-muted-foreground">{job.video_id}</span>}</p>
         <p className="mt-1 flex justify-between gap-2 text-xs text-muted-foreground">
-          <span className="truncate">{productLabel(job)}{job.account_name && ` · ${job.account_name}`}</span>
+          <span className="truncate">{productLabel(job, t)}{job.account_name && ` · ${job.account_name}`}</span>
           <span className="shrink-0">{timeAgo(job.created)}</span>
         </p>
       </div>
@@ -242,6 +238,7 @@ function JobCard({ job, readOnly }: { job: Job; readOnly?: boolean }) {
 /** Owner: put the edits shown (after the filters) that have no account under one account; moving
  *  edits away from another account is opt-in and confirmed. A video with upload reports is refused. */
 function SetAccount({ jobs }: { jobs: Job[] }) {
+  const t = useT()
   const qc = useQueryClient()
   const [open, setOpen] = useState(false)
   const [account, setAccount] = useState('')
@@ -251,7 +248,7 @@ function SetAccount({ jobs }: { jobs: Job[] }) {
   const blank = jobs.filter((j) => !j.account_id).length
   const run = async () => {
     if (!account || !todo.length) return
-    if (moving && !confirm(`Move ${moving} video${moving === 1 ? '' : 's'} away from another account?`)) return
+    if (moving && !confirm(t.jobs.moveAsk(moving))) return
     setBusy(true)
     let ok = 0
     let refused = 0
@@ -273,9 +270,9 @@ function SetAccount({ jobs }: { jobs: Job[] }) {
     setBusy(false)
     setOpen(false)
     await qc.invalidateQueries({ queryKey: ['jobs'] })
-    const parts = [`${ok} updated`]
-    if (refused) parts.push(`${refused} refused: Remove its upload reports first`)
-    if (other.length) parts.push(`${other.length} failed: ${other[0]}`)
+    const parts = [t.jobs.nUpdated(ok)]
+    if (refused) parts.push(t.jobs.nRefused(refused))
+    if (other.length) parts.push(t.jobs.nFailed(other.length, other[0]))
     if (refused || other.length) toast.warning(parts.join(', '))
     else toast.success(parts.join(', '))
   }
@@ -283,21 +280,21 @@ function SetAccount({ jobs }: { jobs: Job[] }) {
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
         <Button size="sm" variant="outline" disabled={!jobs.length}>
-          Set account
+          {t.jobs.setAccount}
         </Button>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content align="end" sideOffset={6} className="z-50 grid w-72 gap-2 rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg">
           <p className="text-xs text-muted-foreground">
-            Sets the account of the {blank} edit{blank === 1 ? '' : 's'} shown with no account. Change the filters to pick which.
+            {t.jobs.setAccountHelp(blank)}
           </p>
           <AccountSelect value={account} onChange={setAccount} disabled={busy} />
           <label className="flex items-center gap-2 text-xs">
             <input type="checkbox" checked={alsoMove} disabled={busy} onChange={(e) => setAlsoMove(e.target.checked)} />
-            Also move videos that have another account
+            {t.jobs.alsoMove}
           </label>
           <Button size="sm" disabled={!account || busy || !todo.length} onClick={() => void run()}>
-            {busy && <Loader2 className="animate-spin" />} Set account{todo.length ? ` (${todo.length})` : ''}
+            {busy && <Loader2 className="animate-spin" />} {todo.length ? t.jobs.setAccountN(todo.length) : t.jobs.setAccount}
           </Button>
         </Popover.Content>
       </Popover.Portal>
@@ -305,19 +302,20 @@ function SetAccount({ jobs }: { jobs: Job[] }) {
   )
 }
 
-function productLabel(job: Job) {
-  if (job.status === 'needs_product') return job.match_info?.guess?.name ? `Needs link: ${job.match_info.guess.name}` : 'Product link needed'
-  return job.product_name || (job.candidates ? 'Matching product…' : 'Unknown product')
+function productLabel(job: Job, t: Messages) {
+  if (job.status === 'needs_product') return job.match_info?.guess?.name ? t.jobs.needsLinkFor(job.match_info.guess.name) : t.jobs.productLinkNeeded
+  return job.product_name || (job.candidates ? t.jobs.matchingProduct : t.jobs.unknownProduct)
 }
 
 function JobRow({ job, readOnly }: { job: Job; readOnly?: boolean }) {
+  const t = useT()
   const st = job.stats
   const active = job.status === 'running' || job.status === 'queued'
   const length = st?.duration_in ? `${fmtSec(st.duration_in)} → ${fmtSec(st.duration_out)}` : '–'
   const extras = [
-    st?.hook && 'hook',
-    st?.zooms ? `${st.zooms} zooms` : null,
-    st?.review_fixes ? `${st.review_fixes} review fix${st.review_fixes > 1 ? 'es' : ''}` : null,
+    st?.hook && t.jobs.hook,
+    st?.zooms ? t.jobs.nZooms(st.zooms) : null,
+    st?.review_fixes ? t.jobs.nReviewFixes(st.review_fixes) : null,
     job.template !== 'default' && job.template,
   ].filter(Boolean)
   return (
@@ -330,7 +328,7 @@ function JobRow({ job, readOnly }: { job: Job; readOnly?: boolean }) {
         <Thumb src={jobThumbUrl(job)} className="aspect-[9/16] w-12 rounded-md" />
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold">{jobTitle(job)}{job.video_id && <span className="ml-1.5 font-mono text-[10px] font-normal text-muted-foreground">{job.video_id}</span>}</p>
-          <p className="truncate text-xs text-muted-foreground">{productLabel(job)}{job.account_name && ` · ${job.account_name}`}</p>
+          <p className="truncate text-xs text-muted-foreground">{productLabel(job, t)}{job.account_name && ` · ${job.account_name}`}</p>
           {extras.length > 0 && <p className="truncate text-[11px] text-muted-foreground/80">{extras.join(' · ')}</p>}
           {/* compact details for narrow screens */}
           <p className="mt-0.5 truncate text-xs text-muted-foreground @5xl/main:hidden">
@@ -363,6 +361,7 @@ function JobRow({ job, readOnly }: { job: Job; readOnly?: boolean }) {
 
 /** Stop a running/queued job; otherwise a menu to re-render, redo or delete it. */
 function JobActions({ job, overlay }: { job: Job; overlay?: boolean }) {
+  const t = useT()
   const isOwner = useMe().data?.role === 'owner' // deleting a job is owner only
   const qc = useQueryClient()
   const active = job.status === 'running' || job.status === 'queued'
@@ -372,7 +371,7 @@ function JobActions({ job, overlay }: { job: Job; overlay?: boolean }) {
   const stop = useMutation({
     mutationFn: () => api.post(`/api/jobs/${job.id}/cancel`),
     onSuccess: () => {
-      toast.success(`Stopped ${jobTitle(job)}`)
+      toast.success(t.jobs.stopped(jobTitle(job)))
       done()
     },
     onError: fail,
@@ -380,7 +379,7 @@ function JobActions({ job, overlay }: { job: Job; overlay?: boolean }) {
   const rerun = useMutation({
     mutationFn: (v: { from: string; template?: string }) => api.post<Job>(`/api/jobs/${job.id}/rerun`, { from_step: v.from, template: v.template ?? job.template }),
     onSuccess: () => {
-      toast.success(`${jobTitle(job)} queued again`)
+      toast.success(t.jobs.queuedAgain(jobTitle(job)))
       qc.invalidateQueries({ queryKey: ['job', job.id] })
       done()
     },
@@ -389,7 +388,7 @@ function JobActions({ job, overlay }: { job: Job; overlay?: boolean }) {
   const del = useMutation({
     mutationFn: () => api.del(`/api/jobs/${job.id}?files=true`),
     onSuccess: () => {
-      toast.success(`Deleted ${jobTitle(job)}`)
+      toast.success(t.jobs.deleted(jobTitle(job)))
       qc.removeQueries({ queryKey: ['job', job.id] })
       done()
     },
@@ -406,18 +405,18 @@ function JobActions({ job, overlay }: { job: Job; overlay?: boolean }) {
   }
   if (active)
     return (
-      <button type="button" title="Stop this edit" aria-label="Stop this edit" disabled={busy} onClick={(e) => (halt(e), stop.mutate())} className={cn(btn, 'hover:text-amber-300')}>
+      <button type="button" title={t.jobs.stopThis} aria-label={t.jobs.stopThis} disabled={busy} onClick={(e) => (halt(e), stop.mutate())} className={cn(btn, 'hover:text-amber-300')}>
         {busy ? <Loader2 className="size-4 animate-spin" /> : <Square className="size-3.5 fill-current" />}
       </button>
     )
   const canRedo = job.status !== 'needs_product'
-  const others = (templates.data || []).filter((t) => t.name !== job.template)
+  const others = (templates.data || []).filter((x) => x.name !== job.template)
   const item = 'flex cursor-pointer select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-accent'
-  const name = (t: string) => (t === 'default' ? 'Default' : t)
+  const name = (s: string) => (s === 'default' ? t.jobs.defaultStyle : s)
   return (
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger asChild>
-        <button type="button" title="Redo or delete" aria-label="Redo or delete" disabled={busy} onClick={halt} className={btn}>
+        <button type="button" title={t.jobs.redoOrDelete} aria-label={t.jobs.redoOrDelete} disabled={busy} onClick={halt} className={btn}>
           {busy ? <Loader2 className="size-4 animate-spin" /> : <MoreVertical className="size-4" />}
         </button>
       </DropdownMenu.Trigger>
@@ -433,20 +432,20 @@ function JobActions({ job, overlay }: { job: Job; overlay?: boolean }) {
               <DropdownMenu.Item className={item} onSelect={() => rerun.mutate({ from: 'edl' })}>
                 <RotateCcw className="size-4" />
                 <span className="grid">
-                  Re-render
-                  <span className="text-xs text-muted-foreground">Same style ({name(job.template)}), keeps the transcript</span>
+                  {t.jobs.rerender}
+                  <span className="text-xs text-muted-foreground">{t.jobs.rerenderHint(name(job.template))}</span>
                 </span>
               </DropdownMenu.Item>
               {others.length > 0 && (
                 <DropdownMenu.Sub>
                   <DropdownMenu.SubTrigger className={item}>
-                    <RotateCcw className="size-4" /> Re-render with style…
+                    <RotateCcw className="size-4" /> {t.jobs.rerenderWith}
                   </DropdownMenu.SubTrigger>
                   <DropdownMenu.Portal>
                     <DropdownMenu.SubContent onClick={(e) => e.stopPropagation()} className="z-50 min-w-40 rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
-                      {others.map((t) => (
-                        <DropdownMenu.Item key={t.name} className={item} onSelect={() => rerun.mutate({ from: 'edl', template: t.name })}>
-                          {name(t.name)}
+                      {others.map((x) => (
+                        <DropdownMenu.Item key={x.name} className={item} onSelect={() => rerun.mutate({ from: 'edl', template: x.name })}>
+                          {name(x.name)}
                         </DropdownMenu.Item>
                       ))}
                     </DropdownMenu.SubContent>
@@ -456,8 +455,8 @@ function JobActions({ job, overlay }: { job: Job; overlay?: boolean }) {
               <DropdownMenu.Item className={item} onSelect={() => rerun.mutate({ from: 'transcribe' })}>
                 <RotateCcw className="size-4" />
                 <span className="grid">
-                  Redo everything
-                  <span className="text-xs text-muted-foreground">From the transcript on (slower)</span>
+                  {t.jobs.redoAll}
+                  <span className="text-xs text-muted-foreground">{t.jobs.redoAllHint}</span>
                 </span>
               </DropdownMenu.Item>
               {isOwner && <DropdownMenu.Separator className="-mx-1 my-1 h-px bg-border" />}
@@ -467,10 +466,10 @@ function JobActions({ job, overlay }: { job: Job; overlay?: boolean }) {
             <DropdownMenu.Item
               className={cn(item, 'text-bad')}
               onSelect={() => {
-                if (confirm(`Delete ${jobTitle(job)} and its edited video and thumbnails? The original video stays in input.`)) del.mutate()
+                if (confirm(t.jobs.deleteAsk(jobTitle(job)))) del.mutate()
               }}
             >
-              <Trash2 className="size-4" /> Delete
+              <Trash2 className="size-4" /> {t.common.delete}
             </DropdownMenu.Item>
           )}
         </DropdownMenu.Content>
@@ -481,13 +480,14 @@ function JobActions({ job, overlay }: { job: Job; overlay?: boolean }) {
 
 /** "Product" filter: pick a product with the search box; the chip clears it. */
 function ProductFilter({ product, name, onChange }: { product: string | null; name?: string | null; onChange: (id: string | null) => void }) {
+  const t = useT()
   const [open, setOpen] = useState(false)
   if (product)
     return (
       <span className="flex max-w-64 shrink-0 items-center gap-1.5 rounded-full border border-primary bg-primary/10 py-0.5 pr-1 pl-1 text-sm">
         <Thumb src={`/api/products/${product}/photo`} className="size-6 rounded-full" />
-        <span className="truncate">{name || 'This product'}</span>
-        <button type="button" aria-label="Show all products" onClick={() => onChange(null)} className="rounded-full p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
+        <span className="truncate">{name || t.jobs.thisProductCap}</span>
+        <button type="button" aria-label={t.jobs.showAllProducts} onClick={() => onChange(null)} className="rounded-full p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
           <X className="size-3.5" />
         </button>
       </span>
@@ -496,14 +496,14 @@ function ProductFilter({ product, name, onChange }: { product: string | null; na
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
         <button className="flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-sm text-muted-foreground hover:text-foreground">
-          <Package className="size-3.5" /> Product
+          <Package className="size-3.5" /> {t.jobs.product}
         </button>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content align="start" sideOffset={6} className="z-50 w-80 rounded-lg border bg-popover p-2 text-popover-foreground shadow-lg">
           <ProductSearch
             autoFocus
-            placeholder="Show videos of…"
+            placeholder={t.jobs.showVideosOf}
             onPick={(p) => {
               setOpen(false)
               onChange(p.id)

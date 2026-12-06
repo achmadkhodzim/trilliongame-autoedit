@@ -3,6 +3,7 @@ import { Cpu, Gauge, HardDrive, MemoryStick, Thermometer, Zap } from 'lucide-rea
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Card, CardContent } from '@/components/ui/card'
 import { api } from '@/lib/api'
+import { fmtNumber, useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 interface Gpu {
@@ -83,9 +84,10 @@ function Spark({ data }: { data: number[] }) {
 }
 
 export function ResourceMonitor({ compact = false }: { compact?: boolean }) {
+  const t = useT().shell.monitor
   const { data: d, hist, error } = useSystemStats()
-  if (error) return <p className="text-xs text-muted-foreground">Resource monitor unavailable: {String((error as Error).message)}</p>
-  if (!d) return <p className="text-xs text-muted-foreground">Reading machine stats…</p>
+  if (error) return <p className="text-xs text-muted-foreground">{t.unavailable(String((error as Error).message))}</p>
+  if (!d) return <p className="text-xs text-muted-foreground">{t.reading}</p>
   const g = d.gpus[0]
   const vram = g?.mem_used_mb != null && g.mem_total_mb ? (g.mem_used_mb / g.mem_total_mb) * 100 : 0
   const ram = (d.ram_used_gb / d.ram_total_gb) * 100
@@ -94,20 +96,20 @@ export function ResourceMonitor({ compact = false }: { compact?: boolean }) {
   const meters = (
     <div className={cn('grid gap-2', compact ? 'grid-cols-2 @2xl/main:grid-cols-4' : 'grid-cols-2 @5xl/main:grid-cols-4')}>
       {g && <Meter icon={<Gauge className="size-3.5" />} label="GPU" pct={g.util ?? 0} value={`${g.util ?? 0}%`} spark={compact ? undefined : hist.gpu} />}
-      {g && <Meter icon={<Zap className="size-3.5" />} label="NVENC (render)" pct={g.encoder ?? 0} value={`${g.encoder ?? 0}%`} spark={compact ? undefined : hist.nvenc} />}
-      {g && <Meter icon={<MemoryStick className="size-3.5" />} label="VRAM" pct={vram} value={`${((g.mem_used_mb ?? 0) / 1024).toFixed(1)} / ${((g.mem_total_mb ?? 0) / 1024).toFixed(0)} GB`} />}
-      <Meter icon={<Cpu className="size-3.5" />} label={`CPU (${d.cpu_count} threads)`} pct={d.cpu} value={`${Math.round(d.cpu)}%`} spark={compact ? undefined : hist.cpu} />
-      {!compact && <Meter icon={<MemoryStick className="size-3.5" />} label="RAM" pct={ram} value={`${d.ram_used_gb} / ${d.ram_total_gb} GB`} />}
-      {!compact && <Meter icon={<HardDrive className="size-3.5" />} label="Media disk" pct={diskUsed} value={`${Math.round(d.disk_free_gb)} GB free`} />}
-      {!compact && g && <Meter icon={<Thermometer className="size-3.5" />} label="GPU temp" pct={g.temp_c ?? 0} value={g.temp_c != null ? `${Math.round(g.temp_c)}°C` : '–'} />}
-      {!compact && g && <Meter icon={<Zap className="size-3.5" />} label="GPU power" pct={((g.power_w ?? 0) / 360) * 100} value={g.power_w != null ? `${Math.round(g.power_w)} W` : '–'} />}
+      {g && <Meter icon={<Zap className="size-3.5" />} label={t.nvenc} pct={g.encoder ?? 0} value={`${g.encoder ?? 0}%`} spark={compact ? undefined : hist.nvenc} />}
+      {g && <Meter icon={<MemoryStick className="size-3.5" />} label="VRAM" pct={vram} value={`${fmtNumber((g.mem_used_mb ?? 0) / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} / ${fmtNumber(Math.round((g.mem_total_mb ?? 0) / 1024))} GB`} />}
+      <Meter icon={<Cpu className="size-3.5" />} label={t.cpu(d.cpu_count)} pct={d.cpu} value={`${Math.round(d.cpu)}%`} spark={compact ? undefined : hist.cpu} />
+      {!compact && <Meter icon={<MemoryStick className="size-3.5" />} label="RAM" pct={ram} value={`${fmtNumber(d.ram_used_gb)} / ${fmtNumber(d.ram_total_gb)} GB`} />}
+      {!compact && <Meter icon={<HardDrive className="size-3.5" />} label={t.disk} pct={diskUsed} value={t.free(fmtNumber(Math.round(d.disk_free_gb)))} />}
+      {!compact && g && <Meter icon={<Thermometer className="size-3.5" />} label={t.gpuTemp} pct={g.temp_c ?? 0} value={g.temp_c != null ? `${Math.round(g.temp_c)}°C` : '–'} />}
+      {!compact && g && <Meter icon={<Zap className="size-3.5" />} label={t.gpuPower} pct={((g.power_w ?? 0) / 360) * 100} value={g.power_w != null ? `${Math.round(g.power_w)} W` : '–'} />}
     </div>
   )
   if (compact) return meters
   return (
     <Card>
       <CardContent className="grid gap-2">
-        {g && <p className="text-xs text-muted-foreground">{g.name} · updates every 2s</p>}
+        {g && <p className="text-xs text-muted-foreground">{g.name} · {t.updates}</p>}
         {meters}
       </CardContent>
     </Card>

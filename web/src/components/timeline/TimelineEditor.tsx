@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { api, type Job } from '@/lib/api'
+import { fmtNumber, useT, type Messages } from '@/lib/i18n'
 import {
   cutRange,
   cutWords,
@@ -33,36 +34,34 @@ import { usePreviewPlayer } from './usePreviewPlayer'
 
 type Saved = { changed: boolean; job: Job }
 
-const HOW_TO = [
-  'Click a word to select it; shift-click or drag for more. Double-click fixes its caption.',
-  'Click a part on the clip row to select it whole, or drag along it to mark any stretch.',
-  'Drag the white ends of a clip to lengthen or shorten it (Alt: no snapping).',
-  'Click the time row to move the playhead.',
-  'To take out a part: Split at its start, move the playhead to its end, Split again, then Cut.',
-]
+type TL = Messages['timeline']
+const HOW_TO: (keyof TL['howTo'])[] = ['words', 'parts', 'edges', 'playhead', 'takeOut']
 const sm = 'size-3.5'
 // the toolbar's icons with what they do: on a phone there is no hover, so no tooltips
-const ICON_KEY: { icon: ReactNode; what: string }[] = [
-  { icon: <Play className={sm} />, what: 'play / pause' },
-  { icon: <><ArrowLeft className={sm} /><Scissors className={sm} /> <Scissors className={sm} /><ArrowRight className={sm} /></>, what: 'cut left / right of the playhead' },
-  { icon: <><ArrowLeft className={sm} /><Plus className={sm} /> <Plus className={sm} /><ArrowRight className={sm} /></>, what: 'add left / right of the playhead' },
-  { icon: <ScissorsLineDashed className={sm} />, what: 'split at the playhead; split again to mark the part between' },
-  { icon: <Scissors className={sm} />, what: 'cut the selection' },
-  { icon: <CirclePlus className={sm} />, what: 'put back the selection' },
-  { icon: <PenLine className={sm} />, what: 'fix the caption' },
-  { icon: <X className={sm} />, what: 'clear the selection' },
-  { icon: <><Undo2 className={sm} /> <Redo2 className={sm} /></>, what: 'undo / redo' },
+const ICON_KEY: { icon: ReactNode; what: keyof TL['icons'] }[] = [
+  { icon: <Play className={sm} />, what: 'playPause' },
+  { icon: <><ArrowLeft className={sm} /><Scissors className={sm} /> <Scissors className={sm} /><ArrowRight className={sm} /></>, what: 'cutSides' },
+  { icon: <><ArrowLeft className={sm} /><Plus className={sm} /> <Plus className={sm} /><ArrowRight className={sm} /></>, what: 'addSides' },
+  { icon: <ScissorsLineDashed className={sm} />, what: 'split' },
+  { icon: <Scissors className={sm} />, what: 'cut' },
+  { icon: <CirclePlus className={sm} />, what: 'putBack' },
+  { icon: <PenLine className={sm} />, what: 'fixCaption' },
+  { icon: <X className={sm} />, what: 'clear' },
+  { icon: <><Undo2 className={sm} /> <Redo2 className={sm} /></>, what: 'undoRedo' },
 ]
-const KEYS: [string, string][] = [
-  ['Space', 'play / pause'],
-  ['Delete', 'cut the selection'],
-  ['[  ]', 'cut or add left / right of the playhead'],
-  ['S', 'split at the playhead; again to mark the part between'],
-  ['Enter', 'fix the caption'],
+// key names stay as printed on the keyboard
+const KEYS: [string, keyof TL['keys']][] = [
+  ['Space', 'playPause'],
+  ['Delete', 'cut'],
+  ['[  ]', 'sides'],
+  ['S', 'split'],
+  ['Enter', 'fixCaption'],
   ['Ctrl+Z', 'undo'],
   ['Ctrl+Shift+Z / Ctrl+Y', 'redo'],
   ['Esc', 'clear'],
 ]
+/** Seconds with one decimal, in the UI language's number format. */
+const sec = (n: number) => fmtNumber(n, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 type Caps = Record<number, string> // word id -> caption text, only words changed since the last save
 type EditState = { keep: Range[]; caps: Caps }
 
@@ -79,6 +78,8 @@ export function TimelineEditor({
   onDirtyChange: (dirty: boolean) => void
   onRendering: () => void
 }) {
+  const t = useT()
+  const tl = t.timeline
   const qc = useQueryClient()
   const key = useMemo(() => ['timeline-data', job.id], [job.id])
   const q = useQuery({
@@ -256,28 +257,28 @@ export function TimelineEditor({
     setMore(null)
   }
   // a short cut is a thin line when zoomed out: say what changed
-  const said = (verb: string, next: Range[]) => {
+  const said = (msg: (text: string, secs: string) => string, next: Range[]) => {
     const d = Math.abs(outDuration(normalize(next, duration)) - outDuration(keep))
     const text = selWords.map((w) => w.w).join(' ')
-    toast(`${verb} “${text.length > 40 ? `${text.slice(0, 40)}…` : text}”: ${d.toFixed(1)} s`, { duration: 2500 })
+    toast(msg(text.length > 40 ? `${text.slice(0, 40)}…` : text, sec(d)), { duration: 2500 })
   }
   const cut = () => {
     if (!sel || !data) return
     const next = cutWords(keep, words, sel.a, sel.b, duration)
-    said('Cut', next)
+    said(tl.toastCutWords, next)
     apply(next)
   }
   // ---- a marked range of the take ----
   const rp = range ? rangeParts(keep, range) : null
-  const sayRange = (verb: string, secs: number) => toast(`${verb} ${secs.toFixed(1)} s of the take`, { duration: 2500 })
+  const sayRange = (msg: (secs: string) => string, secs: number) => toast(msg(sec(secs)), { duration: 2500 })
   const cutMarked = () => {
     if (!range || !rp) return
-    sayRange('Cut', rp.kept)
+    sayRange(tl.toastCutRange, rp.kept)
     apply(cutRange(keep, range, duration))
   }
   const putBackMarked = () => {
     if (!range || !rp) return
-    sayRange('Put back', rp.cut)
+    sayRange(tl.toastPutBackRange, rp.cut)
     apply(restoreRange(keep, range, duration))
   }
   // ---- left / right of the playhead: in a kept part cut it, in a cut part put it back ----
@@ -287,12 +288,12 @@ export function TimelineEditor({
     const { kind, range: r } = side === 'left' ? atLeft : atRight
     if (!editable || !r || !data) return
     if (kind === 'cut') {
-      sayRange(`Cut ${side} of the playhead:`, r[1] - r[0])
+      sayRange(tl.side[side].cutToast, r[1] - r[0])
       apply(cutRange(keep, r, duration))
       // after a right cut the playhead sits just past the kept part: show its last frame
       if (side === 'right') player.seek(Math.max(r[0] - 1 / data.fps, 0))
     } else {
-      sayRange(`Put back ${side} of the playhead:`, r[1] - r[0])
+      sayRange(tl.side[side].addToast, r[1] - r[0])
       apply(restoreRange(keep, r, duration))
     }
   }
@@ -310,7 +311,7 @@ export function TimelineEditor({
   const putBack = () => {
     if (!sel || !data) return
     const next = restoreWords(keep, words, sel.a, sel.b, duration)
-    said('Put back', next)
+    said(tl.toastPutBackWords, next)
     apply(next)
   }
 
@@ -396,8 +397,8 @@ export function TimelineEditor({
         }),
       }),
     onSuccess: (r) => {
-      if (!r.changed) toast('Nothing changed')
-      else toast.success(cutDirty ? 'Saved. Rendering your edit…' : 'Saved. Rendering the captions…')
+      if (!r.changed) toast(tl.nothingChanged)
+      else toast.success(cutDirty ? tl.savedRenderingEdit : tl.savedRenderingCaptions)
       refresh(r)
     },
     onError: (e) => toast.error((e as Error).message),
@@ -405,8 +406,8 @@ export function TimelineEditor({
   const reset = useMutation({
     mutationFn: () => api.del<Saved>(`/api/jobs/${job.id}/timeline`),
     onSuccess: (r) => {
-      if (!r.changed) toast('Nothing changed')
-      else toast.success('Back to the automatic cut. Rendering…')
+      if (!r.changed) toast(tl.nothingChanged)
+      else toast.success(tl.resetDone)
       refresh(r)
     },
     onError: (e) => toast.error((e as Error).message),
@@ -414,7 +415,7 @@ export function TimelineEditor({
   const removeFix = useMutation({
     mutationFn: (fid: string) => api.del(`/api/jobs/${job.id}/fixes/${fid}`),
     onSuccess: () => {
-      toast.success('Change removed. Rendering again…')
+      toast.success(tl.fixRemoved)
       refresh()
     },
     onError: (e) => toast.error((e as Error).message),
@@ -448,7 +449,7 @@ export function TimelineEditor({
     return shell(
       null,
       <p className="flex items-center gap-2 px-4 text-sm text-muted-foreground md:px-6 lg:py-4">
-        <Loader2 className="size-4 animate-spin" /> Loading the timeline…
+        <Loader2 className="size-4 animate-spin" /> {tl.loading}
       </p>,
     )
   }
@@ -456,9 +457,9 @@ export function TimelineEditor({
     return shell(
       null,
       <div className="grid content-start gap-2 px-4 text-sm md:px-6 lg:py-4">
-        <p className="text-muted-foreground">{(q.error as Error | null)?.message || 'Could not load the timeline.'}</p>
+        <p className="text-muted-foreground">{(q.error as Error | null)?.message || tl.loadFailed}</p>
         <Button size="sm" variant="outline" className="justify-self-start" onClick={() => q.refetch()}>
-          Try again
+          {t.common.tryAgain}
         </Button>
       </div>,
     )
@@ -479,12 +480,12 @@ export function TimelineEditor({
 
   const actions = (
     <>
-      {dirty && <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-primary">Unsaved changes</span>}
-      {editable && busy && <span className="text-xs text-run">Wait for the current run to finish</span>}
+      {dirty && <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-primary">{tl.unsaved}</span>}
+      {editable && busy && <span className="text-xs text-run">{tl.waitRun}</span>}
       {editable && (
         <>
           <Button size="sm" variant="ghost" disabled={!dirty || pending} onClick={discard}>
-            Discard
+            {tl.discard}
           </Button>
           <Button
             size="sm"
@@ -495,7 +496,7 @@ export function TimelineEditor({
             className="disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100"
           >
             {save.isPending && <Loader2 className="animate-spin" />}
-            Save & render
+            {tl.saveRender}
           </Button>
         </>
       )}
@@ -503,12 +504,11 @@ export function TimelineEditor({
   )
 
   const divider = <span className="mx-1 h-5 w-px bg-border" aria-hidden />
-  const sideTip = (side: 'left' | 'right', a: typeof atLeft) =>
-    a.range
-      ? a.kind === 'cut'
-        ? `Cut ${side} of the playhead (${side === 'left' ? '[' : ']'})`
-        : `Add ${side}: put back ${side === 'left' ? 'up to' : 'from'} the playhead (${side === 'left' ? '[' : ']'})`
-      : `Nothing to ${a.kind === 'cut' ? 'cut' : 'add'} ${side} of the playhead`
+  const sideTip = (side: 'left' | 'right', a: typeof atLeft) => {
+    const s = tl.side[side]
+    if (!a.range) return a.kind === 'cut' ? s.noCut : s.noAdd
+    return a.kind === 'cut' ? s.cutTip : s.addTip
+  }
   const sideIcon = (a: typeof atLeft) => (a.kind === 'cut' ? <Scissors className="size-3.5" /> : <Plus className="size-3.5" />)
   // what is selected (words) or marked (a range), and what can be done with it
   const selection = !editable ? null : sel && draftText != null ? (
@@ -520,7 +520,7 @@ export function TimelineEditor({
       }}
     >
       <label htmlFor="tl-caption" className="px-1 text-xs text-muted-foreground">
-        Caption for “{words[sel.a]?.w}”
+        {tl.captionFor(words[sel.a]?.w ?? '')}
       </label>
       <input
         id="tl-caption"
@@ -536,33 +536,36 @@ export function TimelineEditor({
         }}
         className="h-7 w-40 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
       />
-      <IconButton type="submit" label="Fix" tip="Fix (Enter). Only the captions change, not the sound.">
+      <IconButton type="submit" label={tl.fix} tip={tl.fixTip}>
         <Check />
       </IconButton>
-      <IconButton label="Cancel" tip="Cancel (Esc)" onClick={() => setDraftText(null)}>
+      <IconButton label={t.common.cancel} tip={tl.cancelTip} onClick={() => setDraftText(null)}>
         <X />
       </IconButton>
     </form>
   ) : range && rp ? (
     <>
       <span className="px-1 text-xs text-muted-foreground tabular-nums">
-        take {fmtT(range[0], 1)}–{fmtT(range[1], 1)} ({(range[1] - range[0]).toFixed(1)} s
-        {rp.kept > 0 && rp.cut > 0 ? `: ${rp.kept.toFixed(1)} kept, ${rp.cut.toFixed(1)} cut` : rp.kept > 0 ? ', all kept' : ', all cut'})
+        {rp.kept > 0 && rp.cut > 0
+          ? tl.rangeMixed(fmtT(range[0], 1), fmtT(range[1], 1), sec(range[1] - range[0]), sec(rp.kept), sec(rp.cut))
+          : rp.kept > 0
+            ? tl.rangeAllKept(fmtT(range[0], 1), fmtT(range[1], 1), sec(range[1] - range[0]))
+            : tl.rangeAllCut(fmtT(range[0], 1), fmtT(range[1], 1), sec(range[1] - range[0]))}
       </span>
-      <IconButton label="Cut the marked part" tip="Cut the marked part (Delete)" offTip="Nothing kept in the marked part" disabled={!(rp.kept > 0)} onClick={cutMarked}>
+      <IconButton label={tl.cutMarked} tip={tl.cutMarkedTip} offTip={tl.cutMarkedOff} disabled={!(rp.kept > 0)} onClick={cutMarked}>
         <Scissors />
       </IconButton>
-      <IconButton label="Put back the marked part" tip="Put back the marked part" offTip="Nothing cut in the marked part" disabled={!(rp.cut > 0)} onClick={putBackMarked}>
+      <IconButton label={tl.putBackMarked} tip={tl.putBackMarked} offTip={tl.putBackMarkedOff} disabled={!(rp.cut > 0)} onClick={putBackMarked}>
         <CirclePlus />
       </IconButton>
-      <IconButton label="Clear" tip="Clear (Esc)" onClick={() => setRange(null)}>
+      <IconButton label={tl.clear} tip={tl.clearTip} onClick={() => setRange(null)}>
         <X />
       </IconButton>
     </>
   ) : splitMark != null ? (
     <>
-      <span className="px-1 text-xs text-muted-foreground tabular-nums">Split at take {fmtT(splitMark, 1)}: move the playhead and split again</span>
-      <IconButton label="Clear" tip="Clear the split (Esc)" onClick={() => setSplitMark(null)}>
+      <span className="px-1 text-xs text-muted-foreground tabular-nums">{tl.splitPending(fmtT(splitMark, 1))}</span>
+      <IconButton label={tl.clear} tip={tl.clearSplitTip} onClick={() => setSplitMark(null)}>
         <X />
       </IconButton>
     </>
@@ -571,32 +574,30 @@ export function TimelineEditor({
       <span className="max-w-48 truncate px-1 text-xs" title={selWords.map((w) => w.w).join(' ')}>
         “{selWords.map((w) => w.w).join(' ')}”
       </span>
-      <IconButton label="Cut" tip="Cut (Delete)" offTip="Already cut" disabled={!canCut} onClick={cut}>
+      <IconButton label={tl.cut} tip={tl.cutTip} offTip={tl.alreadyCut} disabled={!canCut} onClick={cut}>
         <Scissors />
       </IconButton>
-      <IconButton label="Put back" tip="Put back" offTip="Nothing cut here to put back" disabled={!canPutBack} onClick={putBack}>
+      <IconButton label={tl.putBack} tip={tl.putBack} offTip={tl.noPutBack} disabled={!canPutBack} onClick={putBack}>
         <CirclePlus />
       </IconButton>
       {one != null && (
         <IconButton
-          label="Fix text"
-          tip={canEditText ? 'Fix the caption text (Enter or double-click)' : 'Put the word back first: cut words are not in the captions'}
+          label={tl.fixText}
+          tip={canEditText ? tl.fixTextTip : tl.fixTextOff}
           disabled={!canEditText}
           onClick={startEdit}
         >
           <PenLine />
         </IconButton>
       )}
-      <IconButton label="Clear" tip="Clear (Esc)" onClick={() => setSel(null)}>
+      <IconButton label={tl.clear} tip={tl.clearTip} onClick={() => setSel(null)}>
         <X />
       </IconButton>
       {more && (
         <>
-          <span className="px-1 text-xs text-muted-foreground">
-            “{more.from}” is in {more.at.length} more {more.at.length === 1 ? 'place' : 'places'}.
-          </span>
+          <span className="px-1 text-xs text-muted-foreground">{tl.morePlaces(more.from, more.at.length)}</span>
           <Button size="xs" variant="secondary" onClick={fixAll}>
-            Fix all {more.at.length}
+            {tl.fixAll(more.at.length)}
           </Button>
         </>
       )}
@@ -604,11 +605,11 @@ export function TimelineEditor({
   ) : null
   const toolbar = (
     <>
-      <IconButton label={player.playing ? 'Pause' : 'Play'} tip={player.playing ? 'Pause (Space)' : 'Play (Space)'} offTip="The preview is not ready yet" disabled={!player.ready} onClick={player.toggle}>
+      <IconButton label={player.playing ? tl.pause : tl.play} tip={player.playing ? tl.pauseTip : tl.playTip} offTip={tl.previewNotReady} disabled={!player.ready} onClick={player.toggle}>
         {player.playing ? <Pause /> : <Play />}
       </IconButton>
       <span className="px-1 text-sm font-medium whitespace-nowrap tabular-nums">
-        {tOut != null ? fmtT(tOut + outOffset) : <span className="text-bad">Cut part, take {fmtT(player.time)}</span>}
+        {tOut != null ? fmtT(tOut + outOffset) : <span className="text-bad">{tl.cutPartAt(fmtT(player.time))}</span>}
         <span className="text-muted-foreground"> / {fmtT(total)}</span>
       </span>
       <span className={cn('max-w-32 truncate text-sm text-muted-foreground', cw && !cw.kept && 'line-through')} title={cw?.w}>
@@ -617,18 +618,18 @@ export function TimelineEditor({
       {editable && (
         <>
           {divider}
-          <IconButton label={`${atLeft.kind === 'cut' ? 'Cut' : 'Add'} left of the playhead`} tip={sideTip('left', atLeft)} disabled={!atLeft.range} onClick={() => playheadSide('left')}>
+          <IconButton label={atLeft.kind === 'cut' ? tl.side.left.cutLabel : tl.side.left.addLabel} tip={sideTip('left', atLeft)} disabled={!atLeft.range} onClick={() => playheadSide('left')}>
             <ArrowLeft className="size-3.5" />
             {sideIcon(atLeft)}
           </IconButton>
-          <IconButton label={`${atRight.kind === 'cut' ? 'Cut' : 'Add'} right of the playhead`} tip={sideTip('right', atRight)} disabled={!atRight.range} onClick={() => playheadSide('right')}>
+          <IconButton label={atRight.kind === 'cut' ? tl.side.right.cutLabel : tl.side.right.addLabel} tip={sideTip('right', atRight)} disabled={!atRight.range} onClick={() => playheadSide('right')}>
             {sideIcon(atRight)}
             <ArrowRight className="size-3.5" />
           </IconButton>
           <IconButton
-            label="Split at the playhead"
-            tip={splitMark == null ? 'Split at the playhead (S)' : 'Split again (S): marks the part between the two splits'}
-            offTip="Move the playhead away from the split first"
+            label={tl.split}
+            tip={splitMark == null ? tl.splitTip : tl.splitAgainTip}
+            offTip={tl.splitOff}
             disabled={splitMark != null && !nextSplit.range}
             onClick={split}
           >
@@ -641,10 +642,10 @@ export function TimelineEditor({
             </>
           )}
           {divider}
-          <IconButton label="Undo" tip="Undo (Ctrl+Z)" offTip="Nothing to undo" disabled={!can.undo} onClick={undo}>
+          <IconButton label={t.common.undo} tip={tl.undoTip} offTip={tl.nothingToUndo} disabled={!can.undo} onClick={undo}>
             <Undo2 />
           </IconButton>
-          <IconButton label="Redo" tip="Redo (Ctrl+Shift+Z)" offTip="Nothing to redo" disabled={!can.redo} onClick={redo}>
+          <IconButton label={tl.redo} tip={tl.redoTip} offTip={tl.nothingToRedo} disabled={!can.redo} onClick={redo}>
             <Redo2 />
           </IconButton>
         </>
@@ -662,24 +663,24 @@ export function TimelineEditor({
       <Tooltip>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
-            <Button size="icon-sm" variant="ghost" aria-label="How to edit and shortcuts">
+            <Button size="icon-sm" variant="ghost" aria-label={tl.helpTitle}>
               <CircleHelp />
             </Button>
           </PopoverTrigger>
         </TooltipTrigger>
-        <TooltipContent>How to edit and shortcuts</TooltipContent>
+        <TooltipContent>{tl.helpTitle}</TooltipContent>
       </Tooltip>
       <PopoverContent className="grid w-80 gap-3 text-xs">
         <ul className="grid list-disc gap-1 pl-4">
           {HOW_TO.map((l) => (
-            <li key={l}>{l}</li>
+            <li key={l}>{tl.howTo[l]}</li>
           ))}
         </ul>
         <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1">
           {ICON_KEY.map(({ icon, what }) => (
             <Fragment key={what}>
               <dt className="flex items-center gap-0.5 whitespace-nowrap">{icon}</dt>
-              <dd className="text-muted-foreground">{what}</dd>
+              <dd className="text-muted-foreground">{tl.icons[what]}</dd>
             </Fragment>
           ))}
         </dl>
@@ -687,7 +688,7 @@ export function TimelineEditor({
           {KEYS.map(([k, what]) => (
             <Fragment key={k}>
               <dt className="font-mono font-medium whitespace-nowrap">{k}</dt>
-              <dd className="text-muted-foreground">{what}</dd>
+              <dd className="text-muted-foreground">{tl.keys[what]}</dd>
             </Fragment>
           ))}
         </dl>
@@ -704,8 +705,8 @@ export function TimelineEditor({
           <div className="flex items-start gap-2 rounded-md border border-bad/40 bg-bad/10 p-3 text-sm">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-bad" />
             <div>
-              <p className="font-medium text-bad">Original take not found</p>
-              <p className="text-xs text-muted-foreground">The timeline is view-only: put the original video back in its folder to edit here.</p>
+              <p className="font-medium text-bad">{tl.noTake}</p>
+              <p className="text-xs text-muted-foreground">{tl.viewOnly}</p>
             </div>
           </div>
         )}
@@ -729,26 +730,28 @@ export function TimelineEditor({
               <div className="flex size-full flex-col items-center justify-center gap-2 p-3 text-center text-xs text-muted-foreground">
                 {preview.state === 'making' || (preview.state === 'none' && !postFailed) ? (
                   <>
-                    <Loader2 className="size-5 animate-spin" /> Making a preview of the take…
+                    <Loader2 className="size-5 animate-spin" /> {tl.makingPreview}
                   </>
                 ) : preview.state === 'failed' || postFailed ? (
                   <>
                     <span className="text-bad">
                       {postFailed
-                        ? `Could not start the preview: ${(makePreview.error as Error).message}`
-                        : `Preview failed${preview.error ? `: ${preview.error}` : ''}`}
+                        ? tl.previewStartFailed((makePreview.error as Error).message)
+                        : preview.error
+                          ? tl.previewFailedWhy(preview.error)
+                          : tl.previewFailed}
                     </span>
                     <Button size="xs" variant="outline" disabled={makePreview.isPending} onClick={() => makePreview.mutate()}>
-                      Try again
+                      {t.common.tryAgain}
                     </Button>
                   </>
                 ) : (
-                  'No preview: original take not found'
+                  tl.noPreview
                 )}
               </div>
             )}
             {preview.state === 'ready' && tOut == null && (
-              <span className="pointer-events-none absolute top-1.5 left-1.5 rounded bg-bad px-1.5 py-0.5 text-[11px] font-semibold text-[#2a0808]">Cut part</span>
+              <span className="pointer-events-none absolute top-1.5 left-1.5 rounded bg-bad px-1.5 py-0.5 text-[11px] font-semibold text-[#2a0808]">{tl.cutPart}</span>
             )}
           </div>
         </div>
@@ -758,34 +761,34 @@ export function TimelineEditor({
           {/* hook */}
           {showHook && (
             <section className="grid content-start gap-1.5 rounded-lg border border-hook/30 bg-hook/5 p-3 text-sm">
-              <span className="text-xs font-semibold text-hook">Hook (plays first)</span>
+              <span className="text-xs font-semibold text-hook">{tl.hookTitle}</span>
               {data.hook ? (
                 <>
                   <span className={cn('line-clamp-2', hookOff && 'text-muted-foreground line-through')}>
-                    “{data.hook.text}” <span className="text-xs text-muted-foreground">(take {fmtT(data.hook.src[0])}–{fmtT(data.hook.src[1])})</span>
+                    “{data.hook.text}” <span className="text-xs text-muted-foreground">{tl.takeSpan(fmtT(data.hook.src[0]), fmtT(data.hook.src[1]))}</span>
                   </span>
                   {editable && (
                     <Button size="xs" variant="outline" className="justify-self-start" onClick={() => setHookOff((v) => !v)}>
-                      {hookOff ? 'Keep hook' : 'Remove hook'}
+                      {hookOff ? tl.keepHook : tl.removeHook}
                     </Button>
                   )}
                 </>
               ) : (
-                <span className="text-muted-foreground">Removed. Take “Remove the hook” out of Saved fixes to bring it back.</span>
+                <span className="text-muted-foreground">{tl.hookRemoved}</span>
               )}
             </section>
           )}
 
           {/* fixes kept from earlier Save & renders */}
           <section className="grid content-start gap-1 rounded-lg border bg-card p-3">
-            <p className="text-xs font-medium text-muted-foreground">Saved fixes</p>
+            <p className="text-xs font-medium text-muted-foreground">{tl.savedFixes}</p>
             {timelineEdits.map((f) => (
               <div key={f.id} className="flex items-center gap-2 text-sm">
                 <span className="min-w-0 flex-1 truncate">{f.label}</span>
                 <button
                   type="button"
-                  title="Take this change out (re-renders)"
-                  aria-label={`Take out: ${f.label}`}
+                  title={tl.takeOutTip}
+                  aria-label={tl.takeOutLabel(f.label)}
                   disabled={busy || pending || !editable}
                   onClick={() => removeFix.mutate(f.id, { onSuccess: () => leaveIfClean(true) })}
                   className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40"
@@ -794,16 +797,16 @@ export function TimelineEditor({
                 </button>
               </div>
             ))}
-            {!timelineEdits.length && <p className="text-sm text-muted-foreground">None yet. Fixes show here after Save &amp; render.</p>}
+            {!timelineEdits.length && <p className="text-sm text-muted-foreground">{tl.noFixes}</p>}
             {editable && timelineEdits.some((x) => x.kind !== 'caption') && (
               <Button
                 size="sm"
                 variant="ghost"
                 className="justify-self-start text-bad"
                 disabled={busy || pending}
-                onClick={() => confirm('Remove your cut changes from the timeline and render the automatic cut again? Caption fixes stay.') && reset.mutate(undefined, { onSuccess: (r) => leaveIfClean(r.changed) })}
+                onClick={() => confirm(tl.resetAsk) && reset.mutate(undefined, { onSuccess: (r) => leaveIfClean(r.changed) })}
               >
-                {reset.isPending ? <Loader2 className="animate-spin" /> : <RotateCcw />} Reset to automatic cut
+                {reset.isPending ? <Loader2 className="animate-spin" /> : <RotateCcw />} {tl.resetBtn}
               </Button>
             )}
           </section>

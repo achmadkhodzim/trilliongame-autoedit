@@ -4,7 +4,8 @@ import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'reac
 import { Logo } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import type { Me } from '@/lib/api'
-import { useLogout, useMe } from '@/lib/me'
+import { useT } from '@/lib/i18n'
+import { useLanguageFromMe, useLogout, useMe } from '@/lib/me'
 import { useNewTakeAlerts } from '@/lib/newTakes'
 import { canOpen, homeFor } from '@/lib/roles'
 import { useTaskAlerts } from '@/lib/taskAlerts'
@@ -25,31 +26,34 @@ import Upload from '@/pages/Upload'
 import Templates from '@/pages/Templates'
 import TimelineEdit from '@/pages/TimelineEdit'
 
-const NAV = [
-  { to: '/', label: 'Dashboard', short: 'Home', icon: LayoutDashboard, end: true },
-  { to: '/jobs', label: 'Jobs', icon: Clapperboard },
-  { to: '/upload', label: 'Upload', icon: UploadCloud },
-  { to: '/files', label: 'Files', icon: FolderOpen },
-  { to: '/products', label: 'Products', icon: Package },
-  { to: '/templates', label: 'Templates', icon: Palette },
-  { to: '/settings', label: 'Settings', icon: SettingsIcon },
-  { to: '/members', label: 'Members', icon: Users },
-  { to: '/accounts', label: 'Accounts', icon: IdCard },
-  { to: '/takes', label: 'My takes', icon: Film, only: 'talent' },
+type NavKey = 'dashboard' | 'jobs' | 'upload' | 'files' | 'products' | 'templates' | 'settings' | 'members' | 'accounts' | 'myTakes'
+const NAV: { to: string; k: NavKey; short?: 'home'; icon: typeof Film; end?: boolean; only?: string }[] = [
+  { to: '/', k: 'dashboard', short: 'home', icon: LayoutDashboard, end: true },
+  { to: '/jobs', k: 'jobs', icon: Clapperboard },
+  { to: '/upload', k: 'upload', icon: UploadCloud },
+  { to: '/files', k: 'files', icon: FolderOpen },
+  { to: '/products', k: 'products', icon: Package },
+  { to: '/templates', k: 'templates', icon: Palette },
+  { to: '/settings', k: 'settings', icon: SettingsIcon },
+  { to: '/members', k: 'members', icon: Users },
+  { to: '/accounts', k: 'accounts', icon: IdCard },
+  { to: '/takes', k: 'myTakes', icon: Film, only: 'talent' },
 ]
 
 export default function App() {
   const path = useLocation().pathname
   const me = useMe()
+  const t = useT()
+  useLanguageFromMe(me.data)
   if (path === '/login') return <Login />
   if (!me.data) {
     if (!me.isError) return null // loading
     if ((me.error as Error).message === 'Log in first') return null // a 401 on its way to /login
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-3 p-4 text-center">
-        <p className="text-sm text-muted-foreground">Can't reach the dashboard server.</p>
+        <p className="text-sm text-muted-foreground">{t.common.cantReachServer}</p>
         <Button onClick={() => me.refetch()} disabled={me.isFetching}>
-          Try again
+          {t.common.tryAgain}
         </Button>
       </div>
     )
@@ -60,13 +64,14 @@ export default function App() {
 function Shell({ me }: { me: Me }) {
   const nav = useNavigate()
   const logout = useLogout()
+  const t = useT().shell.nav
   const loc = useLocation()
   const path = loc.pathname
   const role = me.role
   const feed = role === 'owner' || role === 'uploader' // the event feed answers 403 to other roles
   useTaskAlerts((link) => nav(link), feed)
   const fresh = useNewTakeAlerts(path === '/new' || path === '/files', () => nav('/'), feed)
-  const items = NAV.filter((n) => (n.only ? n.only === role : canOpen(role, n.to)))
+  const items = NAV.filter((n) => (n.only ? n.only === role : canOpen(role, n.to))).map((n) => ({ ...n, label: t[n.k], short: n.short && t[n.short] }))
   const tabs = items.filter((n) => n.to !== '/members' && n.to !== '/accounts') // Members and Accounts stay desktop pages
   const canNew = role === 'owner' || role === 'uploader'
   const badge = (to: string) => (to === '/' && fresh > 0 && path !== '/' ? fresh : 0)
@@ -85,8 +90,8 @@ function Shell({ me }: { me: Me }) {
           {!collapsed && <span className="font-semibold tracking-tight">AutoEdit</span>}
         </div>
         {canNew && (
-          <Button className="mb-3" size={collapsed ? 'icon' : 'default'} onClick={() => nav('/new')} title={collapsed ? 'New edit' : undefined} aria-label="New edit">
-            <Plus /> {!collapsed && 'New edit'}
+          <Button className="mb-3" size={collapsed ? 'icon' : 'default'} onClick={() => nav('/new')} title={collapsed ? t.newEdit : undefined} aria-label={t.newEdit}>
+            <Plus /> {!collapsed && t.newEdit}
           </Button>
         )}
         {items.map((n) => (
@@ -107,7 +112,7 @@ function Shell({ me }: { me: Me }) {
             {badge(n.to) > 0 && (
               <span
                 className={cn('rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground', collapsed ? 'absolute right-0.5 top-0.5 px-1 text-[10px] leading-4' : 'ml-auto')}
-                title="New takes since you last opened the Dashboard"
+                title={t.newTakesBadge}
               >
                 {badge(n.to)}
               </span>
@@ -116,7 +121,7 @@ function Shell({ me }: { me: Me }) {
         ))}
         <div className={cn('mt-auto grid gap-1 border-t pt-2', collapsed && 'justify-items-center')}>
           {role === 'owner' || role === 'admin' ? (
-            <NavLink to="/account" title="Your account" className={cn('truncate rounded-md py-1.5 text-sm text-muted-foreground hover:text-foreground', collapsed ? 'px-0 text-xs' : 'px-3')}>
+            <NavLink to="/account" title={t.yourAccount} className={cn('truncate rounded-md py-1.5 text-sm text-muted-foreground hover:text-foreground', collapsed ? 'px-0 text-xs' : 'px-3')}>
               {collapsed ? (me.display_name || me.username).slice(0, 2) : me.display_name || me.username}
             </NavLink>
           ) : (
@@ -125,19 +130,19 @@ function Shell({ me }: { me: Me }) {
           <button
             onClick={logout}
             className={cn('flex items-center gap-3 rounded-md py-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground', collapsed ? 'justify-center px-2' : 'px-3')}
-            title="Log out"
-            aria-label="Log out"
+            title={t.logOut}
+            aria-label={t.logOut}
           >
-            <LogOut className="size-4" /> {!collapsed && 'Log out'}
+            <LogOut className="size-4" /> {!collapsed && t.logOut}
           </button>
         </div>
         <button
           onClick={() => setCollapsed(!collapsed)}
           className={cn('flex items-center gap-3 rounded-md py-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground', collapsed ? 'justify-center' : 'px-3')}
-          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          title={collapsed ? t.expand : t.collapse}
+          aria-label={collapsed ? t.expand : t.collapse}
         >
-          {collapsed ? <PanelLeftOpen className="size-4" /> : <><PanelLeftClose className="size-4" /> Collapse</>}
+          {collapsed ? <PanelLeftOpen className="size-4" /> : <><PanelLeftClose className="size-4" /> {t.collapseShort}</>}
         </button>
       </aside>
 
@@ -166,7 +171,7 @@ function Shell({ me }: { me: Me }) {
         <div className="grid" style={{ gridTemplateColumns: `repeat(${tabs.length + (canNew ? 1 : 0) + 1}, minmax(0, 1fr))` }}>
           {tabs.slice(0, 3).map((n) => <MobileTab key={n.to} {...n} badge={badge(n.to)} />)}
           {canNew && (
-            <button onClick={() => nav('/new')} className="flex items-center justify-center" aria-label="New edit">
+            <button onClick={() => nav('/new')} className="flex items-center justify-center" aria-label={t.newEdit}>
               <span className="flex size-11 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg">
                 <Plus className="size-6" />
               </span>
@@ -180,7 +185,7 @@ function Shell({ me }: { me: Me }) {
   )
 }
 
-function MobileTab({ to, label, short, icon: Icon, end, badge }: (typeof NAV)[number] & { badge: number }) {
+function MobileTab({ to, label, short, icon: Icon, end, badge }: { to: string; label: string; short?: string; icon: typeof Film; end?: boolean; badge: number }) {
   return (
     <NavLink
       to={to}

@@ -14,6 +14,7 @@ import { Progress } from '@/components/ui/progress'
 import { api, upload, type Product, type ProductImport, type ShopeeHelper, type TitleSuggestion } from '@/lib/api'
 import { COMFORT_PX, coverFitPx } from '@/lib/coverFit'
 import { foldFileName } from '@/lib/filename'
+import { useT, type Messages } from '@/lib/i18n'
 import { useCanEditProducts } from '@/lib/me'
 import { cn } from '@/lib/utils'
 
@@ -23,10 +24,20 @@ function parseLinks(text: string): string[] {
   return [...new Set(found.map((u) => u.replace(/[),.;]+$/, '')))]
 }
 
-const label = (p: Product) => p.name || `Unnamed product ${p.id}`
+const label = (p: Product, t: Messages) => p.name || t.products.unnamed(p.id)
+
+/** A dictionary string with **bold** and `code` parts, as JSX. */
+function rich(s: string) {
+  return s.split(/(\*\*[^*]+\*\*|`[^`]+`)/).map((part, i) =>
+    part.startsWith('**') ? <b key={i}>{part.slice(2, -2)}</b>
+      : part.startsWith('`') ? <code key={i} className="break-all text-foreground">{part.slice(1, -1)}</code>
+        : part,
+  )
+}
 
 export default function Products() {
   const qc = useQueryClient()
+  const t = useT()
   const canEdit = useCanEditProducts() // uploaders only look at products and links
   const { data: products = [], isLoading } = useQuery({
     queryKey: ['products'],
@@ -80,14 +91,14 @@ export default function Products() {
 
   return (
     <>
-      <PageHeader className="max-w-7xl" title="Products" sub="Your Shopee products: name + photo used to find the product in videos" />
+      <PageHeader className="max-w-7xl" title={t.products.title} sub={t.products.sub} />
       <Page className="grid max-w-7xl gap-4">
         {canEdit && <ChromeHelper incomplete={products.filter((p) => p.incomplete).length} />}
         {canEdit && (
         <Card>
           <CardContent className="grid gap-2">
             <Textarea
-              placeholder={'Paste Shopee product links, one per line (or several at once)'}
+              placeholder={t.products.pastePlaceholder}
               value={text}
               onChange={(e) => setText(e.target.value)}
               rows={2}
@@ -95,7 +106,7 @@ export default function Products() {
             />
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs text-muted-foreground">
-                {links.length > 1 ? `${links.length} links found` : links.length === 1 ? '1 link' : text.trim() ? 'No link found in the text' : 'Name and photo are read from each link. You can leave this page while they are added.'}
+                {links.length > 1 ? t.products.linksFound(links.length) : links.length === 1 ? t.products.oneLink : text.trim() ? t.products.noLinkInText : t.products.pasteHint}
               </span>
               <Button
                 className="ml-auto"
@@ -105,16 +116,16 @@ export default function Products() {
                   setText('')
                 }}
               >
-                {queue.isPending ? <Loader2 className="animate-spin" /> : <Plus />} {links.length > 1 ? `Add ${links.length} products` : 'Add'}
+                {queue.isPending ? <Loader2 className="animate-spin" /> : <Plus />} {links.length > 1 ? t.products.addN(links.length) : t.common.add}
               </Button>
             </div>
             {rows.length > 0 && (
               <div className="grid gap-1.5 rounded-md border p-2 text-xs">
                 <div className="flex items-center gap-2">
-                  <span className="font-medium">{busy ? `Adding ${Math.min(done + 1, rows.length)} of ${rows.length}…` : `Added ${nAdded} of ${rows.length}`}</span>
+                  <span className="font-medium">{busy ? t.products.adding(Math.min(done + 1, rows.length), rows.length) : t.products.addedOf(nAdded, rows.length)}</span>
                   {!busy && (
                     <button className="ml-auto text-muted-foreground hover:text-foreground" onClick={() => clear.mutate()}>
-                      Clear
+                      {t.products.clear}
                     </button>
                   )}
                 </div>
@@ -134,7 +145,7 @@ export default function Products() {
                       <span className={cn('min-w-0 flex-1 truncate', x.state === 'added' ? 'text-foreground' : 'text-muted-foreground')} title={x.error || x.url}>
                         {x.state === 'added'
                           ? x.incomplete
-                            ? `${x.name || `Product ${x.id}`} · needs name and photo`
+                            ? t.products.importIncomplete(x.name || t.products.productN(x.id ?? ''))
                             : x.name
                           : x.state === 'failed'
                             ? `${x.url} · ${x.error}`
@@ -142,7 +153,7 @@ export default function Products() {
                       </span>
                       {x.state === 'failed' && (
                         <button className="flex items-center gap-1 text-primary hover:underline" onClick={() => queue.mutate([x.url])}>
-                          <RotateCcw className="size-3" /> Retry
+                          <RotateCcw className="size-3" /> {t.common.retry}
                         </button>
                       )}
                     </li>
@@ -155,8 +166,8 @@ export default function Products() {
         )}
 
         {!isLoading && products.length === 0 && (
-          <Empty icon={<Package className="size-8" />} title="No products yet">
-            <p className="text-sm text-muted-foreground">{canEdit ? 'Paste Shopee links above. Name and photo are read from each link.' : 'An owner or admin adds products.'}</p>
+          <Empty icon={<Package className="size-8" />} title={t.products.noProducts}>
+            <p className="text-sm text-muted-foreground">{canEdit ? t.products.emptyEdit : t.products.emptyView}</p>
           </Empty>
         )}
         {products.length > 0 && (
@@ -171,24 +182,24 @@ export default function Products() {
                     if (el) el.indeterminate = selected.size > 0 && selected.size < products.length
                   }}
                   onChange={() => setSelected(selected.size === products.length ? new Set() : new Set(products.map((x) => x.id)))}
-                  aria-label="Select all"
+                  aria-label={t.products.selectAll}
                 />}
-                {selected.size ? `${selected.size} of ${products.length} selected` : `${products.length} products`}
+                {selected.size ? t.products.selectedOf(selected.size, products.length) : t.products.count(products.length)}
               </label>
               {canEdit && selected.size > 0 && (
                 <>
                   <Button size="sm" variant="secondary" disabled={queueTitles.isPending} onClick={() => queueTitles.mutate([...selected])}>
-                    <Sparkles /> Regenerate cover titles ({selected.size})
+                    <Sparkles /> {t.products.regenTitles(selected.size)}
                   </Button>
                   <button className="hover:text-foreground" onClick={() => setSelected(new Set())}>
-                    Clear selection
+                    {t.products.clearSelection}
                   </button>
                 </>
               )}
             </div>
             <div className="flex rounded-md border p-0.5">
-              {([['grid', LayoutGrid, 'Grid view'], ['list', List, 'List view']] as const).map(([v, Icon, label]) => (
-                <button key={v} onClick={() => setView(v)} title={label} aria-label={label} className={cn('rounded px-2 py-1 text-muted-foreground', view === v && 'bg-accent text-foreground')}>
+              {([['grid', LayoutGrid, t.products.gridView], ['list', List, t.products.listView]] as const).map(([v, Icon, tip]) => (
+                <button key={v} onClick={() => setView(v)} title={tip} aria-label={tip} className={cn('rounded px-2 py-1 text-muted-foreground', view === v && 'bg-accent text-foreground')}>
                   <Icon className="size-4" />
                 </button>
               ))}
@@ -218,10 +229,11 @@ export default function Products() {
 
 /** The product photo, large; replacing it happens from here (or the camera button). */
 function PhotoPreview({ p, ver, open, onClose, onReplace, canEdit }: { p: Product; ver: number; open: boolean; onClose: () => void; onReplace: () => void; canEdit: boolean }) {
+  const t = useT()
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[92dvh] gap-3 overflow-y-auto p-4 sm:max-w-xl">
-        <DialogTitle className="truncate pr-8 text-base">{label(p)}</DialogTitle>
+        <DialogTitle className="truncate pr-8 text-base">{label(p, t)}</DialogTitle>
         {open && <img src={`/api/products/${p.id}/photo?v=${ver}`} alt="" className="max-h-[70dvh] w-full rounded-md object-contain" />}
         <div className="flex gap-2">
           {canEdit && (
@@ -232,13 +244,13 @@ function PhotoPreview({ p, ver, open, onClose, onReplace, canEdit }: { p: Produc
                 onReplace()
               }}
             >
-              <Camera /> Replace photo
+              <Camera /> {t.products.replacePhoto}
             </Button>
           )}
           {p.url && (
             <Button asChild variant="ghost">
               <a href={p.url} target="_blank" rel="noreferrer">
-                <ExternalLink /> Open on Shopee
+                <ExternalLink /> {t.products.openOnShopee}
               </a>
             </Button>
           )}
@@ -251,6 +263,7 @@ function PhotoPreview({ p, ver, open, onClose, onReplace, canEdit }: { p: Produc
 /** Suggested cover titles, one product at a time: pick an option (saved right away), type
  * your own, keep the current title, or ask for new options. Shown above the product list. */
 function TitleReview({ products }: { products: Product[] }) {
+  const t = useT()
   const qc = useQueryClient()
   const { data: items = [] } = useQuery({
     queryKey: ['title-suggestions'],
@@ -281,21 +294,21 @@ function TitleReview({ products }: { products: Product[] }) {
   const again = useMutation({ mutationFn: (id: string) => api.post<TitleSuggestion[]>('/api/title-suggestions', { ids: [id] }), onSuccess: set })
   const stop = useMutation({ mutationFn: () => api.del<TitleSuggestion[]>('/api/title-suggestions'), onSuccess: set })
   if (!list.length) return null
-  const fitLabel = (t: string) => {
-    const px = coverFitPx(t)
-    return px === null ? 'too long' : px >= COMFORT_PX ? 'fits' : 'smaller'
+  const fitOf = (title: string) => {
+    const px = coverFitPx(title)
+    return px === null ? 'long' : px >= COMFORT_PX ? 'big' : 'small'
   }
-  const status = [ready.length ? `${ready.length} to choose` : '', busy.length ? `suggesting ${list.length - busy.length + 1} of ${list.length}…` : ''].filter(Boolean).join(' · ')
+  const status = [ready.length ? t.products.toChoose(ready.length) : '', busy.length ? t.products.suggestingOf(list.length - busy.length + 1, list.length) : ''].filter(Boolean).join(' · ')
   return (
     <Card className="border-primary/40">
       <CardContent className="grid gap-3">
         <div className="flex items-center gap-2 text-sm">
           <Sparkles className="size-4 text-primary" />
-          <span className="font-medium">Cover titles</span>
+          <span className="font-medium">{t.products.coverTitles}</span>
           <span className="text-muted-foreground">{status}</span>
           {busy.length > 0 && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
           <button className="ml-auto text-xs text-muted-foreground hover:text-foreground" onClick={() => stop.mutate()}>
-            {busy.length ? 'Stop' : 'Close'}
+            {busy.length ? t.products.stop : t.common.close}
           </button>
         </div>
         {cur && p ? (
@@ -303,14 +316,14 @@ function TitleReview({ products }: { products: Product[] }) {
             <Thumb src={p.has_photo ? `/api/products/${p.id}/photo` : null} className="aspect-square size-16 shrink-0 self-start rounded-md" />
             <div className="grid min-w-0 flex-1 gap-2">
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium">{label(p)}</p>
-                <p className="truncate text-xs text-muted-foreground">Now: {p.cover_title || '–'}</p>
+                <p className="truncate text-sm font-medium">{label(p, t)}</p>
+                <p className="truncate text-xs text-muted-foreground">{t.products.now(p.cover_title || '–')}</p>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {cur.options.map((o) => (
                   <Button key={o} size="sm" variant="outline" className="h-auto py-1" disabled={done.isPending} onClick={() => done.mutate({ id: cur.id, title: o })}>
                     {o}
-                    <span className={cn('text-[10px] font-normal text-muted-foreground', fitLabel(o) === 'too long' && 'text-amber-300')}>{fitLabel(o)}</span>
+                    <span className={cn('text-[10px] font-normal text-muted-foreground', fitOf(o) === 'long' && 'text-amber-300')}>{t.products.fitTag[fitOf(o)]}</span>
                   </Button>
                 ))}
               </div>
@@ -319,30 +332,30 @@ function TitleReview({ products }: { products: Product[] }) {
                   value={own}
                   onChange={(e) => setOwn(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && own.trim() && done.mutate({ id: cur.id, title: own.trim() })}
-                  placeholder="Or type your own"
+                  placeholder={t.products.ownPlaceholder}
                   maxLength={60}
                   className="h-8 w-56"
                 />
                 <Button size="sm" variant="secondary" disabled={!own.trim() || done.isPending} onClick={() => done.mutate({ id: cur.id, title: own.trim() })}>
-                  Use
+                  {t.products.use}
                 </Button>
                 <Button size="sm" variant="ghost" disabled={done.isPending} onClick={() => done.mutate({ id: cur.id })}>
-                  Keep current
+                  {t.products.keepCurrent}
                 </Button>
                 <Button size="sm" variant="ghost" disabled={again.isPending} onClick={() => again.mutate(cur.id)}>
-                  <RotateCcw /> New options
+                  <RotateCcw /> {t.products.newOptions}
                 </Button>
               </div>
             </div>
           </div>
         ) : (
-          busy.length > 0 && <p className="text-xs text-muted-foreground">The first options show here in a few seconds. You can leave this page; they keep coming.</p>
+          busy.length > 0 && <p className="text-xs text-muted-foreground">{t.products.firstOptionsHint}</p>
         )}
         {failed.map((f) => (
           <p key={f.id} className="flex items-center gap-2 text-xs text-amber-300">
-            {label(byId.get(f.id)!)}: {f.error || 'failed'}
-            <button className="text-muted-foreground hover:text-foreground" onClick={() => again.mutate(f.id)}>Retry</button>
-            <button className="text-muted-foreground hover:text-foreground" onClick={() => done.mutate({ id: f.id })}>Dismiss</button>
+            {label(byId.get(f.id)!, t)}: {f.error || t.products.failed}
+            <button className="text-muted-foreground hover:text-foreground" onClick={() => again.mutate(f.id)}>{t.common.retry}</button>
+            <button className="text-muted-foreground hover:text-foreground" onClick={() => done.mutate({ id: f.id })}>{t.products.dismiss}</button>
           </p>
         ))}
       </CardContent>
@@ -352,6 +365,7 @@ function TitleReview({ products }: { products: Product[] }) {
 
 /** Status of the Chrome extension that fills names and photos from Shopee pages. */
 function ChromeHelper({ incomplete }: { incomplete: number }) {
+  const t = useT()
   const qc = useQueryClient()
   const { data: s } = useQuery({
     queryKey: ['shopee-helper'],
@@ -368,6 +382,7 @@ function ChromeHelper({ incomplete }: { incomplete: number }) {
   })
   if (!s || (!incomplete && !s.connected)) return null
   const check = s.connected && s.state === 'needs_check'
+  const h = t.products.helper
   return (
     <Card className={cn(check && 'border-amber-500/60')}>
       <CardContent className="grid gap-1.5 text-sm">
@@ -376,29 +391,29 @@ function ChromeHelper({ incomplete }: { incomplete: number }) {
             : s.connected ? (s.state === 'working' ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <CheckCircle2 className="size-4 shrink-0 text-ok" />)
               : <CircleDashed className="size-4 shrink-0 text-muted-foreground" />}
           <span className="font-medium">
-            {check ? 'Shopee wants a login or a check in Chrome'
-              : s.connected ? (s.state === 'paused' ? 'Chrome helper is paused' : s.left ? `Chrome helper is filling ${s.left} product(s)` : 'Chrome helper is connected')
-                : `${incomplete} product(s) need a name and a photo`}
+            {check ? h.check
+              : s.connected ? (s.state === 'paused' ? h.paused : s.left ? h.filling(s.left) : h.connected)
+                : h.needData(incomplete)}
           </span>
         </div>
-        {check && <p className="text-muted-foreground">Click the autoeditaff icon in Chrome, press <b>Show waiting tab</b>, finish the login or check there, then press <b>Resume</b>.</p>}
+        {check && <p className="text-muted-foreground">{rich(h.checkHow)}</p>}
         {s.connected && !check && s.message && <p className="text-muted-foreground">{s.message}</p>}
         {!s.connected && (
           <div className="text-muted-foreground">
-            <p>The Chrome helper reads them from the Shopee page in your own logged-in Chrome, one product about every 30 seconds. To install it once:</p>
+            <p>{h.installIntro}</p>
             <ol className="ml-5 list-decimal">
-              <li>Open <code className="text-foreground">chrome://extensions</code> and turn on <b>Developer mode</b>.</li>
-              <li>Click <b>Load unpacked</b> and pick <code className="break-all text-foreground">{s.ext_dir}</code>.</li>
-              <li>Keep Chrome open and logged in to Shopee.</li>
+              <li>{rich(h.step1)}</li>
+              <li>{rich(h.step2(s.ext_dir))}</li>
+              <li>{h.step3}</li>
             </ol>
-            <p>Or add a name and a photo by hand on each product below.</p>
+            <p>{h.byHand}</p>
           </div>
         )}
-        {s.missing_shop > 0 && <p className="text-amber-300">{s.missing_shop} product(s) were added before the helper existed: paste their links again so it can find their pages.</p>}
+        {s.missing_shop > 0 && <p className="text-amber-300">{h.missingShop(s.missing_shop)}</p>}
         {s.gave_up > 0 && (
           <p className="text-muted-foreground">
-            {s.gave_up} product(s) gave no data after 3 tries.{' '}
-            <button className="underline" onClick={() => retry.mutate()}>Try again</button>
+            {h.gaveUp(s.gave_up)}{' '}
+            <button className="underline" onClick={() => retry.mutate()}>{t.common.tryAgain}</button>
           </p>
         )}
       </CardContent>
@@ -407,6 +422,7 @@ function ChromeHelper({ incomplete }: { incomplete: number }) {
 }
 
 function useProduct(p: Product) {
+  const t = useT()
   const qc = useQueryClient()
   const [edit, setEdit] = useState(false)
   const [name, setName] = useState(p.name || '')
@@ -424,7 +440,7 @@ function useProduct(p: Product) {
   const saveCover = useMutation({
     mutationFn: () => api.patch(`/api/products/${p.id}`, { cover_title: coverTitle.trim() }),
     onSuccess: () => {
-      toast.success('Cover title saved')
+      toast.success(t.products.coverTitleSaved)
       refresh()
     },
     onError: (e) => toast.error((e as Error).message),
@@ -440,10 +456,10 @@ function useProduct(p: Product) {
     onError: (e) => toast.error((e as Error).message),
   })
   const fitPx = coverFitPx(coverTitle.trim() || p.name || '')
-  const fit = fitPx === null ? 'long' : fitPx >= COMFORT_PX ? 'big' : 'small'
+  const fit: 'long' | 'big' | 'small' = fitPx === null ? 'long' : fitPx >= COMFORT_PX ? 'big' : 'small'
   const rerender = useMutation({
     mutationFn: () => api.post<{ queued: number }>(`/api/products/${p.id}/rerender-covers`),
-    onSuccess: (r) => toast.success(`${r.queued} videos queued`),
+    onSuccess: (r) => toast.success(t.products.videosQueued(r.queued)),
     onError: (e) => toast.error((e as Error).message),
   })
   const del = useMutation({ mutationFn: () => api.del(`/api/products/${p.id}`), onSuccess: refresh })
@@ -454,7 +470,7 @@ function useProduct(p: Product) {
       await upload(`/api/products/${p.id}/photo`, [f], 'file')
       setVer(Date.now())
       refresh()
-      toast.success('Photo replaced')
+      toast.success(t.products.photoReplaced)
     } catch (e) {
       toast.error((e as Error).message)
     }
@@ -465,13 +481,14 @@ function useProduct(p: Product) {
 /** The download name's stem for this product's videos ("<stem>_1.mp4"). Empty = from the name.
  * Keyed on the saved value by the caller, so a save elsewhere resets the field. */
 function FileNameField({ p, compact }: { p: Product; compact?: boolean }) {
+  const t = useT()
   const qc = useQueryClient()
   const [v, setV] = useState(p.file_name ?? '')
   const stem = foldFileName(v) || foldFileName(p.name || '') || p.file_stem || ''
   const save = useMutation({
     mutationFn: () => api.patch(`/api/products/${p.id}`, { file_name: v }),
     onSuccess: () => {
-      toast.success('File name saved')
+      toast.success(t.products.fileNameSaved)
       qc.invalidateQueries({ queryKey: ['products'] })
     },
     onError: (e) => toast.error((e as Error).message),
@@ -479,24 +496,24 @@ function FileNameField({ p, compact }: { p: Product; compact?: boolean }) {
   const changed = foldFileName(v) !== (p.file_name ?? '')
   return (
     <div className={cn('grid gap-1', compact && 'mt-1')}>
-      {!compact && <label className="text-[11px] text-muted-foreground" htmlFor={`fn-${p.id}`}>File name</label>}
+      {!compact && <label className="text-[11px] text-muted-foreground" htmlFor={`fn-${p.id}`}>{t.products.fileName}</label>}
       <div className="flex gap-1">
         <Input
           id={`fn-${p.id}`}
           value={v}
           onChange={(e) => setV(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && changed && save.mutate()}
-          placeholder={foldFileName(p.name || '') || 'file name'}
+          placeholder={foldFileName(p.name || '') || t.products.fileNamePlaceholder}
           maxLength={60}
           className="h-8 font-mono text-xs"
-          aria-label="File name"
+          aria-label={t.products.fileName}
         />
         <Button size="sm" variant="secondary" className="h-8 shrink-0" disabled={!changed || save.isPending} onClick={() => save.mutate()}>
-          Save
+          {t.common.save}
         </Button>
       </div>
-      <p className="truncate text-[11px] text-muted-foreground" title="Downloads of this product's videos are named like this">
-        {stem ? `Downloads as ${stem}_V0042.mp4 (each video's own id)` : 'Downloads are named by video id until this has a name'}
+      <p className="truncate text-[11px] text-muted-foreground" title={t.products.downloadsTitle}>
+        {stem ? t.products.downloadsAs(stem) : t.products.downloadsById}
       </p>
     </div>
   )
@@ -504,17 +521,18 @@ function FileNameField({ p, compact }: { p: Product; compact?: boolean }) {
 
 function ProductCard({ p, selected, onSelect }: { p: Product; selected: boolean; onSelect: () => void }) {
   const { edit, setEdit, name, setName, ver, fileRef, save, coverTitle, setCoverTitle, saveCover, suggest, suggesting, fit, rerender, del, onPhoto } = useProduct(p)
+  const t = useT()
   const canEdit = useCanEditProducts()
   const [showPhoto, setShowPhoto] = useState(false)
   return (
     <div className="overflow-hidden rounded-xl border bg-card">
       <div className="relative">
-        <button className="block w-full cursor-zoom-in" title={p.has_photo ? 'View photo' : canEdit ? 'Add a photo' : 'No photo'} onClick={() => (p.has_photo ? setShowPhoto(true) : canEdit && fileRef.current?.click())}>
+        <button className="block w-full cursor-zoom-in" title={p.has_photo ? t.products.viewPhoto : canEdit ? t.products.addPhoto : t.products.noPhoto} onClick={() => (p.has_photo ? setShowPhoto(true) : canEdit && fileRef.current?.click())}>
           <Thumb src={p.has_photo ? `/api/products/${p.id}/photo?v=${ver}` : null} className="aspect-square w-full" />
         </button>
         <PhotoPreview p={p} ver={ver} open={showPhoto} onClose={() => setShowPhoto(false)} onReplace={() => fileRef.current?.click()} canEdit={canEdit} />
-        {canEdit && <label className="absolute left-2 top-2 flex size-8 cursor-pointer items-center justify-center rounded-md bg-background/80" title="Select">
-          <input type="checkbox" checked={selected} onChange={onSelect} className="size-4 accent-primary" aria-label={`Select ${label(p)}`} />
+        {canEdit && <label className="absolute left-2 top-2 flex size-8 cursor-pointer items-center justify-center rounded-md bg-background/80" title={t.products.select}>
+          <input type="checkbox" checked={selected} onChange={onSelect} className="size-4 accent-primary" aria-label={t.products.selectItem(label(p, t))} />
         </label>}
         {canEdit && <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => onPhoto(e.target.files?.[0])} />}
         {canEdit && (
@@ -523,7 +541,7 @@ function ProductCard({ p, selected, onSelect }: { p: Product; selected: boolean;
             variant="secondary"
             className="absolute bottom-2 right-2 size-8 opacity-90"
             onClick={() => fileRef.current?.click()}
-            aria-label="Replace photo"
+            aria-label={t.products.replacePhoto}
           >
             <Camera />
           </Button>
@@ -531,46 +549,46 @@ function ProductCard({ p, selected, onSelect }: { p: Product; selected: boolean;
       </div>
       <div className="grid gap-2 p-3">
         {!canEdit ? (
-          <span className={cn('line-clamp-2 text-sm font-medium', !p.name && 'text-muted-foreground')}>{label(p)}</span>
+          <span className={cn('line-clamp-2 text-sm font-medium', !p.name && 'text-muted-foreground')}>{label(p, t)}</span>
         ) : edit ? (
           <div className="flex gap-1">
             <Input value={name} onChange={(e) => setName(e.target.value)} className="h-8" autoFocus />
-            <Button size="sm" onClick={() => save.mutate()}>Save</Button>
+            <Button size="sm" onClick={() => save.mutate()}>{t.common.save}</Button>
           </div>
         ) : (
           <button className="flex items-start gap-1 text-left text-sm font-medium" onClick={() => setEdit(true)}>
-            <span className={cn('line-clamp-2 flex-1', !p.name && 'text-muted-foreground')}>{label(p)}</span>
+            <span className={cn('line-clamp-2 flex-1', !p.name && 'text-muted-foreground')}>{label(p, t)}</span>
             <Pencil className="mt-0.5 size-3 shrink-0 text-muted-foreground" />
           </button>
         )}
         <VideosLink p={p} />
-        {!canEdit && <p className="text-xs text-muted-foreground">Cover: {p.cover_title || p.name || '–'}</p>}
+        {!canEdit && <p className="text-xs text-muted-foreground">{t.products.cover(p.cover_title || p.name || '–')}</p>}
         {canEdit && <div className="grid gap-1.5">
           <label className="flex justify-between text-[11px] text-muted-foreground">
-            Cover title
-            <span className={cn(fit === 'long' && 'text-amber-300')}>{fit === 'long' ? 'Too long for 2 lines' : fit === 'small' ? '2 lines, smaller text' : 'Fits in 2 lines'}</span>
+            {t.products.coverTitle}
+            <span className={cn(fit === 'long' && 'text-amber-300')}>{t.products.fit[fit]}</span>
           </label>
           <Textarea
             value={coverTitle}
             onChange={(e) => setCoverTitle(e.target.value.replace(/\n/g, ' '))}
             onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
-            placeholder={p.name || 'Cover title'}
+            placeholder={p.name || t.products.coverTitle}
             maxLength={60}
             rows={2}
             className="min-h-0 resize-none py-1.5 text-sm"
-            aria-label="Cover title"
+            aria-label={t.products.coverTitle}
           />
-          {fit === 'long' && <p className="text-[11px] text-amber-300">It won't fit the cover frame in 2 lines. Shorten it, e.g. brand + product type.</p>}
+          {fit === 'long' && <p className="text-[11px] text-amber-300">{t.products.tooLongHint}</p>}
           <div className="flex gap-1">
             <Button
               size="sm"
               variant="ghost"
               className="flex-1"
-              title="Suggest cover titles (pick one in the bar above the list)"
+              title={t.products.suggestTitle}
               disabled={suggesting || suggest.isPending}
               onClick={() => suggest.mutate()}
             >
-              {suggesting ? <Loader2 className="animate-spin" /> : <Sparkles />} Suggest
+              {suggesting ? <Loader2 className="animate-spin" /> : <Sparkles />} {t.products.suggest}
             </Button>
             <Button
               size="sm"
@@ -579,23 +597,23 @@ function ProductCard({ p, selected, onSelect }: { p: Product; selected: boolean;
               disabled={!coverTitle.trim() || coverTitle.trim() === (p.cover_title ?? '') || saveCover.isPending}
               onClick={() => saveCover.mutate()}
             >
-              Save
+              {t.common.save}
             </Button>
           </div>
           <Button size="sm" variant="outline" disabled={rerender.isPending} onClick={() => rerender.mutate()}>
-            Re-render covers
+            {t.products.rerenderCovers}
           </Button>
         </div>}
         {canEdit && <FileNameField key={p.file_name ?? ''} p={p} />}
         <ProductLinks product={p} />
-        {p.incomplete && <p className="text-xs text-amber-300">{!p.name && !p.has_photo ? 'Needs a name and a photo' : !p.name ? 'Needs a name' : 'Needs a photo'}{p.note ? `. ${p.note}` : ''}</p>}
+        {p.incomplete && <p className="text-xs text-amber-300">{!p.name && !p.has_photo ? t.products.needsBoth : !p.name ? t.products.needsName : t.products.needsPhoto}{p.note ? `. ${p.note}` : ''}</p>}
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           <span className="font-mono text-[10px]">{p.id}</span>
           {canEdit && (
             <button
               className="hover:text-bad"
-              onClick={() => confirm(`Remove ${label(p)} from the library?`) && del.mutate()}
-              aria-label="Delete"
+              onClick={() => confirm(t.products.removeAsk(label(p, t))) && del.mutate()}
+              aria-label={t.common.delete}
             >
               <Trash2 className="size-4" />
             </button>
@@ -608,53 +626,54 @@ function ProductCard({ p, selected, onSelect }: { p: Product; selected: boolean;
 
 function ProductRow({ p, selected, onSelect }: { p: Product; selected: boolean; onSelect: () => void }) {
   const { edit, setEdit, name, setName, ver, fileRef, save, coverTitle, setCoverTitle, saveCover, suggest, suggesting, fit, rerender, del, onPhoto } = useProduct(p)
+  const t = useT()
   const canEdit = useCanEditProducts()
   const [showPhoto, setShowPhoto] = useState(false)
   return (
     <li className="grid grid-cols-[76px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 @5xl/main:grid-cols-[76px_minmax(0,1fr)_minmax(0,1.3fr)_auto]">
       <PhotoPreview p={p} ver={ver} open={showPhoto} onClose={() => setShowPhoto(false)} onReplace={() => fileRef.current?.click()} canEdit={canEdit} />
       <div className="flex items-center gap-2">
-        {canEdit && <input type="checkbox" checked={selected} onChange={onSelect} className="size-4 shrink-0 cursor-pointer accent-primary" aria-label={`Select ${label(p)}`} />}
-        <button onClick={() => (p.has_photo ? setShowPhoto(true) : canEdit && fileRef.current?.click())} title={p.has_photo ? 'View photo' : canEdit ? 'Add a photo' : 'No photo'} className="relative cursor-zoom-in overflow-hidden rounded-md ring-primary hover:ring-2">
+        {canEdit && <input type="checkbox" checked={selected} onChange={onSelect} className="size-4 shrink-0 cursor-pointer accent-primary" aria-label={t.products.selectItem(label(p, t))} />}
+        <button onClick={() => (p.has_photo ? setShowPhoto(true) : canEdit && fileRef.current?.click())} title={p.has_photo ? t.products.viewPhoto : canEdit ? t.products.addPhoto : t.products.noPhoto} className="relative cursor-zoom-in overflow-hidden rounded-md ring-primary hover:ring-2">
           <Thumb src={p.has_photo ? `/api/products/${p.id}/photo?v=${ver}` : null} className="aspect-square w-12" />
           {canEdit && <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => onPhoto(e.target.files?.[0])} />}
         </button>
       </div>
       <div className="min-w-0">
         {!canEdit ? (
-          <span className={cn('block truncate text-sm font-medium', !p.name && 'text-muted-foreground')}>{label(p)}</span>
+          <span className={cn('block truncate text-sm font-medium', !p.name && 'text-muted-foreground')}>{label(p, t)}</span>
         ) : edit ? (
           <div className="flex gap-1">
             <Input value={name} onChange={(e) => setName(e.target.value)} className="h-8" autoFocus />
-            <Button size="sm" onClick={() => save.mutate()}>Save</Button>
+            <Button size="sm" onClick={() => save.mutate()}>{t.common.save}</Button>
           </div>
         ) : (
-          <button className="flex max-w-full items-center gap-1 text-left text-sm font-medium" onClick={() => setEdit(true)} title="Rename">
-            <span className={cn('truncate', !p.name && 'text-muted-foreground')}>{label(p)}</span>
+          <button className="flex max-w-full items-center gap-1 text-left text-sm font-medium" onClick={() => setEdit(true)} title={t.products.rename}>
+            <span className={cn('truncate', !p.name && 'text-muted-foreground')}>{label(p, t)}</span>
             <Pencil className="size-3 shrink-0 text-muted-foreground" />
           </button>
         )}
         <VideosLink p={p} />
-        <p className="truncate text-xs text-muted-foreground @5xl/main:hidden">Cover: {p.cover_title || p.name || '–'}</p>
+        <p className="truncate text-xs text-muted-foreground @5xl/main:hidden">{t.products.cover(p.cover_title || p.name || '–')}</p>
         {canEdit && <FileNameField key={p.file_name ?? ''} p={p} compact />}
         <ProductLinks product={p} compact />
-        {p.incomplete && <p className="truncate text-xs text-amber-300" title={p.note || ''}>{!p.name && !p.has_photo ? 'Needs a name and a photo' : !p.name ? 'Needs a name' : 'Needs a photo'}</p>}
+        {p.incomplete && <p className="truncate text-xs text-amber-300" title={p.note || ''}>{!p.name && !p.has_photo ? t.products.needsBoth : !p.name ? t.products.needsName : t.products.needsPhoto}</p>}
       </div>
       {canEdit && <div className="col-span-3 row-start-2 flex items-center gap-1 @5xl/main:col-span-1 @5xl/main:row-start-1 @5xl/main:col-start-3">
-        <Input value={coverTitle} onChange={(e) => setCoverTitle(e.target.value)} placeholder={p.name || 'Cover title'} maxLength={60} className="h-8" aria-label="Cover title" title="Cover title" />
-        <span className={cn('w-14 shrink-0 text-right text-[11px] text-muted-foreground', fit === 'long' && 'text-amber-300')} title="Fits the cover frame in 2 lines?">{fit === 'long' ? 'Too long' : fit === 'small' ? 'Smaller' : 'Fits'}</span>
-        <Button size="icon" variant="ghost" className="size-8 shrink-0" title="Suggest cover titles (pick one in the bar above the list)" disabled={suggesting || suggest.isPending} onClick={() => suggest.mutate()}>
+        <Input value={coverTitle} onChange={(e) => setCoverTitle(e.target.value)} placeholder={p.name || t.products.coverTitle} maxLength={60} className="h-8" aria-label={t.products.coverTitle} title={t.products.coverTitle} />
+        <span className={cn('w-14 shrink-0 text-right text-[11px] text-muted-foreground', fit === 'long' && 'text-amber-300')} title={t.products.fitQuestion}>{t.products.fitShort[fit]}</span>
+        <Button size="icon" variant="ghost" className="size-8 shrink-0" title={t.products.suggestTitle} disabled={suggesting || suggest.isPending} onClick={() => suggest.mutate()}>
           {suggesting ? <Loader2 className="animate-spin" /> : <Sparkles />}
         </Button>
         <Button size="sm" variant="secondary" className="h-8 shrink-0" disabled={!coverTitle.trim() || coverTitle.trim() === (p.cover_title ?? '') || saveCover.isPending} onClick={() => saveCover.mutate()}>
-          Save
+          {t.common.save}
         </Button>
       </div>}
       {canEdit && <div className="col-start-3 row-start-1 flex items-center gap-0.5 @5xl/main:col-start-4">
-        <Button size="icon" variant="ghost" className="size-8" title="Re-render covers of this product's videos" disabled={rerender.isPending} onClick={() => rerender.mutate()}>
+        <Button size="icon" variant="ghost" className="size-8" title={t.products.rerenderTitle} disabled={rerender.isPending} onClick={() => rerender.mutate()}>
           <RotateCcw />
         </Button>
-        <button className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-bad" title="Delete" onClick={() => confirm(`Remove ${label(p)} from the library?`) && del.mutate()}>
+        <button className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-bad" title={t.common.delete} onClick={() => confirm(t.products.removeAsk(label(p, t))) && del.mutate()}>
           <Trash2 className="size-4" />
         </button>
       </div>}
@@ -664,12 +683,13 @@ function ProductRow({ p, selected, onSelect }: { p: Product; selected: boolean; 
 
 /** "N videos →": this product's edits on the Jobs page. */
 function VideosLink({ p }: { p: Product }) {
+  const t = useT()
   const n = p.n_done || 0
   return n ? (
     <Link to={`/jobs?product=${encodeURIComponent(p.id)}&filter=done`} className="w-fit text-xs text-primary hover:underline">
-      {n} video{n === 1 ? '' : 's'} →
+      {t.products.videoCount(n)} →
     </Link>
   ) : (
-    <span className="text-xs text-muted-foreground">No videos yet</span>
+    <span className="text-xs text-muted-foreground">{t.products.noVideos}</span>
   )
 }

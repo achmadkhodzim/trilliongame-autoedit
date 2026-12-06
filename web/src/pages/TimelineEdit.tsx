@@ -5,10 +5,12 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { TimelineEditor } from '@/components/timeline/TimelineEditor'
 import { Button } from '@/components/ui/button'
 import { api, jobTitle, type Job } from '@/lib/api'
+import { useT } from '@/lib/i18n'
 import { useUnsavedGuard } from '@/lib/useUnsavedGuard'
 
 /** Fix on the timeline: the editor on a page of its own (opened from the job's Redo tab). */
 export default function TimelineEdit() {
+  const t = useT()
   const { id = '' } = useParams()
   const nav = useNavigate()
   const loc = useLocation()
@@ -31,7 +33,7 @@ export default function TimelineEdit() {
   if (isLoading) {
     return (
       <p className="flex items-center gap-2 p-6 text-sm text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" /> Loading the job…
+        <Loader2 className="size-4 animate-spin" /> {t.timeline.loadingJob}
       </p>
     )
   }
@@ -39,9 +41,9 @@ export default function TimelineEdit() {
   if (!job) {
     return (
       <div className="grid gap-2 p-6 text-sm">
-        <p className="text-muted-foreground">{(error as Error | null)?.message || 'Job not found.'}</p>
+        <p className="text-muted-foreground">{(error as Error | null)?.message || t.timeline.jobNotFound}</p>
         <Link to="/jobs" className="underline">
-          Back to jobs
+          {t.timeline.backToJobs}
         </Link>
       </div>
     )
@@ -49,11 +51,14 @@ export default function TimelineEdit() {
   const header = (
     <>
       <Button size="sm" variant="outline" onClick={back}>
-        <ArrowLeft /> Back to job
+        <ArrowLeft /> {t.timeline.backToJob}
       </Button>
       <div className="min-w-0">
         <p className="truncate font-semibold">{jobTitle(job)}</p>
-        <p className="truncate text-xs text-muted-foreground">Fix on the timeline{job.product_name ? ` · ${job.product_name}` : ''}</p>
+        <p className="truncate text-xs text-muted-foreground">
+          {t.timeline.title}
+          {job.product_name ? ` · ${job.product_name}` : ''}
+        </p>
       </div>
     </>
   )

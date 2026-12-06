@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { useBlocker } from 'react-router-dom'
-
-const ASK = 'Discard unsaved timeline changes?'
+import { msgs } from './i18n.ts'
 
 /** While `dirty`, leaving the page asks first: in-app navigation (links, Back, the browser's
  * back button) with a confirm, a reload or tab close with the browser's own prompt.
@@ -11,7 +10,7 @@ export function useUnsavedGuard(dirty: boolean): { allowLeave: () => void } {
   const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && !allowed.current && nextLocation.pathname !== currentLocation.pathname)
   useEffect(() => {
     if (blocker.state !== 'blocked') return
-    if (confirm(ASK)) blocker.proceed()
+    if (confirm(msgs().timeline.discardAsk)) blocker.proceed()
     else blocker.reset()
   }, [blocker])
   useEffect(() => {
