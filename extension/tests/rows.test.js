@@ -58,3 +58,7 @@ test('mergeRows null does not overwrite existing value', () => {
 test('getAllTargets de-duplicates', () => {
   assert.deepEqual(getAllTargets(['a', 'b', 'a'], {}, 1), ['a', 'b'])
 })
+test('toSaveItem returns null without a shop id', () => {
+  assert.equal(toSaveItem({ item_id: '1' }, { target: 'new' }), null)
+  assert.equal(toSaveItem({ item_id: '1', shop_id: '' }, { target: 'new' }), null)
+})

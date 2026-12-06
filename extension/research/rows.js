@@ -50,11 +50,12 @@
   }
 
   function toSaveItem(row, choice) {
+    if (row.shop_id == null || row.shop_id === '') return null
     const stats = {}
     for (const k of STAT_FIELDS) if (row[k] !== undefined && row[k] !== null) stats[k] = row[k]
     const item = {
       item_id: String(row.item_id),
-      shop_id: String(row.shop_id ?? ''),
+      shop_id: String(row.shop_id),
       name: row.name || '',
       image: row.image || '',
       seller: row.seller || '',
