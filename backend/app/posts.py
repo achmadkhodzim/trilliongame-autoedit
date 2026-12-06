@@ -42,7 +42,7 @@ def limits() -> dict[str, int | None]:
 def get_posts(job_id: str) -> dict[str, dict[str, Any]]:
     with db.conn() as c:
         rows = c.execute(
-            "SELECT p.*, ru.display_name AS rname FROM posts p "
+            "SELECT p.*, COALESCE(NULLIF(ru.display_name, ''), ru.username) AS rname FROM posts p "
             "LEFT JOIN users ru ON ru.id = p.reported_by WHERE p.job_id=? ORDER BY p.id",
             (job_id,)).fetchall()
         out: dict[str, dict[str, Any]] = {}

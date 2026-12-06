@@ -140,6 +140,12 @@ def test_report_per_platform_and_state(uploader, ready_job, L):
     assert got["shopee"]["link_ids"] == [L["L1"], L["L2"]] and got["shopee"]["reported_by_name"]
 
 
+def test_reporter_without_display_name_shows_the_username(uploader, ready_job, L):
+    _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/abc", [], L)
+    got = uploader.get(f"/api/jobs/{ready_job}/posts").json()["shopee"]
+    assert got["reported_by_name"] == "rina"  # not the U000n user id
+
+
 @pytest.mark.parametrize("url,labels", [
     ("https://vt.tiktok.com/ZS1/", ["L1"]),
     ("https://shopee.co.id/video/a", ["L3"]),
