@@ -604,22 +604,31 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       }
       return reply({ ok: true })
     }
-    if (msg.type === 'tick') { // only marks the row; "Baca komisi" (readTicked) reads offers
-      const id = String(msg.item_id ?? '')
-      if (!ID.test(id)) return reply({ ok: false })
+    // tick (one card) and tickMany (the panel's tick-all box) only mark rows; "Baca komisi"
+    // (readTicked) reads offers. Unticking drops a row's offer from the queue if not yet open.
+    if (msg.type === 'tick' || msg.type === 'tickMany') {
+      const ids = [...new Set((msg.type === 'tick' ? [msg.item_id] : Array.isArray(msg.item_ids) ? msg.item_ids : [])
+        .map((x) => String(x ?? '')).filter((x) => ID.test(x)))]
       const on = !!msg.on
-      let known = true
+      let count = 0
       await serial(async () => {
         const r = await research()
-        known = !!r.rows[id] // only rows a search answer made; an unknown id is never created
-        if (!known) return
-        await chrome.storage.local.set({ researchRows: { ...r.rows, [id]: { ...r.rows[id], ticked: on } } })
-        if (!on && r.queue.includes(id)) { // unticked before its turn: drop it from the queue
-          await chrome.storage.local.set({ offerQueue: r.queue.filter((x) => x !== id),
-            offerRun: { done: r.run.done, total: Math.max(r.run.done, r.run.total - 1) } })
+        const rows = { ...r.rows }
+        for (const id of ids) {
+          if (!rows[id]) continue // only rows a search answer made; an unknown id is never created
+          rows[id] = { ...rows[id], ticked: on }
+          count++
         }
+        if (!count) return
+        const set = { researchRows: rows }
+        const gone = on ? [] : r.queue.filter((x) => ids.includes(x) && rows[x])
+        if (gone.length) {
+          set.offerQueue = r.queue.filter((x) => !gone.includes(x))
+          set.offerRun = { done: r.run.done, total: Math.max(r.run.done, r.run.total - gone.length) }
+        }
+        await chrome.storage.local.set(set)
       })
-      return reply({ ok: known })
+      return reply(msg.type === 'tick' ? { ok: count > 0 } : { ok: true, count })
     }
     if (msg.type === 'readTicked') { // "Baca komisi": every ticked row, skipping offers read in 24 h
       const added = await serial(async () => {

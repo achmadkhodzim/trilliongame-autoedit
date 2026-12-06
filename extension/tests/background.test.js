@@ -356,6 +356,23 @@ test('readTicked queues only ticked rows not read in the last 24 h', async () =>
   assert.equal((await e.send({ type: 'readTicked' })).added, 0) // already open or queued
 })
 
+test('tickMany ticks and unticks known rows at once; unticking drops queued offers', async () => {
+  const e = makeEnv()
+  await e.send({ type: 'searchRows', rows: [{ item_id: '1' }, { item_id: '2' }, { item_id: '3' }] })
+  const r = await e.send({ type: 'tickMany', item_ids: ['1', '2', '3', '2', '99', 'bad'], on: true })
+  assert.equal(r.count, 3)
+  assert.deepEqual(['1', '2', '3'].map((id) => e.data.researchRows[id].ticked), [true, true, true])
+  assert.equal(e.data.researchRows['99'], undefined) // never created
+  assert.equal(e.data.current ?? null, null) // ticking opens nothing
+  await e.send({ type: 'readTicked' }) // 1 opens, 2 and 3 wait
+  assert.deepEqual(e.data.offerQueue, ['2', '3'])
+  await e.send({ type: 'tickMany', item_ids: ['1', '2', '3'], on: false })
+  assert.deepEqual(['1', '2', '3'].map((id) => e.data.researchRows[id].ticked), [false, false, false])
+  assert.deepEqual(e.data.offerQueue, [])
+  assert.deepEqual(e.data.offerRun, { done: 0, total: 1 }) // the open one finishes
+  assert.equal(e.data.current.item_id, '1')
+})
+
 test('getAll ticks the rows it queues; a row read in the last 24 h is neither queued nor ticked', async () => {
   const e = makeEnv()
   await e.send({ type: 'searchRows', rows: [{ item_id: '1' }, { item_id: '2' }, { item_id: '3' }] })

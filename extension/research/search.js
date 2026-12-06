@@ -319,7 +319,7 @@ th, td { padding: 5px 6px; border-bottom: 1px solid #e5e5e5; text-align: right; 
 th { position: sticky; top: 0; background: #ff7700; color: #fff; font-weight: 600; z-index: 1; }
 th.name, td.name { text-align: left; white-space: normal; min-width: 200px; max-width: 280px; }
 th.t, td.t { text-align: center; width: 28px; }
-td.t input { accent-color: #ff6600; margin: 0; }
+td.t input, th.t input { accent-color: #ff6600; margin: 0; cursor: pointer; }
 td.name a { color: #333; text-decoration: none; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 td.name a:hover { text-decoration: underline; color: #ff6600; }
 td.name .seller { color: #777; font-size: 11px; }
@@ -436,6 +436,25 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
       return tr
     }
 
+    // The header box: ticks every item in the list, or unticks them all once all are ticked.
+    function tickAll(list) {
+      const cb = el('input')
+      cb.type = 'checkbox'
+      const n = list.filter((r) => r.ticked).length
+      cb.checked = n > 0 && n === list.length
+      cb.indeterminate = n > 0 && n < list.length
+      cb.title = cb.checked ? 'Batal pilih semua' : 'Pilih semua'
+      cb.setAttribute('aria-label', cb.title)
+      cb.addEventListener('change', safe(async () => {
+        const on = n < list.length
+        cb.disabled = true
+        const r = await send({ type: 'tickMany', item_ids: list.map((x) => x.item_id), on })
+        if (!r) return note(RELOADED)
+        render() // storage brings the new ticks; this puts the box back if nothing changed
+      }))
+      return cb
+    }
+
     function render() {
       clearTimeout(renderTimer)
       renderTimer = 0
@@ -511,6 +530,7 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
         const heads = [['t', '✓'], ['name', 'Nama'], ['', 'Terjual'], ['', 'Terjual/bulan'], ['', 'Omzet/bulan'],
           ['', 'Creator'], ['', 'Komisi'], ['', '% Komisi'], ['t', 'Saved']]
         for (const [c, t] of heads) hr.append(el('th', c, t))
+        hr.firstChild.replaceChildren(tickAll(list))
         const thead = el('thead')
         thead.append(hr)
         const tbody = el('tbody')

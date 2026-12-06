@@ -55,6 +55,8 @@ set the dashboard uses), drawn inline from `research/icons.js`.
   and the offer progress. **Stop** ends the offer reading; a Shopee login or check page pauses
   it until you finish it: if the offer page then loads, it carries on by itself, otherwise press
   **Resume** in the popup.
+- The box in the table's header ticks every item in the list, or unticks them all once all are
+  ticked (it only ticks; nothing is read until **Baca komisi**).
 - **Baca komisi (N)** reads the affiliate offer page (creators, commission in rupiah and in %)
   of every ticked item, one page at a time in one tab, a few seconds apart. N counts the ticked
   items not read in the last 24 hours and not already queued.
