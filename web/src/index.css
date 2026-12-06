@@ -155,6 +155,9 @@
   --color-ok: #3ddbb0;
   --color-bad: #ff6b6b;
   --color-run: #8fb4ff;
+  /* posted-to stickers on the Upload page; dark text on both */
+  --color-shopee: #ff6a3d;
+  --color-tiktok: #2ee6e0;
   /* timeline editor: kept footage is lilac (yellow stays the action color), the hook sky blue */
   --color-clip: #7b6ff0;
   --color-clip-edge: #b8afff;

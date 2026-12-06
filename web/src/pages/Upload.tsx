@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ExternalLink, UploadCloud } from 'lucide-react'
+import { Check, CheckCheck, ExternalLink, UploadCloud } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Empty, jobThumbUrl, Page, PageHeader, Thumb } from '@/components/common'
@@ -10,15 +10,27 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api, fmtSec, jobTitle, type Platform, type PostReport, type UploadList, type UploadVideo } from '@/lib/api'
+import { cn } from '@/lib/utils'
 
 const STATES = [
   { value: 'all', label: 'All' },
-  { value: 'ready', label: 'Ready' },
+  { value: 'ready', label: 'Not posted yet' },
   { value: 'shopee', label: 'Shopee only' },
   { value: 'tiktok', label: 'TikTok only' },
-  { value: 'both', label: 'Both' },
+  { value: 'both', label: 'Posted on both' },
 ]
-const STATE_LABEL: Record<UploadVideo['state'], string> = { ready: 'Ready', shopee: 'Shopee only', tiktok: 'TikTok only', both: 'Both' }
+const STATE_LABEL: Record<UploadVideo['state'], string> = { ready: 'Not posted yet', shopee: 'Shopee only', tiktok: 'TikTok only', both: 'Posted on both' }
+const STATE_STYLE: Record<UploadVideo['state'], string> = {
+  ready: 'bg-secondary text-muted-foreground',
+  shopee: 'bg-shopee/15 text-shopee',
+  tiktok: 'bg-tiktok/15 text-tiktok',
+  both: 'bg-ok/15 text-ok',
+}
+/** The stripe down a row's left edge: nothing until it is posted somewhere. */
+const STRIPE: Record<UploadVideo['state'], string> = { ready: '', shopee: 'bg-shopee', tiktok: 'bg-tiktok', both: 'bg-ok' }
+const STICKER: Record<Platform, string> = { shopee: 'bg-shopee text-[#2a0c00] -rotate-3', tiktok: 'bg-tiktok text-[#002624] rotate-2' }
+const TINT: Record<Platform, string> = { shopee: 'border-shopee/50 text-shopee', tiktok: 'border-tiktok/50 text-tiktok' }
+const PLATFORMS: Platform[] = ['shopee', 'tiktok']
 
 /** "10:12", or "6 Dec 10:12" when it was not today. */
 function when(ts: number): string {
@@ -106,12 +118,23 @@ function Row({ video: v, onDone, onReport }: { video: UploadVideo; onDone: () =>
     st?.size_mb ? `${Math.round(st.size_mb)} MB` : null,
     v.ready_at ? `ready ${when(v.ready_at)}` : null,
   ].filter(Boolean)
-  const reports = Object.entries(v.posts) as [Platform, PostReport][]
+  const reports = PLATFORMS.filter((p) => v.posts[p]).map((p) => [p, v.posts[p]] as [Platform, PostReport])
   return (
-    <Card className="overflow-hidden py-0">
+    <Card className="relative overflow-hidden py-0">
+      {STRIPE[v.state] && <span aria-hidden className={cn('absolute inset-y-0 left-0 w-1', STRIPE[v.state])} />}
       <div className="grid grid-cols-[72px_minmax(0,1fr)] gap-x-3 gap-y-3 p-3 @2xl/main:grid-cols-[96px_minmax(0,1fr)_minmax(200px,240px)] @2xl/main:gap-x-4">
-        <Link to={`/jobs/${v.id}`} className="self-start overflow-hidden rounded-md ring-primary focus-visible:ring-2" aria-label={`Open ${jobTitle(v)}`}>
+        <Link to={`/jobs/${v.id}`} className="relative self-start overflow-hidden rounded-md ring-primary focus-visible:ring-2" aria-label={`Open ${jobTitle(v)}`}>
           <Thumb src={jobThumbUrl(v)} className="aspect-[9/16] w-full" />
+          {reports.length > 0 && (
+            <span className="absolute inset-x-1 bottom-1.5 grid justify-items-center gap-1">
+              {reports.map(([p]) => (
+                <span key={p} className={cn('inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] leading-none font-extrabold shadow-md shadow-black/50', STICKER[p])}>
+                  <Check className="size-3" strokeWidth={3.5} />
+                  {PLATFORM_NAMES[p]}
+                </span>
+              ))}
+            </span>
+          )}
         </Link>
 
         <div className="grid min-w-0 content-start gap-1">
@@ -120,7 +143,10 @@ function Row({ video: v, onDone, onReport }: { video: UploadVideo; onDone: () =>
               {jobTitle(v)}
             </Link>
             {v.video_id && <span className="font-mono text-[11px] text-muted-foreground">{v.video_id}</span>}
-            <Badge variant={v.state === 'both' ? 'default' : 'secondary'}>{STATE_LABEL[v.state]}</Badge>
+            <Badge className={STATE_STYLE[v.state]}>
+              {v.state === 'both' ? <CheckCheck /> : v.state !== 'ready' && <Check />}
+              {STATE_LABEL[v.state]}
+            </Badge>
           </div>
           <p className="truncate text-sm">{v.product_name || 'No product'}</p>
           {v.cover?.title && (
@@ -143,7 +169,7 @@ function Row({ video: v, onDone, onReport }: { video: UploadVideo; onDone: () =>
                   href={r.video_url}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs text-muted-foreground hover:border-primary hover:text-primary"
+                  className={cn('inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs hover:border-primary hover:text-primary', TINT[p])}
                   title={`Reported by ${r.reported_by_name} ${when(r.reported_at)}`}
                 >
                   {PLATFORM_NAMES[p]} · {r.link_ids.length} link{r.link_ids.length === 1 ? '' : 's'} <ExternalLink className="size-3" />
@@ -157,11 +183,17 @@ function Row({ video: v, onDone, onReport }: { video: UploadVideo; onDone: () =>
           <div className="col-span-2 grid content-start gap-2 @2xl/main:col-span-1">
             <DownloadButton job={{ id: v.id, status: v.status, n_thumbs: v.has_cover ? 1 : 0, download_name: v.download_name }} onDone={onDone} />
             <div className="grid grid-cols-2 gap-2">
-              {(['shopee', 'tiktok'] as Platform[]).map((p) => (
-                <Button key={p} size="sm" variant={v.posts[p] ? 'secondary' : 'outline'} onClick={() => onReport(p)}>
-                  {v.posts[p] ? `Edit ${PLATFORM_NAMES[p]}` : `Report ${PLATFORM_NAMES[p]}`}
-                </Button>
-              ))}
+              {PLATFORMS.map((p) =>
+                v.posts[p] ? (
+                  <Button key={p} size="sm" variant="outline" className={cn('bg-transparent', TINT[p])} onClick={() => onReport(p)}>
+                    <Check strokeWidth={3} /> Edit {PLATFORM_NAMES[p]}
+                  </Button>
+                ) : (
+                  <Button key={p} size="sm" variant="outline" onClick={() => onReport(p)}>
+                    Report {PLATFORM_NAMES[p]}
+                  </Button>
+                ),
+              )}
             </div>
           </div>
         )}
