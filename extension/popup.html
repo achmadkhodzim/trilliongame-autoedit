@@ -3,25 +3,62 @@
 <head>
 <meta charset="utf-8">
 <style>
-  body { font: 13px/1.4 system-ui, sans-serif; width: 300px; margin: 0; padding: 12px; color: #111; }
-  h1 { font-size: 14px; margin: 0 0 8px; }
-  .state { padding: 8px; border-radius: 6px; background: #f3f4f6; margin-bottom: 8px; }
-  .state.warn { background: #fef3c7; }
-  .state.bad { background: #fee2e2; }
-  .muted { color: #6b7280; font-size: 12px; }
-  button { font: inherit; padding: 5px 10px; border: 1px solid #d1d5db; border-radius: 6px; background: #fff; cursor: pointer; }
-  button.primary { background: #111; color: #fff; border-color: #111; }
-  button:disabled { opacity: .5; cursor: default; }
-  .row { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
-  textarea { font: inherit; width: 100%; box-sizing: border-box; padding: 4px 6px; border: 1px solid #d1d5db; border-radius: 6px; resize: vertical; }
-  label input { flex: none; }
-  input { font: inherit; flex: 1; padding: 4px 6px; border: 1px solid #d1d5db; border-radius: 6px; }
-  hr { border: 0; border-top: 1px solid #e5e7eb; margin: 10px 0; }
-  ul { margin: 4px 0 0; padding-left: 16px; }
+  /* Material 3 Expressive, Navy with gold (same tokens as the dashboard, web/src/index.css). Follows Chrome's light or dark. */
+  @font-face { font-family: 'Roboto Flex'; src: url(fonts/roboto-flex.woff2) format('woff2-variations'); font-weight: 100 1000; font-display: swap; }
+  :root {
+    color-scheme: light dark;
+    --bg: #efedf2; --card: #ffffff; --fg: #1a1b1f; --muted: #44474f; --outline: #747780; --line: #c4c6d0;
+    --primary: #022451; --on-primary: #ffffff; --tonal: #d9e2fb; --on-tonal: #141b2c;
+    --warn-bg: #ffddb4; --on-warn: #2a1800; --bad-bg: #ffdad6; --on-bad: #93000a;
+    --brand: #ffd400; --on-brand: #3b2f00;
+    --spring: cubic-bezier(0.3, 1.45, 0.45, 1); --emph: cubic-bezier(0.2, 0, 0, 1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121317; --card: #1e1f23; --fg: #e3e2e6; --muted: #c4c6d0; --outline: #8e909a; --line: #44474f;
+      --primary: #adc7fd; --on-primary: #122f5d; --tonal: #40495d; --on-tonal: #d9e2fb;
+      --warn-bg: #5c3c00; --on-warn: #ffddb4; --bad-bg: #93000a; --on-bad: #ffdad6;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { font: 14px/1.45 'Roboto Flex', Roboto, system-ui, sans-serif; width: 340px; margin: 0; padding: 12px; color: var(--fg); background: var(--bg); caret-color: var(--primary); accent-color: var(--primary); }
+  ::selection { background: var(--tonal); color: var(--on-tonal); }
+  h1 { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 500; margin: 2px 4px 12px; }
+  h1::before { content: ''; flex: none; width: 28px; height: 28px; border-radius: 10px; background: var(--brand) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233b2f00' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z'/%3E%3Cpath d='M3 6h18'/%3E%3Cpath d='M16 10a4 4 0 0 1-8 0'/%3E%3C/svg%3E") center / 16px no-repeat; }
+  .card { background: var(--card); border-radius: 16px; padding: 14px; margin-bottom: 8px; }
+  .state { padding: 10px 12px; border-radius: 12px; background: var(--tonal); color: var(--on-tonal); font-weight: 500; margin-bottom: 8px; }
+  .state.warn { background: var(--warn-bg); color: var(--on-warn); }
+  .state.bad { background: var(--bad-bg); color: var(--on-bad); }
+  .muted { color: var(--muted); font-size: 12px; }
+  .label { color: var(--muted); font-size: 12px; font-weight: 500; margin-top: 4px; }
+  button { font: inherit; font-weight: 500; height: 36px; padding: 0 16px; border: 1px solid var(--outline); border-radius: 999px; background: transparent; color: var(--primary); cursor: pointer;
+    transition: border-radius 300ms var(--spring), background-color 200ms var(--emph), box-shadow 200ms var(--emph); }
+  button:hover { background: color-mix(in srgb, var(--primary) 8%, transparent); }
+  button:active { border-radius: 12px; }
+  button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  button.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+  button.primary:hover { background: color-mix(in srgb, var(--primary) 90%, transparent); box-shadow: 0 1px 2px rgb(0 0 0 / .3), 0 1px 3px 1px rgb(0 0 0 / .15); }
+  button:disabled { opacity: .4; cursor: default; }
+  button:disabled:hover { background: transparent; box-shadow: none; }
+  button.primary:disabled:hover { background: var(--primary); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+  .row:last-child { margin-bottom: 0; }
+  textarea, input { font: inherit; color: inherit; background: transparent; border: 1px solid var(--outline); border-radius: 4px; transition: border-color 150ms; }
+  textarea { width: 100%; padding: 8px 10px; resize: vertical; }
+  input { flex: 1; min-width: 0; height: 36px; padding: 0 10px; }
+  textarea:hover, input:hover { border-color: var(--fg); }
+  textarea:focus, input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+  textarea::placeholder, input::placeholder { color: var(--muted); }
+  label { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+  label input { flex: none; width: 18px; height: 18px; }
+  ul { margin: 6px 0 0; padding-left: 18px; }
+  ul:empty { display: none; }
+  #here { font-size: 13px; }
 </style>
 </head>
 <body>
-  <h1>autoeditaff Shopee helper</h1>
+  <h1>AutoEdit Shopee helper</h1>
+  <div class="card">
   <div id="state" class="state">…</div>
   <div id="counts" class="muted"></div>
   <div class="row">
@@ -35,20 +72,24 @@
     <button id="show">Show waiting tab</button>
   </div>
   <ul id="recent" class="muted"></ul>
-  <hr>
+  </div>
+  <div class="card">
   <textarea id="links" rows="3" placeholder="Paste Shopee links, one per line (or several at once)"></textarea>
   <label class="muted"><input type="checkbox" id="openAfter" checked> Open them right after they are added</label>
-  <div class="row"><button id="addLinks" disabled>Add links</button></div>
+  <div class="row"><button id="addLinks" class="primary" disabled>Add links</button></div>
   <div id="importing" class="muted"></div>
-  <hr>
+  </div>
+  <div class="card">
   <div id="here" class="muted">Open a Shopee product page to add it.</div>
-  <div class="row"><button id="add" disabled>Add this product</button></div>
-  <hr>
-  <div class="muted">App address</div>
+  <div class="row"><button id="add" class="primary" disabled>Add this product</button></div>
+  </div>
+  <div class="card">
+  <div class="label">App address</div>
   <div class="row"><input id="app"><button id="save">Save</button></div>
-  <div class="muted">Extension key</div>
+  <div class="label">Extension key</div>
   <div class="row"><input id="key" type="password" autocomplete="off" placeholder="aea_..."></div>
   <div class="row"><button id="open">Open app</button></div>
+  </div>
   <script src="popup.js"></script>
 </body>
 </html>

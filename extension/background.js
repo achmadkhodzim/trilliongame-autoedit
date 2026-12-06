@@ -38,7 +38,7 @@ async function setState(state, message = null) {
   await store.set({ state, message })
   const badge = { needs_check: '!', needs_key: '!', app_offline: 'off', paused: '||' }[state] || ''
   chrome.action.setBadgeText({ text: badge })
-  chrome.action.setBadgeBackgroundColor({ color: state === 'needs_check' || state === 'needs_key' ? '#d97706' : '#6b7280' })
+  chrome.action.setBadgeBackgroundColor({ color: state === 'needs_check' || state === 'needs_key' ? '#a46b00' : '#455e8e' })
   api('/api/shopee/status', { state, message, version: VERSION }).catch(() => {})
 }
 
