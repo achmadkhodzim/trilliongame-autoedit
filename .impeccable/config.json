@@ -29,6 +29,11 @@
         ],
         "createdAt": "2026-12-06T17:57:38.062Z",
         "reason": "Claude: cover thumbnail template follows the owner's reference cover, not the dashboard DESIGN.md"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "flex variable\",roboto,system-ui,sans-serif",
+        "createdAt": "2026-12-06T19:52:37.317Z"
       }
     ]
   }
