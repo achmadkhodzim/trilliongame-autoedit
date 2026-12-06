@@ -1,4 +1,4 @@
-﻿import type { LinkStats } from './api.ts'
+import type { LinkStats } from './api.ts'
 import { fmtNumber, msgs, type Lang, type Messages } from './i18n.ts'
 
 const loc = (lang: Lang) => (lang === 'id' ? 'id-ID' : 'en')
@@ -12,13 +12,15 @@ const day = (sec: number, lang: Lang, year: boolean) => {
 const has = (n: number | undefined): n is number => typeof n === 'number' && Number.isFinite(n)
 
 /** "17% · Rp47.464/sale · 2.000 sold/mo · 409 creators": commission, sales and competition, parts
- *  without a value left out. */
+ *  without a value left out. No offer: no commission parts, even if old numbers carry them. */
 export function statLine(s: LinkStats, t: Messages = msgs()): string {
   const x = t.products.stats
   const parts: string[] = []
   if (s.no_offer) parts.push(x.noOffer)
-  else if (has(s.commission_pct)) parts.push(`${fmtNumber(s.commission_pct, { maximumFractionDigits: 2 }, x.lang)}%`)
-  if (has(s.commission)) parts.push(x.perSale(num(s.commission)))
+  else {
+    if (has(s.commission_pct)) parts.push(`${fmtNumber(s.commission_pct, { maximumFractionDigits: 2 }, x.lang)}%`)
+    if (has(s.commission)) parts.push(x.perSale(num(s.commission)))
+  }
   if (has(s.sold_month)) parts.push(x.soldMonth(num(s.sold_month)))
   if (has(s.creators)) parts.push(x.creators(s.creators, num(s.creators)))
   return parts.join(' · ')

@@ -50,7 +50,7 @@ cd backend; uv sync; uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
 cd backend; uv run python -m app.users create-owner <username>   # once: first owner login (password typed twice)
 # web
 cd web; npm install; npm run dev; npm test   # :5173, proxies /api to :8000; npm run build for dist
-# Chrome helper for product name/photo: chrome://extensions > Developer mode > Load unpacked > extension/ (see extension/README.md)
+# Chrome helper for product name/photo, plus Shopee research numbers on search pages and saving chosen items to Products: chrome://extensions > Developer mode > Load unpacked > extension/ (see extension/README.md)
 cd extension; node --test tests/   # helper tests (plain Node, no install)
 ```
 

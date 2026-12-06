@@ -228,7 +228,7 @@ const id: typeof en = {
   stats: {
     lang: 'id' as 'en' | 'id',
     noOffer: 'Tanpa penawaran afiliasi',
-    perSale: (rp: string) => `Rp${rp}/sale`,
+    perSale: (rp: string) => `Rp${rp}/penjualan`,
     soldMonth: (n: string) => `${n} terjual/bln`,
     creators: (_n: number, s: string) => `${s} creator`,
     dataFrom: (d: string) => `data dari ${d}`,

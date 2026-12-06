@@ -155,7 +155,7 @@ function StatLines({ link, stats }: { link: ProductLink; stats: LinkStats }) {
           {creators && <span className="text-warn">{creators}</span>}
         </span>
       )}
-      {link.stats_at != null && <span className="text-[10px] text-muted-foreground/70">{dataFrom(link.stats_at, t)}</span>}
+      {link.stats_at != null && <span className="text-[11px] text-muted-foreground">{dataFrom(link.stats_at, t)}</span>}
     </>
   )
 }

@@ -42,12 +42,13 @@ export function sortLinks(links: ProductLink[], by: LinkSort): ProductLink[] {
   const posts = (l: ProductLink) => l.posts ?? 0
   const last = (l: ProductLink) => l.last_post ?? -Infinity // never used goes last
   const stat = (l: ProductLink, k: 'commission' | 'sold_month') => l.stats?.[k] ?? -Infinity // no numbers goes last
+  const commission = (l: ProductLink) => (l.stats?.no_offer ? -Infinity : stat(l, 'commission')) // no offer: none
   const key: Record<LinkSort, (a: ProductLink, b: ProductLink) => number> = {
     fewest: (a, b) => posts(a) - posts(b),
     most: (a, b) => posts(b) - posts(a),
     last_used: (a, b) => (last(a) === last(b) ? 0 : last(b) > last(a) ? 1 : -1),
     newest: () => 0,
-    commission: (a, b) => stat(b, 'commission') - stat(a, 'commission'),
+    commission: (a, b) => (commission(a) === commission(b) ? 0 : commission(b) > commission(a) ? 1 : -1),
     sold_month: (a, b) => stat(b, 'sold_month') - stat(a, 'sold_month'),
   }
   return [...links].sort((a, b) => key[by](a, b) || b.created - a.created)
