@@ -1,14 +1,18 @@
-import { AlertTriangle, CheckCircle2, Eye, Film, Loader2, PackageSearch, Scissors, Upload } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { AlertTriangle, CheckCircle2, Eye, Film, Loader2, PackageSearch, Scissors, Upload, UploadCloud } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ScrollRow } from '@/components/ScrollRow'
 import { RunningCard, useNow } from '@/components/jobActivity'
 import { jobThumbUrl, Page, PageHeader, Thumb } from '@/components/common'
+import { DateRangePicker, useRangeChoice } from '@/components/DateRangePicker'
 import { ResourceMonitor } from '@/components/ResourceMonitor'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { fmtSec, jobTitle, STEP_LABEL, timeAgo } from '@/lib/api'
-import { newTakes, perDay, perProduct, weekStats, type DayCount } from '@/lib/dashboard'
+import { api, fmtSec, jobTitle, STEP_LABEL, timeAgo, type UploadList } from '@/lib/api'
+import { newTakes, perDay, perProduct, periodStats } from '@/lib/dashboard'
+import { dayKey, rangeFor, rangeLabel } from '@/lib/dateRange'
+import { uploadStats, type PostCount } from '@/lib/uploadStats'
 import { markSeen, readSeen, useInputs } from '@/lib/newTakes'
 import { useMe } from '@/lib/me'
 import { cn } from '@/lib/utils'
@@ -17,6 +21,9 @@ import { useJobs } from '@/pages/Jobs'
 // Chart colors, validated (dataviz validate_palette.js, dark, on the card surface #201c39).
 const DONE = '#bd9800'
 const FAILED = '#d94a4a'
+// Shopee / TikTok bars: the label hues one step darker, validated the same way (all checks pass).
+const SHOPEE = '#f26339'
+const TIKTOK = '#1aa9a5'
 
 const inputThumb = (name: string) => `/api/files/thumb?path=${encodeURIComponent(`input/${name}`)}`
 
@@ -44,6 +51,12 @@ export default function Dashboard() {
     }
   }, [])
   const now = useNow(60000)
+  const [choice, setChoice] = useRangeChoice('dashboard-range')
+  const range = rangeFor(choice, now)
+  const label = rangeLabel(choice, now)
+  // the same request as the Upload page with no filters, so the two share it
+  const upload = useQuery({ queryKey: ['upload', 'all', 'all'], queryFn: () => api.get<UploadList>('/api/upload') })
+  const up = uploadStats(upload.data?.videos ?? [], range)
 
   const takes = newTakes(inputs.data || [], seen)
   const freshNames = new Set(takes.fresh.map((v) => v.name))
@@ -53,9 +66,9 @@ export default function Dashboard() {
   // The worker runs one job at a time (match, then edit); the newest running one is the focus.
   const working = [...running].sort((a, b) => (b.started ?? 0) - (a.started ?? 0))
   const queued = jobs.filter((j) => j.status === 'queued').sort((a, b) => a.created - b.created)
-  const week = weekStats(jobs, now)
-  const days = perDay(jobs, now)
-  const products = perProduct(jobs)
+  const period = periodStats(jobs, range)
+  const days = perDay(jobs, range)
+  const products = perProduct(jobs, range)
   const recent = jobs
     .filter((j) => j.status === 'done')
     .sort((a, b) => (b.finished ?? b.updated) - (a.finished ?? a.updated))
@@ -226,16 +239,35 @@ export default function Dashboard() {
           </div>
         </section>
 
-        {/* stats */}
+        {/* history: everything below follows the date range */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
+          <h2 className="text-sm font-semibold">{label}</h2>
+          <DateRangePicker value={choice} onChange={setChoice} />
+        </div>
+
         <section className="grid gap-2">
-          <h2 className="text-sm font-semibold">
-            Last 7 days
-          </h2>
+          <h3 className="text-xs font-medium text-muted-foreground">Edits</h3>
           <div className="grid grid-cols-2 gap-3 @3xl/main:grid-cols-4">
-            <Tile label="Edits finished" value={String(week.done)} />
-            <Tile label="Raw → final" value={week.rawSec ? `${fmtSec(week.rawSec)} → ${fmtSec(week.finalSec)}` : '–'} />
-            <Tile label="Cut out" value={week.cutPct == null ? '–' : `${week.cutPct}%`} hint="of the raw takes" />
-            <Tile label="Time per edit" value={week.avgEditSec == null ? '–' : fmtSec(week.avgEditSec)} hint="average, start to finish" />
+            <Tile label="Edits finished" value={String(period.done)} />
+            <Tile label="Raw → final" value={period.rawSec ? `${fmtSec(period.rawSec)} → ${fmtSec(period.finalSec)}` : '–'} />
+            <Tile label="Cut out" value={period.cutPct == null ? '–' : `${period.cutPct}%`} hint="of the raw takes" />
+            <Tile label="Time per edit" value={period.avgEditSec == null ? '–' : fmtSec(period.avgEditSec)} hint="average, start to finish" />
+          </div>
+        </section>
+
+        <section className="grid gap-2">
+          <h3 className="text-xs font-medium text-muted-foreground">Uploads</h3>
+          <div className="grid grid-cols-2 gap-3 @3xl/main:grid-cols-4">
+            <Tile label="Posted on Shopee" value={String(up.shopee)} hint="reports in this range" icon={<Swatch color={SHOPEE} label="" />} />
+            <Tile label="Posted on TikTok" value={String(up.tiktok)} hint="reports in this range" icon={<Swatch color={TIKTOK} label="" />} />
+            <Tile label="Marked ready" value={String(up.markedReady)} hint="approved in this range" />
+            <Tile
+              label="Still to post"
+              value={String(up.notPosted)}
+              hint={up.onePlatform ? `now · +${up.onePlatform} on one platform only` : 'right now'}
+              to="/upload"
+              icon={<UploadCloud className="size-3.5" />}
+            />
           </div>
         </section>
 
@@ -250,7 +282,11 @@ export default function Dashboard() {
               </div>
             </CardHeader>
             <CardContent>
-              <DayBars days={days} />
+              <DayBars
+                days={days.map((d) => ({ day: d.day, label: d.label, values: [d.done, d.failed] }))}
+                series={[{ label: 'finished', color: DONE }, { label: 'failed', color: FAILED }]}
+                empty="No edits in this range."
+              />
             </CardContent>
           </Card>
           <Card>
@@ -259,6 +295,34 @@ export default function Dashboard() {
             </CardHeader>
             <CardContent>
               <ProductBars rows={products} />
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 @5xl/main:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <Card>
+            <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
+              <CardTitle className="text-base">Posts per day</CardTitle>
+              <div className="flex gap-3 text-xs text-muted-foreground">
+                <Swatch color={SHOPEE} label="Shopee" />
+                <Swatch color={TIKTOK} label="TikTok" />
+              </div>
+            </CardHeader>
+            <CardContent>
+              <DayBars
+                days={up.days.map((d) => ({ day: d.day, label: d.label, values: [d.shopee, d.tiktok] }))}
+                series={[{ label: 'Shopee', color: SHOPEE }, { label: 'TikTok', color: TIKTOK }]}
+                empty={upload.isLoading ? 'Loading…' : 'No posts reported in this range.'}
+              />
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Who posted where</CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-4">
+              <PostRows title="Per account" rows={up.accounts} />
+              <PostRows title="Per uploader" rows={up.uploaders} />
             </CardContent>
           </Card>
         </div>
@@ -332,13 +396,19 @@ function Swatch({ color, label }: { color: string; label: string }) {
   )
 }
 
-/** Stacked columns, one per day: finished at the base, failed on top, 2px surface gap. */
-function DayBars({ days }: { days: DayCount[] }) {
+type Series = { label: string; color: string }
+type DayValues = { day: string; label: string; values: number[] }
+
+/** Stacked columns, one per day: the first series at the base, 2px surface gap between parts. */
+function DayBars({ days, series, empty: emptyText }: { days: DayValues[]; series: Series[]; empty: string }) {
   const [hover, setHover] = useState<number | null>(null)
-  const max = Math.max(1, ...days.map((d) => d.done + d.failed))
-  const empty = days.every((d) => d.done + d.failed === 0)
+  const sum = (d: DayValues) => d.values.reduce((a, b) => a + b, 0)
+  const max = Math.max(1, ...days.map(sum))
+  const empty = days.every((d) => sum(d) === 0)
   const H = 128
   const h = hover == null ? null : days[hover]
+  const today = dayKey(new Date())
+  const describe = (d: DayValues) => series.map((s, i) => `${d.values[i]} ${s.label}`).join(' · ')
   return (
     <div className="grid gap-1">
       <div className="relative" style={{ height: H }}>
@@ -346,28 +416,29 @@ function DayBars({ days }: { days: DayCount[] }) {
         <div className="absolute inset-x-0 top-0 border-t border-dashed border-border" />
         {!empty && <span className="absolute -top-2 right-0 bg-card pl-1 font-mono text-[10px] tabular-nums text-muted-foreground">{max}</span>}
         <div className="absolute inset-x-0 bottom-0 border-t border-border" />
-        {empty && (
-          <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">No edits in the last 14 days.</p>
-        )}
+        {empty && <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">{emptyText}</p>}
         <div className="absolute inset-0 flex items-end gap-[2px]">
           {days.map((d, i) => {
-            const total = d.done + d.failed
+            const parts = d.values.map((v, k) => ({ v, k })).filter((p) => p.v > 0) // base first
             return (
               <button
                 key={d.day}
                 type="button"
-                aria-label={`${d.label}: ${d.done} finished, ${d.failed} failed`}
+                aria-label={`${d.label}: ${describe(d)}`}
                 onMouseEnter={() => setHover(i)}
                 onMouseLeave={() => setHover(null)}
                 onFocus={() => setHover(i)}
                 onBlur={() => setHover(null)}
                 className={cn('flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-[2px] rounded-sm', hover === i && 'bg-accent/40')}
               >
-                {d.failed > 0 && <span className="w-3/4 rounded-t-[4px]" style={{ height: Math.max(2, (d.failed / max) * H - (d.done ? 2 : 0)), background: FAILED }} />}
-                {d.done > 0 && (
-                  <span className={cn('w-3/4', d.failed ? '' : 'rounded-t-[4px]')} style={{ height: Math.max(2, (d.done / max) * H), background: DONE }} />
-                )}
-                {total === 0 && <span className="h-px w-3/4" />}
+                {[...parts].reverse().map((p, n) => (
+                  <span
+                    key={p.k}
+                    className={cn('w-3/4 max-w-10', n === 0 && 'rounded-t-[4px]')}
+                    style={{ height: Math.max(2, (p.v / max) * H - (p.k === parts[0].k ? 0 : 2)), background: series[p.k].color }}
+                  />
+                ))}
+                {!parts.length && <span className="h-px w-3/4" />}
               </button>
             )
           })}
@@ -381,17 +452,42 @@ function DayBars({ days }: { days: DayCount[] }) {
             style={{ left: `${((hover! + (hover! < 2 ? 0 : hover! > days.length - 3 ? 1 : 0.5)) / days.length) * 100}%` }}
           >
             <p className="font-medium">{h.label}</p>
-            <p className="text-muted-foreground">
-              {h.done} finished · {h.failed} failed
-            </p>
+            <p className="text-muted-foreground">{describe(h)}</p>
           </div>
         )}
       </div>
       <div className="flex justify-between text-[10px] text-muted-foreground">
         <span>{days[0]?.label}</span>
-        <span>{days[Math.floor(days.length / 2)]?.label}</span>
-        <span>Today</span>
+        {days.length > 2 && <span>{days[Math.floor(days.length / 2)]?.label}</span>}
+        {days.length > 1 && <span>{days.at(-1)?.day === today ? 'Today' : days.at(-1)?.label}</span>}
       </div>
+    </div>
+  )
+}
+
+/** Posts per name: Shopee and TikTok side by side in one bar, numbers beside the name. */
+function PostRows({ title, rows }: { title: string; rows: PostCount[] }) {
+  const max = Math.max(1, ...rows.map((r) => r.shopee + r.tiktok))
+  return (
+    <div className="grid gap-1.5">
+      <p className="text-xs font-medium text-muted-foreground">{title}</p>
+      {!rows.length && <p className="text-sm text-muted-foreground">No posts in this range.</p>}
+      <ul className="grid gap-1.5">
+        {rows.slice(0, 8).map((r) => (
+          <li key={r.name} className="grid gap-1">
+            <div className="flex justify-between gap-2 text-xs">
+              <span className="truncate">{r.name}</span>
+              <span className="shrink-0 tabular-nums text-muted-foreground">
+                Shopee {r.shopee} · TikTok {r.tiktok}
+              </span>
+            </div>
+            <div className="flex h-2.5 gap-[2px]" style={{ width: `${((r.shopee + r.tiktok) / max) * 100}%` }}>
+              {r.shopee > 0 && <span className={cn('h-full', !r.tiktok && 'rounded-r-[4px]')} style={{ flex: r.shopee, background: SHOPEE }} />}
+              {r.tiktok > 0 && <span className="h-full rounded-r-[4px]" style={{ flex: r.tiktok, background: TIKTOK }} />}
+            </div>
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }

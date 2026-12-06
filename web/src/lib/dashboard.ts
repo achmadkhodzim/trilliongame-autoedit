@@ -1,8 +1,7 @@
 // Pure numbers for the Dashboard, computed from /api/jobs and /api/inputs.
-// Type-only imports, so a plain Node script can check these functions.
+// Type-only imports from api.ts, so a plain Node script can check these functions.
 import type { InputVideo, Job } from './api'
-
-const DAY = 86400
+import { dayKey, daysIn, inRange, type Range } from './dateRange.ts'
 
 /** Raw takes in input/ with no job yet (newest first), and those not among the `seen` names. */
 export function newTakes(inputs: InputVideo[], seen: ReadonlySet<string> | null): { unedited: InputVideo[]; fresh: InputVideo[] } {
@@ -11,7 +10,7 @@ export function newTakes(inputs: InputVideo[], seen: ReadonlySet<string> | null)
   return { unedited, fresh }
 }
 
-export interface WeekStats {
+export interface PeriodStats {
   done: number
   rawSec: number
   finalSec: number
@@ -19,13 +18,15 @@ export interface WeekStats {
   avgEditSec: number | null
 }
 
-/** Done edits that finished in the last 7 days. Jobs without numbers are left out of the
+const finishedAt = (j: Job) => j.finished ?? j.updated
+
+/** Done edits that finished in the range. Jobs without numbers are left out of the
  *  sums and averages, never counted as zero. */
-export function weekStats(jobs: Job[], now: number): WeekStats {
-  const week = jobs.filter((j) => j.status === 'done' && (j.finished ?? j.updated) >= now - 7 * DAY)
+export function periodStats(jobs: Job[], r: Range): PeriodStats {
+  const done = jobs.filter((j) => j.status === 'done' && inRange(finishedAt(j), r))
   let rawSec = 0
   let finalSec = 0
-  for (const j of week) {
+  for (const j of done) {
     const a = j.stats?.duration_in
     const b = j.stats?.duration_out
     if (a && b) {
@@ -33,20 +34,15 @@ export function weekStats(jobs: Job[], now: number): WeekStats {
       finalSec += b
     }
   }
-  const timed = week.filter((j) => j.started && j.finished && j.finished > j.started)
+  const timed = done.filter((j) => j.started && j.finished && j.finished > j.started)
   const avgEditSec = timed.length ? timed.reduce((s, j) => s + (j.finished! - j.started!), 0) / timed.length : null
   return {
-    done: week.length,
+    done: done.length,
     rawSec,
     finalSec,
     cutPct: rawSec > 0 ? Math.max(0, Math.round((1 - finalSec / rawSec) * 100)) : null, // hook + end card can outgrow the cuts
     avgEditSec,
   }
-}
-
-const dayKey = (t: number) => {
-  const d = new Date(t * 1000)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 export interface DayCount {
@@ -56,33 +52,23 @@ export interface DayCount {
   failed: number
 }
 
-/** Exactly `days` local-date buckets, oldest first, counting finished and failed edits. */
-export function perDay(jobs: Job[], now: number, days = 14): DayCount[] {
-  const out: DayCount[] = []
-  const today = new Date(now * 1000)
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i)
-    out.push({
-      day: dayKey(d.getTime() / 1000),
-      label: d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }),
-      done: 0,
-      failed: 0,
-    })
-  }
+/** One bucket per local day of the range, oldest first, counting finished and failed edits. */
+export function perDay(jobs: Job[], r: Range): DayCount[] {
+  const out: DayCount[] = daysIn(r).map((d) => ({ day: d.key, label: d.label, done: 0, failed: 0 }))
   const byDay = new Map(out.map((b) => [b.day, b]))
   for (const j of jobs) {
     if (j.status !== 'done' && j.status !== 'failed') continue
-    const b = byDay.get(dayKey(j.finished ?? j.updated))
+    const b = byDay.get(dayKey(new Date(finishedAt(j) * 1000)))
     if (b) b[j.status] += 1
   }
   return out
 }
 
-/** Done edits per product, most first. */
-export function perProduct(jobs: Job[]): { id: string | null; name: string; n: number }[] {
+/** Done edits per product that finished in the range, most first. */
+export function perProduct(jobs: Job[], r: Range): { id: string | null; name: string; n: number }[] {
   const m = new Map<string, { id: string | null; name: string; n: number }>()
   for (const j of jobs) {
-    if (j.status !== 'done') continue
+    if (j.status !== 'done' || !inRange(finishedAt(j), r)) continue
     const k = j.product_id || `name:${j.product_name || ''}`
     const row = m.get(k) || { id: j.product_id || null, name: j.product_name || 'Unknown product', n: 0 }
     row.n += 1
