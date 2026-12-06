@@ -139,7 +139,21 @@ def logout(request: Request, response: Response) -> dict[str, bool]:
 
 @app.get("/api/me")
 def me(request: Request) -> dict[str, Any]:
-    return {**request.state.user, "has_api_key": users.has_api_key(request.state.user["id"])}
+    user = request.state.user
+    return {"language": None, **user, "has_api_key": users.has_api_key(user["id"])}
+
+
+class LanguageIn(BaseModel):
+    language: str
+
+
+@app.put("/api/me/language")
+def set_my_language(body: LanguageIn, request: Request) -> dict[str, Any]:
+    try:
+        user = users.set_language(request.state.user["id"], body.language)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    return {**user, "has_api_key": users.has_api_key(user["id"])}
 
 
 @app.post("/api/me/api-key")
