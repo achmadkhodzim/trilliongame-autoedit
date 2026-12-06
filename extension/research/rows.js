@@ -11,14 +11,18 @@
       const old = out[r.item_id] || {}
       const kept = {}
       for (const k of KEEP) if (k in old) kept[k] = old[k]
-      out[r.item_id] = { ...old, ...r, ...kept, seen_at: now }
+      const incoming = {}
+      for (const [k, v] of Object.entries(r)) if (v !== null && v !== undefined) incoming[k] = v
+      out[r.item_id] = { ...old, ...incoming, ...kept, seen_at: now }
     }
     return out
   }
 
-  function applyOffer(store, offer, now) {
+  function applyOffer(store, offer, now, itemId) {
+    const rawId = itemId ?? offer.item_id
+    if (rawId == null || rawId === '') return store
     const out = { ...store }
-    const id = String(offer.item_id)
+    const id = String(rawId)
     const row = { ...(out[id] || { item_id: id }) }
     row.creators = offer.creators ?? null
     row.commission = offer.commission ?? null
@@ -39,7 +43,7 @@
   }
 
   function getAllTargets(pageItemIds, store, now) {
-    return pageItemIds.filter((id) => {
+    return [...new Set(pageItemIds)].filter((id) => {
       const at = store[id] && store[id].offer_at
       return !(typeof at === 'number' && now - at < RECENT_MS)
     })

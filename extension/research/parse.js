@@ -50,10 +50,11 @@
     if (!data) {
       return { item_id: null, creators: null, commission: null, commission_pct: null, seller: null, no_offer: true }
     }
-    const creators = Number(data.affiliate_promoted_last_7days)
+    const rawCreators = data.affiliate_promoted_last_7days
+    const creators = typeof rawCreators === 'string' && rawCreators.trim() === '' ? NaN : Number(rawCreators)
     return {
       item_id: data.item_id == null ? null : String(data.item_id),
-      creators: data.affiliate_promoted_last_7days != null && Number.isFinite(creators) ? creators : null,
+      creators: rawCreators != null && Number.isFinite(creators) ? creators : null,
       commission: rupiah(data.commission),
       commission_pct: percent(data.commission_rate && data.commission_rate.max_commission_rate),
       seller: str(data.batch_item_for_item_card_full && data.batch_item_for_item_card_full.shop_name),
