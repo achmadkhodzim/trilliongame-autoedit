@@ -22,7 +22,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, c
             lang={o.lang}
             onClick={() => !on && onChange(o.value)}
             className={cn(
-              'flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 px-3 text-sm font-medium transition-colors duration-200 ease-emphasized hover:bg-foreground/8 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+              'flex h-10 min-w-0 flex-1 items-center justify-center gap-1 px-2 text-sm sm:gap-1.5 sm:px-3 font-medium transition-colors duration-200 ease-emphasized hover:bg-foreground/8 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
               i > 0 && 'border-l border-input',
               on && 'bg-secondary text-secondary-foreground hover:bg-secondary',
             )}

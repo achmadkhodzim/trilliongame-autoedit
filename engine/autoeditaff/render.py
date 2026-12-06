@@ -48,7 +48,9 @@ def video_chain(seg: dict[str, Any], base: dict[str, int] | None, W: int, H: int
 
 
 def build_command(edl: dict[str, Any], tpl: dict[str, Any], workdir: Path,
-                  out_path: Path) -> tuple[list[str], str]:
+                  out_path: Path, audio: str | Path | None = None) -> tuple[list[str], str]:
+    """`audio`: a whole-take sound track with the same timing as the source (the cleaned
+    voice); each cut then takes its sound from it instead of from the video."""
     out = tpl["output"]
     W, H, fps = out["width"], out["height"], edl["output"]["fps"]
     src = edl["source"]
@@ -58,15 +60,22 @@ def build_command(edl: dict[str, Any], tpl: dict[str, Any], workdir: Path,
     f: list[str] = []
     concat_in: list[str] = []
     n = 0
-    for i, seg in enumerate(edl["segments"]):
+    k = 0  # next input index
+    for seg in edl["segments"]:
         s, e = seg["src"]
         d = round(e - s, 3)
         args += ["-ss", f"{s:.3f}", "-t", f"{d:.3f}", "-i", src]
-        f.append(f"[{i}:v]{hdr}{video_chain(seg, edl.get('base_crop'), W, H, fps)},"
+        vi = ai = k
+        k += 1
+        if audio and has_audio:
+            args += ["-ss", f"{s:.3f}", "-t", f"{d:.3f}", "-i", str(audio)]
+            ai = k
+            k += 1
+        f.append(f"[{vi}:v]{hdr}{video_chain(seg, edl.get('base_crop'), W, H, fps)},"
                  f"format=yuv420p,trim=duration={d},setpts=PTS-STARTPTS[v{n}]")
         fo = max(0.0, d - 0.015)
         if has_audio:
-            f.append(f"[{i}:a]aformat=sample_rates=48000:channel_layouts=stereo,"
+            f.append(f"[{ai}:a]aformat=sample_rates=48000:channel_layouts=stereo,"
                      f"atrim=duration={d},asetpts=PTS-STARTPTS,"
                      f"afade=t=in:d=0.01,afade=t=out:st={fo:.3f}:d=0.015[a{n}]")
         else:
@@ -101,7 +110,7 @@ def build_command(edl: dict[str, Any], tpl: dict[str, Any], workdir: Path,
         achain += ",loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000"
     if edl.get("bgm"):
         b = tpl["bgm"]
-        bi = len(edl["segments"])
+        bi = k
         args += ["-stream_loop", "-1", "-i", edl["bgm"]]
         fade_st = max(0.0, total - b["fade_out"])
         f.append(achain + ",asplit=2[voice][sc]")
@@ -129,9 +138,9 @@ def build_command(edl: dict[str, Any], tpl: dict[str, Any], workdir: Path,
 
 
 def render(edl: dict[str, Any], tpl: dict[str, Any], workdir: Path,
-           out_path: Path) -> dict[str, Any]:
+           out_path: Path, audio: str | Path | None = None) -> dict[str, Any]:
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    args, graph = build_command(edl, tpl, workdir, out_path)
+    args, graph = build_command(edl, tpl, workdir, out_path, audio)
     (workdir / "filter_graph.txt").write_text(graph, encoding="utf-8")
     (workdir / "ffmpeg_args.txt").write_text(" ".join(args), encoding="utf-8")
     run_ffmpeg(["-v", "error", *args], cwd=workdir)

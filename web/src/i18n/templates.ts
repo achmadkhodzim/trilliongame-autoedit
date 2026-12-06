@@ -15,7 +15,7 @@ const en = {
   resetToBuiltin: 'Reset to built-in',
   defaultName: 'Default',
   defaultNote: 'Changes to Default are saved in place and apply to jobs on their next run. Use “Save as new” for an extra style.',
-  tabs: { captions: 'Captions', cover: 'Cover', zoom: 'Zoom', hook: 'Hook', cta: 'CTA', bgm: 'Music' },
+  tabs: { captions: 'Captions', cover: 'Cover', zoom: 'Zoom', hook: 'Hook', cta: 'CTA', voice: 'Voice', bgm: 'Music' },
   captions: {
     title: 'Captions',
     desc: 'Word-by-word captions burned into the video',
@@ -71,6 +71,20 @@ const en = {
     color: 'Color',
     duration: 'Duration',
   },
+  voice: {
+    title: 'Clean up voice',
+    desc: 'AI removes steady background noise like an AC, fan or hum, and keeps your voice',
+    when: 'When',
+    modes: { off: 'Off', auto: 'Auto', always: 'Always' },
+    whenHint: {
+      off: 'Keeps the sound exactly as recorded',
+      auto: 'Cleans only takes with noise like a loud AC; quiet takes stay as they are',
+      always: 'Cleans every take',
+    },
+    strength: 'Strength',
+    strengths: { gentle: 'Gentle', medium: 'Medium', strong: 'Strong' },
+    strengthHint: 'Stronger removes more noise but can make the voice sound flat',
+  },
   bgm: {
     title: 'Background music',
     desc: 'Quiet music that ducks under your voice',
@@ -120,7 +134,7 @@ const id: typeof en = {
   resetToBuiltin: 'Kembalikan ke bawaan',
   defaultName: 'Default',
   defaultNote: 'Perubahan di Default langsung tersimpan dan berlaku untuk edit saat diproses berikutnya. Pakai “Simpan baru” untuk gaya tambahan.',
-  tabs: { captions: 'Caption', cover: 'Cover', zoom: 'Zoom', hook: 'Hook', cta: 'CTA', bgm: 'Musik' },
+  tabs: { captions: 'Caption', cover: 'Cover', zoom: 'Zoom', hook: 'Hook', cta: 'CTA', voice: 'Suara', bgm: 'Musik' },
   captions: {
     title: 'Caption',
     desc: 'Caption kata per kata yang menempel di video',
@@ -175,6 +189,20 @@ const id: typeof en = {
     smallText: 'Teks kecil',
     color: 'Warna',
     duration: 'Durasi',
+  },
+  voice: {
+    title: 'Bersihkan suara',
+    desc: 'AI menghapus suara latar yang terus-menerus seperti AC, kipas atau dengung, suaramu tetap',
+    when: 'Kapan',
+    modes: { off: 'Mati', auto: 'Otomatis', always: 'Selalu' },
+    whenHint: {
+      off: 'Suara dibiarkan persis seperti rekaman',
+      auto: 'Hanya membersihkan video yang ada suara AC keras dan sejenisnya; video yang sudah sepi dibiarkan',
+      always: 'Membersihkan semua video',
+    },
+    strength: 'Kekuatan',
+    strengths: { gentle: 'Ringan', medium: 'Sedang', strong: 'Kuat' },
+    strengthHint: 'Makin kuat, makin banyak suara latar yang hilang, tapi suara bisa terdengar datar',
   },
   bgm: {
     title: 'Musik latar',

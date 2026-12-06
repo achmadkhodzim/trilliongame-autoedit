@@ -21,6 +21,7 @@ from . import (
     transcribe,
     trim,
     vision,
+    voice,
     wording,
 )
 from . import captions as cap
@@ -366,11 +367,46 @@ def _out_stem(job: Job) -> str:
     return job.job_id
 
 
+def clean_voice(job: Job, meta: dict[str, Any], tpl: dict[str, Any]) -> Path | None:
+    """The template's voice clean-up (off / auto / always): measures the background noise
+    between words, removes it with DeepFilterNet when asked or when auto finds it noisy, and
+    writes voice.json. Returns the clean whole-take track, or None to use the video's sound."""
+    cfg = tpl.get("voice") or {}
+    if not job.read("probe.json")["has_audio"]:
+        return None
+    wav = job.path("audio16k.wav")
+    if not wav.exists():
+        media.extract_audio(Path(meta["video"]), wav)
+    profile = voice.noise_profile(media.audio_levels(wav),
+                                  trim.all_words(job.read("transcript.json")))
+    on, why = voice.decide(cfg, profile)
+    rec: dict[str, Any] = {"mode": cfg.get("mode", "off"), **profile, "cleaned": False,
+                           "reason": why}
+    out = job.path("voice_clean.wav")
+    prev = job.read("voice.json") if job.has("voice.json") else {}
+    if on:
+        exe = voice.exe_path()
+        key = {"video": meta["video"], "strength_db": cfg.get("strength_db", 24)}
+        if not exe.exists():
+            rec["reason"] = f"voice cleaner not found at {exe}; kept the original sound"
+        else:
+            if not (out.exists() and prev.get("key") == key):
+                voice.clean(Path(meta["video"]), out, key["strength_db"], exe)
+            rec.update(cleaned=True, key=key)
+    elif out.exists():
+        out.unlink()  # not used any more; it's a big file
+    job.write("voice.json", rec)
+    return out if rec["cleaned"] else None
+
+
 def step_render(job: Job) -> dict[str, Any]:
-    _, tpl = _ctx(job)
+    meta, tpl = _ctx(job)
     out = get_settings().output_root / f"{_out_stem(job)}.mp4"
     t0 = time.time()
-    r = render.render(job.read("edl.json"), tpl, job.dir, out)
+    clean = clean_voice(job, meta, tpl)
+    r = render.render(job.read("edl.json"), tpl, job.dir, out, clean)
+    v = job.read("voice.json") if job.has("voice.json") else {}
+    r["voice"] = {k: v.get(k) for k in ("mode", "cleaned", "gap_db", "reason")}
     r["seconds"] = round(time.time() - t0, 1)
     job.write("render.json", r)
     return r

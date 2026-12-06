@@ -134,6 +134,13 @@ cta:
   color: "#FFE600"
   size: 92
 
+voice:                      # remove steady background noise (AC, fan, hum) with the DeepFilterNet AI
+  mode: auto                # off | auto (only takes with noise like that) | always
+  strength_db: 24           # how far the noise is pushed down: 12 gentle, 24 medium (picked on IMG_6341), 100 full
+  auto_gap_db: 38           # auto cleans when the background sits less than this below the voice
+                            # (GUESS: IMG_6341 with loud AC ~33-36, most takes 40-44)
+  min_quiet: 1.0            # auto needs this many seconds of pauses to judge
+
 bgm:
   enabled: true             # only used when a BGM file is given
   volume_db: -18

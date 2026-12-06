@@ -3,6 +3,7 @@ import { Copy, Eye, EyeOff, Loader2, Music, Plus, RotateCcw, Save, Trash2, Uploa
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { ScrollRow } from '@/components/ScrollRow'
+import { Segmented } from '@/components/Segmented'
 import { Field, Page, PageHeader } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -15,6 +16,13 @@ import { useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 const SYSTEM_FONTS = ['Arial Black', 'Impact', 'Arial', 'Segoe UI Black', 'Segoe UI', 'Verdana', 'Tahoma', 'Trebuchet MS', 'Georgia']
+
+const VOICE_MODES = ['off', 'auto', 'always'] as const
+type VoiceMode = (typeof VOICE_MODES)[number]
+/** How far DeepFilterNet may push the noise down, in dB (medium was picked by ear on a take with a loud AC). */
+const VOICE_STRENGTH = { gentle: 12, medium: 24, strong: 100 } as const
+type VoiceStrength = keyof typeof VOICE_STRENGTH
+const strengthOf = (db: number): VoiceStrength => (db <= 16 ? 'gentle' : db <= 50 ? 'medium' : 'strong')
 
 function merge(a: Dict, b: Dict): Dict {
   const out: Dict = structuredClone(a)
@@ -114,6 +122,7 @@ export default function Templates() {
 
   if (!t || !base.data) return <PageHeader title={m.templates.title} sub={m.common.loading} />
   const builtin = name === 'default'
+  const voiceMode: VoiceMode = VOICE_MODES.includes(get('voice.mode')) ? get('voice.mode') : 'off'
   const sections = [
     { key: 'captions', label: m.templates.tabs.captions, on: get('captions.enabled'), node: (
           <Section title={m.templates.captions.title} desc={m.templates.captions.desc} on={get('captions.enabled')} onToggle={(v) => set('captions.enabled', v)}>
@@ -191,6 +200,32 @@ export default function Templates() {
               </Field>
               <Color label={m.templates.cta.color} path="cta.color" get={get} set={set} />
               <Num label={m.templates.cta.duration} path="cta.duration" min={1} max={5} step={0.5} get={get} set={set} fmt={(v) => `${v}s`} />
+            </div>
+          </Section>
+    ) },
+    { key: 'voice', label: m.templates.tabs.voice, on: (get('voice.mode') ?? 'off') !== 'off', node: (
+          <Section title={m.templates.voice.title} desc={m.templates.voice.desc}>
+            <div className="grid gap-4 @md:grid-cols-2">
+              <Field label={m.templates.voice.when}>
+                <Segmented
+                  label={m.templates.voice.when}
+                  value={voiceMode}
+                  onChange={(v) => set('voice.mode', v)}
+                  options={VOICE_MODES.map((v) => ({ value: v, label: m.templates.voice.modes[v] }))}
+                />
+                <p className="text-xs text-muted-foreground">{m.templates.voice.whenHint[voiceMode]}</p>
+              </Field>
+              {voiceMode !== 'off' && (
+                <Field label={m.templates.voice.strength}>
+                  <Segmented
+                    label={m.templates.voice.strength}
+                    value={strengthOf(get('voice.strength_db'))}
+                    onChange={(v) => set('voice.strength_db', VOICE_STRENGTH[v])}
+                    options={(Object.keys(VOICE_STRENGTH) as VoiceStrength[]).map((v) => ({ value: v, label: m.templates.voice.strengths[v] }))}
+                  />
+                  <p className="text-xs text-muted-foreground">{m.templates.voice.strengthHint}</p>
+                </Field>
+              )}
             </div>
           </Section>
     ) },
