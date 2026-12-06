@@ -389,8 +389,9 @@ const SEARCH_HITS = 8
 const BAD_ITEM = 'not a Shopee item or shop id'
 
 // One POST /api/shopee/save for the well-formed items; malformed ones fail here instead.
-// Rows whose item was updated or linked get saved_at now; a queued item gets save_queued and
-// its saved_at once /api/shopee/saves reports it added (markAdded).
+// Rows whose item was updated or linked get saved_at now and are unticked; a queued item gets
+// save_queued, and its saved_at (and the untick) once /api/shopee/saves reports it added
+// (markAdded: from the dialog's poll, or from the alarm when the dialog was closed early).
 async function saveItems(items) {
   const good = []
   const bad = []
@@ -412,7 +413,7 @@ async function saveItems(items) {
     for (const x of results) {
       const id = String(x?.item_id ?? '')
       if (!out[id] || x.state === 'failed') continue
-      out[id] = x.state === 'queued' ? { ...out[id], save_queued: now } : { ...out[id], saved_at: now }
+      out[id] = x.state === 'queued' ? { ...out[id], save_queued: now } : { ...out[id], saved_at: now, ticked: false }
       if (x.state !== 'queued') delete out[id].save_queued
       changed = true
     }
@@ -421,7 +422,9 @@ async function saveItems(items) {
   return { ok: true, result: { ...r.result, results: [...results, ...bad] } }
 }
 
-// GET /api/shopee/saves answered: a queued row the app has now added gets its saved_at.
+// GET /api/shopee/saves answered. A queued row the app has added gets its saved_at and is
+// unticked; one that failed, or that the app no longer lists (restarted), just stops waiting
+// and looks unsaved again. Rows still waiting or adding stay as they are.
 async function markAdded(saves) {
   const state = new Map(saves.filter((x) => x && x.item_id != null).map((x) => [String(x.item_id), x.state]))
   const now = Date.now()
@@ -430,9 +433,10 @@ async function markAdded(saves) {
     const out = { ...rows }
     let changed = false
     for (const [id, row] of Object.entries(rows)) {
-      const st = row.save_queued ? state.get(id) : null
-      if (st !== 'added' && st !== 'failed') continue
-      out[id] = { ...row, ...(st === 'added' ? { saved_at: now } : {}) }
+      if (!row.save_queued) continue
+      const st = state.get(id)
+      if (st === 'waiting' || st === 'adding') continue
+      out[id] = { ...row, ...(st === 'added' ? { saved_at: now, ticked: false } : {}) }
       delete out[id].save_queued
       changed = true
     }
@@ -440,11 +444,30 @@ async function markAdded(saves) {
   })
 }
 
+// Alarm: follow up a Save the user pressed whose new products were still being made when the
+// dialog closed. Only while some row has save_queued, at most once a minute; never otherwise.
+const SAVES_EVERY = 60_000
+let savesAt = 0
+async function followSaves() {
+  const { rows } = await research()
+  if (!Object.values(rows).some((r) => r && r.save_queued)) return
+  if (Date.now() - savesAt < SAVES_EVERY) return
+  savesAt = Date.now()
+  const list = await api('/api/shopee/saves')
+  if (Array.isArray(list)) await markAdded(list)
+}
+
 chrome.runtime.onStartup.addListener(() => {
   startupStop().catch(() => {})
   chrome.alarms.create('tick', { periodInMinutes: TICK_MIN })
 })
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'tick') { tick(); watchImports(); expireRows().catch(() => {}) } })
+chrome.alarms.onAlarm.addListener((a) => {
+  if (a.name !== 'tick') return
+  tick()
+  watchImports()
+  expireRows().catch(() => {})
+  followSaves().catch(() => {})
+})
 
 // A login or check page in our tab: stop and let the user handle it in that tab. For an offer
 // page, any web address other than /offer/product_offer/ on the affiliate portal is a check

@@ -267,6 +267,7 @@ tr.page td { background: #fbfcff; }
   align-items: center; justify-content: center; font: 12px/1.4 Roboto, "Helvetica Neue", Arial, sans-serif; color: #222; }
 .dlg { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 64px); display: flex; flex-direction: column;
   background: #fff; border-radius: 8px; box-shadow: 0 8px 32px rgba(0,0,0,.25); overflow: hidden; }
+.dlg:focus { outline: none; }
 .list { overflow: auto; flex: 1; padding: 0 12px; }
 .item { padding: 9px 0; border-bottom: 1px solid #eef0f5; }
 .item:last-child { border-bottom: 0; }
@@ -511,6 +512,8 @@ button.hit { text-align: left; font-weight: 400; border-color: #e0e5ef; color: #
       foot.append(d.status, d.cancel, d.ok)
       d.box.append(head, d.errBox, list, foot)
       root.append(d.back)
+      d.box.tabIndex = -1 // focus inside at once, so Escape works before any click
+      d.box.focus()
       check(d)
     }
 
@@ -713,6 +716,7 @@ button.hit { text-align: left; font-weight: 400; border-color: #e0e5ef; color: #
       if (r.ok && Array.isArray(r.result)) {
         showError(d, '')
         const by = new Map(r.result.filter((x) => x && x.item_id != null).map((x) => [String(x.item_id), x]))
+        // gone: the app forgot it (restart); the background's markAdded cleared its save_queued
         for (const it of waiting(d)) it.save = by.get(it.item.item_id) || { state: 'gone' }
         paintAll(d)
       } else showError(d, r.error || 'Gagal')

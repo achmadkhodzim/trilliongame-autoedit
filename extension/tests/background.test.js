@@ -452,6 +452,7 @@ test('save sends one request and sets saved_at on rows not failed; queued rows w
   }, calls) })
   e.data.key = 'k1'
   await e.seed(['1001', '1002', '1003', '1004'])
+  for (const id of ['1001', '1002', '1003', '1004']) e.data.researchRows[id].ticked = true
   const r = await e.send({ type: 'save', items: ['1001', '1002', '1003', '1004'].map((id) => SAVE(id)) })
   assert.equal(r.ok, true)
   assert.deepEqual(r.result.results.map((x) => x.state), ['updated', 'linked', 'queued', 'failed'])
@@ -465,6 +466,7 @@ test('save sends one request and sets saved_at on rows not failed; queued rows w
   assert.equal(typeof rows['1002'].saved_at, 'number')
   assert.equal(rows['1003'].saved_at, undefined)
   assert.equal(rows['1004'].saved_at, undefined)
+  assert.deepEqual(['1001', '1002', '1003', '1004'].map((id) => rows[id].ticked), [false, false, true, true]) // saved ones untick
   const s1 = await e.send({ type: 'saves' })
   assert.equal(s1.ok, true)
   assert.equal(e.data.researchRows['1003'].saved_at, undefined) // still adding
@@ -472,7 +474,9 @@ test('save sends one request and sets saved_at on rows not failed; queued rows w
   const s2 = await e.send({ type: 'saves' })
   assert.deepEqual(s2.result, saves)
   assert.equal(typeof e.data.researchRows['1003'].saved_at, 'number')
+  assert.equal(e.data.researchRows['1003'].ticked, false) // added: unticked too
   assert.equal(e.data.researchRows['1004'].saved_at, undefined)
+  assert.equal(e.data.researchRows['1004'].ticked, true) // failed stays ticked
 })
 
 test('save never sends a malformed item: those fail here, the rest go', async () => {
@@ -517,4 +521,48 @@ test('known and searchProducts call the app; offline, no key and 400 reply ok:fa
   assert.equal(noKey.data.researchRows['3001'].saved_at, undefined)
   const bad = makeEnv({ fetch: appFor({ '/api/shopee/saves': { status: 400, body: { detail: 'not a Shopee item or shop id' } } }, []) })
   assert.deepEqual(await bad.send({ type: 'saves' }), { ok: false, error: 'not a Shopee item or shop id' })
+})
+
+test('dialog closed early: the alarm follows up queued saves, at most once a minute', async () => {
+  const calls = []
+  let saves = [{ item_id: '5001', state: 'adding' }, { item_id: '5002', state: 'waiting' }]
+  const e = makeEnv({ fetch: appFor({
+    '/api/shopee/save': (b) => ({ results: b.items.map((it) => ({ item_id: it.item_id, state: 'queued' })) }),
+    '/api/shopee/saves': () => saves,
+  }, calls) })
+  await e.seed(['5001', '5002'])
+  for (const id of ['5001', '5002']) e.data.researchRows[id].ticked = true
+  await e.send({ type: 'save', items: [SAVE('5001'), SAVE('5002')] }) // then the dialog closes: no saves poll
+  const savesCalls = () => calls.filter((c) => c.path === '/api/shopee/saves').length
+  await e.alarm()
+  assert.equal(savesCalls(), 1)
+  assert.equal(typeof e.data.researchRows['5001'].save_queued, 'number') // still adding
+  saves = [{ item_id: '5001', state: 'added', product_id: 'p5' }] // 5002 gone (app restarted)
+  await e.alarm()
+  assert.equal(savesCalls(), 1) // not again within a minute
+  e.ctx.Date = { now: () => Date.now() + 61_000 }
+  await e.alarm()
+  assert.equal(savesCalls(), 2)
+  const [a, b] = [e.data.researchRows['5001'], e.data.researchRows['5002']]
+  assert.deepEqual([typeof a.saved_at, a.save_queued, a.ticked], ['number', undefined, false])
+  assert.deepEqual([b.saved_at, b.save_queued, b.ticked], [undefined, undefined, true]) // looks unsaved again
+  e.ctx.Date = { now: () => Date.now() + 200_000 }
+  await e.alarm()
+  assert.equal(savesCalls(), 2) // nothing queued any more: no call
+})
+
+test('no queued saves: the alarm never asks the app for saves, offline or not', async () => {
+  const calls = []
+  const e = makeEnv({ fetch: appFor({}, calls) })
+  await e.seed(['6001'])
+  e.data.researchRows['6001'].saved_at = 1
+  await e.alarm()
+  await e.alarm()
+  assert.equal(calls.filter((c) => c.path === '/api/shopee/saves').length, 0)
+  const off = makeEnv()
+  await off.seed(['6002'])
+  off.data.researchRows['6002'].save_queued = 1
+  await off.alarm() // offline: the error is swallowed, the row keeps waiting
+  assert.equal(off.data.researchRows['6002'].save_queued, 1)
+  assert.ok(off.fetched.some((u) => u.endsWith('/api/shopee/saves')))
 })

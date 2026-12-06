@@ -55,6 +55,10 @@ one page at a time in one tab, a few seconds apart.
 - **Simpan** sends the ticked items to the app (needs the app and your extension key). Per item
   choose **Produk baru** (a new product is made from it) or **Produk yang ada** (search your
   products and pick one). Items already linked to a product just get their numbers updated.
+  A saved item gets a ✓ in the panel's **Saved** column and is unticked. A **Produk baru** item
+  is first queued while the app makes the product; its ✓ appears once the product is made, even
+  if you closed the dialog (the helper checks about once a minute while any are queued). An item
+  that failed stays ticked so you can try again.
 - **Hapus semua** empties the list and stops the offer reading.
 
 Each item stays in the list for 3 days after it was last seen or read, then drops out by
