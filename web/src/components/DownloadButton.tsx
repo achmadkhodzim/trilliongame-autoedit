@@ -9,7 +9,7 @@ import { useMe } from '@/lib/me'
 /** One download: the edit with the chosen cover as its first frames, named from the product.
  * The server makes the file on the first click (a few seconds) and keeps it.
  * `onDone` runs once the download has been recorded and started (the Upload list refreshes). */
-export function DownloadButton({ job, onDone, compact = false }: { job: Pick<Job, 'id' | 'status' | 'n_thumbs' | 'download_name'>; onDone?: () => void; compact?: boolean }) {
+export function DownloadButton({ job, onDone, compact = false, className }: { job: Pick<Job, 'id' | 'status' | 'n_thumbs' | 'download_name'>; onDone?: () => void; compact?: boolean; className?: string }) {
   const dl = useMutation({
     mutationFn: () => api.post<{ name: string; url: string }>(`/api/jobs/${job.id}/download`),
     onSuccess: ({ name, url }) => {
@@ -25,7 +25,7 @@ export function DownloadButton({ job, onDone, compact = false }: { job: Pick<Job
   })
   const help = job.status !== 'done' ? 'Wait for the edit to finish' : job.n_thumbs ? `With the chosen cover as the first frame${job.download_name ? `, as ${job.download_name}` : ''}` : 'No cover yet'
   const button = (
-    <Button size={compact ? 'sm' : 'default'} title={compact ? help : undefined} disabled={dl.isPending || !job.n_thumbs || job.status !== 'done'} onClick={() => dl.mutate()}>
+    <Button size={compact ? 'sm' : 'default'} className={className} title={compact ? help : undefined} disabled={dl.isPending || !job.n_thumbs || job.status !== 'done'} onClick={() => dl.mutate()}>
       {dl.isPending ? <Loader2 className="animate-spin" /> : <Download />}
       {dl.isPending ? 'Preparing…' : 'Download'}
     </Button>

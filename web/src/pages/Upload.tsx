@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, CheckCheck, ExternalLink, UploadCloud } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Empty, jobThumbUrl, Page, PageHeader, Thumb } from '@/components/common'
 import { DownloadButton, NeedsAccount } from '@/components/DownloadButton'
@@ -11,6 +11,7 @@ import { Card } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api, fmtSec, jobTitle, type Platform, type PostReport, type UploadList, type UploadVideo } from '@/lib/api'
 import { firstDir, postedAt, SORT_LABEL, sortUploads, type SortDir, type SortKey } from '@/lib/uploadSort'
+import { afterReport } from '@/lib/uploadState'
 import { cn } from '@/lib/utils'
 
 const STATES = [
@@ -29,8 +30,27 @@ const STATE_STYLE: Record<UploadVideo['state'], string> = {
   both: 'bg-ok text-[#00261c]',
 }
 const TINT: Record<Platform, string> = { shopee: 'border-shopee text-shopee', tiktok: 'border-tiktok text-tiktok' }
+/** Report buttons say the state themselves: a bold outline to act on, a solid fill once posted. */
+const TO_REPORT: Record<Platform, string> = {
+  shopee: 'border-2 border-shopee bg-transparent text-shopee hover:bg-shopee/10 hover:text-shopee dark:border-shopee dark:bg-transparent dark:hover:bg-shopee/10',
+  tiktok: 'border-2 border-tiktok bg-transparent text-tiktok hover:bg-tiktok/10 hover:text-tiktok dark:border-tiktok dark:bg-transparent dark:hover:bg-tiktok/10',
+}
+const REPORTED: Record<Platform, string> = {
+  shopee: 'bg-shopee font-bold text-white hover:bg-shopee/90',
+  tiktok: 'bg-tiktok text-[#002624] hover:bg-tiktok/90',
+}
+/** Chunky, pressable: 44px to tap on a phone, 40px on the PC. */
+const TAP = 'h-11 rounded-lg font-semibold transition-[transform,background-color] duration-150 ease-out active:scale-[0.97] md:h-10'
+/** The row lights up in the platform's colour for a moment after its report is saved. */
+const LIT_ROW: Record<Platform, string> = { shopee: 'bg-shopee/15', tiktok: 'bg-tiktok/15' }
+const LIT_CELL: Record<Platform, string> = {
+  shopee: 'bg-linear-to-r from-shopee/15 to-shopee/15',
+  tiktok: 'bg-linear-to-r from-tiktok/15 to-tiktok/15',
+}
+const LIT_MS = 1400
 const PLATFORMS: Platform[] = ['shopee', 'tiktok']
 const SORT_KEY = 'upload-sort'
+type Lit = { id: string; platform: Platform }
 
 /** "10:12", or "6 Dec 10:12" when it was not today. */
 function when(ts: number): string {
@@ -54,6 +74,7 @@ export default function Upload() {
   const [state, setState] = useState('ready')
   const [sort, setSortState] = useState<Sort>(savedSort)
   const [report, setReport] = useState<{ id: string; platform: Platform } | null>(null)
+  const [lit, setLit] = useState<Lit | null>(null)
   const { data, isLoading, error } = useQuery({
     queryKey: ['upload', account, state],
     queryFn: () => {
@@ -64,6 +85,15 @@ export default function Upload() {
     },
   })
   const refresh = () => qc.invalidateQueries({ queryKey: ['upload'] })
+  // A saved report lights its row first; the list refreshes after (the row may then leave the filter).
+  useEffect(() => {
+    if (!lit) return
+    const t = setTimeout(() => {
+      setLit(null)
+      qc.invalidateQueries({ queryKey: ['upload'] })
+    }, LIT_MS)
+    return () => clearTimeout(t)
+  }, [lit, qc])
   const setSort = (s: Sort) => {
     setSortState(s)
     localStorage.setItem(SORT_KEY, JSON.stringify(s))
@@ -112,9 +142,18 @@ export default function Upload() {
             Videos marked ready to upload show up here.
           </Empty>
         )}
-        {videos.length > 0 && <UploadTable videos={videos} sort={sort} onSort={sortBy} onDone={refresh} onReport={onReport} />}
+        {videos.length > 0 && <UploadTable videos={videos} sort={sort} lit={lit} onSort={sortBy} onDone={refresh} onReport={onReport} />}
       </Page>
-      {open && report && <ReportPanel key={`${open.id}-${report.platform}`} video={open} platform={report.platform} limit={data?.limits[report.platform] ?? null} onClose={() => setReport(null)} onSaved={refresh} />}
+      {open && report && (
+        <ReportPanel
+          key={`${open.id}-${report.platform}`}
+          video={open}
+          platform={report.platform}
+          limit={data?.limits[report.platform] ?? null}
+          onClose={() => setReport(null)}
+          onSaved={(kind) => (kind === 'saved' ? setLit({ id: open.id, platform: report.platform }) : refresh())}
+        />
+      )}
     </>
   )
 }
@@ -133,9 +172,9 @@ function downloadsText(v: UploadVideo): string {
   return dl.count > 0 && dl.last_at ? `downloaded by ${dl.last_by ?? 'someone'} ${when(dl.last_at)}${dl.count > 1 ? ` (${dl.count} times)` : ''}` : 'Not downloaded yet'
 }
 
-function StateBadge({ state }: { state: UploadVideo['state'] }) {
+function StateBadge({ state, pop = false }: { state: UploadVideo['state']; pop?: boolean }) {
   return (
-    <Badge className={STATE_STYLE[state]}>
+    <Badge className={cn(STATE_STYLE[state], pop && 'animate-in fade-in zoom-in-50 duration-300 ease-out')}>
       {state === 'both' ? <CheckCheck /> : state !== 'ready' && <Check />}
       {STATE_LABEL[state]}
     </Badge>
@@ -157,15 +196,15 @@ function ReportChips({ v }: { v: UploadVideo }) {
   ))
 }
 
-/** Report (not posted yet) or Edit (posted, ticked and in the platform's colour). */
-function ReportButtons({ v, onReport }: { v: UploadVideo; onReport: (p: Platform) => void }) {
+/** Report (not posted yet: a bold outline) or Edit (posted: solid in the platform's colour, ticked). */
+function ReportButtons({ v, lit, onReport }: { v: UploadVideo; lit: Platform | null; onReport: (p: Platform) => void }) {
   return PLATFORMS.map((p) =>
-    v.posts[p] ? (
-      <Button key={p} size="sm" variant="outline" className={cn('bg-transparent', TINT[p])} onClick={() => onReport(p)} title={`Edit the ${PLATFORM_NAMES[p]} report`}>
+    v.posts[p] || lit === p ? (
+      <Button key={p} size="sm" className={cn(TAP, REPORTED[p])} onClick={() => onReport(p)} title={`Edit the ${PLATFORM_NAMES[p]} report`}>
         <Check strokeWidth={3} /> {PLATFORM_NAMES[p]}
       </Button>
     ) : (
-      <Button key={p} size="sm" variant="outline" onClick={() => onReport(p)} title={`Report where it was posted on ${PLATFORM_NAMES[p]}`}>
+      <Button key={p} size="sm" variant="outline" className={cn(TAP, TO_REPORT[p])} onClick={() => onReport(p)} title={`Report where it was posted on ${PLATFORM_NAMES[p]}`}>
         {PLATFORM_NAMES[p]}
       </Button>
     ),
@@ -187,7 +226,7 @@ function Head({ k, sort, onSort, children }: { k: SortKey; sort: Sort; onSort: (
 }
 
 /** One line per video, sorted by clicking a column header. Narrow screens scroll it sideways. */
-function UploadTable({ videos, sort, onSort, onDone, onReport }: { videos: UploadVideo[]; sort: Sort; onSort: (k: SortKey) => void; onDone: () => void; onReport: (id: string) => (p: Platform) => void }) {
+function UploadTable({ videos, sort, lit, onSort, onDone, onReport }: { videos: UploadVideo[]; sort: Sort; lit: Lit | null; onSort: (k: SortKey) => void; onDone: () => void; onReport: (id: string) => (p: Platform) => void }) {
   const h = { sort, onSort }
   return (
     <Card className="relative overflow-x-auto py-0">
@@ -203,7 +242,7 @@ function UploadTable({ videos, sort, onSort, onDone, onReport }: { videos: Uploa
             <Head k="state" {...h}>Status</Head>
             <Head k="ready" {...h}>Ready</Head>
             <Head k="posted" {...h}>Posted</Head>
-            <th className="px-2.5 py-2 text-right font-medium">
+            <th className="sticky right-0 z-10 border-l bg-card px-2.5 py-2 text-right font-medium">
               <span className="sr-only">Actions</span>
             </th>
           </tr>
@@ -211,10 +250,12 @@ function UploadTable({ videos, sort, onSort, onDone, onReport }: { videos: Uploa
         <tbody>
           {videos.map((v) => {
             const posted = postedAt(v)
+            const glow = lit?.id === v.id ? lit.platform : null
+            const state = glow ? afterReport(v.state, glow) : v.state
             return (
-              <tr key={v.id} className="border-b align-top last:border-0 hover:bg-muted/40">
+              <tr key={v.id} className={cn('group border-b align-top transition-colors duration-500 ease-out last:border-0', glow ? LIT_ROW[glow] : 'hover:bg-muted/40')}>
                 <td className="px-2.5 py-2">
-                  <Link to={`/jobs/${v.id}`} className="block w-10 overflow-hidden rounded ring-primary focus-visible:ring-2" aria-label={`Open ${jobTitle(v)}`}>
+                  <Link to={`/jobs/${v.id}`} className="block w-12 overflow-hidden rounded-md ring-primary focus-visible:ring-2" aria-label={`Open ${jobTitle(v)}`}>
                     <Thumb src={jobThumbUrl(v)} className="aspect-[9/16] w-full" />
                   </Link>
                 </td>
@@ -241,17 +282,23 @@ function UploadTable({ videos, sort, onSort, onDone, onReport }: { videos: Uploa
                 </td>
                 <td className="px-2.5 py-2">
                   <div className="grid min-w-max gap-1">
-                    <StateBadge state={v.state} />
+                    <StateBadge key={state} state={state} pop={!!glow} />
                     <ReportChips v={v} />
                   </div>
                 </td>
                 <td className="px-2.5 py-2 text-xs whitespace-nowrap tabular-nums text-muted-foreground">{v.ready_at ? when(v.ready_at) : '–'}</td>
                 <td className="px-2.5 py-2 text-xs whitespace-nowrap tabular-nums text-muted-foreground">{posted ? when(posted) : '–'}</td>
-                <td className="px-2.5 py-2">
+                {/* stays on screen while a phone scrolls the table sideways */}
+                <td
+                  className={cn(
+                    'sticky right-0 z-10 border-l bg-card px-2.5 py-2 transition-colors duration-500 ease-out',
+                    glow ? LIT_CELL[glow] : 'group-hover:bg-linear-to-r group-hover:from-muted/40 group-hover:to-muted/40',
+                  )}
+                >
                   {v.account_id ? (
-                    <div className="ml-auto grid w-44 grid-cols-2 gap-1.5 [&>*:first-child]:col-span-2">
-                      <DownloadButton compact job={{ id: v.id, status: v.status, n_thumbs: v.has_cover ? 1 : 0, download_name: v.download_name }} onDone={onDone} />
-                      <ReportButtons v={v} onReport={onReport(v.id)} />
+                    <div className="ml-auto grid w-40 grid-cols-2 gap-2 md:w-44 [&>*:first-child]:col-span-2">
+                      <DownloadButton compact className={TAP} job={{ id: v.id, status: v.status, n_thumbs: v.has_cover ? 1 : 0, download_name: v.download_name }} onDone={onDone} />
+                      <ReportButtons v={v} lit={glow} onReport={onReport(v.id)} />
                     </div>
                   ) : (
                     <p className="text-right">

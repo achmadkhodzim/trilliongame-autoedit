@@ -12,7 +12,7 @@ export const PLATFORM_NAMES: Record<Platform, string> = { shopee: 'Shopee', tikt
 
 /** Report (or edit, or remove) where a video was posted on one platform: the video's link and
  *  which of the product's seller links went into it. Opens on mount; the parent unmounts it to close. */
-export function ReportPanel({ video, platform, limit, onClose, onSaved }: { video: UploadVideo; platform: Platform; limit: number | null; onClose: () => void; onSaved: () => void }) {
+export function ReportPanel({ video, platform, limit, onClose, onSaved }: { video: UploadVideo; platform: Platform; limit: number | null; onClose: () => void; onSaved: (kind: 'saved' | 'removed') => void }) {
   const qc = useQueryClient()
   const name = PLATFORM_NAMES[platform]
   const existing: PostReport | undefined = video.posts[platform]
@@ -29,20 +29,20 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
   const full = limit !== null && picked.length >= limit
   const urlOk = linkPlatform(url) === platform
 
-  const done = (msg: string) => {
+  const done = (msg: string, kind: 'saved' | 'removed') => {
     toast.success(msg)
     qc.invalidateQueries({ queryKey: ['products'] }) // the link counts changed
-    onSaved()
+    onSaved(kind)
     onClose()
   }
   const save = useMutation({
     mutationFn: () => api.put(`/api/jobs/${video.id}/posts/${platform}`, { video_url: url.trim(), link_ids: picked }),
-    onSuccess: () => done(`${name} report saved`),
+    onSuccess: () => done(`${name} report saved`, 'saved'),
     onError: (e) => setError((e as Error).message),
   })
   const remove = useMutation({
     mutationFn: () => api.del(`/api/jobs/${video.id}/posts/${platform}`),
-    onSuccess: () => done(`${name} report removed`),
+    onSuccess: () => done(`${name} report removed`, 'removed'),
     onError: (e) => setError((e as Error).message),
   })
   const busy = save.isPending || remove.isPending
