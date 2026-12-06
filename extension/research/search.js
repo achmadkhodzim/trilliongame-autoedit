@@ -263,6 +263,31 @@ td.name .seller { color: #777; font-size: 11px; }
 td.warn { color: #a46b00; text-align: left; }
 tr.page td { background: #fbfcff; }
 .empty { padding: 16px 10px; color: #666; }
+.back { position: fixed; inset: 0; z-index: 2147483001; background: rgba(0,0,0,.35); display: flex;
+  align-items: center; justify-content: center; font: 12px/1.4 Roboto, "Helvetica Neue", Arial, sans-serif; color: #222; }
+.dlg { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 64px); display: flex; flex-direction: column;
+  background: #fff; border-radius: 8px; box-shadow: 0 8px 32px rgba(0,0,0,.25); overflow: hidden; }
+.list { overflow: auto; flex: 1; padding: 0 12px; }
+.item { padding: 9px 0; border-bottom: 1px solid #eef0f5; }
+.item:last-child { border-bottom: 0; }
+.nm { font-weight: 600; }
+.nm .id, .hit .id, .picked .id { color: #777; font-weight: 400; }
+.info { margin-top: 3px; color: #444; }
+.muted { color: #777; }
+.warn { color: #a46b00; }
+.ok { color: #2e6b2e; font-weight: 600; }
+.bad { color: #b3261e; font-weight: 600; }
+.wait { color: #455e8e; font-weight: 600; }
+.choice { display: flex; gap: 14px; margin-top: 4px; }
+.choice label { display: flex; gap: 4px; align-items: center; cursor: pointer; }
+.find { margin-top: 6px; }
+.find input { width: 100%; padding: 6px 8px; border: 1px solid #ccd3e2; border-radius: 4px; font: 12px Roboto, Arial, sans-serif; }
+.find input:focus { outline: 2px solid #455e8e; outline-offset: 0; }
+.picked { margin-bottom: 4px; }
+.hits { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+button.hit { text-align: left; font-weight: 400; border-color: #e0e5ef; color: #222; padding: 6px 8px; line-height: 1.3; }
+.err { padding: 8px 12px; background: #fdecea; color: #8c1d18; border-bottom: 1px solid #f3c7c3; }
+.foot { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-top: 1px solid #e4e8f0; }
 `
 
   function makePanel() {
@@ -370,7 +395,7 @@ tr.page td { background: #fbfcff; }
       }))
       const save = el('button', null, 'Simpan')
       save.disabled = !count()
-      save.addEventListener('click', safe(() => openSaveDialog(Object.values(rows).filter((r) => r.ticked))))
+      save.addEventListener('click', safe(() => openSave(Object.values(rows).filter((r) => r.ticked))))
       const clear = el('button', 'danger', 'Hapus semua')
       clear.disabled = !count()
       clear.addEventListener('click', safe(async () => {
@@ -431,13 +456,271 @@ tr.page td { background: #fbfcff; }
       }), 200)
     }
 
-    return { host, render: renderSoon, refresh, note }
-  }
+    // ---- Save dialog: ticked rows go to the app, each to a new or an existing product ----
+    // Lives in this shadow root beside the panel, so panel re-renders leave it alone. Every
+    // Shopee or app text goes in through textContent (el()).
 
-  // Task 6 replaces this with the save dialog (new or existing product per ticked item).
-  function openSaveDialog(ticked) {
-    if (!ui) return
-    ui.panel.note(ticked.length ? `Segera: simpan ${ticked.length} item ke aplikasi.` : 'Segera. Centang item dulu.')
+    const NO_SHOP = 'Belum bisa disimpan: buka lagi dari halaman pencarian'
+    const APP_ITEM = /^\d{3,20}$/ // what the app takes as an item id
+    let dlg = null
+
+    const hitName = (h) => String(h.name || h.cover_title || h.title || h.id)
+    const knownText = (k) => `Sudah ada di ${k.product_name || `produk ${k.product_id}`} — angka diperbarui`
+
+    function closeSave() {
+      if (!dlg) return
+      dlg.alive = false
+      clearTimeout(dlg.poll)
+      dlg.back.remove()
+      dlg = null
+    }
+
+    function openSave(ticked) {
+      if (!ticked.length) return note('Centang dulu produk yang mau disimpan')
+      closeSave()
+      const d = { alive: true, phase: 'checking', poll: 0, items: ticked.map((row) => {
+        const item = R.toSaveItem(row, { target: 'new' }) // null without a shop id
+        const ok = item && APP_ITEM.test(item.item_id) && ID.test(item.shop_id)
+        return { row, item: ok ? item : null, known: null, choice: 'new', product: null, err: '', result: null, save: null }
+      }) }
+      dlg = d
+      d.back = el('div', 'back')
+      d.box = el('div', 'dlg')
+      d.back.append(d.box)
+      d.back.addEventListener('click', safe((e) => { if (e.target === d.back && d.phase !== 'saving') closeSave() }))
+      d.back.addEventListener('keydown', safe((e) => { if (e.key === 'Escape' && d.phase !== 'saving') closeSave() }))
+      const head = el('div', 'head')
+      head.append(el('div', 'title', `Simpan ke aplikasi · ${F.num(d.items.length)} item`))
+      d.errBox = el('div', 'err')
+      d.errBox.hidden = true
+      const list = el('div', 'list')
+      for (const it of d.items) {
+        const nm = el('div', 'nm', it.row.name || it.row.item_id)
+        if (it.row.name) nm.append(el('span', 'id', ` · ${it.row.item_id}`))
+        it.body = el('div')
+        const node = el('div', 'item')
+        node.append(nm, it.body)
+        list.append(node)
+      }
+      const foot = el('div', 'foot')
+      d.status = el('div', 'status muted')
+      d.cancel = el('button', null, 'Batal')
+      d.cancel.addEventListener('click', safe(closeSave))
+      d.ok = el('button', 'main', 'Simpan')
+      d.ok.addEventListener('click', safe(() => submit(d)))
+      foot.append(d.status, d.cancel, d.ok)
+      d.box.append(head, d.errBox, list, foot)
+      root.append(d.back)
+      check(d)
+    }
+
+    function showError(d, text) {
+      d.errBox.textContent = text
+      d.errBox.hidden = !text
+    }
+
+    function lock(d, on) {
+      for (const n of d.box.querySelectorAll('input, button')) n.disabled = on
+    }
+
+    function paintAll(d) {
+      for (const it of d.items) paintItem(d, it)
+    }
+
+    function paintItem(d, it) {
+      if (!it.item) return it.body.replaceChildren(el('div', 'info warn', NO_SHOP))
+      if (it.result) return it.body.replaceChildren(resultLine(it))
+      if (d.phase === 'checking') return it.body.replaceChildren(el('div', 'info muted', 'Memeriksa di aplikasi…'))
+      if (d.phase === 'checkFailed') return it.body.replaceChildren(el('div', 'info muted', 'Belum diperiksa'))
+      if (it.known) return it.body.replaceChildren(el('div', 'info', knownText(it.known)))
+      if (!it.choiceUi) it.choiceUi = choiceUi(d, it)
+      if (it.body.firstChild !== it.choiceUi) it.body.replaceChildren(it.choiceUi)
+    }
+
+    function resultLine(it) {
+      const x = it.result
+      if (x.state === 'updated') {
+        return el('div', 'info ok', knownText(it.known || { product_id: x.product_id || '?', product_name: '' }))
+      }
+      if (x.state === 'linked') {
+        const p = it.product && it.product.id === String(x.product_id) ? `${it.product.name} · ${it.product.id}` : x.product_id
+        return el('div', 'info ok', `Ditautkan ke ${p}`)
+      }
+      if (x.state === 'queued') {
+        const s = it.save ? it.save.state : 'waiting'
+        if (s === 'added') return el('div', 'info ok', `Produk baru dibuat${it.save.product_id ? ` · ${it.save.product_id}` : ''}`)
+        if (s === 'failed') return el('div', 'info bad', `Gagal: ${it.save.error || 'tidak diketahui'}`)
+        if (s === 'adding') return el('div', 'info wait', 'Sedang dibuat jadi produk baru…')
+        if (s === 'gone') return el('div', 'info muted', 'Aplikasi tidak lagi mencatat item ini. Cek halaman Produk.')
+        return el('div', 'info wait', 'Antre jadi produk baru…')
+      }
+      return el('div', 'info bad', `Gagal: ${x.error || 'tidak diketahui'}`)
+    }
+
+    // "Produk baru" (default) or "Produk yang ada" with a search box: 300 ms after typing,
+    // the app's top 8 hits (name · id); a click picks one.
+    function choiceUi(d, it) {
+      const box = el('div')
+      const group = `c${it.row.item_id}`
+      const find = el('div', 'find')
+      const picked = el('div', 'picked')
+      const input = el('input')
+      input.type = 'search'
+      input.placeholder = 'Cari nama atau id produk'
+      const hits = el('div', 'hits')
+      const msg = el('div', 'info')
+      function paint() {
+        find.hidden = it.choice !== 'existing'
+        picked.replaceChildren(...(it.product
+          ? [el('span', null, 'Dipilih: '), el('b', null, it.product.name), el('span', 'id', ` · ${it.product.id}`)]
+          : []))
+        msg.textContent = it.err
+        msg.className = it.err ? 'info bad' : 'info'
+      }
+      const radio = (value, text) => {
+        const label = el('label')
+        const r = el('input')
+        r.type = 'radio'
+        r.name = group
+        r.value = value
+        r.checked = it.choice === value
+        r.addEventListener('change', safe(() => {
+          it.choice = value
+          it.err = ''
+          paint()
+          if (value === 'existing') input.focus()
+        }))
+        label.append(r, text)
+        return label
+      }
+      const choice = el('div', 'choice')
+      choice.append(radio('new', 'Produk baru'), radio('existing', 'Produk yang ada'))
+      let timer = 0
+      let seq = 0
+      input.addEventListener('input', safe(() => {
+        clearTimeout(timer)
+        const mine = ++seq
+        const q = input.value.trim()
+        if (q.length < 2) return void hits.replaceChildren()
+        timer = setTimeout(safe(async () => {
+          hits.replaceChildren(el('div', 'muted', 'Mencari…'))
+          const r = await send({ type: 'searchProducts', q })
+          if (mine !== seq || !d.alive) return
+          if (!r) return void hits.replaceChildren(el('div', 'bad', RELOADED))
+          if (!r.ok) return void hits.replaceChildren(el('div', 'bad', r.error || 'Gagal mencari'))
+          const found = (Array.isArray(r.result) ? r.result : []).filter((h) => h && h.id != null).slice(0, 8)
+          if (!found.length) return void hits.replaceChildren(el('div', 'muted', 'Tidak ketemu'))
+          hits.replaceChildren(...found.map((h) => {
+            const b = el('button', 'hit')
+            b.type = 'button'
+            b.append(el('span', null, hitName(h)), el('span', 'id', ` · ${h.id}`))
+            b.addEventListener('click', safe(() => {
+              it.product = { id: String(h.id), name: hitName(h) }
+              it.err = ''
+              paint()
+            }))
+            return b
+          }))
+        }), 300)
+      }))
+      find.append(picked, input, hits)
+      box.append(choice, find, msg)
+      it.paint = paint
+      paint()
+      return box
+    }
+
+    async function check(d) {
+      d.phase = 'checking'
+      showError(d, '')
+      d.ok.disabled = true
+      paintAll(d)
+      const ids = d.items.filter((it) => it.item).map((it) => it.item.item_id)
+      const r = ids.length ? await send({ type: 'known', item_ids: ids }) : { ok: true, result: {} }
+      if (!d.alive) return
+      if (!r || !r.ok) { // offline, no key: nothing changes, the user can try again
+        d.phase = 'checkFailed'
+        showError(d, r ? r.error || 'Gagal' : RELOADED)
+        d.ok.textContent = 'Coba lagi'
+        d.ok.disabled = false
+        return paintAll(d)
+      }
+      const k = r.result && typeof r.result === 'object' ? r.result : {}
+      for (const it of d.items) {
+        const x = it.item ? k[it.item.item_id] : null
+        it.known = x && typeof x === 'object' ? { product_id: String(x.product_id ?? ''), product_name: String(x.product_name || '') } : null
+      }
+      d.phase = 'ready'
+      d.ok.textContent = 'Simpan'
+      d.ok.disabled = !d.items.some((it) => it.item)
+      paintAll(d)
+    }
+
+    async function submit(d) {
+      if (d.phase === 'checkFailed') return check(d)
+      if (d.phase === 'done') return closeSave()
+      if (d.phase !== 'ready') return
+      const todo = d.items.filter((it) => it.item && !it.result)
+      let missing = false
+      for (const it of todo) {
+        if (!it.known && it.choice === 'existing' && !it.product) {
+          it.err = 'Pilih produk dulu'
+          missing = true
+          if (it.paint) it.paint()
+        }
+      }
+      if (missing) return showError(d, 'Ada item yang belum dipilih produknya.')
+      const items = todo.map((it) => R.toSaveItem(it.row, !it.known && it.choice === 'existing'
+        ? { target: 'existing', product_id: it.product.id } : { target: 'new' })).filter(Boolean)
+      if (!items.length) return
+      d.phase = 'saving'
+      showError(d, '')
+      lock(d, true)
+      d.status.textContent = 'Menyimpan…'
+      const r = await send({ type: 'save', items })
+      if (!d.alive) return
+      if (!r || !r.ok) { // offline, no key, 400: nothing saved, ticks and choices stay
+        d.phase = 'ready'
+        lock(d, false)
+        d.status.textContent = ''
+        return showError(d, r ? r.error || 'Gagal' : RELOADED)
+      }
+      const by = new Map((Array.isArray(r.result?.results) ? r.result.results : [])
+        .filter((x) => x && x.item_id != null).map((x) => [String(x.item_id), x]))
+      for (const it of todo) {
+        it.result = by.get(it.item.item_id) || { state: 'failed', error: 'tidak ada jawaban dari aplikasi' }
+      }
+      d.phase = 'done'
+      lock(d, false)
+      d.cancel.hidden = true
+      d.ok.textContent = 'Tutup'
+      paintAll(d)
+      if (waiting(d).length) {
+        d.status.textContent = 'Membuat produk baru…'
+        d.poll = setTimeout(safe(() => pollSaves(d)), 3000)
+      } else d.status.textContent = 'Selesai'
+    }
+
+    const waiting = (d) => d.items.filter((it) => it.result && it.result.state === 'queued' &&
+      (!it.save || it.save.state === 'waiting' || it.save.state === 'adding'))
+
+    // While new products are being made: ask the app every 3 s until none wait or are being added.
+    async function pollSaves(d) {
+      if (!d.alive || !d.back.isConnected) return // closed, or the panel left with the page
+      const r = await send({ type: 'saves' })
+      if (!d.alive) return
+      if (!r) return void showError(d, RELOADED)
+      if (r.ok && Array.isArray(r.result)) {
+        showError(d, '')
+        const by = new Map(r.result.filter((x) => x && x.item_id != null).map((x) => [String(x.item_id), x]))
+        for (const it of waiting(d)) it.save = by.get(it.item.item_id) || { state: 'gone' }
+        paintAll(d)
+      } else showError(d, r.error || 'Gagal')
+      if (waiting(d).length) d.poll = setTimeout(safe(() => pollSaves(d)), 3000)
+      else d.status.textContent = 'Selesai'
+    }
+
+    return { host, render: renderSoon, refresh, note }
   }
 
   // ---- Start and stop with the page ----

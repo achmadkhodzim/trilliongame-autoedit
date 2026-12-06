@@ -51,6 +51,7 @@ cd backend; uv run python -m app.users create-owner <username>   # once: first o
 # web
 cd web; npm install; npm run dev; npm test   # :5173, proxies /api to :8000; npm run build for dist
 # Chrome helper for product name/photo: chrome://extensions > Developer mode > Load unpacked > extension/ (see extension/README.md)
+cd extension; node --test tests/   # helper tests (plain Node, no install)
 ```
 
 The Chrome helper needs an extension key: owner/admin create it on the dashboard's "Your account" page and paste it into the helper's settings.

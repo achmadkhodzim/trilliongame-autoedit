@@ -77,7 +77,7 @@ function makeEnv(opts = {}) {
     send: async (msg, tabId) => {
       const r = await new Promise((res) => listeners.message(msg, tabId ? { tab: { id: tabId } } : {}, res))
       await settle()
-      return r
+      return r == null ? r : JSON.parse(JSON.stringify(r)) // Chrome sends replies as JSON too
     },
     alarm: async () => { listeners.alarm({ name: 'tick' }); await settle() },
     runTimers: async () => { for (const f of timers.splice(0)) f(); await settle() },
@@ -94,6 +94,7 @@ const answer = (n) => ({ creators: n, commission: 47464, commission_pct: 17, sel
 
 test('queue set directly runs offline: opens, reads, closes; the app path waits', async () => {
   const e = makeEnv()
+  await e.seed(['43874202159']) // the row a search answer made (an offer never makes one)
   e.data.offerQueue = ['43874202159']
   await e.alarm()
   assert.equal(e.data.current.kind, 'offer')
@@ -370,4 +371,150 @@ test('no rows, no queue: getAll and tick never create rows for ids no search ans
   assert.equal(e.data.current.item_id, '3')
   assert.deepEqual(e.data.offerQueue, [])
   assert.deepEqual(Object.keys(e.data.researchRows), ['3'])
+})
+
+// ---- Task 6: clearRows stops the offer run; no offer-only rows; app messages for the save dialog ----
+
+test('"Hapus semua" also stops the offer run and closes the offer tab; a late answer adds no row', async () => {
+  const e = makeEnv()
+  await e.seed(['1', '2', '3'])
+  await e.send({ type: 'getAll', pageItemIds: ['1', '2', '3'] })
+  const cur = { ...e.data.current }
+  await e.send({ type: 'clearRows' })
+  assert.deepEqual(e.data.researchRows, {})
+  assert.deepEqual(e.data.offerQueue, [])
+  assert.deepEqual(e.data.offerRun, { done: 0, total: 0 })
+  assert.equal(e.data.current, null)
+  assert.equal(e.data.offerTab, null)
+  assert.equal(e.tabs.has(cur.tabId), false)
+  await e.ctx.finishOffer(cur, answer(5)) // its answer arrives after the stop
+  await e.runTimers()
+  assert.deepEqual(e.data.researchRows, {})
+  assert.equal([...e.tabs.values()].filter((t) => t.url.startsWith(OFFER)).length, 0)
+})
+
+test('"Hapus semua" during an offer check pauses and leaves the check tab open', async () => {
+  const e = makeEnv()
+  await e.seed(['1', '2'])
+  await e.send({ type: 'getAll', pageItemIds: ['1', '2'] })
+  const tab = e.data.current.tabId
+  await e.nav(tab, 'https://accounts.shopee.co.id/authenticate/login')
+  const before = e.log.length
+  await e.send({ type: 'clearRows' })
+  assert.deepEqual(e.data.researchRows, {})
+  assert.deepEqual([e.data.state, e.data.paused, e.data.message], ['paused', true, STOP_CHECK])
+  assert.deepEqual(e.data.offerQueue, [])
+  assert.equal(e.data.offerTab, null)
+  for (let i = 0; i < 2; i++) { await e.alarm(); await e.runTimers() }
+  assert.equal(e.log.length, before)
+  assert.equal(e.tabs.get(tab).url, 'https://accounts.shopee.co.id/authenticate/login')
+})
+
+test('an offer answer or timeout for an item with no row is dropped, the run still counts it', async () => {
+  const e = makeEnv()
+  e.data.offerQueue = ['11', '12']
+  await e.alarm()
+  await e.send({ type: 'offer', item_id: '11', data: answer(4) }, e.data.current.tabId)
+  assert.deepEqual(e.data.researchRows ?? {}, {})
+  assert.equal(e.data.current, null)
+  assert.deepEqual(e.data.offerRun, { done: 1, total: 2 })
+  await e.runTimers()
+  assert.equal(e.data.current.item_id, '12')
+  e.expire()
+  await e.alarm() // timeout
+  assert.deepEqual(e.data.researchRows ?? {}, {})
+  assert.deepEqual(e.data.offerRun, { done: 2, total: 2 })
+})
+
+// The app for the save dialog. `answers` maps a path to a body (or a function of the request).
+function appFor(answers, calls) {
+  return async (url, init = {}) => {
+    const u = new URL(String(url))
+    const body = init.body ? JSON.parse(init.body) : undefined
+    calls.push({ path: u.pathname, search: u.search, method: init.method || 'GET', body, key: init.headers?.['X-Api-Key'] })
+    let a = answers[u.pathname]
+    if (typeof a === 'function') a = a(body, u)
+    if (a === undefined) return { status: 200, ok: true, json: async () => ({}) }
+    const status = a.status || 200
+    return { status, ok: status < 400, json: async () => structuredClone(a.body ?? a) }
+  }
+}
+
+const SAVE = (id, shop = '5') => ({ item_id: id, shop_id: shop, name: `n${id}`, image: '', seller: '', stats: {}, target: 'new' })
+
+test('save sends one request and sets saved_at on rows not failed; queued rows wait for "added"', async () => {
+  const calls = []
+  let saves = [{ item_id: '1003', state: 'adding', product_id: null }]
+  const e = makeEnv({ fetch: appFor({
+    '/api/shopee/save': (b) => ({ results: b.items.map((it, i) => ({ item_id: it.item_id,
+      state: ['updated', 'linked', 'queued', 'failed'][i], product_id: i < 2 ? 'p1' : null, error: i === 3 ? 'boom' : null })) }),
+    '/api/shopee/saves': () => saves,
+  }, calls) })
+  e.data.key = 'k1'
+  await e.seed(['1001', '1002', '1003', '1004'])
+  const r = await e.send({ type: 'save', items: ['1001', '1002', '1003', '1004'].map((id) => SAVE(id)) })
+  assert.equal(r.ok, true)
+  assert.deepEqual(r.result.results.map((x) => x.state), ['updated', 'linked', 'queued', 'failed'])
+  const sent = calls.filter((c) => c.path === '/api/shopee/save')
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].method, 'POST')
+  assert.equal(sent[0].key, 'k1')
+  assert.deepEqual(sent[0].body.items.map((x) => x.item_id), ['1001', '1002', '1003', '1004'])
+  const rows = e.data.researchRows
+  assert.equal(typeof rows['1001'].saved_at, 'number')
+  assert.equal(typeof rows['1002'].saved_at, 'number')
+  assert.equal(rows['1003'].saved_at, undefined)
+  assert.equal(rows['1004'].saved_at, undefined)
+  const s1 = await e.send({ type: 'saves' })
+  assert.equal(s1.ok, true)
+  assert.equal(e.data.researchRows['1003'].saved_at, undefined) // still adding
+  saves = [{ item_id: '1003', state: 'added', product_id: 'p9' }]
+  const s2 = await e.send({ type: 'saves' })
+  assert.deepEqual(s2.result, saves)
+  assert.equal(typeof e.data.researchRows['1003'].saved_at, 'number')
+  assert.equal(e.data.researchRows['1004'].saved_at, undefined)
+})
+
+test('save never sends a malformed item: those fail here, the rest go', async () => {
+  const calls = []
+  const e = makeEnv({ fetch: appFor({ '/api/shopee/save': (b) => ({ results: b.items.map((it) => ({ item_id: it.item_id, state: 'updated' })) }) }, calls) })
+  await e.seed(['2001'])
+  const r = await e.send({ type: 'save', items: [null, SAVE('2001'), SAVE('2002', ''), SAVE('12'), 'x'] })
+  assert.equal(r.ok, true)
+  const sent = calls.filter((c) => c.path === '/api/shopee/save')
+  assert.deepEqual(sent[0].body.items.map((x) => x.item_id), ['2001'])
+  assert.deepEqual(r.result.results.map((x) => [x.item_id, x.state]), [['2001', 'updated'], ['2002', 'failed'], ['12', 'failed']])
+  const none = await e.send({ type: 'save', items: [null] })
+  assert.equal(none.ok, true)
+  assert.equal(calls.filter((c) => c.path === '/api/shopee/save').length, 1) // nothing valid: no request
+})
+
+test('known and searchProducts call the app; offline, no key and 400 reply ok:false', async () => {
+  const calls = []
+  const e = makeEnv({ fetch: appFor({
+    '/api/shopee/known': { 3001: { product_id: 'p1', product_name: 'Sabun' } },
+    '/api/products/search': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => ({ id: `p${i}`, name: `N${i}` })),
+  }, calls) })
+  const k = await e.send({ type: 'known', item_ids: ['3001', '3002', 'bad', '3001'] })
+  assert.deepEqual(k, { ok: true, result: { 3001: { product_id: 'p1', product_name: 'Sabun' } } })
+  assert.deepEqual(calls[0].body, { item_ids: ['3001', '3002'] })
+  const s = await e.send({ type: 'searchProducts', q: ' sabun cair ' })
+  assert.equal(s.ok, true)
+  assert.equal(s.result.length, 8)
+  assert.equal(calls[1].path, '/api/products/search')
+  assert.equal(new URLSearchParams(calls[1].search).get('q'), 'sabun cair')
+  const short = await e.send({ type: 'searchProducts', q: 'a' })
+  assert.deepEqual(short, { ok: true, result: [] })
+  assert.equal(calls.length, 2)
+
+  const off = makeEnv() // fetch throws
+  const o = await off.send({ type: 'known', item_ids: ['3001'] })
+  assert.deepEqual(o, { ok: false, error: "Can't reach the app at http://localhost:8000" })
+  const noKey = makeEnv({ fetch: appFor({ '/api/shopee/save': { status: 401, body: { detail: 'no' } } }, []) })
+  await noKey.seed(['3001'])
+  const n = await noKey.send({ type: 'save', items: [SAVE('3001')] })
+  assert.deepEqual(n, { ok: false, error: "Add your extension key in the helper's settings" })
+  assert.equal(noKey.data.researchRows['3001'].saved_at, undefined)
+  const bad = makeEnv({ fetch: appFor({ '/api/shopee/saves': { status: 400, body: { detail: 'not a Shopee item or shop id' } } }, []) })
+  assert.deepEqual(await bad.send({ type: 'saves' }), { ok: false, error: 'not a Shopee item or shop id' })
 })

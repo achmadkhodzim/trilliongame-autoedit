@@ -38,3 +38,26 @@ After editing these files, press the reload icon on the extension's card. The po
 - **Add this product** in the popup adds the Shopee product page you are looking at.
 
 It never solves captchas and never clicks anything on Shopee.
+
+## Product research
+
+On Shopee search pages (`shopee.co.id/search?...`) the helper reads the search results Shopee
+already loads and puts the numbers right in each product card, under the photo: sold in total,
+sold per month, revenue per month, likes, location and how long ago it was listed. Ticking a
+card (**Pilih**) also reads its affiliate offer page (creators, commission in rupiah and in %),
+one page at a time in one tab, a few seconds apart.
+
+- The **Riset** button (bottom right) opens the research panel: every item seen, its numbers,
+  and the offer progress. **Stop** ends the offer reading; a Shopee login or check page pauses
+  it until you finish it and press **Resume** in the popup.
+- **Ambil semua** ticks every item on the current results page and reads their offers (items
+  read in the last 24 hours are skipped).
+- **Simpan** sends the ticked items to the app (needs the app and your extension key). Per item
+  choose **Produk baru** (a new product is made from it) or **Produk yang ada** (search your
+  products and pick one). Items already linked to a product just get their numbers updated.
+- **Hapus semua** empties the list and stops the offer reading.
+
+Each item stays in the list for 3 days after it was last seen or read, then drops out by
+itself. Until you press **Simpan**, everything stays in this browser (`chrome.storage.local`);
+nothing goes to the app. Like the rest of the helper, it never solves captchas and never clicks
+anything on Shopee: it only reads what the pages load and opens offer pages you asked for.

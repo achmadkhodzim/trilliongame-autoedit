@@ -37,8 +37,22 @@ async function api(path, body) {
     e.status = 401
     throw e
   }
-  if (!r.ok) throw new Error(j.detail || `app answered ${r.status}`)
+  if (!r.ok) {
+    const e = new Error(typeof j.detail === 'string' ? j.detail : `app answered ${r.status}`)
+    e.status = r.status
+    throw e
+  }
   return j
+}
+
+// For the research save dialog: {ok, result} or {ok: false, error}. An error without a status
+// never got an answer from the app.
+async function appReply(fn) {
+  try {
+    return { ok: true, result: await fn() }
+  } catch (e) {
+    return { ok: false, error: e.status ? e.message : `Can't reach the app at ${(await store.get()).app}` }
+  }
 }
 
 async function setState(state, message = null) {
@@ -126,9 +140,12 @@ async function finishOffer(cur, data) {
     const { current } = await store.get()
     if (!sameOffer(current, cur)) return false // timed out or stopped meanwhile
     const r = await research()
-    const rows = R.applyOffer(r.rows, cleanOffer(data), now, cur.item_id)
-    delete rows[cur.item_id].offer_failed_at // applyOffer returned a fresh copy of this row
-    await chrome.storage.local.set({ researchRows: rows, offerRun: { done: r.run.done + 1, total: Math.max(r.run.total, r.run.done + 1) } })
+    const o = {}
+    if (r.rows[cur.item_id]) { // no row ("Hapus semua" or expired): no offer-only row either
+      o.researchRows = R.applyOffer(r.rows, cleanOffer(data), now, cur.item_id)
+      delete o.researchRows[cur.item_id].offer_failed_at // applyOffer returned a fresh copy of this row
+    }
+    await chrome.storage.local.set({ ...o, offerRun: { done: r.run.done + 1, total: Math.max(r.run.total, r.run.done + 1) } })
     await store.set({ current: null })
     return true
   })
@@ -145,8 +162,8 @@ async function offerFailed(cur) {
     if (!sameOffer(current, cur)) return false
     const r = await research()
     const id = cur.item_id
-    const rows = { ...r.rows, [id]: { ...(r.rows[id] || { item_id: id }), offer_failed_at: now } }
-    await chrome.storage.local.set({ researchRows: rows, offerRun: { done: r.run.done + 1, total: Math.max(r.run.total, r.run.done + 1) } })
+    const o = r.rows[id] ? { researchRows: { ...r.rows, [id]: { ...r.rows[id], offer_failed_at: now } } } : {}
+    await chrome.storage.local.set({ ...o, offerRun: { done: r.run.done + 1, total: Math.max(r.run.total, r.run.done + 1) } })
     await store.set({ current: null })
     return true
   })
@@ -349,6 +366,80 @@ async function pauseOnCheck(stopOffers) {
   })
 }
 
+// The research panel's Stop (and "Hapus semua"): empty the offer queue and close the offer
+// tab. During a pending check: pause instead and leave that tab to the user.
+async function stopOffers() {
+  if (await pauseOnCheck(true)) return setState('paused', STOP_CHECK_MSG)
+  const r = await serial(async () => {
+    const { offerTab } = await research()
+    const { current, state } = await store.get()
+    const wasOffer = !!offerItem(current)
+    if (wasOffer) await store.set({ current: null })
+    await chrome.storage.local.set({ offerQueue: [], offerTab: null, offerRun: NO_RUN, offerResume: false })
+    if (offerTab != null) closeTab(offerTab)
+    return { wasOffer, hadTab: offerTab != null, state }
+  })
+  if (r.wasOffer || (r.hadTab && r.state === 'working')) await setState('idle', 'Stopped reading offers')
+}
+
+// ---- Product research: saving to the app ----
+
+const APP_ITEM = /^\d{3,20}$/ // what the app takes as an item id (one bad id refuses the whole save)
+const SEARCH_HITS = 8
+const BAD_ITEM = 'not a Shopee item or shop id'
+
+// One POST /api/shopee/save for the well-formed items; malformed ones fail here instead.
+// Rows whose item was updated or linked get saved_at now; a queued item gets save_queued and
+// its saved_at once /api/shopee/saves reports it added (markAdded).
+async function saveItems(items) {
+  const good = []
+  const bad = []
+  for (const it of Array.isArray(items) ? items : []) {
+    if (!it || typeof it !== 'object') continue
+    const id = String(it.item_id ?? '')
+    if (APP_ITEM.test(id) && ID.test(String(it.shop_id ?? ''))) good.push({ ...it, item_id: id, shop_id: String(it.shop_id) })
+    else if (id) bad.push({ item_id: id, state: 'failed', product_id: null, error: BAD_ITEM })
+  }
+  if (!good.length) return { ok: true, result: { results: bad } }
+  const r = await appReply(() => api('/api/shopee/save', { items: good }))
+  if (!r.ok) return r
+  const results = Array.isArray(r.result?.results) ? r.result.results : []
+  const now = Date.now()
+  await serial(async () => {
+    const { rows } = await research()
+    const out = { ...rows }
+    let changed = false
+    for (const x of results) {
+      const id = String(x?.item_id ?? '')
+      if (!out[id] || x.state === 'failed') continue
+      out[id] = x.state === 'queued' ? { ...out[id], save_queued: now } : { ...out[id], saved_at: now }
+      if (x.state !== 'queued') delete out[id].save_queued
+      changed = true
+    }
+    if (changed) await chrome.storage.local.set({ researchRows: out })
+  })
+  return { ok: true, result: { ...r.result, results: [...results, ...bad] } }
+}
+
+// GET /api/shopee/saves answered: a queued row the app has now added gets its saved_at.
+async function markAdded(saves) {
+  const state = new Map(saves.filter((x) => x && x.item_id != null).map((x) => [String(x.item_id), x.state]))
+  const now = Date.now()
+  await serial(async () => {
+    const { rows } = await research()
+    const out = { ...rows }
+    let changed = false
+    for (const [id, row] of Object.entries(rows)) {
+      const st = row.save_queued ? state.get(id) : null
+      if (st !== 'added' && st !== 'failed') continue
+      out[id] = { ...row, ...(st === 'added' ? { saved_at: now } : {}) }
+      delete out[id].save_queued
+      changed = true
+    }
+    if (changed) await chrome.storage.local.set({ researchRows: out })
+  })
+}
+
 chrome.runtime.onStartup.addListener(() => {
   startupStop().catch(() => {})
   chrome.alarms.create('tick', { periodInMinutes: TICK_MIN })
@@ -529,20 +620,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       return reply({ ok: true, added })
     }
     if (msg.type === 'stopOffers') {
-      if (await pauseOnCheck(true)) {
-        await setState('paused', STOP_CHECK_MSG)
-        return reply({ ok: true })
-      }
-      const r = await serial(async () => {
-        const { offerTab } = await research()
-        const { current, state } = await store.get()
-        const wasOffer = !!offerItem(current)
-        if (wasOffer) await store.set({ current: null })
-        await chrome.storage.local.set({ offerQueue: [], offerTab: null, offerRun: NO_RUN, offerResume: false })
-        if (offerTab != null) closeTab(offerTab)
-        return { wasOffer, hadTab: offerTab != null, state }
-      })
-      if (r.wasOffer || (r.hadTab && r.state === 'working')) await setState('idle', 'Stopped reading offers')
+      await stopOffers()
       return reply({ ok: true })
     }
     if (msg.type === 'researchState') {
@@ -552,9 +630,29 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       return reply({ rows: r.rows, queue: r.queue, current: offerItem(s.current), done: r.run.done, total: r.run.total,
         state: s.state, message: s.message })
     }
-    if (msg.type === 'clearRows') {
+    if (msg.type === 'clearRows') { // "Hapus semua" also stops the offer run
+      await stopOffers()
       await serial(() => chrome.storage.local.set({ researchRows: {} }))
       return reply({ ok: true })
+    }
+    // ---- Product research: the save dialog (calls the app with the extension key) ----
+    if (msg.type === 'known') {
+      const ids = [...new Set((Array.isArray(msg.item_ids) ? msg.item_ids : []).map(String))].filter((x) => APP_ITEM.test(x))
+      return reply(ids.length ? await appReply(() => api('/api/shopee/known', { item_ids: ids })) : { ok: true, result: {} })
+    }
+    if (msg.type === 'searchProducts') {
+      const q = String(msg.q ?? '').trim().slice(0, 100)
+      if (q.length < 2) return reply({ ok: true, result: [] })
+      return reply(await appReply(async () => {
+        const hits = await api(`/api/products/search?q=${encodeURIComponent(q)}&limit=${SEARCH_HITS}`)
+        return Array.isArray(hits) ? hits.slice(0, SEARCH_HITS) : []
+      }))
+    }
+    if (msg.type === 'save') return reply(await saveItems(msg.items))
+    if (msg.type === 'saves') {
+      const r = await appReply(() => api('/api/shopee/saves'))
+      if (r.ok && Array.isArray(r.result)) await markAdded(r.result)
+      return reply(r)
     }
     reply({ ok: false })
   })()
