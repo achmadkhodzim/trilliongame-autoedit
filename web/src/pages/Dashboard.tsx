@@ -450,7 +450,7 @@ function DayBars({ days, series, empty: emptyText }: { days: DayValues[]; series
         {h && (
           <div
             className={cn(
-              'pointer-events-none absolute -top-1 z-10 -translate-y-full whitespace-nowrap rounded-md border bg-popover px-2 py-1 text-xs shadow-md',
+              'pointer-events-none absolute -top-1 z-10 -translate-y-full whitespace-nowrap rounded-md border bg-popover px-2 py-1 text-xs shadow-m1',
               hover! < 2 ? '' : hover! > days.length - 3 ? '-translate-x-full' : '-translate-x-1/2',
             )}
             style={{ left: `${((hover! + (hover! < 2 ? 0 : hover! > days.length - 3 ? 1 : 0.5)) / days.length) * 100}%` }}

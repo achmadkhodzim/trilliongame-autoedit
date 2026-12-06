@@ -1,329 +1,393 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-06T17:52:45.359Z",
+  "generatedAt": "2026-12-06T18:50:42.132Z",
   "title": "Design System: AutoEdit",
   "extensions": {
     "colorMeta": {
-      "ink-violet": {
-        "role": "neutral",
-        "displayName": "Ink Violet",
-        "canonical": "oklch(20.8% 0.045 287.8)",
-        "tonalRamp": [
-          "#0b0a14",
-          "#242332",
-          "#413f53",
-          "#605e77",
-          "#807f9c",
-          "#a3a2bc",
-          "#c7c6de",
-          "#edecff"
-        ]
-      },
-      "bench-violet": {
-        "role": "neutral",
-        "displayName": "Bench Violet",
-        "canonical": "oklch(24.7% 0.054 288.1)",
-        "tonalRamp": [
-          "#0b0915",
-          "#242334",
-          "#413f56",
-          "#605d7b",
-          "#807ea1",
-          "#a3a1c1",
-          "#c7c6e2",
-          "#edecfe"
-        ]
-      },
-      "raised-violet": {
-        "role": "neutral",
-        "displayName": "Raised Violet",
-        "canonical": "oklch(27.2% 0.062 288.3)",
-        "tonalRamp": [
-          "#0b0917",
-          "#242236",
-          "#413e59",
-          "#605c7e",
-          "#807da5",
-          "#a3a0c5",
-          "#c7c5e5",
-          "#edecff"
-        ]
-      },
-      "tray-violet": {
-        "role": "neutral",
-        "displayName": "Tray Violet",
-        "canonical": "oklch(30.4% 0.071 287.2)",
-        "tonalRamp": [
-          "#0a0918",
-          "#242239",
-          "#403e5d",
-          "#5f5c83",
-          "#7f7cab",
-          "#a2a0ca",
-          "#c6c5ea",
-          "#edecfe"
-        ]
-      },
-      "well-violet": {
-        "role": "neutral",
-        "displayName": "Well Violet",
-        "canonical": "oklch(28.9% 0.064 288.1)",
-        "tonalRamp": [
-          "#0b0917",
-          "#242237",
-          "#413e5a",
-          "#5f5c80",
-          "#807da7",
-          "#a3a0c6",
-          "#c7c5e7",
-          "#edecfe"
-        ]
-      },
-      "seam-violet": {
-        "role": "neutral",
-        "displayName": "Seam Violet",
-        "canonical": "oklch(33.5% 0.073 286.1)",
-        "tonalRamp": [
-          "#0a0919",
-          "#232239",
-          "#3f3e5d",
-          "#5e5c84",
-          "#7e7cac",
-          "#a1a0cb",
-          "#c6c5eb",
-          "#ededfe"
-        ]
-      },
-      "field-violet": {
-        "role": "neutral",
-        "displayName": "Field Violet",
-        "canonical": "oklch(35.7% 0.078 286.7)",
-        "tonalRamp": [
-          "#0a081a",
-          "#23213b",
-          "#403d5f",
-          "#5e5b86",
-          "#7f7baf",
-          "#a19fce",
-          "#c6c4ed",
-          "#edecff"
-        ]
-      },
-      "lilac-paper": {
-        "role": "neutral",
-        "displayName": "Lilac Paper",
-        "canonical": "oklch(95.9% 0.022 294.6)",
-        "tonalRamp": [
-          "#0b0a0f",
-          "#25242b",
-          "#42404a",
-          "#625f6b",
-          "#83808e",
-          "#a5a3b0",
-          "#c9c7d3",
-          "#efedf6"
-        ]
-      },
-      "dusk-lilac": {
-        "role": "neutral",
-        "displayName": "Dusk Lilac",
-        "canonical": "oklch(71.8% 0.053 289.9)",
-        "tonalRamp": [
-          "#0b0915",
-          "#252234",
-          "#413f56",
-          "#605d7a",
-          "#817da1",
-          "#a4a1c1",
-          "#c8c5e1",
-          "#eeecfe"
-        ]
-      },
-      "basket-yellow": {
+      "navy": {
         "role": "primary",
-        "displayName": "Basket Yellow",
+        "displayName": "Navy",
+        "canonical": "oklch(26.8% 0.091 257.1)",
+        "tonalRamp": [
+          "#000a22",
+          "#062349",
+          "#1d3f6f",
+          "#3b5e90",
+          "#5c82b6",
+          "#83a7d9",
+          "#b2cdf3",
+          "#e5efff"
+        ]
+      },
+      "periwinkle": {
+        "role": "primary",
+        "displayName": "Periwinkle (dark-mode primary)",
+        "canonical": "oklch(82.9% 0.081 264.6)",
+        "tonalRamp": [
+          "#030921",
+          "#122246",
+          "#2a3e6b",
+          "#475c8c",
+          "#6880b1",
+          "#8ea4d4",
+          "#b9cbef",
+          "#e7efff"
+        ]
+      },
+      "tonal-blue": {
+        "role": "secondary",
+        "displayName": "Tonal Blue",
+        "canonical": "oklch(91.4% 0.035 269.9)",
+        "tonalRamp": [
+          "#070b15",
+          "#1e2333",
+          "#383f53",
+          "#565d72",
+          "#788096",
+          "#9ca4ba",
+          "#c4cadb",
+          "#eaeefa"
+        ]
+      },
+      "basket-gold": {
+        "role": "tertiary",
+        "displayName": "Basket Gold",
         "canonical": "oklch(88.1% 0.181 94.0)",
         "tonalRamp": [
           "#100b00",
-          "#2e2400",
-          "#4f4103",
-          "#745f03",
-          "#9b8006",
-          "#c3a205",
-          "#e5c75c",
+          "#2d2300",
+          "#4d3e00",
+          "#705c00",
+          "#987e00",
+          "#c3a200",
+          "#e4c968",
           "#ffeeb5"
         ]
       },
-      "basket-ink": {
-        "role": "primary",
-        "displayName": "Basket Ink",
-        "canonical": "oklch(19.9% 0.041 100.7)",
+      "page-mist": {
+        "role": "neutral",
+        "displayName": "Page Mist",
+        "canonical": "oklch(94.9% 0.007 304.2)",
         "tonalRamp": [
-          "#0d0b03",
-          "#282517",
-          "#454330",
-          "#66624a",
-          "#878367",
-          "#aaa68d",
-          "#cdcab4",
-          "#f2efdd"
+          "#0c0b0d",
+          "#252326",
+          "#403f43",
+          "#5e5d61",
+          "#817f84",
+          "#a5a4a8",
+          "#cbcacd",
+          "#efeef0"
         ]
       },
-      "go-mint": {
-        "role": "tertiary",
-        "displayName": "Go Mint",
-        "canonical": "oklch(80.0% 0.143 170.2)",
+      "card-white": {
+        "role": "neutral",
+        "displayName": "Card White",
+        "canonical": "oklch(100.0% 0.000 89.9)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#404040",
+          "#5d5d5d",
+          "#808080",
+          "#a4a4a4",
+          "#cacaca",
+          "#eeeeee"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "oklch(22.3% 0.008 274.6)",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#232427",
+          "#3e3f44",
+          "#5c5d62",
+          "#7f8085",
+          "#a3a4a9",
+          "#c9cace",
+          "#eeeef1"
+        ]
+      },
+      "slate-ink": {
+        "role": "neutral",
+        "displayName": "Slate Ink",
+        "canonical": "oklch(39.8% 0.014 269.3)",
+        "tonalRamp": [
+          "#0a0b0f",
+          "#22242a",
+          "#3d4047",
+          "#5a5d66",
+          "#7d8089",
+          "#a1a4ad",
+          "#c8cad1",
+          "#edeef3"
+        ]
+      },
+      "outline": {
+        "role": "neutral",
+        "displayName": "Outline",
+        "canonical": "oklch(57.0% 0.014 271.2)",
+        "tonalRamp": [
+          "#0a0b0f",
+          "#22242a",
+          "#3d3f48",
+          "#5a5d66",
+          "#7d8089",
+          "#a1a4ad",
+          "#c8cad1",
+          "#edeef3"
+        ]
+      },
+      "outline-soft": {
+        "role": "neutral",
+        "displayName": "Outline Soft",
+        "canonical": "oklch(82.8% 0.014 277.0)",
+        "tonalRamp": [
+          "#0a0b0f",
+          "#22242a",
+          "#3e3f47",
+          "#5b5d66",
+          "#7e8089",
+          "#a2a4ad",
+          "#c9cad1",
+          "#edeef3"
+        ]
+      },
+      "night-page": {
+        "role": "neutral",
+        "displayName": "Night Page",
+        "canonical": "oklch(18.7% 0.008 274.5)",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#232428",
+          "#3e3f44",
+          "#5c5d62",
+          "#7e8085",
+          "#a3a4a9",
+          "#c9cace",
+          "#eeeef1"
+        ]
+      },
+      "night-card": {
+        "role": "neutral",
+        "displayName": "Night Card",
+        "canonical": "oklch(24.0% 0.008 274.6)",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#232427",
+          "#3e3f44",
+          "#5c5d62",
+          "#7f8085",
+          "#a3a4a9",
+          "#c9cace",
+          "#eeeef1"
+        ]
+      },
+      "fog": {
+        "role": "neutral",
+        "displayName": "Fog",
+        "canonical": "oklch(91.5% 0.005 297.7)",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#242426",
+          "#403f42",
+          "#5e5d60",
+          "#807f83",
+          "#a5a4a7",
+          "#cbcacd",
+          "#eeeef0"
+        ]
+      },
+      "ok-green": {
+        "role": "state",
+        "displayName": "Ok Green",
+        "canonical": "oklch(47.2% 0.094 169.7)",
         "tonalRamp": [
           "#000f09",
-          "#012d21",
-          "#024e3c",
-          "#017359",
-          "#019977",
-          "#3fbe99",
-          "#7edfbf",
-          "#bfffe7"
+          "#002c20",
+          "#004c39",
+          "#056e55",
+          "#3b9277",
+          "#6ab69c",
+          "#a2d8c4",
+          "#d4f8ea"
+        ]
+      },
+      "bad-red": {
+        "role": "state",
+        "displayName": "Bad Red",
+        "canonical": "oklch(50.6% 0.193 27.7)",
+        "tonalRamp": [
+          "#1f0000",
+          "#4b0002",
+          "#7d0006",
+          "#b10710",
+          "#dc4139",
+          "#ff7265",
+          "#ffb5ab",
+          "#ffe9e5"
         ]
       },
       "run-blue": {
-        "role": "tertiary",
+        "role": "state",
         "displayName": "Run Blue",
-        "canonical": "oklch(77.2% 0.115 263.8)",
+        "canonical": "oklch(48.7% 0.130 260.0)",
         "tonalRamp": [
-          "#020922",
-          "#132347",
-          "#2a406f",
-          "#435f9a",
-          "#5f80c7",
-          "#85a4e4",
-          "#afc9fe",
-          "#e7effe"
+          "#000825",
+          "#001f56",
+          "#0f3b83",
+          "#2e5ba6",
+          "#507fcd",
+          "#78a5ef",
+          "#adccff",
+          "#e5efff"
         ]
       },
-      "stop-coral": {
-        "role": "tertiary",
-        "displayName": "Stop Coral",
-        "canonical": "oklch(71.2% 0.181 22.8)",
+      "warn-amber": {
+        "role": "state",
+        "displayName": "Warn Amber",
+        "canonical": "oklch(48.9% 0.104 73.1)",
         "tonalRamp": [
-          "#1f0002",
-          "#4c0009",
-          "#7a151d",
-          "#a92e34",
-          "#d9494d",
-          "#f77976",
-          "#feb2ae",
-          "#fee9e7"
+          "#130900",
+          "#341f00",
+          "#583800",
+          "#805300",
+          "#a67630",
+          "#c99b5f",
+          "#e7c498",
+          "#ffebd3"
         ]
       },
       "shopee-orange": {
-        "role": "secondary",
+        "role": "platform",
         "displayName": "Shopee Orange",
-        "canonical": "oklch(70.4% 0.192 37.1)",
+        "canonical": "oklch(50.5% 0.184 32.5)",
         "tonalRamp": [
-          "#1c0300",
-          "#460f00",
-          "#761f00",
-          "#a93101",
-          "#dc4a19",
-          "#f97a55",
-          "#ffb49e",
-          "#ffe9e3"
+          "#1e0100",
+          "#490600",
+          "#781100",
+          "#ac1e00",
+          "#d8482e",
+          "#fb775d",
+          "#ffb6a6",
+          "#ffe9e4"
         ]
       },
-      "tiktok-cyan": {
-        "role": "secondary",
-        "displayName": "TikTok Cyan",
-        "canonical": "oklch(83.9% 0.137 191.4)",
-        "tonalRamp": [
-          "#000e0e",
-          "#002c2a",
-          "#044d4a",
-          "#03706d",
-          "#039692",
-          "#24bcb7",
-          "#73ded9",
-          "#b5fffa"
-        ]
-      },
-      "chart-shopee": {
-        "role": "secondary",
-        "displayName": "Chart Shopee",
-        "canonical": "oklch(67.5% 0.185 36.8)",
-        "tonalRamp": [
-          "#1c0200",
-          "#470e00",
-          "#771e00",
-          "#a93206",
-          "#d94d22",
-          "#f77c59",
-          "#ffb49f",
-          "#ffe9e3"
-        ]
-      },
-      "chart-tiktok": {
-        "role": "secondary",
-        "displayName": "Chart TikTok",
-        "canonical": "oklch(66.6% 0.110 191.8)",
+      "tiktok-teal": {
+        "role": "platform",
+        "displayName": "TikTok Teal",
+        "canonical": "oklch(47.4% 0.081 191.4)",
         "tonalRamp": [
           "#000f0e",
-          "#012c2b",
-          "#034c4a",
-          "#01706d",
-          "#079592",
-          "#52b8b4",
-          "#89dad6",
-          "#bcfdf9"
+          "#002b29",
+          "#004a48",
+          "#056c69",
+          "#3b908c",
+          "#6ab4b0",
+          "#a2d6d3",
+          "#d4f7f4"
         ]
       },
       "clip-lilac": {
-        "role": "tertiary",
+        "role": "timeline",
         "displayName": "Clip Lilac",
-        "canonical": "oklch(61.8% 0.187 283.7)",
+        "canonical": "oklch(58.3% 0.173 283.9)",
         "tonalRamp": [
           "#0b002e",
-          "#221659",
-          "#3c3187",
-          "#594db9",
-          "#786ceb",
-          "#9a96fe",
-          "#c2c3ff",
-          "#ecedfe"
-        ]
-      },
-      "clip-edge": {
-        "role": "tertiary",
-        "displayName": "Clip Edge",
-        "canonical": "oklch(79.1% 0.113 288.7)",
-        "tonalRamp": [
-          "#0b0620",
-          "#241e44",
-          "#41396b",
-          "#605795",
-          "#8076c1",
-          "#a29bde",
-          "#c7c1fc",
-          "#edecff"
+          "#230268",
+          "#3c2395",
+          "#5647b9",
+          "#776ce2",
+          "#9a95ff",
+          "#c3c4ff",
+          "#ecedff"
         ]
       },
       "hook-sky": {
-        "role": "tertiary",
+        "role": "timeline",
         "displayName": "Hook Sky",
-        "canonical": "oklch(80.4% 0.109 241.3)",
+        "canonical": "oklch(47.8% 0.107 238.5)",
         "tonalRamp": [
-          "#000d19",
-          "#002840",
-          "#0e4669",
-          "#256792",
-          "#3e8abd",
-          "#6eadda",
-          "#9bd0f8",
-          "#e1f1fe"
+          "#000d18",
+          "#00273d",
+          "#004566",
+          "#016593",
+          "#3888b9",
+          "#67addb",
+          "#9fd2f4",
+          "#dff2ff"
+        ]
+      },
+      "chart-done": {
+        "role": "chart",
+        "displayName": "Chart Done",
+        "canonical": "oklch(64.8% 0.133 94.2)",
+        "tonalRamp": [
+          "#100b00",
+          "#2d2300",
+          "#4d3e00",
+          "#705c00",
+          "#987e00",
+          "#bda340",
+          "#ddca87",
+          "#fbefc2"
+        ]
+      },
+      "chart-failed": {
+        "role": "chart",
+        "displayName": "Chart Failed",
+        "canonical": "oklch(50.2% 0.148 23.2)",
+        "tonalRamp": [
+          "#1f0001",
+          "#4b0008",
+          "#7c0115",
+          "#a13033",
+          "#c95654",
+          "#ed807c",
+          "#ffb4b0",
+          "#ffe8e7"
+        ]
+      },
+      "chart-shopee": {
+        "role": "chart",
+        "displayName": "Chart Shopee",
+        "canonical": "oklch(59.1% 0.196 32.9)",
+        "tonalRamp": [
+          "#1e0100",
+          "#480700",
+          "#781300",
+          "#ab2000",
+          "#dc4224",
+          "#ff7458",
+          "#ffb6a5",
+          "#ffe9e4"
+        ]
+      },
+      "chart-tiktok": {
+        "role": "chart",
+        "displayName": "Chart TikTok",
+        "canonical": "oklch(60.7% 0.105 189.0)",
+        "tonalRamp": [
+          "#000f0d",
+          "#002b28",
+          "#004a47",
+          "#006c67",
+          "#00948d",
+          "#51b8b1",
+          "#94dad4",
+          "#cbf9f5"
         ]
       }
     },
     "typographyMeta": {
       "headline": {
         "displayName": "Headline",
-        "purpose": "Page titles in the sticky header."
+        "purpose": "Dialog titles."
+      },
+      "title-large": {
+        "displayName": "Title Large",
+        "purpose": "Top app bar page title."
       },
       "title": {
         "displayName": "Title",
@@ -331,39 +395,94 @@
       },
       "body": {
         "displayName": "Body",
-        "purpose": "Almost all UI copy, nav, buttons, table cells."
+        "purpose": "UI copy and table cells; 16px in fields on phones."
       },
       "label": {
         "displayName": "Label",
-        "purpose": "Field labels, hints, sub-lines, badges; the most-used size."
+        "purpose": "Buttons, nav items, segments, tabs, field labels."
+      },
+      "label-small": {
+        "displayName": "Label Small",
+        "purpose": "Hints, badges, sub-lines; 11px in the phone nav bar."
       },
       "data": {
         "displayName": "Data",
-        "purpose": "Video ids, sizes, durations, percentages in tabular monospace."
+        "purpose": "Video ids, durations and sizes, tabular."
+      }
+    },
+    "modes": {
+      "switch": "Per device: Like this device (default, follows prefers-color-scheme) / Light / Dark on the Your account page; stored in localStorage key \"theme\"; .dark on <html>.",
+      "dark": {
+        "background": "#121317",
+        "foreground": "#e3e2e6",
+        "card": "#1e1f23",
+        "popover": "#292a2d",
+        "primary": "#adc7fd",
+        "primary-foreground": "#122f5d",
+        "secondary": "#40495d",
+        "secondary-foreground": "#d9e2fb",
+        "muted": "#292a2d",
+        "muted-foreground": "#c4c6d0",
+        "border": "#44474f",
+        "input": "#8e909a",
+        "destructive": "#ffb4ab",
+        "surface-high": "#343538",
+        "ok": "#63dbb5",
+        "on-ok": "#00261c",
+        "bad": "#ffb4ab",
+        "on-bad": "#690005",
+        "run": "#adc6ff",
+        "warn": "#ffb955",
+        "shopee": "#ff6a3d",
+        "on-shopee": "#ffffff",
+        "tiktok": "#2ee6e0",
+        "on-tiktok": "#002624",
+        "clip": "#7b6ff0",
+        "clip-edge": "#b8afff",
+        "hook": "#7cc8ff",
+        "chart-done": "#bd9800",
+        "chart-failed": "#d94a4a",
+        "chart-shopee": "#f26339",
+        "chart-tiktok": "#1aa9a5"
+      },
+      "seed": {
+        "generator": "material-color-utilities SchemeFidelity",
+        "seed": "#1F3A68",
+        "brandAccent": "#FFD400"
       }
     },
     "shadows": [
       {
-        "name": "card-hairline",
-        "value": "0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)",
-        "purpose": "Resting cards, barely visible on the dark ground."
+        "name": "m1",
+        "value": "0 1px 2px rgb(0 0 0 / 0.3), 0 1px 3px 1px rgb(0 0 0 / 0.15)",
+        "purpose": "Hover lift on filled and tonal buttons; the active tab pill."
       },
       {
-        "name": "float",
-        "value": "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)",
-        "purpose": "The floating New button on phones and menus."
+        "name": "m2",
+        "value": "0 1px 2px rgb(0 0 0 / 0.3), 0 2px 6px 2px rgb(0 0 0 / 0.15)",
+        "purpose": "Popovers and select menus; the FAB on hover."
+      },
+      {
+        "name": "m3",
+        "value": "0 1px 3px rgb(0 0 0 / 0.3), 0 4px 8px 3px rgb(0 0 0 / 0.15)",
+        "purpose": "Dialogs; the FAB at rest."
       }
     ],
     "motion": [
       {
-        "name": "reduced-motion",
-        "value": "0.01ms",
-        "purpose": "prefers-reduced-motion collapses every animation and transition."
+        "name": "ease-emphasized",
+        "value": "cubic-bezier(0.2, 0, 0, 1)",
+        "purpose": "Moves, colour changes, drawer width, dialogs, progress; 200 to 300ms."
       },
       {
-        "name": "sidebar-collapse",
-        "value": "transition: width",
-        "purpose": "Sidebar collapses between 224px and 64px."
+        "name": "ease-spring",
+        "value": "cubic-bezier(0.3, 1.45, 0.45, 1)",
+        "purpose": "Presses and pops: button and FAB corners, switch thumb, slider handle; 200 to 300ms."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "0.01ms",
+        "purpose": "prefers-reduced-motion collapses all animation and transition durations."
       }
     ],
     "breakpoints": [
@@ -375,121 +494,144 @@
   },
   "components": [
     {
-      "name": "Primary Button",
+      "name": "Filled Button",
       "kind": "button",
-      "refersTo": "button-primary",
-      "description": "The one next action: New edit, Save, Download.",
-      "html": "<button class=\"ds-btn-primary\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg>New edit</button>",
-      "css": ".ds-btn-primary{display:inline-flex;align-items:center;gap:8px;height:36px;padding:8px 16px;border:1px solid transparent;border-radius:9.6px;background:var(--primary,#ffd400);color:var(--primary-foreground,#1a1600);font-family:'Plus Jakarta Sans Variable',system-ui,sans-serif;font-feature-settings:'ss01','cv11';font-size:14px;font-weight:500;cursor:pointer;transition:all .15s}.ds-btn-primary:hover{background:color-mix(in oklab,var(--primary,#ffd400) 90%,transparent)}.ds-btn-primary:focus-visible{outline:none;border-color:var(--ring,#ffd400);box-shadow:0 0 0 3px color-mix(in oklab,var(--ring,#ffd400) 50%,transparent)}"
+      "refersTo": "button-filled",
+      "description": "The main action in an area: a navy pill that squares to 12px on press.",
+      "html": "<button class=\"ds-btn-filled\">Start edit</button>",
+      "css": ".ds-btn-filled { display:inline-flex; align-items:center; justify-content:center; gap:8px; height:40px; padding:0 20px; border-radius:9999px; border:0; font-family: \"Roboto Flex Variable\", Roboto, system-ui, sans-serif; font-size:14px; font-weight:500; letter-spacing:0.01em; cursor:pointer; transition: border-radius 300ms cubic-bezier(0.3,1.45,0.45,1), background-color 300ms cubic-bezier(0.3,1.45,0.45,1), box-shadow 300ms; background:var(--primary); color:var(--primary-foreground); } .ds-btn-filled:hover { background:color-mix(in srgb, var(--primary) 90%, transparent); box-shadow:0 1px 2px rgb(0 0 0 / 0.3), 0 1px 3px 1px rgb(0 0 0 / 0.15); } .ds-btn-filled:focus-visible { outline:2px solid var(--ring); outline-offset:2px; } .ds-btn-filled:active { border-radius:12px; }"
     },
     {
-      "name": "Outline Button",
+      "name": "Tonal Button",
       "kind": "button",
-      "refersTo": "button-outline",
-      "description": "Secondary actions next to a primary one.",
-      "html": "<button class=\"ds-btn-outline\">Mark ready</button>",
-      "css": ".ds-btn-outline{display:inline-flex;align-items:center;height:36px;padding:8px 16px;border:1px solid var(--input,#3a3563);border-radius:9.6px;background:color-mix(in oklab,var(--input,#3a3563) 30%,transparent);color:var(--foreground,#f2efff);font-family:'Plus Jakarta Sans Variable',system-ui,sans-serif;font-feature-settings:'ss01','cv11';font-size:14px;font-weight:500;cursor:pointer;box-shadow:0 1px 2px 0 rgb(0 0 0 / .05)}.ds-btn-outline:hover{background:color-mix(in oklab,var(--input,#3a3563) 50%,transparent)}.ds-btn-outline:focus-visible{outline:none;border-color:var(--ring,#ffd400);box-shadow:0 0 0 3px color-mix(in oklab,var(--ring,#ffd400) 50%,transparent)}"
+      "refersTo": "button-tonal",
+      "description": "Secondary actions on the secondary container.",
+      "html": "<button class=\"ds-btn-tonal\">Redo</button>",
+      "css": ".ds-btn-tonal { display:inline-flex; align-items:center; justify-content:center; gap:8px; height:40px; padding:0 20px; border-radius:9999px; border:0; font-family: \"Roboto Flex Variable\", Roboto, system-ui, sans-serif; font-size:14px; font-weight:500; letter-spacing:0.01em; cursor:pointer; transition: border-radius 300ms cubic-bezier(0.3,1.45,0.45,1), background-color 300ms cubic-bezier(0.3,1.45,0.45,1), box-shadow 300ms; background:var(--secondary); color:var(--secondary-foreground); } .ds-btn-tonal:hover { background:color-mix(in srgb, var(--secondary) 85%, transparent); box-shadow:0 1px 2px rgb(0 0 0 / 0.3), 0 1px 3px 1px rgb(0 0 0 / 0.15); } .ds-btn-tonal:focus-visible { outline:2px solid var(--ring); outline-offset:2px; } .ds-btn-tonal:active { border-radius:12px; }"
     },
     {
-      "name": "Ghost Button",
+      "name": "Outlined Button",
       "kind": "button",
-      "refersTo": "button-ghost",
-      "description": "Toolbar and row actions.",
-      "html": "<button class=\"ds-btn-ghost\">Cancel</button>",
-      "css": ".ds-btn-ghost{display:inline-flex;align-items:center;height:36px;padding:8px 16px;border:0;border-radius:9.6px;background:transparent;color:var(--foreground,#f2efff);font-family:'Plus Jakarta Sans Variable',system-ui,sans-serif;font-feature-settings:'ss01','cv11';font-size:14px;font-weight:500;cursor:pointer}.ds-btn-ghost:hover{background:color-mix(in oklab,var(--accent,#2d2850) 50%,transparent)}.ds-btn-ghost:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in oklab,var(--ring,#ffd400) 50%,transparent)}"
+      "refersTo": "button-outlined",
+      "description": "Lower-emphasis actions: outline edge, primary text, 8% wash on hover.",
+      "html": "<button class=\"ds-btn-outlined\">Cancel</button>",
+      "css": ".ds-btn-outlined { display:inline-flex; align-items:center; justify-content:center; gap:8px; height:40px; padding:0 20px; border-radius:9999px; border:0; font-family: \"Roboto Flex Variable\", Roboto, system-ui, sans-serif; font-size:14px; font-weight:500; letter-spacing:0.01em; cursor:pointer; transition: border-radius 300ms cubic-bezier(0.3,1.45,0.45,1), background-color 300ms cubic-bezier(0.3,1.45,0.45,1), box-shadow 300ms; background:transparent; border:1px solid var(--input); color:var(--primary); } .ds-btn-outlined:hover { background:color-mix(in srgb, var(--primary) 8%, transparent); } .ds-btn-outlined:focus-visible { outline:2px solid var(--ring); outline-offset:2px; } .ds-btn-outlined:active { border-radius:12px; }"
     },
     {
-      "name": "Text Field",
+      "name": "New edit FAB",
+      "kind": "button",
+      "refersTo": "fab-new-edit",
+      "description": "The one gold control: starts a new edit. Level 3 at rest, level 2 on hover.",
+      "html": "<button class=\"ds-fab\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><path d=\"M5 12h14M12 5v14\"/></svg><span>New edit</span></button>",
+      "css": ".ds-fab { display:inline-flex; align-items:center; gap:12px; height:56px; padding:0 20px 0 16px; border:0; border-radius:16px; background:var(--brand); color:var(--brand-foreground); font-family: \"Roboto Flex Variable\", Roboto, system-ui, sans-serif; font-size:14px; font-weight:500; box-shadow:0 1px 3px rgb(0 0 0 / 0.3), 0 4px 8px 3px rgb(0 0 0 / 0.15); cursor:pointer; transition: box-shadow 300ms cubic-bezier(0.3,1.45,0.45,1); } .ds-fab:hover { box-shadow:0 1px 2px rgb(0 0 0 / 0.3), 0 2px 6px 2px rgb(0 0 0 / 0.15); } .ds-fab:focus-visible { outline:2px solid var(--ring); outline-offset:2px; }"
+    },
+    {
+      "name": "Outlined Text Field",
       "kind": "input",
-      "refersTo": "input",
-      "description": "Every text input, with label and hint above.",
-      "html": "<label class=\"ds-field\"><span class=\"ds-field-row\"><span class=\"ds-field-label\">Cover title</span><span class=\"ds-field-hint\">18/28</span></span><input class=\"ds-input\" placeholder=\"Parfum wangi tahan lama\"></label>",
-      "css": ".ds-field{display:grid;gap:6px;font-family:'Plus Jakarta Sans Variable',system-ui,sans-serif;font-feature-settings:'ss01','cv11';}.ds-field-row{display:flex;justify-content:space-between;align-items:baseline}.ds-field-label{font-size:14px;font-weight:500;color:var(--foreground,#f2efff)}.ds-field-hint{font-size:12px;color:var(--muted-foreground,#a39fc4);font-variant-numeric:tabular-nums}.ds-input{height:36px;padding:4px 12px;border:1px solid var(--input,#3a3563);border-radius:9.6px;background:color-mix(in oklab,var(--input,#3a3563) 30%,transparent);color:var(--foreground,#f2efff);font:inherit;font-size:14px;outline:none;transition:box-shadow .15s}.ds-input::placeholder{color:var(--muted-foreground,#a39fc4)}.ds-input:focus-visible{border-color:var(--ring,#ffd400);box-shadow:0 0 0 3px color-mix(in oklab,var(--ring,#ffd400) 50%,transparent)}"
-    },
-    {
-      "name": "Sidebar Nav",
-      "kind": "nav",
-      "refersTo": "nav-item",
-      "description": "PC sidebar items; active gets the tray fill.",
-      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item is-active\" href=\"#\">Dashboard</a><a class=\"ds-nav-item\" href=\"#\">Jobs <span class=\"ds-count\">3</span></a><a class=\"ds-nav-item\" href=\"#\">Upload</a></nav>",
-      "css": ".ds-nav{display:grid;gap:4px;width:224px;padding:16px;background:var(--background,#17142b);border-right:1px solid var(--border,#34305a);font-family:'Plus Jakarta Sans Variable',system-ui,sans-serif;font-feature-settings:'ss01','cv11';}.ds-nav-item{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:9.6px;font-size:14px;color:var(--muted-foreground,#a39fc4);text-decoration:none}.ds-nav-item:hover{background:var(--accent,#2d2850);color:var(--foreground,#f2efff)}.ds-nav-item.is-active{background:var(--accent,#2d2850);color:var(--foreground,#f2efff);font-weight:500}.ds-nav-item:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in oklab,var(--ring,#ffd400) 50%,transparent)}.ds-count{margin-left:auto;padding:0 6px;border-radius:9999px;background:var(--primary,#ffd400);color:var(--primary-foreground,#1a1600);font-size:11px;font-weight:600}"
-    },
-    {
-      "name": "Upload State Labels",
-      "kind": "chip",
-      "refersTo": "label-not-posted",
-      "description": "Solid, never transparent, always worded.",
-      "html": "<span class=\"ds-state ds-ready\">Not posted yet</span> <span class=\"ds-state ds-shopee\">Shopee only</span> <span class=\"ds-state ds-tiktok\">TikTok only</span> <span class=\"ds-state ds-both\">Posted on both</span>",
-      "css": ".ds-state{display:inline-flex;padding:2px 8px;border-radius:9999px;font-family:'Plus Jakarta Sans Variable',system-ui,sans-serif;font-feature-settings:'ss01','cv11';font-size:12px;font-weight:500;white-space:nowrap}.ds-ready{background:#ff6b6b;color:#2b0606}.ds-shopee{background:#ff6a3d;color:#fff;font-weight:700}.ds-tiktok{background:#2ee6e0;color:#002624}.ds-both{background:#3ddbb0;color:#00261c}"
+      "refersTo": "text-field",
+      "description": "M3 outlined field: edge darkens on hover, turns primary on focus.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Product link</span><input class=\"ds-input\" placeholder=\"https://shopee.co.id/...\"></label>",
+      "css": ".ds-field { display:grid; gap:6px; font-family: \"Roboto Flex Variable\", Roboto, system-ui, sans-serif; } .ds-field-label { font-size:14px; font-weight:500; color:var(--foreground); } .ds-input { height:40px; padding:4px 12px; border:1px solid var(--input); border-radius:9.6px; background:transparent; color:var(--foreground); font:inherit; font-size:14px; outline:none; transition: border-color 150ms, box-shadow 150ms; } .ds-input::placeholder { color:var(--muted-foreground); } .ds-input:hover { border-color:var(--foreground); } .ds-input:focus-visible { border-color:var(--primary); box-shadow:0 0 0 1px var(--primary); }"
     },
     {
       "name": "Card",
       "kind": "card",
       "refersTo": "card",
-      "description": "Bench-violet surface for every grouped block.",
-      "html": "<div class=\"ds-card\"><div class=\"ds-card-title\">Needs you</div><div class=\"ds-card-body\">All caught up: no new takes, nothing waiting.</div></div>",
-      "css": ".ds-card{display:flex;flex-direction:column;gap:24px;padding:24px;border:1px solid var(--border,#34305a);border-radius:16.8px;background:var(--card,#201c39);color:var(--card-foreground,#f2efff);box-shadow:0 1px 3px 0 rgb(0 0 0 / .1),0 1px 2px -1px rgb(0 0 0 / .1);font-family:'Plus Jakarta Sans Variable',system-ui,sans-serif;font-feature-settings:'ss01','cv11';}.ds-card-title{font-size:16px;font-weight:600;line-height:1;letter-spacing:-.02em}.ds-card-body{font-size:14px;color:var(--muted-foreground,#a39fc4)}"
+      "description": "A borderless panel separated from the tinted page by tone alone.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-title\">Today</div><p class=\"ds-card-body\">12 edits done, 2 running.</p></div>",
+      "css": ".ds-card { display:flex; flex-direction:column; gap:24px; padding:24px; border-radius:16px; background:var(--card); color:var(--card-foreground); font-family: \"Roboto Flex Variable\", Roboto, system-ui, sans-serif; } .ds-card-title { font-size:16px; font-weight:600; line-height:1; } .ds-card-body { margin:0; font-size:14px; color:var(--muted-foreground); }"
     },
     {
-      "name": "Machine Meter",
+      "name": "Segmented Buttons",
+      "kind": "chip",
+      "refersTo": "segmented-selected",
+      "description": "One outlined pill split into choices; the picked one is tonal and ticked. Used for the per-device theme switch.",
+      "html": "<div class=\"ds-seg\" role=\"radiogroup\"><button class=\"ds-seg-item ds-on\" role=\"radio\" aria-checked=\"true\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 6 9 17l-5-5\"/></svg>Like this device</button><button class=\"ds-seg-item\" role=\"radio\" aria-checked=\"false\">Light</button><button class=\"ds-seg-item\" role=\"radio\" aria-checked=\"false\">Dark</button></div>",
+      "css": ".ds-seg { display:flex; max-width:384px; overflow:hidden; border:1px solid var(--input); border-radius:9999px; font-family: \"Roboto Flex Variable\", Roboto, system-ui, sans-serif; } .ds-seg-item { flex:1; display:flex; align-items:center; justify-content:center; gap:6px; height:40px; padding:0 12px; border:0; background:transparent; color:var(--foreground); font:inherit; font-size:14px; font-weight:500; cursor:pointer; transition: background-color 200ms cubic-bezier(0.2,0,0,1); } .ds-seg-item + .ds-seg-item { border-left:1px solid var(--input); } .ds-seg-item:hover { background:color-mix(in srgb, var(--foreground) 8%, transparent); } .ds-seg-item.ds-on { background:var(--secondary); color:var(--secondary-foreground); } .ds-seg-item:focus-visible { outline:2px solid var(--ring); outline-offset:-2px; }"
+    },
+    {
+      "name": "Navigation Drawer",
+      "kind": "nav",
+      "refersTo": "nav-item-active",
+      "description": "Desktop drawer items: 56px pills, active on tonal blue, gold count for new takes.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item ds-active\" href=\"#\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\"/><path d=\"M7 3v18M17 3v18M3 12h18\"/></svg>Dashboard<span class=\"ds-count\">3</span></a><a class=\"ds-nav-item\" href=\"#\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\"/><path d=\"M7 3v18M17 3v18M3 12h18\"/></svg>Jobs</a></nav>",
+      "css": ".ds-nav { display:grid; gap:4px; width:232px; font-family: \"Roboto Flex Variable\", Roboto, system-ui, sans-serif; } .ds-nav-item { display:flex; align-items:center; gap:12px; height:56px; padding:0 16px; border-radius:9999px; color:var(--muted-foreground); font-size:14px; font-weight:500; text-decoration:none; transition: background-color 200ms, color 200ms; } .ds-nav-item:hover { background:color-mix(in srgb, var(--foreground) 8%, transparent); color:var(--foreground); } .ds-nav-item.ds-active { background:var(--secondary); color:var(--secondary-foreground); } .ds-nav-item:focus-visible { outline:2px solid var(--ring); outline-offset:2px; } .ds-count { margin-left:auto; padding:0 6px; border-radius:9999px; background:var(--brand); color:var(--brand-foreground); font-size:11px; font-weight:600; font-variant-numeric:tabular-nums; }"
+    },
+    {
+      "name": "Upload State Label",
+      "kind": "chip",
+      "refersTo": "label-shopee-only",
+      "description": "Solid state labels on the Upload page; Shopee only is bold.",
+      "html": "<span class=\"ds-label ds-bad\">Not posted yet</span> <span class=\"ds-label ds-shopee\">Shopee only</span> <span class=\"ds-label ds-tiktok\">TikTok only</span> <span class=\"ds-label ds-ok\">Posted on both</span>",
+      "css": ".ds-label { display:inline-flex; align-items:center; padding:2px 8px; border-radius:16px; font-family: \"Roboto Flex Variable\", Roboto, system-ui, sans-serif; font-size:12px; font-weight:500; } .ds-bad { background:var(--bad); color:var(--on-bad); } .ds-shopee { background:var(--shopee); color:var(--on-shopee); font-weight:700; } .ds-tiktok { background:var(--tiktok); color:var(--on-tiktok); } .ds-ok { background:var(--ok); color:var(--on-ok); }"
+    },
+    {
+      "name": "Switch",
       "kind": "custom",
-      "refersTo": "card",
-      "description": "Signature control-room tile: label, tabular value, thin yellow bar.",
-      "html": "<div class=\"ds-meter\"><div class=\"ds-meter-row\"><span>VRAM</span><span class=\"ds-meter-val\">2.1 / 16 GB</span></div><div class=\"ds-meter-track\"><div class=\"ds-meter-fill\" style=\"width:13%\"></div></div></div>",
-      "css": ".ds-meter{display:grid;gap:8px;width:280px;padding:12px;border:1px solid var(--border,#34305a);border-radius:9.6px;font-family:'Plus Jakarta Sans Variable',system-ui,sans-serif;font-feature-settings:'ss01','cv11';font-size:12px;color:var(--muted-foreground,#a39fc4)}.ds-meter-row{display:flex;justify-content:space-between}.ds-meter-val{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--foreground,#f2efff);font-variant-numeric:tabular-nums}.ds-meter-track{height:4px;border-radius:9999px;background:var(--muted,#2a2549);overflow:hidden}.ds-meter-fill{height:100%;background:var(--primary,#ffd400)}"
+      "refersTo": "button-filled",
+      "description": "M3 switch: the thumb grows from 16px to 24px when on, on the spring ease.",
+      "html": "<button class=\"ds-switch\" role=\"switch\" aria-checked=\"true\"><span class=\"ds-thumb\"></span></button>",
+      "css": ".ds-switch { position:relative; width:52px; height:32px; padding:0; border:2px solid var(--primary); border-radius:9999px; background:var(--primary); cursor:pointer; transition: background-color 200ms cubic-bezier(0.2,0,0,1), border-color 200ms; } .ds-thumb { position:absolute; top:50%; left:0; width:24px; height:24px; border-radius:9999px; background:var(--primary-foreground); transform:translate(22px,-50%); transition: transform 300ms cubic-bezier(0.3,1.45,0.45,1), width 300ms, height 300ms; } .ds-switch[aria-checked=\"false\"] { background:var(--muted); border-color:var(--input); } .ds-switch[aria-checked=\"false\"] .ds-thumb { width:16px; height:16px; background:var(--input); transform:translate(6px,-50%); } .ds-switch:focus-visible { outline:2px solid var(--ring); outline-offset:2px; }"
     }
   ],
   "narrative": {
-    "northStar": "The Control Room",
-    "overview": "AutoEdit is the desk where an affiliate team watches its whole line at once: takes coming in, edits running on the GPU, videos waiting for review, posts going out to Shopee and TikTok. Every screen answers \"what needs me, what is running, what went where\" before anything else. The room is dark ink-violet so that the footage, the status colours and one yellow action button carry all the attention.\n\nThe room serves a social business, and its direction is energetic, not austere. The yellow is the same \"keranjang kuning\" basket yellow the team taps all day in the Shopee and TikTok apps, and Shopee orange and TikTok cyan mark where every video went. New work should lean into that: brighter moments when something finishes or gets posted, colour that celebrates progress, controls that feel physical. That energy lives in the details and the feedback, never in noise. Status stays readable at a glance, on a phone in a hand, outdoors.\n\nThe implemented system today is calmer than that direction: soft 12px cards, thin violet seams, 36px controls and almost no motion. Treat the tokens below as fact. Treat the energy and the chunkier components as the confirmed direction (2026-12-07) for new screens and refinements, not yet built.",
+    "northStar": "The Dispatch Desk",
+    "overview": "AutoEdit is the desk where takes arrive, edits run, and finished videos are sent out to Shopee and TikTok. The owner chose Google Material 3 Expressive as the language and \"Navy with gold\" as the palette: a deep navy seed (#1F3A68) run through material-color-utilities SchemeFidelity, so every surface, container and outline is a measured tone of the same blue family, and one basket gold stamps the moment you start new work. The desk works in daylight and at night: light and dark are both first-class, each device follows its own setting by default, and anyone can pin Light or Dark per device on the Your account page.\n\nThe feel is soft, tonal and pressable. Panels are white (or near-black) slabs on a slightly tinted page with no borders, controls are full pills, and presses answer with a spring. Status colours carry state and platform colours carry destination, each always with a word or icon, so the desk reads at a glance on a phone in a hand.",
     "keyCharacteristics": [
-      "Dark only: one ink-violet theme on every device (`color-scheme: dark`).",
-      "One action colour: basket yellow, for what you do next.",
-      "Status and platform colours are reserved and always paired with words or icons.",
-      "Numbers, ids and sizes use tabular figures (monospace for ids like `V0042`).",
-      "Phone first for uploaders (bottom tab bar), sidebar for the owner on the PC.",
-      "Direction: energetic and social, chunky and tactile."
+      "Material 3 Expressive, Roboto Flex, tonal surfaces generated from one navy seed.",
+      "Light and dark, chosen per device (Like this device / Light / Dark).",
+      "One gold: the New edit FAB and new-take counts, nothing else.",
+      "Pills for actions, tonal pills for selection, outlined fields for input.",
+      "Reserved colours: state (ok, bad, run, warn) and platform (Shopee, TikTok), always labelled.",
+      "Tabular figures, monospace for ids and timings."
     ],
     "rules": [
       {
-        "name": "The One Yellow Rule",
-        "body": "Basket yellow means \"do this next\" or \"this has focus\". It is never a status, never decoration, never a chart series.",
+        "name": "The One Gold Rule",
+        "body": "Basket gold marks \"start new work\" (the FAB) and \"new takes waiting\" (the count). It is never a status, a chart series, a focus ring or decoration.",
         "section": "colors"
       },
       {
         "name": "The Reserved Signal Rule",
-        "body": "Mint, blue and coral mean state; orange and cyan mean platform. Nothing else borrows them, and none appears without a word or icon beside it.",
+        "body": "Ok, bad, run and warn mean state; Shopee and TikTok colours mean those platforms. Nothing else borrows them, and none appears without a word or icon beside it.",
         "section": "colors"
       },
       {
         "name": "The Solid Label Rule",
-        "body": "Upload state labels are solid fills with no transparency (owner's decision), with dark text, except Shopee only, which is white bold on orange.",
+        "body": "Upload state labels (Not posted yet, Shopee only, TikTok only, Posted on both) are solid fills with their on-colour text, never tints (owner's decision).",
+        "section": "colors"
+      },
+      {
+        "name": "The Seed Rule",
+        "body": "New neutrals and containers come from the navy seed's scheme, in both modes. Never hand-pick a grey or a blue.",
         "section": "colors"
       },
       {
         "name": "The Tabular Rule",
-        "body": "Every number that changes or lines up (meters, counts, durations, ids) uses tabular figures so columns don't jitter while values update.",
+        "body": "Every number that changes or lines up (counts, meters, durations, ids) uses tabular figures.",
         "section": "typography"
       },
       {
-        "name": "The Tone-Not-Shadow Rule",
-        "body": "A surface is higher because it is lighter violet, not because it has a shadow. Shadows only mark things that truly float.",
+        "name": "The Tone-Then-Lift Rule",
+        "body": "Resting surfaces separate by tone, never by border or shadow. Shadows come only from the three M3 levels, and only for hover, menus, dialogs and the FAB.",
         "section": "elevation"
       }
     ],
     "dos": [
-      "Do keep basket yellow (#ffd400) for the next action, focus and counts only.",
-      "Do pair every status or platform colour with its word or icon (Not posted yet, Shopee only, a spinner).",
-      "Do use tabular figures for anything that counts, measures or identifies.",
-      "Do build phone-first for uploaders: bottom tab bar, safe areas, and tables that scroll sideways rather than squeeze.",
-      "Do add energy through feedback: a satisfying moment when an edit finishes or a post is reported."
+      "Do derive any new colour from the navy seed's SchemeFidelity scheme and define it for both `:root` and `.dark`.",
+      "Do keep basket gold (#ffd400) on the New edit FAB and new-take counts only.",
+      "Do pair every state or platform colour with its word or icon.",
+      "Do use full pills for actions and tonal blue for the selected item.",
+      "Do separate panels by tone on the tinted page; lift only with the M3 levels.",
+      "Do validate chart colours per mode with the dataviz validator before adding a series."
     ],
     "donts": [
-      "Don't add a light theme; the room is dark on every device.",
-      "Don't put transparency on upload state labels; they stay solid.",
-      "Don't use yellow on the timeline for footage or the hook; footage is clip lilac and the hook is hook sky.",
-      "Don't use shadows to suggest depth on resting surfaces; step the violet instead.",
-      "Don't use Shopee orange or TikTok cyan for anything but those platforms."
+      "Don't build for one mode only; every token has a light and a dark value.",
+      "Don't put a border on cards or dialogs.",
+      "Don't use raw Tailwind shadows or palette colours; use the shadow levels and tokens.",
+      "Don't put tints on upload state labels; they stay solid.",
+      "Don't use Shopee or TikTok colours for anything but those platforms.",
+      "Don't use gold on the timeline, in charts or for focus."
     ]
   }
 }

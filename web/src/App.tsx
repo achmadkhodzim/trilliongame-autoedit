@@ -92,7 +92,7 @@ function Shell({ me }: { me: Me }) {
         {canNew && (
           <button
             type="button"
-            className={cn('mb-4 flex h-14 shrink-0 items-center gap-3 rounded-2xl bg-brand font-medium text-brand-foreground shadow-m3 transition-[border-radius,box-shadow] duration-300 ease-spring hover:shadow-m2 active:rounded-[1.75rem] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring', collapsed ? 'w-14 justify-center' : 'w-fit pl-4 pr-5')}
+            className={cn('mb-4 flex h-14 shrink-0 items-center gap-3 rounded-[1rem] bg-brand font-medium text-brand-foreground shadow-m3 transition-[border-radius,box-shadow] duration-300 ease-spring hover:shadow-m2 active:rounded-[1.75rem] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring', collapsed ? 'w-14 justify-center' : 'w-fit pl-4 pr-5')}
             onClick={() => nav('/new')}
             title={collapsed ? t.newEdit : undefined}
             aria-label={t.newEdit}
@@ -190,7 +190,7 @@ function Shell({ me }: { me: Me }) {
           {tabs.slice(0, 3).map((n) => <MobileTab key={n.to} {...n} badge={badge(n.to)} />)}
           {canNew && (
             <button onClick={() => nav('/new')} className="flex items-center justify-center" aria-label={t.newEdit}>
-              <span className="flex size-12 items-center justify-center rounded-2xl bg-brand text-brand-foreground shadow-m3 transition-[border-radius] duration-300 ease-spring active:rounded-[1.75rem]">
+              <span className="flex size-12 items-center justify-center rounded-[1rem] bg-brand text-brand-foreground shadow-m3 transition-[border-radius] duration-300 ease-spring active:rounded-[1.75rem]">
                 <Plus className="size-6" />
               </span>
             </button>

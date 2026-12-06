@@ -72,7 +72,7 @@ export function ActivityPill() {
         )}
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content align="end" sideOffset={6} collisionPadding={8} className="z-50 w-80 max-w-[calc(100vw-1rem)] rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg">
+        <Popover.Content align="end" sideOffset={6} collisionPadding={8} className="z-50 w-80 max-w-[calc(100vw-1rem)] rounded-lg border bg-popover p-1 text-popover-foreground shadow-m2">
           <p className="px-3 pb-1 pt-2 text-xs font-medium text-muted-foreground">{t.runningNow}</p>
           {!on && <p className="px-3 pb-2 text-sm text-muted-foreground">{t.nothingRunning}</p>}
           {data.running.map((j) => (

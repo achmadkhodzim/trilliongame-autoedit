@@ -67,7 +67,7 @@ export function NotificationBell() {
         </button>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content align="end" sideOffset={6} collisionPadding={8} className="z-50 w-[22rem] max-w-[calc(100vw-1rem)] rounded-lg border bg-popover text-popover-foreground shadow-lg">
+        <Popover.Content align="end" sideOffset={6} collisionPadding={8} className="z-50 w-[22rem] max-w-[calc(100vw-1rem)] rounded-lg border bg-popover text-popover-foreground shadow-m2">
           <div className="flex items-center justify-between border-b px-3 py-2">
             <p className="text-sm font-medium">{t.title}</p>
             {unread > 0 && (

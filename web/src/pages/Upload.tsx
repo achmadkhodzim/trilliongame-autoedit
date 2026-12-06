@@ -34,7 +34,7 @@ const REPORTED: Record<Platform, string> = {
   tiktok: 'bg-tiktok text-on-tiktok hover:bg-tiktok/90',
 }
 /** Chunky, pressable: 44px to tap on a phone, 40px on the PC. */
-const TAP = 'h-11 rounded-lg font-semibold transition-[transform,background-color] duration-150 ease-out active:scale-[0.97] md:h-10'
+const TAP = 'h-11 rounded-full font-semibold transition-[border-radius,background-color] duration-300 ease-spring active:rounded-[0.75rem] md:h-10'
 /** The row lights up in the platform's colour for a moment after its report is saved. */
 const LIT_ROW: Record<Platform, string> = { shopee: 'bg-shopee/15', tiktok: 'bg-tiktok/15' }
 const LIT_CELL: Record<Platform, string> = {

@@ -284,7 +284,7 @@ function SetAccount({ jobs }: { jobs: Job[] }) {
         </Button>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content align="end" sideOffset={6} className="z-50 grid w-72 gap-2 rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg">
+        <Popover.Content align="end" sideOffset={6} className="z-50 grid w-72 gap-2 rounded-lg border bg-popover p-3 text-popover-foreground shadow-m2">
           <p className="text-xs text-muted-foreground">
             {t.jobs.setAccountHelp(blank)}
           </p>
@@ -425,7 +425,7 @@ function JobActions({ job, overlay }: { job: Job; overlay?: boolean }) {
           align="end"
           sideOffset={4}
           onClick={(e) => e.stopPropagation()}
-          className="z-50 min-w-56 rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+          className="z-50 min-w-56 rounded-md border bg-popover p-1 text-popover-foreground shadow-m1"
         >
           {canRedo && (
             <>
@@ -442,7 +442,7 @@ function JobActions({ job, overlay }: { job: Job; overlay?: boolean }) {
                     <RotateCcw className="size-4" /> {t.jobs.rerenderWith}
                   </DropdownMenu.SubTrigger>
                   <DropdownMenu.Portal>
-                    <DropdownMenu.SubContent onClick={(e) => e.stopPropagation()} className="z-50 min-w-40 rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
+                    <DropdownMenu.SubContent onClick={(e) => e.stopPropagation()} className="z-50 min-w-40 rounded-md border bg-popover p-1 text-popover-foreground shadow-m1">
                       {others.map((x) => (
                         <DropdownMenu.Item key={x.name} className={item} onSelect={() => rerun.mutate({ from: 'edl', template: x.name })}>
                           {name(x.name)}
@@ -500,7 +500,7 @@ function ProductFilter({ product, name, onChange }: { product: string | null; na
         </button>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content align="start" sideOffset={6} className="z-50 w-80 rounded-lg border bg-popover p-2 text-popover-foreground shadow-lg">
+        <Popover.Content align="start" sideOffset={6} className="z-50 w-80 rounded-lg border bg-popover p-2 text-popover-foreground shadow-m2">
           <ProductSearch
             autoFocus
             placeholder={t.jobs.showVideosOf}
