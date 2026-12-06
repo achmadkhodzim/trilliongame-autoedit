@@ -71,7 +71,7 @@ async def lifespan(_: FastAPI):
     db.init()
     worker.remap_job_files()
     db.assign_missing_video_ids()
-    db.forget_unsent_file_names(lambda j: (work_dir() / j / "download.json").exists())
+    db.forget_old_file_names()
     worker.import_existing()
     worker.start()
     if not users.has_active_owner():
@@ -973,7 +973,7 @@ def job_downloads(jid: str) -> list[dict[str, Any]]:
 @app.post("/api/jobs/{jid}/download")
 def prepare_download(jid: str) -> dict[str, str]:
     """Make (or reuse) the one-file download: the chosen cover as the first frames, then
-    the edit, named "<file name>_<n>.mp4"."""
+    the edit, named "<product>_<video id>.mp4"."""
     j = _job_or_404(jid)
     _need_account(j)
     if j["status"] != "done":  # a re-run may change the product, cut or cover

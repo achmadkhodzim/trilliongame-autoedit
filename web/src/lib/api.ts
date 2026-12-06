@@ -24,7 +24,7 @@ export interface Job {
   stats?: JobStats | null
   finished: number | null
   ready?: number | null // marked ready to upload
-  file_name?: string | null // an old download name kept for edits downloaded before video ids
+  file_name?: string | null // no longer used: old download names were cleared
   video_id?: string | null // V0042: the video's own id, never reused
   download_name?: string // job detail only: the Download's file name, e.g. ridervest_V0042.mp4
   account_id?: string | null

@@ -6,7 +6,7 @@ import json
 import sqlite3
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from typing import Any
 
@@ -268,14 +268,11 @@ def assign_missing_video_ids() -> int:
     return len(rows)
 
 
-def forget_unsent_file_names(is_sent: Callable[[str], bool]) -> int:
-    """Old "<stem>_<n>" names stay only on edits that were downloaded (they may have been
-    posted under it); the rest download as "<stem>_<video id>". Returns how many cleared."""
+def forget_old_file_names() -> int:
+    """Drop every old "<stem>_<n>" download name: all edits download as "<stem>_<video id>".
+    Returns how many were cleared."""
     with conn() as c:
-        rows = c.execute("SELECT id FROM jobs WHERE file_name IS NOT NULL").fetchall()
-        gone = [r[0] for r in rows if not is_sent(r[0])]
-        c.executemany("UPDATE jobs SET file_name=NULL WHERE id=?", [(j,) for j in gone])
-    return len(gone)
+        return c.execute("UPDATE jobs SET file_name=NULL WHERE file_name IS NOT NULL").rowcount
 
 
 def delete_job(job_id: str) -> None:

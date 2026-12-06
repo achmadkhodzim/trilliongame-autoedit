@@ -58,7 +58,8 @@ def test_download_name(media):
     j = {"id": "j", "video_id": "V0042", "product_id": None,
          "product_name": "Sunsilk Shampoo Pouch", "file_name": None}
     assert download_name(j) == "sunsilkshampoopouch_V0042.mp4"
-    assert download_name({**j, "file_name": "ridervest_3"}) == "ridervest_3.mp4"
+    old = {**j, "file_name": "ridervest_3"}  # an old "<stem>_<n>" name is ignored
+    assert download_name(old) == "sunsilkshampoopouch_V0042.mp4"
     assert download_name({**j, "product_name": None}) == "V0042.mp4"
     assert download_name({**j, "product_name": None, "video_id": None}) == "j.mp4"
 
@@ -70,12 +71,12 @@ def test_download_name_follows_the_products_typed_file_name(media):
     assert download_name(j) == "shampoosunsilk_V0007.mp4"
 
 
-def test_only_downloaded_edits_keep_their_old_name(media):
+def test_old_download_names_are_all_cleared(media):
     for jid in ("sent", "unsent"):
         db.insert_job(id=jid, video=f"{jid}.mp4", status="done", file_name=f"x_{jid}")
-    assert db.forget_unsent_file_names(lambda j: j == "sent") == 1
-    assert (db.get_job("sent")["file_name"], db.get_job("unsent")["file_name"]) == (
-        "x_sent", None)
+    assert db.forget_old_file_names() == 2
+    assert (db.get_job("sent")["file_name"], db.get_job("unsent")["file_name"]) == (None, None)
+    assert db.forget_old_file_names() == 0
 
 
 def test_product_patch_file_name(media):

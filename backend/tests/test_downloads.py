@@ -49,7 +49,7 @@ def test_first_download_builds_then_reuses(env):
     r1 = _post(env)
     r2 = _post(env)
     assert r1.status_code == 200 and r2.status_code == 200
-    assert r1.json() == {"name": "ridervestsingletpria_3.mp4",
+    assert r1.json() == {"name": "ridervest_V0007.mp4",
                          "url": "/api/jobs/j1/download-file"}
     assert len(env["calls"]) == 1
     assert env["calls"][0][:3] == ["download", "--job", "j1"]
@@ -88,7 +88,7 @@ def test_file_is_served_with_the_name(env):
     _post(env)
     r = env["client"].get("/api/jobs/j1/download-file")
     assert r.status_code == 200 and r.text == "download"
-    assert "ridervestsingletpria_3.mp4" in r.headers["content-disposition"]
+    assert "ridervest_V0007.mp4" in r.headers["content-disposition"]
     assert r.headers["content-disposition"].startswith("attachment")
 
 

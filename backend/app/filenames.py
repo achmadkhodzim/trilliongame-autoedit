@@ -1,6 +1,6 @@
 """Download file names: `<stem>_<video id>.mp4`, the stem from the product (its typed file
-name, or its short name folded to a-z0-9). Edits downloaded before video ids keep their old
-`<stem>_<n>` name (jobs.file_name)."""
+name, or its short name folded to a-z0-9). The old `<stem>_<n>` names are gone (cleared at
+startup); the jobs.file_name column stays only so old databases still open."""
 
 from __future__ import annotations
 
@@ -36,8 +36,6 @@ def stem_for_job(job: dict[str, Any]) -> str | None:
 
 
 def download_name(job: dict[str, Any]) -> str:
-    if job.get("file_name"):
-        return f"{job['file_name']}.mp4"
     vid = job.get("video_id")
     stem = stem_for_job(job)
     if stem and vid:
