@@ -44,5 +44,6 @@ def test_valid_for_every_variety_and_partial_facts():
 
 
 def test_long_product_falls_back_and_stays_valid():
-    c = st.template_caption("tiktok", "Produk " * 40, {"category": "", "size": "", "target": ""}, [], 0)
+    none = {"category": "", "size": "", "target": ""}
+    c = st.template_caption("tiktok", "Produk " * 40, none, [], 0)
     assert r.check(c["body"], c["hashtags"], "tiktok") is None
