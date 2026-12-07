@@ -6,7 +6,7 @@ import * as C from './cutParts.ts'
 const w = (i: number, text: string, s: number, kept: boolean, out: number | null): C.CPWord => ({ i, w: text, s, e: s + 0.5, kept, out })
 const W = [w(0, 'oke', 0, true, 0), w(1, 'jadi', 1, false, null), w(2, 'aku', 2, false, null), w(3, 'jadi', 3, true, 0.9), w(4, 'aku', 4, true, 1.9), w(5, 'pakai', 5, true, 2.9)]
 const KEEP: [number, number][] = [[0, 0.9], [3, 5.9]]
-const part: C.CutPart = { id: 'p', s: 1, e: 2.5, text: 'jadi aku', words: [1, 2], kind: 'restart', sub: '', reason: '' }
+const part: C.CutPart = { id: 'p', s: 1, e: 2.5, text: 'jadi aku', words: [1, 2], kind: 'restart', sub: '', reason: '', by: 'rule', rule: '', verdict: null }
 
 test('runs groups consecutive word indexes', () => assert.deepEqual(C.runs([7, 3, 4, 4]), [[3, 4], [7, 7]]))
 
@@ -34,4 +34,29 @@ test('words near the playhead are kept words only', () =>
 test('clip plays 2 s around the part, inside the take', () => {
   assert.deepEqual(C.clipRange(part, 10), [0, 4.5])
   assert.deepEqual(C.clipRange({ s: 9, e: 9.5 }, 10), [7, 10])
+})
+
+test('context gives the words around a part', () => {
+  const c = C.context(W, [1, 2], 2)
+  assert.deepEqual(c.before.map((x) => x.w), ['oke'])
+  assert.deepEqual(c.after.map((x) => x.w), ['jadi', 'aku'])
+  assert.deepEqual(C.context(W, []), { before: [], after: [] })
+})
+
+test('outAt finds the place in the finished video', () => {
+  assert.equal(C.outAt(W, [1, 2]), 0.9) // a cut: where it joins, at the next kept word
+  assert.equal(C.outAt(W, [4]), 1.9) // kept words: their own start
+  const tail = [w(0, 'oke', 0, true, 0), w(1, 'dah', 1, false, null)]
+  assert.equal(C.outAt(tail, [1]), 0.5) // a cut at the end: after the last kept word
+  assert.equal(C.outAt(W, []), null)
+})
+
+test('verdictItems sends only what was judged now', () => {
+  const u: C.UnsurePart = { id: 'u', s: 3, e: 4.5, text: 'jadi aku', words: [3, 4], kind: 'blooper', reason: '', verdict: null }
+  const items = C.verdictItems([part], [u], new Map([['p', 'right'], ['u', 'wrong']]))
+  assert.deepEqual(items, [
+    { src: [1, 2.5], text: 'jadi aku', kind: 'restart', by: 'rule', origin: 'cut', verdict: 'right' },
+    { src: [3, 4.5], text: 'jadi aku', kind: 'blooper', by: 'ai', origin: 'unsure', verdict: 'wrong' },
+  ])
+  assert.deepEqual(C.verdictItems([part], [u], new Map()), [])
 })

@@ -19,6 +19,32 @@ export interface CutPart {
   kind: string
   sub: string
   reason: string
+  /** who made the cut: an LLM choice, a rule, or a person (hand / Redo note) */
+  by: 'ai' | 'rule' | 'human'
+  /** which rule, when `by` is rule and the rule says ('' otherwise) */
+  rule: string
+  verdict: Verdict | null
+}
+export type Verdict = 'right' | 'wrong'
+/** A clause the AI wanted to cut but the rules kept: still in the video. */
+export interface UnsurePart {
+  id: string
+  s: number
+  e: number
+  text: string
+  /** its kept words, the ones a "cut it" removes */
+  words: number[]
+  kind: string
+  reason: string
+  verdict: Verdict | null
+}
+export interface VerdictItem {
+  src: [number, number]
+  text: string
+  kind: string
+  by: string
+  origin: 'cut' | 'unsure'
+  verdict: Verdict
 }
 export type PreviewState = { state: 'none' | 'making' | 'ready' | 'failed' | 'no_source'; error: string | null }
 export interface CutParts {
@@ -27,12 +53,13 @@ export interface CutParts {
   out_offset: number
   words: CPWord[]
   parts: CutPart[]
+  unsure: UnsurePart[]
   preview: PreviewState
   busy: boolean
 }
 
 /** A pending change: put back a part the AI cut, or cut words of the finished video. */
-export type Pending = { kind: 'restore'; part: CutPart } | { kind: 'cut'; words: number[] }
+export type Pending = { kind: 'restore'; part: CutPart } | { kind: 'cut'; words: number[]; unsure?: string }
 
 /** Runs of consecutive word indexes: [3, 4, 7] -> [[3, 4], [7, 7]]. */
 export function runs(idx: number[]): [number, number][] {
@@ -67,4 +94,40 @@ export function wordsNear(words: CPWord[], t: number, span = 3): CPWord[] {
 /** Seconds of the take to play for a part: 2 s of context on each side. */
 export function clipRange(p: Pick<CutPart, 's' | 'e'>, duration: number, ctx = 2): Range {
   return [Math.max(0, p.s - ctx), Math.min(duration, p.e + ctx)]
+}
+
+/** Up to `n` words on each side of the words `idx`, for the sentence around a cut. */
+export function context(words: CPWord[], idx: number[], n = 5): { before: CPWord[]; after: CPWord[] } {
+  if (!idx.length) return { before: [], after: [] }
+  const lo = Math.min(...idx)
+  const hi = Math.max(...idx)
+  return { before: words.slice(Math.max(0, lo - n), lo), after: words.slice(hi + 1, hi + 1 + n) }
+}
+
+/** Where the words `idx` sit in the finished video: their own start when kept, else the
+ * start of the next kept word (the place the cut joins), else the end of the last one. */
+export function outAt(words: CPWord[], idx: number[]): number | null {
+  if (!idx.length) return null
+  const lo = Math.min(...idx)
+  const hi = Math.max(...idx)
+  const own = words.slice(lo, hi + 1).find((w) => w.out != null)
+  if (own) return own.out
+  const next = words.slice(hi + 1).find((w) => w.out != null)
+  if (next) return next.out
+  const prev = words.slice(0, lo).reverse().find((w) => w.out != null)
+  return prev && prev.out != null ? prev.out + (prev.e - prev.s) : null
+}
+
+/** The verdicts given in this visit, ready for POST /verdicts. */
+export function verdictItems(parts: CutPart[], unsure: UnsurePart[], judged: Map<string, Verdict>): VerdictItem[] {
+  const out: VerdictItem[] = []
+  for (const p of parts) {
+    const v = judged.get(p.id)
+    if (v) out.push({ src: [p.s, p.e], text: p.text, kind: p.kind, by: p.by, origin: 'cut', verdict: v })
+  }
+  for (const u of unsure) {
+    const v = judged.get(u.id)
+    if (v) out.push({ src: [u.s, u.e], text: u.text, kind: u.kind, by: 'ai', origin: 'unsure', verdict: v })
+  }
+  return out
 }

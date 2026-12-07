@@ -98,6 +98,10 @@ def _items(fixes: dict[str, Any], kind: str) -> list[dict[str, Any]]:
     return [x for x in fixes.get("items", []) if x.get("kind") == kind and x.get("src")]
 
 
+# cuts the replay (retakes rules + trim) does not make: the AI review, script mode, people
+NOT_REPLAYED = ("review", "script", "hand", "note")
+
+
 def _kind_of(why: str) -> str:
     """The kind in a why_cut answer: "retake:blooper: ..." -> "blooper"."""
     return why.split(":")[1] if why.startswith("retake:") else why
@@ -129,7 +133,8 @@ def score_verdicts(keep: list, plan: dict[str, Any], words: list[dict[str, Any]]
         return {"src": v["src"], "text": v.get("text", ""), "kind": v.get("kind", "")}
 
     return {"right_cuts_lost": [row(v) for v in cut
-                                if v["verdict"] == "right" and _kept(keep, v["src"]) >= 0.5],
+                                if v["verdict"] == "right" and v.get("kind") not in NOT_REPLAYED
+                                and _kept(keep, v["src"]) >= 0.5],
             "unsure_confirmed": [row(v) for v in unsure if v["verdict"] == "right"],
             "unsure_left": sum(v["verdict"] == "wrong" for v in unsure),
             "by_kind": by_kind}
