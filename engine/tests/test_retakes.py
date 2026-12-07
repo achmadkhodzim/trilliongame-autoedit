@@ -366,3 +366,15 @@ def test_unsure_first_word_after_a_pause_is_not_a_mumbled_retry():
             ("akhir-akhir", 3.84, 4.28, .99), ("ini", 4.3, 4.4, .99), ("suka", 4.46, 4.68, .99)]
     r = restarts(_w(spec))
     assert len(r) == 1 and (r[0]["i0"], r[0]["i1"]) == (0, 3) and "until" not in r[0]
+
+
+def test_list_items_with_the_same_opening_are_not_a_restart():
+    # IMG_6311 0:20: "mau kulitnya kuning langsat, mau kulitnya sawo matang, cerah sekalipun."
+    # (as transcribed): a list, the editor kept every item
+    spec = [("Ini", 20.32, 20.44, .99), ("kalian", 20.5, 20.78, .98), ("mau", 20.82, 20.96, 1.0),
+            ("kulitnya", 21.0, 21.38, 1.0), ("cooling", 21.54, 21.84, .55),
+            ("rangsat,", 21.88, 22.32, .87), ("mau", 22.74, 22.96, 1.0),
+            ("kulitnya", 23.02, 23.5, 1.0), ("yang", 23.58, 23.74, 1.0),
+            ("selamat,", 23.8, 24.4, .93), ("cerah", 24.68, 24.98, .82),
+            ("sekalipun.", 25.04, 25.68, 1.0)]
+    assert restarts(_w(spec)) == []

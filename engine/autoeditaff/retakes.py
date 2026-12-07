@@ -139,6 +139,8 @@ def restarts(words: list[dict[str, Any]], window: int = 10, min_p: float = 0.3,
                 span = list(range(i - b, j - b))
                 if any(_SENT_END.search(words[k]["w"]) for k in span):
                     break  # a finished sentence in between: new sentence, not a restart
+                if words[span[-1]]["w"].rstrip().endswith(","):
+                    break  # "mau kulitnya kuning langsat, mau kulitnya ...": list items
                 if taken.intersection(span):
                     break
                 # "kalian bisa sniff aja dari / kalian bisa cium aja dari": the second try goes
