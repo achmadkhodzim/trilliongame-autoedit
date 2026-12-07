@@ -11,7 +11,7 @@ const en = {
     ollamaOk: (n: number) => `Ollama running (${n} model${n === 1 ? '' : 's'})`,
     ollamaDown: (url: string) => `Ollama not reachable at ${url}. Run “ollama serve”.`,
     atOnce: 'Edits at the same time',
-    atOnceHint: '1 is fastest on this PC for now: when two edits share the GPU, the local AI model (qwen3) slows both down. The AI steps take turns, so the GPU never runs out of memory.',
+    atOnceHint: '2 finished a batch about 1.3× faster on this PC. The GPU-heavy steps take turns, so it never runs out of memory. Pick 1 if the PC feels slow while editing.',
     atOnceSaved: (n: number) => (n === 1 ? 'Edits now run one at a time' : `Up to ${n} edits now run at once`),
   },
   phone: {
@@ -73,7 +73,7 @@ const id: typeof en = {
     ollamaOk: (n: number) => `Ollama jalan (${n} model)`,
     ollamaDown: (url: string) => `Ollama tidak bisa dihubungi di ${url}. Jalankan “ollama serve”.`,
     atOnce: 'Edit sekaligus',
-    atOnceHint: 'Untuk sekarang 1 paling cepat di PC ini: kalau dua edit berbagi GPU, model AI lokal (qwen3) jadi lambat. Langkah AI tetap bergiliran, jadi memori GPU tidak akan habis.',
+    atOnceHint: 'Dengan 2, satu batch selesai sekitar 1,3× lebih cepat di PC ini. Langkah yang berat di GPU tetap bergiliran, jadi memorinya tidak akan habis. Pilih 1 kalau PC terasa lambat saat mengedit.',
     atOnceSaved: (n: number) => (n === 1 ? 'Edit sekarang diproses satu per satu' : `Sekarang maksimal ${n} edit diproses sekaligus`),
   },
   phone: {

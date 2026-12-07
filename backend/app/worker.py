@@ -298,13 +298,14 @@ def _needs_product(j: dict[str, Any], m: dict[str, Any] | None) -> None:
 
 
 def parallel_jobs() -> int:
-    """How many edits run at once (Settings page), 1..MAX_PARALLEL, default 1: on the
-    owner's PC two at once were slower (the local LLM in Ollama fights the other edit
-    for the GPU), so more is opt-in."""
+    """How many edits run at once (Settings page), 1..MAX_PARALLEL, default 2. Measured on
+    the owner's PC with Claude answering the AI questions: 2 takes in 116 s at once vs
+    151 s one after the other. With the local LLM (Ollama) answering, 2 at once were slower
+    (it fights the other edit for the GPU): pick 1 when `ai.provider` is local."""
     try:
-        n = int(db.get_setting("parallel_jobs", 1))
+        n = int(db.get_setting("parallel_jobs", 2))
     except (TypeError, ValueError):
-        n = 1
+        n = 2
     return max(1, min(MAX_PARALLEL, n))
 
 

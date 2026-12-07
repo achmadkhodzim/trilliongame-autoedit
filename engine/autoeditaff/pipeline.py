@@ -154,7 +154,7 @@ def step_detect(job: Job) -> dict[str, Any]:
     cat = None
     if not prompt:
         try:
-            cat = llm.product_category(tpl["llm"], meta["product"])
+            cat = llm.product_category(llm.main(tpl), meta["product"])
             labels = [cat["category"], *cat.get("prompts", [])]
         except llm.LLMError:
             labels = ["product"]
@@ -186,7 +186,7 @@ def step_hook(job: Job) -> dict[str, Any]:
     ex = ex + notefix.cuts(fx) + handedit.hand_cuts(fx)
     info = job.read("probe.json")
     levels = media.audio_levels(job.path("audio16k.wav")) if info["has_audio"] else None
-    h = hook_mod.pick_hook(tr, products, meta["product"], tpl["hook"], tpl["llm"], exclude=ex,
+    h = hook_mod.pick_hook(tr, products, meta["product"], tpl["hook"], llm.main(tpl), exclude=ex,
                            levels=levels, silence_db=tpl["trim"]["silence_db"])
     job.write("hook.json", h)
     c = h["chosen"]
@@ -280,7 +280,7 @@ def step_review(job: Job) -> dict[str, Any]:
         if tpl["transcribe"].get("align", True):
             heard = align.align_transcript(heard, wav)
         hook = job.read("hook.json").get("chosen") if job.has("hook.json") else None
-        llm_cfg = {**tpl["llm"], "think": cfg.get("think", True)}
+        llm_cfg = {**llm.main(tpl), "think": cfg.get("think", True)}
 
         def llm_fn(system: str, user: str, schema: dict[str, Any]) -> Any:
             return llm.chat_json(llm_cfg, system, user, schema, unload=True)
@@ -470,7 +470,7 @@ def step_cover(job: Job) -> dict[str, Any]:
             try:
                 picked = tagline_mod.pick_tagline(job.read("transcript.json"),
                                                   job.read("edl.json"), meta["product"], cfg,
-                                                  tpl["llm"])
+                                                  llm.main(tpl))
             except Exception as exc:  # never fail the job on tagline problems
                 print(f"[cover] tagline failed: {exc!r}")
                 picked = {"text": None, "source": "none", "needs_review": True}

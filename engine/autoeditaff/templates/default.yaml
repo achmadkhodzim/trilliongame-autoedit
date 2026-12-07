@@ -84,7 +84,12 @@ hook:
   min_score: 0.45           # combined score a hook needs (GUESS)
   flash: true               # short white flash between hook and main video
 
-llm:
+ai:                         # who answers the AI questions: cut review, product type, cover tagline, titles
+  provider: claude-cli      # Claude on your plan (log in once: `claude` then /login); local = the `llm:` model below
+  model: sonnet
+  timeout: 300              # if Claude is unavailable, the local `llm:` model answers instead
+
+llm:                        # the local model: used when ai.provider is local, and as Claude's fallback
   provider: ollama          # ollama (local) | openai (any OpenAI-compatible API)
   model: qwen3:8b           # with openai: e.g. gpt-4.1, gpt-4.1-mini
   url: http://127.0.0.1:11434

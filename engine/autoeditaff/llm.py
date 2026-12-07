@@ -1,9 +1,13 @@
-"""Minimal Ollama chat client with JSON-schema output."""
+"""JSON-schema chat: Claude on the user's plan (claude-cli), local Ollama, or an
+OpenAI-compatible API. The template's `ai:` section picks who answers the pipeline's
+questions (cut review, product type, cover tagline, titles); `llm:` is the local model,
+used when `ai.provider` is "local" and as the fallback when Claude is unavailable."""
 
 from __future__ import annotations
 
 import json
 import os
+import sys
 from typing import Any
 
 import httpx
@@ -13,12 +17,41 @@ class LLMError(RuntimeError):
     pass
 
 
+def main(tpl: dict[str, Any]) -> dict[str, Any]:
+    """The config for the pipeline's AI questions: Claude (`ai:`) with the local `llm:` model
+    as its fallback, or just `llm:` when `ai.provider` is "local" or the section is missing."""
+    ai = tpl.get("ai") or {}
+    if ai.get("provider") != "claude-cli":
+        return tpl["llm"]
+    return {**ai, "fallback": tpl["llm"]}
+
+
 def chat_json(cfg: dict[str, Any], system: str, user: str, schema: dict[str, Any],
               unload: bool = False) -> Any:
-    """JSON answer from the configured provider: 'ollama' (local, default) or 'openai'
-    (any OpenAI-compatible API: base_url, model, key from the env var api_key_env)."""
-    if cfg.get("provider", "ollama") == "openai":
+    """JSON answer from the configured provider: 'claude-cli' (Claude on the user's plan,
+    then `fallback` if Claude fails), 'ollama' (local, default) or 'openai' (any
+    OpenAI-compatible API: base_url, model, key from the env var api_key_env)."""
+    provider = cfg.get("provider", "ollama")
+    if provider == "claude-cli":
+        from . import claude_cli
+
+        try:
+            return claude_cli.chat_json(cfg, system, user, schema)
+        except LLMError as e:
+            fb = cfg.get("fallback")
+            if not fb:
+                raise
+            print(f"[llm] Claude unavailable ({str(e)[:120]}); {fb.get('model')} answers",
+                  file=sys.stderr, flush=True)
+            return chat_json({**fb, "think": cfg.get("think", fb.get("think", False))},
+                             system, user, schema, unload=unload)
+    if provider == "openai":
         return _openai_json(cfg, system, user, schema)
+    return _ollama_json(cfg, system, user, schema, unload)
+
+
+def _ollama_json(cfg: dict[str, Any], system: str, user: str, schema: dict[str, Any],
+                 unload: bool) -> Any:
     body = {
         "model": cfg["model"],
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],

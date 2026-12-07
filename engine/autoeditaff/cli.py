@@ -124,7 +124,7 @@ def _prompt_for(name: str, tpl: dict) -> str:
     from . import llm
 
     try:
-        cat = llm.product_category(tpl["llm"], name)
+        cat = llm.product_category(llm.main(tpl), name)
         return f"{cat['category'].strip().lower().rstrip('.')}."
     except llm.LLMError:
         return "product."
@@ -245,21 +245,21 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "title":
         from . import titles
 
-        p = catalog.get(a.product, tpl["llm"])
-        _print(titles.suggest(p.get("name") or "", p.get("title") or "", tpl["llm"]))
+        p = catalog.get(a.product, llm.main(tpl))
+        _print(titles.suggest(p.get("name") or "", p.get("title") or "", llm.main(tpl)))
         return 0
     if a.cmd == "product":
         try:
-            _print(catalog.add_from_link(a.url, tpl["llm"], a.name, a.ref, a.to))
+            _print(catalog.add_from_link(a.url, llm.main(tpl), a.name, a.ref, a.to))
         except LinkExists as e:  # one line for the dashboard to show
             print(e, file=sys.stderr)
             return 3
         return 0
     if a.cmd == "product-page":
-        _print(catalog.fill_from_page(a.item_id, a.shop, a.title, a.image, tpl["llm"]))
+        _print(catalog.fill_from_page(a.item_id, a.shop, a.title, a.image, llm.main(tpl)))
         return 0
     if a.cmd in ("match", "batch"):
-        prods = [catalog.get(p, tpl["llm"]) for p in a.products]
+        prods = [catalog.get(p, llm.main(tpl)) for p in a.products]
         missing = [p["id"] for p in prods if not p.get("ref_photo")]
         if missing:
             ap.error(f"products without a reference photo: {missing} (use `product --ref`)")
@@ -309,7 +309,7 @@ def main(argv: list[str] | None = None) -> int:
         jt = load_template(job.read("job.json").get("template"))
 
         def llm_fn(system: str, user: str, schema: dict) -> object:
-            return llm.chat_json(jt["llm"], system, user, schema, unload=True)
+            return llm.chat_json(llm.main(jt), system, user, schema, unload=True)
 
         prop = notefix.propose(a.note, job.read("transcript.json"), job.read("edl.json"),
                                llm_fn)
@@ -319,7 +319,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if a.cmd == "guess-product":
         job = open_job(a.job)
-        g = catalog.guess_product(job.read("transcript.json"), tpl["llm"])
+        g = catalog.guess_product(job.read("transcript.json"), llm.main(tpl))
         job.write("product_guess.json", g)
         _print(g)
         return 0
@@ -334,7 +334,7 @@ def main(argv: list[str] | None = None) -> int:
                 ap.error("a new job needs VIDEO and --product (a name, catalog id or Shopee link)")
             name, ref, pid = a.product, a.ref, None
             if shopee.is_shopee(a.product) or catalog.has(a.product):
-                p = catalog.get(a.product, tpl["llm"])
+                p = catalog.get(a.product, llm.main(tpl))
                 pid = p["id"]
                 name = p["name"] or ap.error("link has no product name; use `product --name`")
                 ref = ref or (Path(p["ref_photo"]) if p.get("ref_photo") else None)
