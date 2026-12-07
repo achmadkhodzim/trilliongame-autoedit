@@ -378,3 +378,18 @@ def test_list_items_with_the_same_opening_are_not_a_restart():
             ("selamat,", 23.8, 24.4, .93), ("cerah", 24.68, 24.98, .82),
             ("sekalipun.", 25.04, 25.68, 1.0)]
     assert restarts(_w(spec)) == []
+
+
+def test_new_sentence_after_a_long_pause_is_not_a_restart():
+    # IMG_6308 0:55: "Sudah bisa mengeksfoliasi bibir secara gentle | 2.4 s | Bahkan sudah bisa
+    # memaintain bibir yang kering": the line was done, the next one adds to it
+    spec = [("Sudah", 55.64, 55.88, .98), ("bisa", 55.9, 56.08, 1.0),
+            ("mengeksfoliasi", 56.12, 56.86, .92), ("bibir", 56.94, 57.18, .85),
+            ("secara", 57.24, 57.58, .91), ("gentle", 57.68, 58.3, .97),
+            ("Bahkan", 60.7, 61.26, 1.0), ("sudah", 61.34, 61.56, .96), ("bisa", 61.6, 61.88, 1.0),
+            ("memaintain", 61.98, 62.64, .84), ("bibir", 62.8, 63.22, .93),
+            ("yang", 63.3, 63.44, .99), ("kering,", 63.5, 63.92, 1.0)]
+    assert restarts(_w(spec)) == []
+    # a filler after the pause is still part of the blooper
+    spec[6] = ("eh", 60.7, 61.26, 1.0)
+    assert len(restarts(_w(spec))) == 1

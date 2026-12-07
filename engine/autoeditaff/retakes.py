@@ -150,6 +150,14 @@ def restarts(words: list[dict[str, Any]], window: int = 10, min_p: float = 0.3,
                 m = 2
                 while i + m < j and j + m < len(words) and norm[i + m] == norm[j + m]:
                     m += 1
+                # "Sudah bisa mengeksfoliasi ... gentle | 2.4 s | Bahkan sudah bisa ...": the
+                # first line went on past the opening, then after a long pause the speaker said
+                # something else before the opening again: the line was done, not abandoned
+                # ("ringan banget | 2.4 s | teksturnya ringan banget" is still a retry)
+                late = [k for k in span[1:] if words[k]["s"] - words[k - 1]["e"] > 1.5]
+                if late and late[-1] > i + m and not _is_blooper(
+                        " ".join(words[k]["w"] for k in range(late[-1], span[-1] + 1))):
+                    break
                 # fillers ("tuh", "yang") follow anything: only content words count
                 after1 = set(norm[i + m:min(j, i + m + 3)]) - _STOP
                 after2 = set(norm[j + m:j + m + 3]) - _STOP
