@@ -225,6 +225,14 @@ def reopenings(cl: list[dict[str, Any]], min_words: int = 4,
             while m < min(len(wa), len(wb)) and _same(wa[m], wb[m]):
                 m += 1
             if m >= min_words and sum(t not in _STOP for t in wa[:m]) >= 2:
+                # the earlier line was finished and the new one goes on about something else
+                # ("Ini aku lagi mau pakai L'Oreal ... tahan lama. | Nih aku lagi mau pakai
+                # Dishes nomor 601"): a new sentence with the same opening, not a retake
+                said = [_n(x) for c in cl[i:j] for x in c["text"].split()][m:]
+                nxt = [_n(x) for c in cl[j:j + 3] for x in c["text"].split()][m:m + 4]
+                if (_SENT_END.search(cl[j - 1]["text"])
+                        and not set(said) & set(nxt) - _STOP - {""}):
+                    continue
                 out.append({"earlier": a["id"], "later": b["id"], "words": m})
                 break
     return out

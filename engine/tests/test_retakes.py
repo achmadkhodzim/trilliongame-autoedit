@@ -313,3 +313,16 @@ def test_salah_on_its_own_is_still_a_blooper():
     spec = (_spec("ini serumnya bikin glowing.", 1.0) + _spec("aduh lupa.", 3.0)
             + _spec("ini serumnya bikin cerah.", 4.0))
     assert "lupa" not in _kept(spec)
+
+
+def test_finished_line_with_a_new_continuation_is_not_a_retake():
+    # IMG_6315 0:00: the intro sentence ends, then the next one opens the same way but goes on
+    # about another product; the editor kept both
+    spec = (_spec("Ini aku lagi mau pakai L 'Oreal Paris Infallible Laque Resistance,", 0.84)
+            + _spec("jadi ini tuh lip vinyl lah ya sebutannya,", 4.58)
+            + _spec("jadi kalau misalnya kalian pakai sudah bisa menghasilkan bibir yang glossy,",
+                    7.66)
+            + _spec("cantik tapi tahan lama.", 11.36)
+            + _spec("Nih aku lagi mau pakai Dishes nomor 601,", 12.68)
+            + _spec("ini bibir aku,", 15.58))
+    assert _kept(spec).startswith("Ini aku lagi mau pakai L 'Oreal")
