@@ -602,3 +602,60 @@ test('no queued saves: the alarm never asks the app for saves, offline or not', 
   assert.equal(off.data.researchRows['6002'].save_queued, 1)
   assert.ok(off.fetched.some((u) => u.endsWith('/api/shopee/saves')))
 })
+
+// ---- "Baca komisi" on the dashboard: offers the app asks for ----
+
+const askingApp = (calls, first = ['5001', '5002']) => {
+  let offers = first
+  return appFor({
+    '/api/shopee/pending': () => { const o = offers; offers = []; return { item: null, left: 0, offers: o } },
+  }, calls)
+}
+
+test('offers the app asks for are read and their results posted back, with no research row', async () => {
+  const calls = []
+  const e = makeEnv({ fetch: askingApp(calls) })
+  await e.alarm()
+  assert.deepEqual(e.data.appOffers, ['5001', '5002'])
+  assert.equal(e.data.current.item_id, '5001')
+  const tab = e.data.current.tabId
+  assert.equal(e.tabs.get(tab).url, OFFER + '5001')
+  await e.send({ type: 'offer', item_id: '5001', data: answer(9) }, tab)
+  const post = calls.find((c) => c.path === '/api/shopee/offer')
+  assert.deepEqual(post.body.stats, { creators: 9, commission: 47464, commission_pct: 17, no_offer: false })
+  assert.equal(post.body.item_id, '5001')
+  assert.equal(post.body.seller, 'S')
+  assert.equal(typeof post.body.captured_at, 'number')
+  assert.equal(e.data.researchRows, undefined) // no row is made for them
+  assert.deepEqual(e.data.appOffers, ['5002'])
+  await e.runTimers()
+  assert.equal(e.data.current.item_id, '5002')
+  e.expire()
+  await e.alarm() // 5002 gives nothing: the app hears that too
+  const fail = calls.filter((c) => c.path === '/api/shopee/offer')[1]
+  assert.deepEqual([fail.body.item_id, typeof fail.body.error], ['5002', 'string'])
+  assert.deepEqual(e.data.appOffers, [])
+})
+
+test('Stop tells the app, so its offers are not handed out again', async () => {
+  const calls = []
+  const e = makeEnv({ fetch: askingApp(calls) })
+  await e.alarm()
+  await e.send({ type: 'stopOffers' })
+  const stop = calls.find((c) => c.path === '/api/shopee/offers/stop')
+  assert.deepEqual(stop.body.item_ids, ['5001', '5002'])
+  assert.deepEqual(e.data.appOffers, [])
+  assert.deepEqual(e.data.offerQueue, [])
+})
+
+test('an id asked twice is queued once; unticking a research row keeps the app item queued', async () => {
+  const calls = []
+  const e = makeEnv({ fetch: askingApp(calls, ['5001', '5001', 'x', '5002']) })
+  await e.seed(['5002'])
+  await e.send({ type: 'tick', item_id: '5002', on: true })
+  await e.alarm()
+  assert.deepEqual(e.data.appOffers, ['5001', '5002'])
+  assert.deepEqual(e.data.offerQueue, ['5002'])
+  await e.send({ type: 'tick', item_id: '5002', on: false })
+  assert.deepEqual(e.data.offerQueue, ['5002'])
+})

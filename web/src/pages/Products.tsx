@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Camera, CheckCircle2, CircleAlert, CircleDashed, ExternalLink, LayoutGrid, List, Loader2, Package, Pencil, Plus, RotateCcw, Sparkles, Trash2, XCircle } from 'lucide-react'
+import { Camera, CheckCircle2, CircleAlert, CircleDashed, ExternalLink, LayoutGrid, List, Loader2, Package, Pencil, Percent, Plus, RotateCcw, Sparkles, Trash2, XCircle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -11,10 +11,11 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Progress } from '@/components/ui/progress'
-import { api, upload, type Product, type ProductImport, type ShopeeHelper, type TitleSuggestion } from '@/lib/api'
+import { api, upload, type OfferProgress, type Product, type ProductImport, type ShopeeHelper, type TitleSuggestion } from '@/lib/api'
 import { COMFORT_PX, coverFitPx } from '@/lib/coverFit'
 import { foldFileName } from '@/lib/filename'
 import { useT, type Messages } from '@/lib/i18n'
+import { offerCount, offersOpen } from '@/lib/linkStats'
 import { useCanEditProducts } from '@/lib/me'
 import { cn } from '@/lib/utils'
 
@@ -186,6 +187,7 @@ export default function Products() {
                 />}
                 {selected.size ? t.products.selectedOf(selected.size, products.length) : t.products.count(products.length)}
               </label>
+              {canEdit && <ReadCommission products={products} picked={selected} />}
               {canEdit && selected.size > 0 && (
                 <>
                   <Button size="sm" variant="secondary" disabled={queueTitles.isPending} onClick={() => queueTitles.mutate([...selected])}>
@@ -363,6 +365,33 @@ function TitleReview({ products }: { products: Product[] }) {
   )
 }
 
+/** "Baca komisi": the Chrome helper reads the affiliate offer pages (commission, creators) of
+ *  the picked products' Shopee links, or of every link never read when none are picked. */
+function ReadCommission({ products, picked }: { products: Product[]; picked: Set<string> }) {
+  const t = useT()
+  const qc = useQueryClient()
+  const x = t.products.offers
+  const { data: s } = useQuery({ queryKey: ['shopee-helper'], queryFn: () => api.get<ShopeeHelper>('/api/shopee/status') })
+  const n = offerCount(products, picked)
+  const ask = useMutation({
+    mutationFn: () => api.post<OfferProgress & { added: number }>('/api/shopee/offers', picked.size ? { product_ids: [...picked] } : {}),
+    onSuccess: (r) => {
+      toast.success(x.asked(r.added))
+      qc.invalidateQueries({ queryKey: ['shopee-helper'] })
+    },
+    onError: (e) => toast.error((e as Error).message),
+  })
+  const off = !s?.connected
+  const tip = off ? x.needsHelper : !n ? x.none : picked.size ? x.tipPicked : x.tipAll
+  return (
+    <span title={tip}>
+      <Button size="sm" variant="secondary" disabled={off || !n || ask.isPending} onClick={() => ask.mutate()}>
+        {offersOpen(s?.offers) ? <Loader2 className="animate-spin" /> : <Percent />} {picked.size ? x.readPicked(n) : x.read(n)}
+      </Button>
+    </span>
+  )
+}
+
 /** Status of the Chrome extension that fills names and photos from Shopee pages. */
 function ChromeHelper({ incomplete }: { incomplete: number }) {
   const t = useT()
@@ -370,12 +399,14 @@ function ChromeHelper({ incomplete }: { incomplete: number }) {
   const { data: s } = useQuery({
     queryKey: ['shopee-helper'],
     queryFn: () => api.get<ShopeeHelper>('/api/shopee/status'),
-    refetchInterval: incomplete ? 5000 : 30000,
+    refetchInterval: (q) => (incomplete || offersOpen(q.state.data?.offers) ? 5000 : 30000),
   })
   const last = s?.recent[0]?.at
+  const o = s?.offers
+  const read = o ? o.done + o.no_offer : 0 // offer numbers that changed a product
   useEffect(() => {
-    if (last) qc.invalidateQueries({ queryKey: ['products'] })
-  }, [last, qc])
+    if (last || read) qc.invalidateQueries({ queryKey: ['products'] })
+  }, [last, read, qc])
   const retry = useMutation({
     mutationFn: () => api.post<ShopeeHelper>('/api/shopee/retry'),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['shopee-helper'] }),
@@ -397,6 +428,7 @@ function ChromeHelper({ incomplete }: { incomplete: number }) {
           </span>
         </div>
         {check && <p className="text-muted-foreground">{rich(h.checkHow)}</p>}
+        {s.connected && o && o.total > 0 && <OfferLine o={o} />}
         {s.connected && !check && s.message && <p className="text-muted-foreground">{s.message}</p>}
         {!s.connected && (
           <div className="text-muted-foreground">
@@ -418,6 +450,20 @@ function ChromeHelper({ incomplete }: { incomplete: number }) {
         )}
       </CardContent>
     </Card>
+  )
+}
+
+/** The "Baca komisi" run: waiting, reading n/total, or what it found. */
+function OfferLine({ o }: { o: OfferProgress }) {
+  const x = useT().products.offers
+  const open = offersOpen(o)
+  return (
+    <p className="flex items-center gap-2 text-muted-foreground">
+      <Percent className="size-4 shrink-0" />
+      {!open ? x.finished(o.done, o.no_offer, o.failed, o.stopped)
+        : o.waiting === o.total ? x.waiting
+          : x.reading(o.total - open, o.total)}
+    </p>
   )
 }
 

@@ -64,6 +64,20 @@ const en = {
     missingShop: (n: number) => `${n} product${n === 1 ? ' was' : 's were'} added before the helper existed: paste their links again so it can find their pages.`,
     gaveUp: (n: number) => `${n} product${n === 1 ? '' : 's'} gave no data after 3 tries.`,
   },
+  // "Baca komisi": the helper reads the affiliate offer pages of saved links
+  offers: {
+    read: (n: number) => `Read commission (${n})`,
+    readPicked: (n: number) => `Read commission (${n} selected)`,
+    tipAll: 'Read the affiliate offer page (commission, creators) of every Shopee link that has none yet, in your Chrome',
+    tipPicked: 'Read the affiliate offer page of the selected products again, in your Chrome',
+    needsHelper: 'Needs the Chrome helper, connected',
+    none: 'Every Shopee link already has its commission',
+    asked: (n: number) => (n ? `${n} offer page${n === 1 ? '' : 's'} queued for the Chrome helper` : 'Already queued'),
+    reading: (done: number, total: number) => `Reading commission ${done}/${total}`,
+    waiting: 'Waiting for the Chrome helper (up to 30 s)',
+    finished: (done: number, none: number, failed: number, stopped: number) =>
+      ['Commission read: ' + done, none && `${none} without an offer`, failed && `${failed} gave no data`, stopped && `${stopped} stopped`].filter(Boolean).join(' · '),
+  },
   // one product
   coverTitleSaved: 'Cover title saved',
   videosQueued: (n: number) => `${n} video${n === 1 ? '' : 's'} queued`,
@@ -196,6 +210,19 @@ const id: typeof en = {
     byHand: 'Atau isi nama dan foto manual di tiap produk di bawah.',
     missingShop: (n: number) => `${n} produk ditambahkan sebelum helper ada: tempel ulang link-nya supaya halamannya bisa ditemukan.`,
     gaveUp: (n: number) => `${n} produk tidak memberi data setelah 3 kali coba.`,
+  },
+  offers: {
+    read: (n: number) => `Baca komisi (${n})`,
+    readPicked: (n: number) => `Baca komisi (${n} dipilih)`,
+    tipAll: 'Baca halaman offer afiliasi (komisi, creator) tiap link Shopee yang belum punya, di Chrome kamu',
+    tipPicked: 'Baca ulang halaman offer afiliasi produk yang dipilih, di Chrome kamu',
+    needsHelper: 'Perlu Chrome helper yang terhubung',
+    none: 'Semua link Shopee sudah punya komisi',
+    asked: (n: number) => (n ? `${n} halaman offer masuk antrean Chrome helper` : 'Sudah ada di antrean'),
+    reading: (done: number, total: number) => `Membaca komisi ${done}/${total}`,
+    waiting: 'Menunggu Chrome helper (paling lama 30 detik)',
+    finished: (done: number, none: number, failed: number, stopped: number) =>
+      ['Komisi terbaca: ' + done, none && `${none} tanpa offer`, failed && `${failed} tanpa data`, stopped && `${stopped} dihentikan`].filter(Boolean).join(' · '),
   },
   coverTitleSaved: 'Judul cover tersimpan',
   videosQueued: (n: number) => `${n} video masuk antrean`,

@@ -39,6 +39,7 @@ from . import (
     imports,
     note_reader,
     notify,
+    offers,
     posts,
     preview_maker,
     research,
@@ -1366,8 +1367,9 @@ def test_event() -> dict[str, Any]:
 
 @app.get("/api/shopee/pending")
 def shopee_pending() -> dict[str, Any]:
-    """For the Chrome extension: the next product page to read (name/photo missing)."""
-    return shopee_ext.pending()
+    """For the Chrome extension: the next product page to read (name/photo missing), and the
+    offer pages the dashboard asked to read (`offers`, item ids)."""
+    return {**shopee_ext.pending(), "offers": offers.hand_out()}
 
 
 @app.post("/api/shopee/product")
@@ -1452,7 +1454,46 @@ def shopee_heartbeat(body: ShopeeStatus) -> dict[str, Any]:
 
 @app.get("/api/shopee/status")
 def shopee_status() -> dict[str, Any]:
-    return {**shopee_ext.status(), "ext_dir": str(REPO_ROOT / "extension")}
+    return {**shopee_ext.status(), "ext_dir": str(REPO_ROOT / "extension"),
+            "offers": offers.progress()}
+
+
+class OffersAsk(BaseModel):
+    product_ids: list[str] | None = None  # None: every link whose offer was never read
+
+
+class OfferResult(BaseModel):
+    item_id: str
+    stats: dict[str, Any] | None = None  # creators, commission, commission_pct, no_offer
+    seller: str | None = None
+    captured_at: float | None = None
+    error: str | None = None  # no data on the page
+
+
+class OffersStop(BaseModel):
+    item_ids: list[str] | None = None
+
+
+@app.post("/api/shopee/offers")
+def shopee_offers(body: OffersAsk) -> dict[str, Any]:
+    """Dashboard: have the Chrome helper read the affiliate offers (commission) of saved links."""
+    return offers.request(body.product_ids)
+
+
+@app.post("/api/shopee/offer")
+def shopee_offer(body: OfferResult) -> dict[str, Any]:
+    """For the Chrome helper: one offer page read for the dashboard's list."""
+    if not re.fullmatch(r"\d{3,20}", body.item_id.strip()):
+        raise HTTPException(400, "not a Shopee item id")
+    err = (body.error or "").strip()[:300] or None
+    return offers.result(body.item_id.strip(), None if err else body.stats, body.seller,
+                         body.captured_at, err)
+
+
+@app.post("/api/shopee/offers/stop")
+def shopee_offers_stop(body: OffersStop) -> dict[str, Any]:
+    """For the Chrome helper's Stop, and the dashboard: stop handing these offers out."""
+    return offers.stop(body.item_ids)
 
 
 @app.post("/api/shopee/retry")

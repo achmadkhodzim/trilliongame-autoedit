@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { ProductLink } from './api.ts'
+import type { Product, ProductLink } from './api.ts'
 import { msgs } from './i18n.ts'
-import { dataFrom, extraLine, statLine } from './linkStats.ts'
+import { dataFrom, extraLine, needsOffer, offerCount, statLine } from './linkStats.ts'
 import { sortLinks } from './links.ts'
 
 test('statLine shows commission, sales and creators in order', () => {
@@ -41,4 +41,28 @@ test('sortLinks by commission puts no-offer links last, like no numbers', () => 
   const l = (id: string, stats: object | null, created = 0) => ({ id, created, stats }) as ProductLink
   const got = sortLinks([l('a', { no_offer: true, commission: 99 }, 2), l('b', { commission: 5 }), l('c', null, 1)], 'commission')
   assert.deepEqual(got.map((x) => x.id), ['b', 'a', 'c'])
+})
+
+const link = (item_id: string | null, stats: ProductLink['stats'] = null, more: Partial<ProductLink> = {}): ProductLink => ({
+  id: 'L' + item_id, product_id: 'P', platform: 'shopee', url: 'u', seller: null, item_id, shop_id: '9', active: true,
+  created: 0, stats, ...more,
+})
+test('needsOffer: a Shopee link never read; known commission or no offer is read', () => {
+  assert.equal(needsOffer(link('1')), true)
+  assert.equal(needsOffer(link('1', { sold_month: 5 })), true)
+  assert.equal(needsOffer(link('1', { commission_pct: 0 })), false)
+  assert.equal(needsOffer(link('1', { no_offer: true })), false)
+  assert.equal(needsOffer(link(null)), false)
+  assert.equal(needsOffer(link('1', null, { active: false })), false)
+  assert.equal(needsOffer(link('1', null, { platform: 'tiktok' })), false)
+})
+test('offerCount: never-read links, or every readable link of the picked products', () => {
+  const products = [
+    { id: 'A', links: [link('1'), link('2', { commission: 900 })] },
+    { id: 'B', links: [link('3', { no_offer: true })] },
+    { id: 'C' },
+  ] as unknown as Product[]
+  assert.equal(offerCount(products, new Set()), 1)
+  assert.equal(offerCount(products, new Set(['A', 'B'])), 3)
+  assert.equal(offerCount(products, new Set(['C'])), 0)
 })

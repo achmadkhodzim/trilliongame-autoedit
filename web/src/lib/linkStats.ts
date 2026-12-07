@@ -1,4 +1,4 @@
-import type { LinkStats } from './api.ts'
+import type { LinkStats, OfferProgress, Product, ProductLink } from './api.ts'
 import { fmtNumber, msgs, type Lang, type Messages } from './i18n.ts'
 
 const loc = (lang: Lang) => (lang === 'id' ? 'id-ID' : 'en')
@@ -36,6 +36,25 @@ export function extraLine(s: LinkStats, t: Messages = msgs()): string {
   if (has(s.listed_at)) parts.push(x.listed(day(s.listed_at, x.lang, true)))
   return parts.join(' · ')
 }
+
+/** A Shopee link the helper can read an offer page for (active, with an item id). */
+const readable = (l: ProductLink) => l.platform === 'shopee' && l.active && !!l.item_id
+
+/** Never read: no commission, no percentage and not known to have no offer (as the app counts). */
+export function needsOffer(l: ProductLink): boolean {
+  const s = l.stats || {}
+  return readable(l) && s.commission == null && s.commission_pct == null && !s.no_offer
+}
+
+/** How many offer pages "Baca komisi" would read: the picked products' links (read again), or
+ *  every link never read when none are picked. */
+export function offerCount(products: Product[], picked: Set<string>): number {
+  const links = products.filter((p) => !picked.size || picked.has(p.id)).flatMap((p) => p.links || [])
+  return links.filter(picked.size ? readable : needsOffer).length
+}
+
+/** Pages still to read in the run (waiting for the helper or handed to it). */
+export const offersOpen = (o?: OfferProgress | null) => (o ? o.waiting + o.sent : 0)
 
 /** "data from 12 Dec": how old the numbers are. */
 export function dataFrom(at: number, t: Messages = msgs()): string {

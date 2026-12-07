@@ -77,6 +77,12 @@ set the dashboard uses), drawn inline from `research/icons.js`.
   read shows *Komisi belum dibaca* and is left out of that save (it stays ticked); save it again
   once it is read. Reading an item again after its save (a new search or offer) clears its ✓.
 - **Hapus semua** empties the list and stops the offer reading.
+- **Baca komisi** on the dashboard's Products page reads the offer page of every saved Shopee
+  link that has no commission yet (or, with products selected, of those products again). The
+  helper takes that list on its next check of the app (within 30 s), reads the pages in the same
+  offer tab and queue, and sends each result to the app; sales numbers already saved stay as
+  they are. The Products page shows the progress in the Chrome helper card. **Stop** in the
+  panel or the popup also stops this list.
 
 Each item stays in the list for 3 days after it was last seen or read, then drops out by
 itself. Until you press **Simpan**, everything stays in this browser (`chrome.storage.local`);

@@ -6,6 +6,9 @@
 // Product research shares that one slot: ticked items queue their affiliate offer page
 // (offerQueue), served first, one at a time in one visible reused tab (offerTab), 3 s apart.
 // The offer queue never needs the app. Rows live only in chrome.storage.local (researchRows).
+// The dashboard's "Baca komisi" (Products) adds saved links to that same queue: they come with
+// /api/shopee/pending (`offers`), are remembered in appOffers, and each result is posted back
+// to /api/shopee/offer. Stop tells the app (/api/shopee/offers/stop) so they don't come back.
 
 importScripts('research/parse.js', 'research/rows.js')
 const R = globalThis.AffResearch
@@ -123,6 +126,42 @@ async function addOffers(r, ids) {
   return added.length
 }
 
+// ---- Offers the dashboard asked for: results go back to the app ----
+
+async function appOffers() {
+  const s = await chrome.storage.local.get('appOffers')
+  return Array.isArray(s.appOffers) ? s.appOffers.map(String) : []
+}
+
+// Call inside serial(): forget `id` as an app offer. True when it was one.
+async function takeAppOffer(id) {
+  const list = await appOffers()
+  if (!list.includes(id)) return false
+  await chrome.storage.local.set({ appOffers: list.filter((x) => x !== id) })
+  return true
+}
+
+// Not awaited; a lost post is handed out again by the app later.
+const postOffer = (body) => { api('/api/shopee/offer', body).catch(() => {}) }
+
+// Call inside serial(): the app's list joins the offer queue. Returns how many were queued.
+async function addAppOffers(ids) {
+  const list = await appOffers()
+  await chrome.storage.local.set({ appOffers: [...new Set([...list, ...ids])] })
+  return addOffers(await research(), ids)
+}
+
+// The offer run stopped (Stop, Hapus semua, offer tab closed, browser restart): the app must
+// not hand those out again.
+async function stopAppOffers() {
+  const ids = await serial(async () => {
+    const list = await appOffers()
+    if (list.length) await chrome.storage.local.set({ appOffers: [] })
+    return list
+  })
+  if (ids.length) api('/api/shopee/offers/stop', { item_ids: ids }).catch(() => {})
+}
+
 function cleanOffer(d) {
   const n = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
   return {
@@ -147,6 +186,11 @@ async function finishOffer(cur, data) {
     }
     await chrome.storage.local.set({ ...o, offerRun: { done: r.run.done + 1, total: Math.max(r.run.total, r.run.done + 1) } })
     await store.set({ current: null })
+    if (await takeAppOffer(cur.item_id)) {
+      const c = cleanOffer(data)
+      postOffer({ item_id: cur.item_id, seller: c.seller, captured_at: now / 1000,
+        stats: { creators: c.creators, commission: c.commission, commission_pct: c.commission_pct, no_offer: c.no_offer } })
+    }
     return true
   })
   if (!applied) return
@@ -165,6 +209,7 @@ async function offerFailed(cur) {
     const o = r.rows[id] ? { researchRows: { ...r.rows, [id]: { ...r.rows[id], offer_failed_at: now } } } : {}
     await chrome.storage.local.set({ ...o, offerRun: { done: r.run.done + 1, total: Math.max(r.run.total, r.run.done + 1) } })
     await store.set({ current: null })
+    if (await takeAppOffer(id)) postOffer({ item_id: id, error: 'no offer data on the page in 45 s' })
     return true
   })
 }
@@ -308,6 +353,11 @@ async function step() {
     if (e.status === 401) return setState('needs_key', NEEDS_KEY)
     return setState('app_offline', `Can't reach the app at ${s.app}`)
   }
+  const asked = Array.isArray(next.offers) ? [...new Set(next.offers.map(String))].filter((x) => ID.test(x)) : []
+  if (asked.length) {
+    await serial(() => addAppOffers(asked))
+    if (!next.item && !s.watch && (await serveOffers())) return // the product path waits, as for research offers
+  }
   if (!next.item) {
     if (s.watch) return stopWatch('Done: went through the whole list')
     return setState('idle', next.left ? null : 'Nothing to fill')
@@ -326,6 +376,7 @@ async function startupStop() {
     await chrome.storage.local.set({ offerTab: null, offerQueue: [], offerRun: NO_RUN, offerResume: false })
     return was
   })
+  await stopAppOffers()
   if (wasOffer) await setState('idle', 'Browser restarted: stopped reading offers')
 }
 
@@ -351,6 +402,7 @@ async function pauseOnCheck(stopOffers) {
 // The research panel's Stop (and "Hapus semua"): empty the offer queue and close the offer
 // tab. During a pending check: pause instead and leave that tab to the user.
 async function stopOffers() {
+  await stopAppOffers()
   if (await pauseOnCheck(true)) return setState('paused', STOP_CHECK_MSG)
   const r = await serial(async () => {
     const { offerTab } = await research()
@@ -475,6 +527,7 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
     if (wasCurrent) await store.set({ current: null })
     return { offerTabClosed, wasCurrent, state }
   })
+  if (r.offerTabClosed) await stopAppOffers()
   const msg = r.offerTabClosed ? 'Offer tab closed: stopped reading offers' : null
   if (r.wasCurrent && r.state === 'needs_check') await setState('paused', 'The check tab was closed. Press Resume when ready.')
   else if (r.state === 'working' && (r.wasCurrent || r.offerTabClosed)) await setState('idle', msg)
@@ -588,7 +641,8 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         }
         if (!count) return
         const set = { researchRows: rows }
-        const gone = on ? [] : r.queue.filter((x) => ids.includes(x) && rows[x])
+        const asked = new Set(await appOffers()) // the dashboard's items stay queued
+        const gone = on ? [] : r.queue.filter((x) => ids.includes(x) && rows[x] && !asked.has(x))
         if (gone.length) {
           set.offerQueue = r.queue.filter((x) => !gone.includes(x))
           set.offerRun = { done: r.run.done, total: Math.max(r.run.done, r.run.total - gone.length) }

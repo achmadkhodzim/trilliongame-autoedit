@@ -152,7 +152,11 @@ export interface ShopeeHelper {
   gave_up: number
   recent: { item_id: string; name: string | null; ok: boolean; error: string | null; at: number }[]
   ext_dir: string
+  offers?: OfferProgress // the dashboard's "Baca komisi" run
 }
+
+/** Offer pages asked from Products, by state: waiting for the helper, sent to it, then read. */
+export interface OfferProgress { total: number; waiting: number; sent: number; done: number; no_offer: number; failed: number; stopped: number }
 
 export type Dict = { [k: string]: any } // eslint-disable-line @typescript-eslint/no-explicit-any
 
