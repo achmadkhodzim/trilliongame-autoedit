@@ -20,6 +20,11 @@ transcribe:
   beam_size: 5
   vad_filter: true
   align: true               # exact word edges via CTC forced alignment (MMS aligner, HF_HOME)
+  relisten:                 # a word stretched past min_word s hides speech Whisper skipped
+    min_word: 1.5           #   (a first try said again): hear that stretch again, pad s around it
+    pad: 1.5
+    min_p: 0.5              #   heard words this unsure (on average) are not used
+    vad: true
 
 trim:
   enabled: true

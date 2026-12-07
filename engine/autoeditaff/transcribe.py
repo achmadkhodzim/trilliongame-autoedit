@@ -87,3 +87,59 @@ def transcribe(audio: Path, cfg: dict[str, Any], product: str | None = None,
         "n_words": n_words,
         "segments": segs,
     }
+
+
+class Listener:
+    """Whisper on short stretches of one file (relisten), loaded on the first stretch."""
+
+    def __init__(self, wav: Path, cfg: dict[str, Any]) -> None:
+        self.wav, self.cfg = wav, cfg
+        self.model: Any = None
+        self.audio: np.ndarray | None = None
+
+    def __call__(self, a: float, b: float) -> list[dict[str, Any]]:
+        if self.model is None:
+            self.model = load_model(self.cfg)
+            self.audio = _load_wav(self.wav)
+        assert self.audio is not None
+        segments, _ = self.model.transcribe(
+            self.audio[int(a * 16000):int(b * 16000)],
+            language=self.cfg["language"],
+            beam_size=self.cfg["beam_size"],
+            word_timestamps=True,
+            vad_filter=self.cfg.get("relisten", {}).get("vad", True),
+            condition_on_previous_text=False,
+        )
+        return [{"w": w.word.strip(), "s": round(a + w.start, 3), "e": round(a + w.end, 3),
+                 "p": round(w.probability, 3)}
+                for s in segments for w in (s.words or []) if w.word.strip()]
+
+    def close(self) -> None:
+        if self.model is not None:
+            self.model = None
+            gpu.free()
+
+
+def hear(wav: Path, cfg: dict[str, Any], product: str | None = None) -> dict[str, Any]:
+    """Transcribe, align the words, and hear stretched words again (cfg `relisten`): what
+    turned up there goes into the transcript (`relistened` says what) and it is aligned
+    again."""
+    from . import align, relisten
+
+    t = transcribe(wav, cfg, product)
+    if not cfg.get("align", True):
+        return t
+    t = align.align_transcript(t, wav)
+    rc = cfg.get("relisten")
+    if not rc:
+        return t
+    lis = Listener(wav, cfg)
+    try:
+        with gpu.turn():
+            t, report = relisten.relisten(t, lis, rc)
+    finally:
+        lis.close()
+    if report:
+        print(f"[transcribe] heard again: {'; '.join(r['heard'] for r in report)}"[:300])
+        t = align.align_transcript(t, wav)
+    return {**t, "relistened": report}

@@ -79,9 +79,7 @@ def step_transcribe(job: Job) -> dict[str, Any]:
     wav = job.path("audio16k.wav")
     if not wav.exists():
         media.extract_audio(Path(meta["video"]), wav)
-    t = transcribe.transcribe(wav, tpl["transcribe"], meta["product"])
-    if tpl["transcribe"].get("align", True):
-        t = align.align_transcript(t, wav)
+    t = transcribe.hear(wav, tpl["transcribe"], meta["product"])
     job.write("transcript.json", t)
     job.path("transcript.srt").write_text(transcribe.to_srt(t), encoding="utf-8")
     text = " ".join(s["text"] for s in t["segments"])
@@ -279,9 +277,7 @@ def step_review(job: Job) -> dict[str, Any]:
         ranges = review_mod.kept_ranges(e0)
         wav = job.path("review_preview.wav")
         review_mod.write_preview(job.path("audio16k.wav"), ranges, wav)
-        heard = transcribe.transcribe(wav, tpl["transcribe"], meta["product"])
-        if tpl["transcribe"].get("align", True):
-            heard = align.align_transcript(heard, wav)
+        heard = transcribe.hear(wav, tpl["transcribe"], meta["product"])
         hook = job.read("hook.json").get("chosen") if job.has("hook.json") else None
         llm_cfg = {**llm.main(tpl), "think": cfg.get("think", True)}
 
