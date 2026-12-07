@@ -1337,6 +1337,8 @@ class ShopeePage(BaseModel):
     shop_id: str | None = None
     title: str | None = None
     image: str | None = None
+    stats: dict[str, Any] = {}  # numbers the page and item/get gave (Update data, the panel)
+    captured_at: float | None = None  # unix seconds they were read
 
 
 class ShopeeFail(BaseModel):
@@ -1416,9 +1418,12 @@ def shopee_product(body: ShopeePage) -> dict[str, Any]:
         shopee_ext.done(body.item_id, None, msg)
         raise HTTPException(400, msg) from e
     shopee_ext.done(body.item_id, entry)
-    try:  # the seller link's own photo, for the product page's link table
+    try:  # the seller link's own photo and numbers, for the product page's link table
         with prod.db() as c:
             afstore.save_item_image(c, body.item_id.strip(), body.image)
+            if body.stats:
+                afstore.save_item_stats(c, body.item_id.strip(), body.stats,
+                                        at=min(body.captured_at or time.time(), time.time()))
     except sqlite3.Error:
         pass
     name = str(entry.get("name") or entry.get("id"))[:120]
@@ -1608,6 +1613,34 @@ def suggest_title(pid: str) -> dict[str, Any]:
     except Exception as e:  # noqa: BLE001
         raise errors.http(502, f"could not suggest a title: {e}", "title_suggest_failed",
                           error=str(e)) from e
+
+
+class LinkRefresh(BaseModel):
+    link_ids: list[str] | None = None  # none: every active Shopee link of the product
+
+
+@app.post("/api/products/{pid}/refresh-links")
+def refresh_links(pid: str, body: LinkRefresh) -> dict[str, Any]:
+    """Update data: the Chrome helper opens these links' Shopee pages again (price, sold, rating,
+    photo) and reads their offer pages (commission, creators). Links without a Shopee shop and
+    item id cannot be opened and are counted apart."""
+    p = prod.get(pid)
+    if not p or p.get("id") != pid:
+        raise errors.http(404, "product not found", "product_not_found")
+    want = set(body.link_ids) if body.link_ids is not None else None
+    links = [lk for lk in p.get("links", []) if lk["platform"] == "shopee" and lk["active"]
+             and (want is None or lk["id"] in want)]
+    ready = []
+    for lk in links:  # ids stored, or else read from a full product address
+        ids = afstore.shopee_ids_in_url(lk.get("url"))
+        shop = lk.get("shop_id") or (ids[0] if ids and ids[1] == (lk.get("item_id") or ids[1])
+                                     else None)
+        item = lk.get("item_id") or (ids[1] if ids else None)
+        if shop and item:
+            ready.append({**lk, "shop_id": shop, "item_id": item})
+    queued = shopee_ext.refresh(ready)
+    offers.request([pid])
+    return {"queued": queued, "no_ids": len(links) - len(ready)}
 
 
 @app.post("/api/products/{pid}/rerender-covers")

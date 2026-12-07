@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS product_links (
   id TEXT PRIMARY KEY,              -- L0001
   product_id TEXT NOT NULL,
   platform TEXT NOT NULL,           -- shopee | tiktok
-  url TEXT NOT NULL,                -- as pasted (affiliate short links kept)
+  url TEXT NOT NULL,                -- Shopee with known ids: shopee.co.id/product/<shop>/<item>
   seller TEXT,
   item_id TEXT,                     -- Shopee item id, when known
   shop_id TEXT,

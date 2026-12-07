@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ExternalLink, ImageOff, Loader2, Plus, Trash2 } from 'lucide-react'
+import { ExternalLink, ImageOff, Loader2, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Segmented } from '@/components/Segmented'
@@ -11,7 +11,7 @@ import { api, type Product, type ProductLink } from '@/lib/api'
 import { fmtDate, useT, type Messages } from '@/lib/i18n'
 import { dataFrom } from '@/lib/linkStats'
 import { linkPlatform } from '@/lib/links'
-import { nextLinkSort, parseLinkSort, sortLinkRows, thumbUrl, type LinkCol, type LinkSortState } from '@/lib/linkTable'
+import { canReadAgain, nextLinkSort, parseLinkSort, sortLinkRows, thumbUrl, type LinkCol, type LinkSortState } from '@/lib/linkTable'
 import { useCanEditProducts } from '@/lib/me'
 import { count, pct, rp, shortUrl } from '@/lib/productTable'
 import { cn } from '@/lib/utils'
@@ -43,22 +43,35 @@ export function ProductLinks({ product }: { product: Product }) {
   }
   const [preview, setPreview] = useState<ProductLink | null>(null)
   const shown = sortLinkRows(platform === 'all' ? links : links.filter((l) => l.platform === platform), sort)
+  const update = useUpdateData(product)
+  const activeShopee = links.filter((l) => l.platform === 'shopee' && l.active)
+  const noData = activeShopee.filter((l) => !l.stats || Object.keys(l.stats).length === 0).length
   const stats = shown.some((l) => l.platform === 'shopee') // TikTok links carry no Shopee numbers
   const cols = [...(stats ? STAT_COLS : []), ...USE_COLS]
   return (
     <div className="grid gap-3">
       {links.length > 0 && (
-        <Segmented
-          value={platform}
-          onChange={setPlatform}
-          label={t.products.links}
-          className="max-w-xs"
-          options={[
-            { value: 'all', label: t.products.platformAll(links.length) },
-            { value: 'shopee', label: `Shopee (${nShopee})` },
-            { value: 'tiktok', label: `TikTok (${links.length - nShopee})` },
-          ]}
-        />
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Segmented
+            value={platform}
+            onChange={setPlatform}
+            label={t.products.links}
+            className="max-w-xs"
+            options={[
+              { value: 'all', label: t.products.platformAll(links.length) },
+              { value: 'shopee', label: `Shopee (${nShopee})` },
+              { value: 'tiktok', label: `TikTok (${links.length - nShopee})` },
+            ]}
+          />
+          {canEdit && activeShopee.length > 0 && (
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              {noData > 0 && <span className="text-xs text-warn">{t.products.linksWithoutData(noData)}</span>}
+              <Button size="sm" variant="outline" title={t.products.updateDataTip} disabled={update.isPending} onClick={() => update.mutate(undefined)}>
+                {update.isPending ? <Loader2 className="animate-spin" /> : <RefreshCw />} {t.products.updateData}
+              </Button>
+            </div>
+          )}
+        </div>
       )}
       {shown.length === 0 ? (
         <p className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">{t.products.noLinksHere}</p>
@@ -86,6 +99,22 @@ export function ProductLinks({ product }: { product: Product }) {
       {canEdit && <AddLink product={product} />}
     </div>
   )
+}
+
+/** Update data: the Chrome helper reads these links' Shopee pages and offer pages again (all the
+ *  product's active Shopee links, or the given ones). The numbers arrive over the next minutes. */
+function useUpdateData(product: Product) {
+  const t = useT()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (linkIds: string[] | undefined) =>
+      api.post<{ queued: number; no_ids: number }>(`/api/products/${product.id}/refresh-links`, linkIds ? { link_ids: linkIds } : {}),
+    onSuccess: (r) => {
+      toast.success(t.products.refreshQueued(r.queued, r.no_ids))
+      if (r.queued) for (const s of [40, 90, 180]) setTimeout(() => qc.invalidateQueries({ queryKey: ['products'] }), s * 1000)
+    },
+    onError: (e) => toast.error((e as Error).message),
+  })
 }
 
 /** The link's own photo, or the product photo (dashed) when it has none yet or Shopee's fails. */
@@ -135,6 +164,8 @@ function LinkRow({ link, product, cols, canEdit, onPreview }: { link: ProductLin
   const label = shopLabel(link, t)
   const s = link.stats ?? {}
   const shopee = link.platform === 'shopee'
+  const update = useUpdateData(product)
+  const canOpen = canReadAgain(link)
   const dash = <span className="text-muted-foreground/60">–</span>
   const cell = (k: LinkCol) => {
     if (!shopee && STAT_COLS.includes(k)) return dash
@@ -191,6 +222,18 @@ function LinkRow({ link, product, cols, canEdit, onPreview }: { link: ProductLin
       <td className="px-2 py-2">
         {canEdit && (
           <div className="flex items-center justify-end gap-1">
+            {shopee && (
+              <button
+                type="button"
+                className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40"
+                title={canOpen ? t.products.updateLinkTip : t.products.updateLinkNoIds}
+                aria-label={t.products.updateLinkAria(label)}
+                disabled={!canOpen || !link.active || update.isPending}
+                onClick={() => update.mutate([link.id])}
+              >
+                {update.isPending ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
+              </button>
+            )}
             <select
               className="h-8 w-28 rounded-md border bg-background px-1 text-xs"
               value=""

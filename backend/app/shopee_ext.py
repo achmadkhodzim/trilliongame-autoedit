@@ -23,6 +23,9 @@ _status: dict[str, Any] = {"state": None, "message": None, "seen": None, "versio
 _leased: dict[str, float] = {}
 _fails: dict[str, int] = {}
 _recent: list[dict[str, Any]] = []
+# Links whose product page the dashboard asked to read again (Update data): item id ->
+# {"shop_id", "product_id"}. Served after the products that still miss a name or photo.
+_refresh: dict[str, dict[str, Any]] = {}
 
 
 def _incomplete() -> list[dict[str, Any]]:
@@ -43,9 +46,11 @@ def _incomplete() -> list[dict[str, Any]]:
 
 def _counts(inc: list[dict[str, Any]]) -> dict[str, int]:
     with _lock:
+        refresh = sum(1 for i in _refresh if _fails.get(i, 0) < MAX_FAILS)
         return {
             "left": sum(1 for p in inc if p.get("shop_id")
-                        and _fails.get(p["id"], 0) < MAX_FAILS),
+                        and _fails.get(p["id"], 0) < MAX_FAILS) + refresh,
+            "refresh": refresh,
             "missing_shop": sum(1 for p in inc if not p.get("shop_id")),
             "gave_up": sum(1 for p in inc if _fails.get(p["id"], 0) >= MAX_FAILS),
         }
@@ -66,7 +71,32 @@ def pending() -> dict[str, Any]:
             item = {"item_id": pid, "shop_id": p["shop_id"],
                     "page": f"https://shopee.co.id/product/{p['shop_id']}/{pid}"}
             break
+        if item is None:
+            for iid, r in list(_refresh.items()):
+                if _fails.get(iid, 0) >= MAX_FAILS:
+                    _refresh.pop(iid, None)  # gave up: Update data asks again
+                    continue
+                if now - _leased.get(iid, 0) < LEASE:
+                    continue
+                _leased[iid] = now
+                item = {"item_id": iid, "shop_id": r["shop_id"], "refresh": True,
+                        "page": f"https://shopee.co.id/product/{r['shop_id']}/{iid}"}
+                break
     return {"item": item, **_counts(inc)}
+
+
+def refresh(links: list[dict[str, Any]]) -> int:
+    """Queue these Shopee links' product pages to be read again; returns how many joined."""
+    n = 0
+    with _lock:
+        for lk in links:
+            iid, shop = str(lk.get("item_id") or ""), str(lk.get("shop_id") or "")
+            if not iid or not shop or iid in _refresh:
+                continue
+            _refresh[iid] = {"shop_id": shop, "product_id": lk.get("product_id")}
+            _fails.pop(iid, None)
+            n += 1
+    return n
 
 
 def done(item_id: str, entry: dict[str, Any] | None, error: str | None = None) -> None:
@@ -74,6 +104,7 @@ def done(item_id: str, entry: dict[str, Any] | None, error: str | None = None) -
         _leased.pop(item_id, None)
         if entry is not None and not entry.get("incomplete"):
             _fails.pop(item_id, None)
+            _refresh.pop(item_id, None)
         else:
             _fails[item_id] = _fails.get(item_id, 0) + 1
         _recent.insert(0, {"item_id": item_id, "name": (entry or {}).get("name"),
