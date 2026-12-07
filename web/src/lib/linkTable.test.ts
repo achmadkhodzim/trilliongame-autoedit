@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ProductLink } from './api.ts'
-import { DEFAULT_LINK_SORT, nextLinkSort, parseLinkSort, sortLinkRows, thumbUrl } from './linkTable.ts'
+import { DEFAULT_LINK_SORT, canReadAgain, nextLinkSort, parseLinkSort, sortLinkRows, thumbUrl } from './linkTable.ts'
 
 const L = (id: string, o: Partial<ProductLink>): ProductLink =>
   ({ id, product_id: 'P1', platform: 'shopee', url: 'u', seller: null, item_id: null, shop_id: null, active: true, created: 0, ...o }) as ProductLink
@@ -35,4 +35,13 @@ test('thumbUrl asks Shopee for the small version once', () => {
   assert.equal(thumbUrl(u), `${u}_tn`)
   assert.equal(thumbUrl(`${u}_tn`), `${u}_tn`)
   assert.equal(thumbUrl('/api/products/P1/photo'), '/api/products/P1/photo')
+})
+
+test('a Shopee link can be read again with stored ids or a full product address', () => {
+  assert.equal(canReadAgain(L('a', { item_id: '111', shop_id: '9' })), true)
+  assert.equal(canReadAgain(L('a', { item_id: '28863593119', url: 'https://shopee.co.id/Parfum-i.676595853.28863593119?x=1' })), true)
+  assert.equal(canReadAgain(L('a', { url: 'https://shopee.co.id/product/9/111' })), true)
+  assert.equal(canReadAgain(L('a', { item_id: '5', url: 'https://shopee.co.id/x-i.9.111' })), false) // another item
+  assert.equal(canReadAgain(L('a', { item_id: '111', url: 'https://s.shopee.co.id/abc' })), false)
+  assert.equal(canReadAgain(L('a', { platform: 'tiktok', url: 'https://vt.tiktok.com/x/' })), false)
 })

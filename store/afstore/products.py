@@ -91,6 +91,23 @@ def _links_of(c: sqlite3.Connection, pid: str) -> list[dict[str, Any]]:
     return [_link(r) for r in rows]  # type: ignore[misc]
 
 
+def shopee_page_url(shop_id: str, item_id: str) -> str:
+    """The one form a Shopee link is kept in once its shop and item ids are known."""
+    return f"https://shopee.co.id/product/{shop_id}/{item_id}"
+
+
+_URL_IDS = (re.compile(r"shopee\.co\.id/(?:product|opaanlp)/(\d{1,20})/(\d{3,20})(?:[/?#]|$)"),
+             re.compile(r"shopee\.co\.id/[^?#]*-i\.(\d{1,20})\.(\d{3,20})(?:[/?#]|$)"))
+
+
+def shopee_ids_in_url(url: str | None) -> tuple[str, str] | None:
+    """(shop id, item id) from a full Shopee product address; None for short links and others."""
+    for rx in _URL_IDS:
+        if m := rx.search(url or ""):
+            return m.group(1), m.group(2)
+    return None
+
+
 def _add_link(c: sqlite3.Connection, pid: str, url: str, item_id: str | None,
               shop_id: str | None, seller: str | None) -> dict[str, Any]:
     platform = platform_of(url)
@@ -104,14 +121,34 @@ def _add_link(c: sqlite3.Connection, pid: str, url: str, item_id: str | None,
     if item_id and (old := link_for_item(c, item_id)):
         if old["product_id"] != pid:
             raise LinkExists(old["product_id"], old["id"])
+        shop = shop_id or old.get("shop_id")
+        if platform == "shopee" and shop:
+            url = shopee_page_url(shop, item_id)
         c.execute("UPDATE product_links SET url=?, shop_id=COALESCE(?, shop_id), "
                   "seller=COALESCE(?, seller) WHERE id=?", (url, shop_id, seller, old["id"]))
         return get_link(c, old["id"])  # type: ignore[return-value]
+    if platform == "shopee" and item_id and shop_id:
+        url = shopee_page_url(shop_id, item_id)
     lid = next_id(c, "L")
     c.execute("INSERT INTO product_links (id, product_id, platform, url, seller, item_id, "
               "shop_id, active, created) VALUES (?,?,?,?,?,?,?,1,?)",
               (lid, pid, platform, url, seller, item_id, shop_id, time.time()))
     return get_link(c, lid)  # type: ignore[return-value]
+
+
+def canonicalize_links(c: sqlite3.Connection) -> int:
+    """Shopee links whose shop and item ids are known take the shopee.co.id/product/<shop>/<item>
+    form (short and affiliate links pasted before that rule). Returns how many changed."""
+    rows = c.execute("SELECT id, url, shop_id, item_id FROM product_links WHERE platform='shopee' "
+                     "AND item_id IS NOT NULL AND shop_id IS NOT NULL").fetchall()
+    n = 0
+    for r in rows:
+        want = shopee_page_url(r["shop_id"], r["item_id"])
+        if r["url"] != want:
+            c.execute("UPDATE product_links SET url=? WHERE id=?", (want, r["id"]))
+            n += 1
+    c.commit()
+    return n
 
 
 def add_link(c: sqlite3.Connection, pid: str, url: str, *, item_id: str | None = None,

@@ -37,8 +37,34 @@ After editing these files, press the reload icon on the extension's card. The po
 - To add many Shopee links at once, paste them on the dashboard's Products page; the helper
   then fills the ones that still need a name or photo.
 - **Add this product** in the popup adds the Shopee product page you are looking at.
+- **Update data** on a product's page in the dashboard (Seller links) queues its Shopee links
+  again (or one link, with the ↻ button on its row): the helper opens each product page as
+  above, saves its numbers, and reads its offer page for the commission.
+- Saved Shopee links are always stored as `shopee.co.id/product/<shop>/<item>` once both ids
+  are known; a pasted affiliate short link is only used to find them.
 
 It never solves captchas and never clicks anything on Shopee.
+
+## Product page panel
+
+On a Shopee product page (`…-i.<shop>.<item>`, `/product/<shop>/<item>`) a panel under the
+buy buttons shows what the page and `item/get` say about the item: **Informasi dasar** (price,
+rating, likes, location, listed date, brand, category), **Penjualan** (sold per month, sold in
+total, revenue per month, stock, discount), **Affiliate** (commission and creators, once its offer
+page was read) and **Toko** (followers, products, since when, official shop). **Sembunyikan**
+folds it to its header line (on every product page) until you press **Tampilkan**.
+
+- The page's own answer (`/api/v4/pdp/get_pc`) has only rounded sold text (*10RB+*). For the
+  exact monthly and total sold the helper asks `/api/v4/item/get` once for that item, about
+  1.5 s after the page's answer, through the page's own fetch. Not when another extension's
+  `item/get` answer for it already came by, not on a login or check page, and after any refused
+  answer none for 30 minutes in that tab (the panel says so). No retries, no reloads.
+- **Simpan ke app**: make a new product from it, or search your products and add it to one.
+  **Perbarui di app** (the item is already saved) sends the numbers again; **Buka di app** opens
+  its product page in the dashboard.
+- **Baca komisi** reads its offer page in the offer tab; **Halaman offer** opens it yourself.
+- Only the fields listed are taken from the page's answer; your Shopee account data in it
+  (address, birth date and so on) is never read or sent.
 
 ## Product research
 

@@ -130,7 +130,101 @@
     return name.toLowerCase() === shop.username.toLowerCase() ? shop.shop_id : null
   }
 
-  const api = { parseSearch, parseOffer, offerFromTexts, rupiah, percent, itemIdFromHref, shopFromAnswer, mergeShop, shopForPage }
+  // ---- Product page ----
+  // Shopee prices come in 1/100000 rupiah; an error answer (error set, not 0) gives null.
+  const money = (v) => (num(v) == null ? null : num(v) / 100000)
+  const failed = (json) => !json || typeof json !== 'object' || (json.error != null && json.error !== 0) || !json.data
+  const catName = (list) => {
+    const c = Array.isArray(list) ? list.filter((x) => x && str(x.display_name)) : []
+    return c.length ? c[c.length - 1].display_name : null
+  }
+  const pctNum = (v) => (typeof v === 'number' ? (Number.isFinite(v) && v > 0 ? v : null) : percent(v))
+
+  // The page's own answer (/api/v4/pdp/get_pc or get_rw): price, rating, location, shop. Its sold
+  // count is only a rounded text ("10RB+"); the exact numbers come from item/get.
+  function parsePdp(json) {
+    if (failed(json)) return null
+    const d = json.data
+    const it = d.item
+    if (!it || it.item_id == null || it.shop_id == null) return null
+    const rv = d.product_review || {}
+    const shop = d.shop_detailed || {}
+    const price = money(it.price) ?? money(it.price_min)
+    const max = money(it.price_max)
+    return {
+      item_id: String(it.item_id),
+      shop_id: String(it.shop_id),
+      name: str(it.title),
+      image: str(it.image),
+      seller: str(shop.name),
+      price,
+      price_max: max != null && price != null && max > price ? max : null,
+      sold_total: num(rv.historical_sold),
+      sold_text: str(rv.historical_sold_display) ?? str(rv.sold_count_display),
+      likes: num(rv.liked_count) ?? num(it.liked_count),
+      rating: num(it.item_rating && it.item_rating.rating_star),
+      rating_count: num(rv.total_rating_count),
+      comments: num(rv.cmt_count),
+      location: str(it.shop_location) ?? str(shop.shop_location),
+      listed_at: num(it.ctime),
+      brand: str(it.brand),
+      category: catName(it.categories) ?? catName(it.fe_categories),
+      shop_followers: num(shop.follower_count),
+      shop_items: num(shop.item_count),
+      shop_since: num(shop.ctime),
+      official: shop.is_official_shop === true ? true : null,
+    }
+  }
+
+  // /api/v4/item/get: the exact sold numbers (sold = the last 30 days, historical_sold = all time).
+  function parseItemGet(json) {
+    if (failed(json)) return null
+    const it = json.data
+    if (it.itemid == null || it.shopid == null) return null
+    const price = money(it.price) ?? money(it.price_min)
+    const max = money(it.price_max)
+    const rc = it.item_rating && Array.isArray(it.item_rating.rating_count) ? num(it.item_rating.rating_count[0]) : null
+    return {
+      item_id: String(it.itemid),
+      shop_id: String(it.shopid),
+      name: str(it.name),
+      image: str(it.image),
+      price,
+      price_max: max != null && price != null && max > price ? max : null,
+      sold_month: num(it.sold),
+      sold_total: num(it.historical_sold),
+      likes: num(it.liked_count),
+      rating: num(it.item_rating && it.item_rating.rating_star),
+      rating_count: rc,
+      comments: num(it.cmt_count),
+      location: str(it.shop_location),
+      listed_at: num(it.ctime),
+      stock: num(it.stock),
+      discount: pctNum(it.discount),
+      brand: str(it.brand),
+      category: catName(it.categories),
+    }
+  }
+
+  // One row for the product page from both answers (either may be null): item/get's exact
+  // numbers win; the page answer fills the shop and whatever item/get left empty.
+  function mergeProduct(pdp, item) {
+    if (!pdp && !item) return null
+    const out = { ...(pdp || {}) }
+    for (const [k, v] of Object.entries(item || {})) if (v != null) out[k] = v
+    if (out.sold_month != null && out.price != null) out.revenue_month = Math.round(out.sold_month * out.price)
+    return out
+  }
+
+  // Shopee's item/get answer when it refuses (not logged in, a check, too many asks): its error.
+  function refusal(json) {
+    if (!json || typeof json !== 'object') return 'no answer'
+    if (json.error != null && json.error !== 0) return String(json.error_msg || json.error)
+    return json.data ? null : 'no data'
+  }
+
+  const api = { parseSearch, parseOffer, offerFromTexts, rupiah, percent, itemIdFromHref, shopFromAnswer, mergeShop, shopForPage,
+    parsePdp, parseItemGet, mergeProduct, refusal }
   if (typeof module !== 'undefined') module.exports = api
   else root.AffResearch = Object.assign(root.AffResearch || {}, api)
 })(globalThis)

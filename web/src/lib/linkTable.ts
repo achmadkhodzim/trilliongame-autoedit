@@ -59,3 +59,13 @@ export function sortLinkRows(links: ProductLink[], { key, dir }: LinkSortState):
 export function thumbUrl(image: string): string {
   return /\/file\/[A-Za-z0-9_-]+$/.test(image) && !image.endsWith('_tn') ? `${image}_tn` : image
 }
+
+/** A Shopee link's page can be opened again (Update data) when its shop and item ids are stored
+ *  or its address is a full product address (…-i.<shop>.<item> or /product/<shop>/<item>). */
+export function canReadAgain(link: Pick<ProductLink, 'platform' | 'url' | 'item_id' | 'shop_id'>): boolean {
+  if (link.platform !== 'shopee') return false
+  if (link.item_id && link.shop_id) return true
+  const m = /shopee\.co\.id\/(?:(?:product|opaanlp)\/(\d+)\/(\d+)|[^?#]*-i\.(\d+)\.(\d+))(?:[/?#]|$)/.exec(link.url ?? '')
+  const item = m && (m[2] ?? m[4])
+  return !!item && (!link.item_id || link.item_id === item)
+}

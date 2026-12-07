@@ -16,6 +16,9 @@ const R = globalThis.AffResearch
 const VERSION = chrome.runtime.getManifest().version
 const TICK_MIN = 0.5
 const PAGE_TIMEOUT = 45_000
+// A product page we opened: research/pdp.js sends its full row (with item/get's sold numbers)
+// soon after the page answer; without it, the name and photo alone go to the app after this.
+const PDP_WAIT = 12_000
 
 const store = {
   async get() {
@@ -331,6 +334,7 @@ async function step() {
   const cur = s.current
   if (cur) {
     if (s.state === 'needs_check') return setState('needs_check', s.message) // still waiting for the user
+    if (cur.kind !== 'offer' && cur.pdp && Date.now() - (cur.pdpAt || 0) >= PDP_WAIT) return finish(cur, cur.pdp)
     if (Date.now() - cur.started < PAGE_TIMEOUT) return
     if (cur.kind === 'offer') { // the offer tab stays for the next item; no app call
       if (!(await offerFailed(cur))) return // its answer came first; that schedules the next page
@@ -535,12 +539,34 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   (async () => {
-    if (msg.type === 'pdp') {
+    if (msg.type === 'pdp') { // name and photo of a page we opened: kept until the full row comes
       const { current } = await store.get()
-      if (current && current.kind !== 'offer' && sender.tab && sender.tab.id === current.tabId && msg.data.item_id === current.item_id) {
-        await finish(current, { ...msg.data, shop_id: msg.data.shop_id || current.shop_id })
+      if (current && current.kind !== 'offer' && sender.tab && sender.tab.id === current.tabId &&
+        msg.data.item_id === current.item_id && !current.pdp) {
+        await store.set({ current: { ...current, pdp: { ...msg.data, shop_id: msg.data.shop_id || current.shop_id }, pdpAt: Date.now() } })
+        setTimeout(tick, PDP_WAIT + 500)
       }
       return reply({ ok: true })
+    }
+    if (msg.type === 'pdpRow') { // research/pdp.js: the page's numbers, complete once item/get answered
+      const { current } = await store.get()
+      const row = msg.row && typeof msg.row === 'object' ? msg.row : null
+      if (msg.complete && row && current && current.kind !== 'offer' && sender.tab && sender.tab.id === current.tabId &&
+        String(row.item_id) === current.item_id) {
+        const shop = String(row.shop_id || current.shop_id || '')
+        const item = R.toSaveItem({ ...row, shop_id: shop }, { target: 'new' })
+        await finish(current, { item_id: current.item_id, shop_id: shop || null,
+          title: row.name || current.pdp?.title || null, image: row.image || current.pdp?.image || null,
+          stats: item ? item.stats : {}, captured_at: Date.now() / 1000 })
+      }
+      return reply({ ok: true })
+    }
+    if (msg.type === 'readOffer') { // the product page panel's "Baca komisi": this item, read before or not
+      const id = String(msg.item_id ?? '')
+      if (!ID.test(id)) return reply({ ok: false })
+      const added = await serial(async () => addOffers(await research(), [id]))
+      if (added) tick()
+      return reply({ ok: true, added })
     }
     if (msg.type === 'add') { // "Add this product" from the popup
       try {

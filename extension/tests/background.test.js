@@ -681,3 +681,48 @@ test('an id asked twice is queued once; unticking a research row keeps the app i
   await e.send({ type: 'tick', item_id: '5002', on: false })
   assert.deepEqual(e.data.offerQueue, ['5002'])
 })
+
+test('a queued product page waits for the full row and posts its numbers; the page alone posts after a while', async () => {
+  const calls = []
+  const e = makeEnv({ fetch: appFor({ '/api/shopee/pending': PENDING, '/api/shopee/product': { id: 'P1', name: 'X' } }, calls) })
+  e.data.key = 'k1'
+  await e.alarm()
+  const tab = e.data.current.tabId
+  await e.send({ type: 'pdp', data: { item_id: '77', title: 'X', image: 'img' } }, tab)
+  assert.equal(e.data.current.item_id, '77') // still waiting for the row
+  assert.ok(!calls.some((c) => c.path === '/api/shopee/product'))
+  await e.send({ type: 'pdpRow', complete: false, row: { item_id: '77', shop_id: '1', name: 'X', price: 41000 } }, tab)
+  assert.equal(e.data.current.item_id, '77') // not complete: item/get has not answered yet
+  await e.send({ type: 'pdpRow', complete: true, row: { item_id: '77', shop_id: '1', name: 'X', image: 'img', price: 41000,
+    sold_month: 28731, sold_total: 780701, rating: 4.9, stock: 4710 } }, 999) // another tab
+  assert.equal(e.data.current.item_id, '77')
+  await e.send({ type: 'pdpRow', complete: true, row: { item_id: '77', shop_id: '1', name: 'X', image: 'img', price: 41000,
+    sold_month: 28731, sold_total: 780701, rating: 4.9, stock: 4710 } }, tab)
+  assert.equal(e.data.current, null)
+  const posted = calls.filter((c) => c.path === '/api/shopee/product')
+  assert.equal(posted.length, 1)
+  assert.deepEqual(posted[0].body.stats, { price: 41000, sold_month: 28731, sold_total: 780701, rating: 4.9 }) // stock is not an app field
+  assert.equal(posted[0].body.title, 'X')
+
+  const calls2 = []
+  const f = makeEnv({ fetch: appFor({ '/api/shopee/pending': PENDING, '/api/shopee/product': { id: 'P1', name: 'X' } }, calls2) })
+  f.data.key = 'k1'
+  await f.alarm()
+  await f.send({ type: 'pdp', data: { item_id: '77', title: 'X', image: 'img' } }, f.data.current.tabId)
+  f.data.current.pdpAt = Date.now() - 13_000 // no row came (the panel or item/get failed)
+  await f.alarm()
+  const p2 = calls2.filter((c) => c.path === '/api/shopee/product')
+  assert.equal(p2.length, 1)
+  assert.equal(p2[0].body.title, 'X')
+  assert.equal(p2[0].body.stats, undefined)
+})
+
+test('readOffer queues one item even when read before; a bad id is refused', async () => {
+  const e = makeEnv()
+  await e.seed(['555'])
+  e.data.researchRows['555'].offer_at = Date.now() // read a minute ago: the panel's button reads it again
+  const r = await e.send({ type: 'readOffer', item_id: '555' })
+  assert.deepEqual(r, { ok: true, added: 1 })
+  assert.ok(e.data.offerQueue.includes('555') || e.data.current?.item_id === '555')
+  assert.deepEqual(await e.send({ type: 'readOffer', item_id: 'x' }), { ok: false })
+})

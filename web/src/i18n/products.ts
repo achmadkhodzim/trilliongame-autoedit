@@ -171,6 +171,15 @@ const en = {
   inactive: 'Inactive',
   noLinksHere: 'No links here yet',
   actions: 'Actions',
+  updateData: 'Update data',
+  updateDataTip: 'The Chrome helper opens these Shopee pages again and reads price, sold, rating, photo and commission',
+  updateLinkTip: "Read this link's Shopee page again (price, sold, rating, photo, commission)",
+  updateLinkNoIds: 'This link has no Shopee shop and item id yet, so its page cannot be opened',
+  updateLinkAria: (shop: string) => `Update the data of ${shop}`,
+  refreshQueued: (n: number, noIds: number) =>
+    (n ? `${n} link${n === 1 ? '' : 's'} queued. The Chrome helper reads ${n === 1 ? 'it' : 'them'} within a minute, if it is open` : 'Nothing to read')
+    + (noIds ? ` · ${noIds} without a Shopee id skipped` : ''),
+  linksWithoutData: (n: number) => `${n} Shopee link${n === 1 ? ' has' : 's have'} no numbers yet`,
   openLink: 'Open link',
   // detail page
   detail: {
@@ -186,7 +195,7 @@ const en = {
       ? 'From 1 Shopee link'
       : `All ${n} Shopee links together: sales and creators added up, rating weighted by sales`,
     creatorsSumTip: 'Added up over the links: a creator who promotes two shops counts twice',
-    noNumbers: 'No Shopee numbers yet. Use Read commission on the Products page with the Chrome helper.',
+    noNumbers: 'No Shopee numbers yet. Press Update data under Seller links (the Chrome helper must be open).',
     coverSection: 'Cover and downloads',
     linksSection: 'Seller links',
     videosSection: 'Videos',
@@ -367,6 +376,15 @@ const id: typeof en = {
   inactive: 'Nonaktif',
   noLinksHere: 'Belum ada link di sini',
   actions: 'Aksi',
+  updateData: 'Perbarui data',
+  updateDataTip: 'Chrome helper membuka lagi halaman Shopee ini dan membaca harga, terjual, rating, foto dan komisi',
+  updateLinkTip: 'Baca lagi halaman Shopee link ini (harga, terjual, rating, foto, komisi)',
+  updateLinkNoIds: 'Link ini belum punya shop id dan item id Shopee, jadi halamannya tidak bisa dibuka',
+  updateLinkAria: (shop: string) => `Perbarui data ${shop}`,
+  refreshQueued: (n: number, noIds: number) =>
+    (n ? `${n} link masuk antrean. Chrome helper membacanya dalam semenit, kalau sedang terbuka` : 'Tidak ada yang dibaca')
+    + (noIds ? ` · ${noIds} tanpa id Shopee dilewati` : ''),
+  linksWithoutData: (n: number) => `${n} link Shopee belum punya angka`,
   openLink: 'Buka link',
   detail: {
     back: 'Semua produk',
@@ -381,7 +399,7 @@ const id: typeof en = {
       ? 'Dari 1 link Shopee'
       : `Gabungan ${n} link Shopee: penjualan dan kreator dijumlah, rating dirata-rata menurut penjualan`,
     creatorsSumTip: 'Dijumlah dari semua link: kreator yang mempromosikan dua toko terhitung dua kali',
-    noNumbers: 'Belum ada angka Shopee. Pakai Baca komisi di halaman Produk dengan Chrome helper.',
+    noNumbers: 'Belum ada angka Shopee. Tekan Perbarui data di bagian Link seller (Chrome helper harus terbuka).',
     coverSection: 'Cover dan download',
     linksSection: 'Link seller',
     videosSection: 'Video',

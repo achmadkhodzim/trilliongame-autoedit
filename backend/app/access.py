@@ -33,7 +33,7 @@ _ADMIN = [
     ("POST", "/api/products"), ("PATCH", "/api/products/{pid}"),
     ("DELETE", "/api/products/{pid}"), ("POST", "/api/products/{pid}/photo"),
     ("POST", "/api/products/{pid}/suggest-title"), ("POST", "/api/products/{pid}/rerender-covers"),
-    ("POST", "/api/products/{pid}/links"),
+    ("POST", "/api/products/{pid}/links"), ("POST", "/api/products/{pid}/refresh-links"),
     ("PATCH", "/api/links/{lid}"), ("DELETE", "/api/links/{lid}"),
     ("POST", "/api/links/{lid}/move"),
     ("POST", "/api/product-imports"), ("DELETE", "/api/product-imports"),

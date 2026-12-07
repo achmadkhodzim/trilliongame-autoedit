@@ -6,6 +6,7 @@ import pytest
 from afstore.products import (
     LinkExists,
     add_link,
+    canonicalize_links,
     connect,
     delete_product,
     get_link,
@@ -17,6 +18,7 @@ from afstore.products import (
     save_item_image,
     save_item_stats,
     save_product,
+    shopee_ids_in_url,
     shopee_image_url,
 )
 
@@ -50,7 +52,7 @@ def test_product_holds_links_of_both_platforms(c):
     got = get_product(c, p["id"])
     assert [lk["platform"] for lk in got["links"]] == ["shopee", "tiktok"]
     assert (got["url"], got["item_id"], got["shop_id"]) == (
-        "https://s.shopee.co.id/abc", "111", "9")
+        "https://shopee.co.id/product/9/111", "111", "9")  # known ids: the product page form
 
 
 def test_a_shopee_item_lives_on_one_product(c):
@@ -60,7 +62,33 @@ def test_a_shopee_item_lives_on_one_product(c):
         add_link(c, p2["id"], "https://s.shopee.co.id/zzz", item_id="111")
     assert e.value.product_id == p1["id"]
     again = add_link(c, p1["id"], "https://s.shopee.co.id/new", item_id="111")
+    # no shop id yet: the pasted link stays
     assert again["id"] == l1["id"] and again["url"] == "https://s.shopee.co.id/new"
+    again = add_link(c, p1["id"], "https://s.shopee.co.id/new", item_id="111", shop_id="9")
+    assert again["url"] == "https://shopee.co.id/product/9/111"
+
+
+def test_canonicalize_links_rewrites_shopee_links_with_ids_only(c):
+    p = save_product(c, {"name": "A"})
+    sql = ("INSERT INTO product_links "
+           "(id, product_id, platform, url, item_id, shop_id, active, created) "
+           "VALUES (?, ?, 'shopee', ?, ?, ?, 1, 0)")
+    c.execute(sql, ("L9", p["id"], "https://s.shopee.co.id/abc", "111", "9"))
+    c.execute(sql, ("L8", p["id"], "https://s.shopee.co.id/noids", None, None))
+    add_link(c, p["id"], "https://vt.tiktok.com/x/")
+    assert canonicalize_links(c) == 1
+    assert get_link(c, "L9")["url"] == "https://shopee.co.id/product/9/111"
+    assert get_link(c, "L8")["url"] == "https://s.shopee.co.id/noids"
+    assert canonicalize_links(c) == 0
+
+
+def test_ids_come_from_full_shopee_addresses_only():
+    assert shopee_ids_in_url("https://shopee.co.id/Parfum-Wanita-i.676595853.28863593119?x=1") == (
+        "676595853", "28863593119")
+    assert shopee_ids_in_url("https://shopee.co.id/product/9/111") == ("9", "111")
+    assert shopee_ids_in_url("https://s.shopee.co.id/abc") is None
+    assert shopee_ids_in_url("https://evil.example/x-i.1.2345") is None
+    assert shopee_ids_in_url(None) is None
 
 
 def test_move_link_keeps_its_id(c):
