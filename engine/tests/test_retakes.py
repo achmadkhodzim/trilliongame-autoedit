@@ -533,3 +533,31 @@ def test_wrong_name_corrected_at_once_is_still_a_reopening():
     spec = (_spec("Ini aku lagi mau pakai Maybelline.", 1.0)
             + _spec("Ini aku lagi mau pakai L 'Oreal Paris Infallible.", 3.0))
     assert "Maybelline" not in _kept(spec)
+
+
+def _held(words, ans):
+    from autoeditaff import retakes
+    return retakes.plan_rules(_tr(_w(words)), "X", {}, {"use_llm": True}, llm_answer=ans)
+
+
+def test_an_ai_drop_after_a_long_pause_is_kept():
+    # IMG_6355: a mutter after 27 s of silence ("Gimana sih catamu?") went into the video
+    words = (_spec("ini sunscreen dengan vitamin C dan niacinamide juga.", 90.0)
+             + _spec("gimana sih catamu?", 121.5)
+             + _spec("tapi kalau kulit kalian berjerawat wajib banget coba ini.", 126.5))
+    plan = _held(words, [{"id": 1, "kind": "blooper", "reason": "ngomong ke kru"}])
+    assert [d["text"] for d in plan["drops"]] == ["gimana sih catamu?"] and plan["rejected"] == []
+
+
+def test_an_ai_drop_with_no_evidence_and_no_pause_is_held_back():
+    words = _spec("dan niacinamide juga.", 1.0) + _spec("gimana sih catamu?", 2.5)
+    plan = _held(words, [{"id": 1, "kind": "blooper", "reason": "r"}])
+    assert plan["drops"] == []
+    held = plan["rejected"][0]
+    assert held["text"] == "gimana sih catamu?" and held["reason"] == "r"
+
+
+def test_the_first_clause_needs_more_than_a_late_start():
+    plan = _held(_spec("halo semuanya ketemu lagi.", 5.0) + _spec("ini serum bagus.", 7.0),
+                 [{"id": 0, "kind": "blooper", "reason": "r"}])
+    assert plan["drops"] == []
