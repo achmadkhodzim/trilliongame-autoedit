@@ -30,7 +30,7 @@ export function VideoPanel({ job, onBack }: { job: Job; onBack?: () => void }) {
   return (
     <div className="grid min-w-0 gap-3">
       {onBack && (
-        <button type="button" onClick={onBack} className="flex w-fit items-center gap-1.5 rounded-full py-1 pr-3 text-sm text-muted-foreground hover:text-foreground">
+        <button type="button" onClick={onBack} className="flex h-11 w-fit items-center gap-1.5 rounded-full pr-3 text-sm md:h-10 text-muted-foreground hover:text-foreground">
           <ArrowLeft className="size-4" /> {t.products.detail.allVideos}
         </button>
       )}
@@ -43,7 +43,11 @@ export function VideoPanel({ job, onBack }: { job: Job; onBack?: () => void }) {
       </div>
       {canAct ? (
         <>
-          <video controls playsInline src={`/api/jobs/${job.id}/video`} className="mx-auto aspect-[9/16] max-h-[60dvh] rounded-xl bg-black" />
+          {job.status === 'done' && job.has_output ? (
+              <video controls playsInline src={`/api/jobs/${job.id}/video`} className="mx-auto aspect-[9/16] max-h-[60dvh] rounded-xl bg-black" />
+          ) : (
+            <Thumb src={jobThumbUrl(job)} className="mx-auto aspect-[9/16] max-h-[60dvh] rounded-xl" />
+          )}
           {job.status === 'done' && (
             <div className="grid gap-2">
               {job.account_id ? <DownloadButton job={job} /> : <NeedsAccount />}
@@ -51,20 +55,20 @@ export function VideoPanel({ job, onBack }: { job: Job; onBack?: () => void }) {
                 <div className="grid gap-2 rounded-lg border border-primary/30 bg-primary/10 p-3 text-sm">
                   <p className="flex items-center gap-2 font-medium text-primary">
                     <Upload className="size-4" /> {t.common.readyToUpload}
-                    <button className="ml-auto text-xs font-normal text-muted-foreground underline" onClick={() => mark.mutate(false)} disabled={mark.isPending}>
+                    <button className="ml-auto flex h-11 items-center px-2 text-xs font-normal text-muted-foreground underline md:h-10" onClick={() => mark.mutate(false)} disabled={mark.isPending}>
                       {t.common.undo}
                     </button>
                   </p>
                   <PostBox job={job} />
                 </div>
               ) : (
-                <Button variant="secondary" onClick={() => mark.mutate(true)} disabled={mark.isPending}>
+                <Button variant="secondary" className="h-11 md:h-10" onClick={() => mark.mutate(true)} disabled={mark.isPending}>
                   {mark.isPending ? <Loader2 className="animate-spin" /> : <Check />} {t.jobDetail.markReady}
                 </Button>
               )}
             </div>
           )}
-          <Link to={`/jobs/${job.id}`} className="flex w-fit items-center gap-1.5 text-sm text-primary hover:underline">
+          <Link to={`/jobs/${job.id}`} className="flex h-11 w-fit items-center gap-1.5 text-sm text-primary hover:underline md:h-10">
             <ExternalLink className="size-4" /> {t.products.detail.openFullPage}
           </Link>
         </>

@@ -294,7 +294,7 @@ function Videos({ productId }: { productId: string }) {
         ))}
       </ul>
       {jobs.length > JOBS_SHOWN && (
-        <button type="button" onClick={() => setAllOpen(true)} className="w-fit text-sm text-primary hover:underline">
+        <button type="button" onClick={() => setAllOpen(true)} className="flex h-11 w-fit items-center text-sm text-primary hover:underline md:h-10">
           {t.products.detail.seeAll(jobs.length)} →
         </button>
       )}
