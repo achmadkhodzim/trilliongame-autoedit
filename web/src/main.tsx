@@ -10,7 +10,7 @@ import { startTheme, useTheme } from './lib/theme'
 startTheme()
 
 function ThemedToaster() {
-  return <Toaster theme={useTheme()} position="top-center" richColors />
+  return <Toaster theme={useTheme()} position="top-center" richColors closeButton />
 }
 
 const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 2000, retry: 1 } } })
