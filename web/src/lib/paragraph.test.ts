@@ -58,3 +58,25 @@ test('takeClock uses the reader decimal mark', () => {
   assert.equal(P.takeClock(52.44, 'id'), '0:52,4')
   assert.equal(P.takeClock(125.0, 'en'), '2:05.0')
 })
+
+test('wordAt finds the word being said in the finished video', () => {
+  // kept: tuh (out 2), suka (out 3), gimana (out 14), sih (out 15)
+  assert.equal(P.wordAt(W, 0), null)
+  assert.equal(P.wordAt(W, 2.1), 2)
+  assert.equal(P.wordAt(W, 3.9), 3, 'between words: the last one started')
+  assert.equal(P.wordAt(W, 14), 5)
+  assert.equal(P.wordAt(W, 99), 6)
+})
+
+test('wordAtTake finds any word, cut or kept, at a time in the take', () => {
+  assert.equal(P.wordAtTake(W, 1.1), 1)
+  assert.equal(P.wordAtTake(W, 1.5), null, 'in a gap')
+  assert.equal(P.wordAtTake(W, 13.2), 4)
+})
+
+test('jumped lists the cut parts between two words the video joins', () => {
+  const parts = [part('r', [0]), part('t', [1]), part('f', [4])]
+  assert.deepEqual(P.jumped(parts, 3, 5), ['f'])
+  assert.deepEqual(P.jumped(parts, 2, 3), [])
+  assert.deepEqual(P.jumped(parts, null, 2), [])
+})
