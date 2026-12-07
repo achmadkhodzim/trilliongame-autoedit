@@ -11,13 +11,11 @@ export function AccountFilter({
   onChange,
   label,
   className,
-  size,
 }: {
   value: AccountChoice
   onChange: (c: AccountChoice) => Promise<void>
   label: string
   className?: string
-  size?: 'sm' | 'default'
 }) {
   const t = useT()
   const me = useMe().data
@@ -27,7 +25,7 @@ export function AccountFilter({
   const known = value === 'all' || (value === 'none' && me.sees_no_account) || options.some((a) => a.id === value)
   return (
     <Select value={known ? value : 'all'} onValueChange={(c) => onChange(c).catch((e) => toast.error((e as Error).message))}>
-      <SelectTrigger size={size} className={cn('h-11 md:h-10', className)} aria-label={label}>
+      <SelectTrigger className={cn('data-[size=default]:h-11 md:data-[size=default]:h-10', className)} aria-label={label}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

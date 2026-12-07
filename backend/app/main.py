@@ -1281,10 +1281,11 @@ def _own_takes(request: Request) -> set[str] | None:
 
 
 @app.get("/api/inputs")
-def list_inputs(request: Request) -> list[dict[str, Any]]:
+def list_inputs(request: Request, account: str | None = None) -> list[dict[str, Any]]:
+    """Takes the user may see; ?account= narrows like the job lists (all / none / an id)."""
     own = _own_takes(request)
     s = request.state.scope
-    return [t for t in takes.list_takes() if scope.sees_account(s, t["account_id"])
+    return [t for t in takes.list_takes() if scope.matches(s, t, account)
             and (own is None or t["name"] in own)]
 
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { accountParam, defaultUploadAccount, pickerOptions, productsQuery, uploadQuery } from './activeAccount.ts'
+import { accountParam, defaultUploadAccount, pickerOptions, inputsQuery, noneHeld, productsQuery, uploadQuery } from './activeAccount.ts'
 
 test('accountParam: all sends nothing, none and ids go as they are', () => {
   assert.equal(accountParam('all'), null)
@@ -33,4 +33,17 @@ test('productsQuery and uploadQuery', () => {
   assert.deepEqual(uploadQuery('all', 'all'), { key: ['upload', 'all', 'all'], url: '/api/upload' })
   assert.equal(uploadQuery('none', 'ready').url, '/api/upload?account=none&state=ready')
   assert.equal(uploadQuery('A1', 'all').url, '/api/upload?account=A1')
+})
+
+test('noneHeld: No account ends when the active account changes, and stays ended', () => {
+  let held: string | null = 'all' // No account picked while active is all
+  const step = (active: string) => (held = noneHeld(held, active))
+  assert.equal(step('all'), 'all')
+  assert.equal(step('A1'), null) // sidebar moved to A1
+  assert.equal(step('all'), null) // and back: No account does not come back
+})
+
+test('inputsQuery', () => {
+  assert.deepEqual(inputsQuery('all'), { key: ['inputs', 'all'], url: '/api/inputs' })
+  assert.equal(inputsQuery('A1').url, '/api/inputs?account=A1')
 })

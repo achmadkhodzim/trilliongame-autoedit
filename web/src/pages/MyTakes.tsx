@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { Film, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -8,7 +8,9 @@ import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { defaultUploadAccount } from '@/lib/activeAccount'
 import { useMe } from '@/lib/me'
-import { api, timeAgo, upload, type InputVideo, type Job } from '@/lib/api'
+import { useInputs } from '@/lib/newTakes'
+import { useJobs } from '@/pages/Jobs'
+import { timeAgo, upload, type Job } from '@/lib/api'
 import { useT } from '@/lib/i18n'
 import { groupTakes } from '@/lib/takes'
 
@@ -27,8 +29,8 @@ export function takeState(jobs: Job[]): TakeState {
 export default function MyTakes() {
   const t = useT()
   const qc = useQueryClient()
-  const inputs = useQuery({ queryKey: ['inputs'], queryFn: () => api.get<InputVideo[]>('/api/inputs'), refetchInterval: 15000 })
-  const jobs = useQuery({ queryKey: ['jobs'], queryFn: () => api.get<Job[]>('/api/jobs'), refetchInterval: 8000 })
+  const inputs = useInputs()
+  const jobs = useJobs()
   const [up, setUp] = useState<number | null>(null)
   const me = useMe().data
   const [pickedAccount, setAccount] = useState<string | null>(null) // null: not chosen here, the default applies

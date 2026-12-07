@@ -226,3 +226,24 @@ def test_take_routes_refuse_other_account(login, world, media):
     assert rina.post("/api/inputs/skip", json={"names": ["akun2/x.mp4"]}).status_code == 404
     assert (media / "input" / "akun2" / "x.mp4").exists()
     assert rina.post("/api/inputs/skip", json={"names": ["akun1/x.mp4"]}).status_code == 200
+
+
+def test_inputs_account_param(login, world, media):
+    a1, a2 = world
+    for d in ("akun1", "akun2"):
+        (media / "input" / d).mkdir(parents=True, exist_ok=True)
+        (media / "input" / d / "t.mp4").write_bytes(b"x")
+    (media / "input" / "loose.mp4").write_bytes(b"x")
+    rina, owner = login("rina"), login("akhoz")
+    scope.set_accounts(_uid("rina"), [a1["id"]])
+
+    def names(c, q):
+        return sorted(t["name"] for t in c.get("/api/inputs" + q).json())
+
+    assert names(owner, "?account=all") == ["akun1/t.mp4", "akun2/t.mp4", "loose.mp4"]
+    assert names(owner, "?account=none") == ["loose.mp4"]
+    assert names(owner, f"?account={a2['id']}") == ["akun2/t.mp4"]
+    assert names(rina, "?account=all") == ["akun1/t.mp4"]
+    assert names(rina, "?account=none") == []  # she holds an account: no loose takes
+    assert names(rina, f"?account={a2['id']}") == []  # not hers
+    assert names(rina, f"?account={a1['id']}") == ["akun1/t.mp4"]

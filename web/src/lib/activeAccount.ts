@@ -60,13 +60,25 @@ export function useActiveAccount(): [AccountChoice, (c: Exclude<AccountChoice, '
 export function usePageAccount(): [AccountChoice, (c: AccountChoice) => Promise<void>] {
   const [active, setActive] = useActiveAccount()
   const [none, setNone] = useState<string | null>(null) // the active account 'none' was chosen under
-  const choice: AccountChoice = none === active ? 'none' : active
+  const held = noneHeld(none, active)
+  if (held !== none) setNone(held) // the active account changed: 'none' is over, for good
   const set = async (c: AccountChoice) => {
     if (c === 'none') return setNone(active)
     setNone(null)
     if (c !== active) await setActive(c)
   }
-  return [choice, set]
+  return [held === null ? active : 'none', set]
+}
+
+/** The account 'none' was chosen under, kept only while it is still the active one. */
+export function noneHeld(chosenUnder: string | null, active: AccountChoice): string | null {
+  return chosenUnder === active ? chosenUnder : null
+}
+
+/** The inputs (takes) list for an account choice. */
+export function inputsQuery(choice: AccountChoice): { key: unknown[]; url: string } {
+  const account = accountParam(choice)
+  return { key: ['inputs', choice], url: account ? `/api/inputs?account=${encodeURIComponent(account)}` : '/api/inputs' }
 }
 
 /** Products, with the numbers of the active account. */
@@ -76,7 +88,7 @@ export function useProducts() {
   return useQuery({ queryKey: key, queryFn: () => api.get<Product[]>(url) })
 }
 
-/** The upload list of the active account (all states). */
+/** The upload list of an account choice and state; `refetchInterval` gets the latest data. */
 export function useUploadList(choice: AccountChoice, state = 'all', refetchInterval?: (data: UploadList | undefined) => number | false) {
   const { key, url } = uploadQuery(choice, state)
   return useQuery({ queryKey: key, queryFn: () => api.get<UploadList>(url), refetchInterval: refetchInterval ? (q) => refetchInterval(q.state.data) : undefined })

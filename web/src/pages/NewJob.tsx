@@ -16,6 +16,7 @@ import { defaultUploadAccount } from '@/lib/activeAccount'
 import { api, timeAgo, upload, type InputVideo, type Job, type Template } from '@/lib/api'
 import { useT } from '@/lib/i18n'
 import { useMe } from '@/lib/me'
+import { useInputs } from '@/lib/newTakes'
 import { groupTakes } from '@/lib/takes'
 import { cn } from '@/lib/utils'
 
@@ -26,7 +27,7 @@ export default function NewJob() {
   const me = useMe().data
   const canUpload = me?.role === 'owner' // uploaders start edits from existing takes
   const nav = useNavigate()
-  const inputs = useQuery({ queryKey: ['inputs'], queryFn: () => api.get<InputVideo[]>('/api/inputs') })
+  const inputs = useInputs()
   const templates = useQuery({ queryKey: ['templates'], queryFn: () => api.get<Template[]>('/api/templates') })
 
   const preset = (useLocation().state as { videos?: string[] } | null)?.videos

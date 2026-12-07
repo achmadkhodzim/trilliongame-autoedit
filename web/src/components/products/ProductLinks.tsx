@@ -32,6 +32,8 @@ const shopLabel = (l: ProductLink, t: Messages) => l.seller || (l.item_id ? t.pr
 export function ProductLinks({ product }: { product: Product }) {
   const t = useT()
   const canEdit = useCanEditProducts()
+  // move targets: every product the user sees, whatever account the list is narrowed to; fetched once, only for editors
+  const all = useQuery({ queryKey: ['products'], queryFn: () => api.get<Product[]>('/api/products'), staleTime: 30000, enabled: canEdit })
   const links = product.links ?? []
   const nShopee = links.filter((l) => l.platform === 'shopee').length
   const [platform, setPlatform] = useState<Platform>('all')
@@ -89,7 +91,7 @@ export function ProductLinks({ product }: { product: Product }) {
             </thead>
             <tbody>
               {shown.map((l) => (
-                <LinkRow key={l.id} link={l} product={product} cols={cols} canEdit={canEdit} onPreview={() => setPreview(l)} />
+                <LinkRow key={l.id} link={l} product={product} cols={cols} canEdit={canEdit} targets={all.data ?? []} onPreview={() => setPreview(l)} />
               ))}
             </tbody>
           </table>
@@ -143,12 +145,10 @@ function LinkPhoto({ link, product, className }: { link: ProductLink; product: P
   )
 }
 
-function LinkRow({ link, product, cols, canEdit, onPreview }: { link: ProductLink; product: Product; cols: LinkCol[]; canEdit: boolean; onPreview: () => void }) {
+function LinkRow({ link, product, cols, canEdit, targets, onPreview }: { link: ProductLink; product: Product; cols: LinkCol[]; canEdit: boolean; targets: Product[]; onPreview: () => void }) {
   const t = useT()
   const qc = useQueryClient()
-  // every product the user sees, whatever account the list is narrowed to
-  const all = useQuery({ queryKey: ['products'], queryFn: () => api.get<Product[]>('/api/products'), staleTime: 30000 })
-  const others = (all.data ?? []).filter((p) => p.id !== product.id)
+  const others = targets.filter((p) => p.id !== product.id)
   const refresh = () => qc.invalidateQueries({ queryKey: ['products'] })
   const move = useMutation({
     mutationFn: (to: string) => api.post<Product>(`/api/links/${link.id}/move`, { product_id: to }),

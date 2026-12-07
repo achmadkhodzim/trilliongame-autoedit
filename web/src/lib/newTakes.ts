@@ -2,6 +2,7 @@
 // Tracked by file name, not mtime: a take copied from a phone or SD card keeps its old mtime.
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { inputsQuery, useActiveAccount } from '@/lib/activeAccount'
 import { api, type InputVideo } from '@/lib/api'
 import { newTakes } from '@/lib/dashboard'
 
@@ -28,7 +29,9 @@ export function markSeen(names: string[]): void {
 }
 
 export function useInputs(enabled = true) {
-  return useQuery({ queryKey: ['inputs'], queryFn: () => api.get<InputVideo[]>('/api/inputs'), refetchInterval: 15000, enabled })
+  const [active] = useActiveAccount()
+  const { key, url } = inputsQuery(active)
+  return useQuery({ queryKey: key, queryFn: () => api.get<InputVideo[]>(url), refetchInterval: 15000, enabled })
 }
 
 /** For the app shell's Dashboard badge: takes waiting to be edited that are new since the Dashboard

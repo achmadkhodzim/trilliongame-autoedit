@@ -137,7 +137,7 @@ export default function Jobs() {
             </button>
           ))}
         </ScrollRow>
-          <AccountFilter value={acct} onChange={setAcct} label={t.jobs.account} size="sm" className="w-36 shrink-0" />
+          <AccountFilter value={acct} onChange={setAcct} label={t.jobs.account} className="w-36 shrink-0" />
           <div className="flex shrink-0 rounded-md border p-0.5">
             {(['list', 'grid'] as const).map((v) => (
               <button
