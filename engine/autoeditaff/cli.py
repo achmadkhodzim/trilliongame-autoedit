@@ -223,10 +223,32 @@ def main(argv: list[str] | None = None) -> int:
     rc.add_argument("reference", type=Path, help="the human-edited video of the same take")
     rc.add_argument("--job", required=True)
 
+    cc = sub.add_parser("cut-check", help="replay the cut rules against the hand fixes")
+    cc.add_argument("--save-baseline", action="store_true")
+
     a = ap.parse_args(argv)
     log = lambda m: print(m, file=sys.stderr, flush=True)  # noqa: E731
     tpl = load_template(getattr(a, "template", None))
 
+    if a.cmd == "cut-check":
+        from . import cutcheck
+        from .config import get_settings
+
+        root = get_settings().media_root
+        bp = root / "cut_check.baseline.json"
+        base = json.loads(bp.read_text(encoding="utf-8")) \
+            if bp.exists() and not a.save_baseline else None
+        res = cutcheck.run(root / "work", base)
+        txt = json.dumps(res, ensure_ascii=False, indent=1)
+        (root / "cut_check.json").write_text(txt, encoding="utf-8")
+        if a.save_baseline:
+            bp.write_text(txt, encoding="utf-8")
+        _print({"totals": res["totals"], "skipped": res["skipped"]})
+        for j in res["jobs"]:
+            for r in j["restores_still_cut"]:
+                t = int(r["src"][0])
+                print(f"{j['job']}  {t // 60}:{t % 60:02d}  {r['why']}  | {r['text']}")
+        return 0
     if a.cmd == "compare":
         from . import refcompare
 

@@ -43,6 +43,7 @@ uv run autoeditaff run <video> --product "<shopee link or name>"; uv run autoedi
 $env:PLAYWRIGHT_BROWSERS_PATH="C:\AIModels\playwright"; uv run playwright install chromium   # once, cover step renders HTML via Chromium
 # voice clean-up (template "voice", render step): DeepFilterNet CLI at C:\AIModels\deepfilternet\deep-filter.exe (v0.5.6 GitHub release; $env:DEEP_FILTER overrides). Missing = original sound kept
 uv run pytest -q; uv run ruff check autoeditaff tests
+uv run autoeditaff cut-check [--save-baseline]   # replay cut rules vs your hand fixes -> MEDIA_ROOT/cut_check.json
 # dashboard (API + PWA on :8000, LAN too)
 powershell -ExecutionPolicy Bypass -File scripts\dashboard.ps1 [-Rebuild]
 # backend
