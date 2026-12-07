@@ -415,8 +415,14 @@ def step_thumbnails(job: Job) -> dict[str, Any]:
     speech_end = render.edit_end(job.read("edl.json")) if job.has("edl.json") else None
     if speech_end is None and job.has("transcript.json"):
         speech_end = render.last_spoken(job.read("transcript.json"))
+    faces = None
+    if products and tpl["thumbnails"].get("face_check", True):
+        from .vision import face_scores  # torch only when a face check runs
+
+        def faces(times: list[float]) -> dict[float, float]:
+            return face_scores(Path(meta["video"]), times, tpl["detect"])
     th = render.thumbnails(Path(meta["video"]), job.read("probe.json"), products, tpl,
-                           frames_dir, "frame", speech_end)
+                           frames_dir, "frame", speech_end, faces)
     job.write("thumbnails.json", th)
     return {"thumbnails": th}
 

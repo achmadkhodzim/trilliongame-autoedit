@@ -14,7 +14,7 @@ import numpy as np
 from PIL import Image
 
 from . import gpu
-from .media import iter_frames
+from .media import frame_at, iter_frames, probe
 
 
 def _sharpness(gray: np.ndarray) -> float:
@@ -145,6 +145,21 @@ def analyze_products(video: Path, product: str, prompt: str, ref_photo: Path | N
     if batch:
         flush()
     return score_frames(raw, fw, fh, ref is not None, cfg, product, prompt, ref_photo)
+
+
+@gpu.turn()
+def face_scores(video: Path, times: list[float], cfg: dict[str, Any]) -> dict[float, float]:
+    """How clearly a face shows at each time: the detector's best 'face' score (0 when none).
+    A face hidden behind a product held up to it scores low (~0.35 vs ~0.85 when clear)."""
+    if not times:
+        return {}
+    gpu.prepare_cuda_dlls()
+    det = Detector(cfg["model"], gpu.device())
+    info = probe(video)
+    imgs = [frame_at(video, t, cfg["analysis_width"], info) for t in times]
+    found = det(imgs, "face.", 0.2, 0.2)
+    return {t: round(max((s for _, s, _ in ds), default=0.0), 3)
+            for t, ds in zip(times, found, strict=True)}
 
 
 def score_frames(raw: list[dict[str, Any]], fw: int, fh: int, has_ref: bool,

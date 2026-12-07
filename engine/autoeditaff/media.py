@@ -132,6 +132,19 @@ def audio_levels(wav: Path, hop: float = 0.05) -> list[float]:
     return [round(float(v), 1) for v in 20 * np.log10(rms)]
 
 
+def frame_at(video: Path, t: float, width: int,
+             info: dict[str, Any] | None = None) -> np.ndarray:
+    """One RGB uint8 frame at `t`, downscaled to `width` (for a model, never for reading)."""
+    info = info or probe(video)
+    h = int(round(info["height"] * width / info["width"] / 2) * 2)
+    out = subprocess.run([FFMPEG, "-v", "error", "-nostdin", "-ss", f"{t:.2f}", "-i", str(video),
+                          "-frames:v", "1", "-vf",
+                          f"{sdr_prefix(info)}scale={width}:{h}:flags=area",
+                          "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"],
+                         capture_output=True, check=True).stdout
+    return np.frombuffer(out, np.uint8).reshape(h, width, 3)
+
+
 def iter_frames(video: Path, fps: float, width: int) -> Iterator[tuple[float, np.ndarray]]:
     """Yield (time, RGB uint8 HxWx3) frames sampled at `fps`, downscaled to `width`."""
     info = probe(video)
