@@ -109,7 +109,8 @@ set the dashboard uses), drawn inline from `research/icons.js`.
   read in the last 24 hours are skipped).
 - **Simpan** sends the ticked items to the app (needs the app and your extension key). Per item
   choose **Produk baru** (a new product is made from it) or **Produk yang ada** (search your
-  products and pick one). Items already linked to a product just get their numbers updated.
+  products and pick one; each hit shows its photo from Shopee, id, how many links it has and its
+  Shopee title, and picking one closes the list: **Ganti** opens the search again). Items already linked to a product just get their numbers updated.
   To put several items into ONE product (a search for one product shows many sellers of it),
   check them (or **Pilih semua** at the top) and choose where the checked ones go: **Produk yang
   ada** (one search for all of them) or **1 produk baru** (the first checked item is made into

@@ -1323,8 +1323,12 @@ def _norm_text(text: str) -> str:
 
 
 def _hit(p: dict[str, Any]) -> dict[str, Any]:
+    links = p.get("links") or []
+    # The Chrome helper shows this Shopee CDN photo in its pickers (it can't load the app's own).
+    image = next((lk["image"] for lk in links if lk.get("image")), None)
     return {"id": p["id"], "name": p.get("name") or "", "cover_title": p.get("cover_title"),
-            "title": (p.get("title") or "")[:140], "has_photo": _has_photo(p)}
+            "title": (p.get("title") or "")[:140], "has_photo": _has_photo(p),
+            "image": image, "links": len(links)}
 
 
 @app.get("/api/products/search")

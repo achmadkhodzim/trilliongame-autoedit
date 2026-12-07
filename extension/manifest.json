@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "autoeditaff Shopee helper",
-  "version": "0.8.6",
+  "version": "0.8.7",
   "description": "Fills product names and photos in the local autoeditaff app from Shopee product pages opened in your own logged-in Chrome. On Shopee search pages it also shows research numbers (sales, commission) and saves chosen items to the app; on product pages it shows the product's numbers and saves it.",
   "permissions": ["alarms", "storage", "tabs", "unlimitedStorage"],
   "host_permissions": [

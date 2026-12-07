@@ -94,3 +94,14 @@ def test_products_list_carries_links_and_search_finds_item_ids(api):
     assert [h["id"] for h in api.get("/api/products/search", params={"q": "111"}).json()] == [
         "P0001"]
     assert products.get("111")["id"] == "P0001"
+
+
+def test_search_hit_carries_the_link_photo_and_link_count(api, tmp_path):
+    with closing(store.connect(tmp_path / "dashboard.sqlite3")) as c:
+        store.save_item_image(c, "111", "id-11134207-abcdefgh")
+        c.commit()
+    [hit] = api.get("/api/products/search", params={"q": "rider"}).json()
+    assert (hit["image"], hit["links"]) == (
+        "https://down-id.img.susercontent.com/file/id-11134207-abcdefgh", 1)
+    [bare] = api.get("/api/products/search", params={"q": "sunsilk"}).json()
+    assert (bare["image"], bare["links"]) == (None, 0)

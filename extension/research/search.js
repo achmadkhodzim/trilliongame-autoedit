@@ -384,9 +384,20 @@ tbody tr:hover td { background: #fff7e6; }
 .find { margin-top: 6px; }
 .find input { width: 100%; padding: 6px 8px; border: 1px solid #e5e5e5; border-radius: 6px; font: 12px ${FONT}; }
 .find input:focus { outline: 2px solid #ff7700; outline-offset: 0; }
-.picked { margin-bottom: 4px; }
-.hits { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
-button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; color: #333; padding: 6px 8px; line-height: 1.3; }
+.find [hidden] { display: none !important; }
+.picked:empty { display: none; }
+.picked { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; padding: 6px 8px; background: #fff;
+  border: 1.5px solid #ff7700; border-radius: 8px; }
+.picked .txt { flex: 1; min-width: 0; }
+.picked .lbl { color: #ff6600; font-weight: 600; font-size: 11px; }
+.picked button { padding: 4px 8px; flex: none; }
+.hits { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; max-height: 300px; overflow: auto; }
+button.hit { display: flex; align-items: center; gap: 8px; text-align: left; font-weight: 400; border: 1px solid #e5e5e5;
+  color: #333; padding: 5px 8px; line-height: 1.3; width: 100%; }
+.hit .txt, .picked .txt { display: flex; flex-direction: column; min-width: 0; }
+.hit .nm2, .picked .nm2 { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hit .sub, .picked .sub { color: #777; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.th { width: 40px; height: 40px; flex: none; border-radius: 6px; object-fit: cover; background: #f0f0f0; border: 1px solid #eee; }
 .err { padding: 8px 12px; background: #fdecea; color: #8c1d18; border-bottom: 1px solid #f3c7c3; }
 .foot { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-top: 1px solid #e5e5e5; }
 input[type=checkbox] { accent-color: #ff6600; width: 14px; height: 14px; margin: 0; flex: none; cursor: pointer; }
@@ -848,7 +859,44 @@ input[type=checkbox]:disabled { cursor: default; }
       return el('div', 'info bad', `Gagal: ${x.error || 'tidak diketahui'}`)
     }
 
-    const pickedLine = (p) => (p ? [el('span', null, 'Dipilih: '), el('b', null, p.name), el('span', 'id', ` · ${p.id}`)] : [])
+    // A product's photo from Shopee's CDN (the app's own photo needs a login this page doesn't have).
+    function thumb(src) {
+      const ok = typeof src === 'string' && /^https:\/\/[a-z0-9.-]+\.susercontent\.com\/file\/[A-Za-z0-9_-]+$/.test(src)
+      if (!ok) return el('div', 'th')
+      const img = el('img', 'th')
+      img.alt = ''
+      img.loading = 'lazy'
+      img.referrerPolicy = 'no-referrer'
+      img.src = src + '_tn'
+      img.addEventListener('error', () => img.replaceWith(el('div', 'th')))
+      return img
+    }
+
+    // What a hit says under its name: id, how many links it has, its Shopee title.
+    function hitSub(h) {
+      const n = Number(h.links) || 0
+      const parts = [String(h.id), n ? `${F.num(n)} link` : 'belum ada link']
+      const t = String(h.title || h.cover_title || '').trim()
+      if (t && t !== h.name) parts.push(t)
+      return parts.join(' · ')
+    }
+
+    function hitText(h) {
+      const t = el('span', 'txt')
+      t.append(el('span', 'nm2', h.name), el('span', 'sub', hitSub(h)))
+      return t
+    }
+
+    // The chosen product, with a button to search again; the list of hits is closed meanwhile.
+    function pickedCard(p, search) {
+      if (!p) return []
+      const t = hitText(p)
+      t.prepend(el('span', 'lbl', 'Dipilih'))
+      const again = el('button', null, 'Ganti')
+      again.type = 'button'
+      again.addEventListener('click', safe(() => search.edit()))
+      return [thumb(p.image), t, again]
+    }
 
     function radioOf(group, value, text, on, pick) {
       const label = el('label')
@@ -876,7 +924,8 @@ input[type=checkbox]:disabled { cursor: default; }
       const msg = el('div', 'info')
       function paint() {
         find.hidden = it.choice !== 'existing'
-        picked.replaceChildren(...pickedLine(it.product))
+        picked.replaceChildren(...pickedCard(it.product, search))
+        search.sync(it.product)
         msg.textContent = it.err
         msg.className = it.err ? 'info bad' : 'info'
       }
@@ -943,15 +992,16 @@ input[type=checkbox]:disabled { cursor: default; }
         count.textContent = n ? `${F.num(n)} dicentang` : 'Centang item yang produknya sama'
         opts.hidden = !n
         find.hidden = !n || d.bulk.mode !== 'existing'
-        picked.replaceChildren(...pickedLine(d.bulk.product))
+        picked.replaceChildren(...pickedCard(d.bulk.product, search))
+        search.sync(d.bulk.product)
         msg.textContent = d.bulk.err
         msg.hidden = !d.bulk.err
       }
       return bar
     }
 
-    // A search box for the app's products: 300 ms after typing, the top 8 hits (name · id);
-    // a click hands the hit to onPick.
+    // A search box for the app's products: 300 ms after typing, the top 8 hits (photo, name,
+    // id, links). A click hands the hit to onPick and closes the box and its hits until Ganti.
     function productSearch(d, onPick) {
       const input = el('input')
       input.type = 'search'
@@ -959,6 +1009,7 @@ input[type=checkbox]:disabled { cursor: default; }
       const hits = el('div', 'hits')
       let timer = 0
       let seq = 0
+      let editing = false // Ganti pressed: the box shows although a product is chosen
       input.addEventListener('input', safe(() => {
         clearTimeout(timer)
         const mine = ++seq
@@ -973,15 +1024,38 @@ input[type=checkbox]:disabled { cursor: default; }
           const found = (Array.isArray(r.result) ? r.result : []).filter((h) => h && h.id != null).slice(0, 8)
           if (!found.length) return void hits.replaceChildren(el('div', 'muted', 'Tidak ketemu'))
           hits.replaceChildren(...found.map((h) => {
+            const p = { id: String(h.id), name: hitName(h), image: h.image || null, links: Number(h.links) || 0,
+              title: h.title || '', cover_title: h.cover_title || '' }
             const b = el('button', 'hit')
             b.type = 'button'
-            b.append(el('span', null, hitName(h)), el('span', 'id', ` · ${h.id}`))
-            b.addEventListener('click', safe(() => onPick({ id: String(h.id), name: hitName(h) })))
+            b.title = p.name
+            b.append(thumb(p.image), hitText(p))
+            b.addEventListener('click', safe(() => {
+              seq++ // a search still under way never reopens the list
+              clearTimeout(timer)
+              input.value = ''
+              hits.replaceChildren()
+              editing = false
+              onPick(p)
+            }))
             return b
           }))
         }), 300)
       }))
-      return { input, hits }
+      return {
+        input, hits,
+        sync(chosen) { // after a paint: with a product chosen, the box waits for Ganti
+          const show = !chosen || editing
+          input.hidden = !show
+          hits.hidden = !show
+        },
+        edit() {
+          editing = true
+          input.hidden = false
+          hits.hidden = false
+          input.focus()
+        },
+      }
     }
 
     async function check(d) {
