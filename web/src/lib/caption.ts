@@ -1,7 +1,9 @@
 import type { SocialPlatform } from './api.ts'
 
 export const CAPTION_PLATFORMS: SocialPlatform[] = ['tiktok', 'shopee']
-export const CAPTION_LIMITS: Record<SocialPlatform, number> = { tiktok: 150, shopee: 200 }
+export const CAPTION_LIMITS: Record<SocialPlatform, number> = { tiktok: 150, shopee: 150 }
+/** Shopee Video counts the whole caption (body, CTA and hashtags); TikTok only the body. */
+export const CAPTION_COUNTS_WHOLE: Record<SocialPlatform, boolean> = { tiktok: false, shopee: true }
 export const CTA = 'Cek keranjang kiri bawah ya!'
 export const PLATFORM_NAME: Record<SocialPlatform, string> = { tiktok: 'TikTok', shopee: 'Shopee' }
 
@@ -16,6 +18,11 @@ export function bodyOf(text: string): string {
 /** Body length in code points (an emoji counts once). */
 export function bodyLength(text: string): number {
   return [...bodyOf(text)].length
+}
+
+/** What counts toward the platform's limit, in code points (an emoji counts once). */
+export function captionLength(text: string, platform: SocialPlatform): number {
+  return CAPTION_COUNTS_WHOLE[platform] ? [...text.trimEnd()].length : bodyLength(text)
 }
 
 /** Copy to the clipboard; falls back to a hidden textarea on plain http. Never throws. */

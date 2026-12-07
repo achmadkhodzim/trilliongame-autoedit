@@ -18,7 +18,7 @@ def test_ctas_stripped_and_cta_composed():
     body = r.strip_ctas("Wangi awet seharian. Klik produk di video ini! Cek keranjang kuning ya")
     assert "klik" not in body.lower() and "keranjang" not in body.lower()
     assert "Wangi awet seharian" in body
-    text = r.compose("Wangi awet seharian.", ["#parfum", "#racuntiktok"])
+    text = r.compose("Wangi awet seharian.", ["#parfum", "#tiktokshop"])
     assert text.splitlines()[1] == r.CTA and text.splitlines()[2].startswith("#")
 
 
@@ -30,20 +30,38 @@ def test_strip_ctas_keeps_numbers_and_lines():
 
 
 def test_hashtags_cleaned():
-    tags = r.clean_hashtags(["#FYP", "#Parfum", "parfum wanita", "#viral", "#racunshopee"],
+    tags = r.clean_hashtags(["#FYP", "#Parfum", "parfum wanita", "#viral", "#racuntiktok"],
                             "tiktok", extra=["#parfumlokal", "#rekomendasiparfum", "#wangi"])
-    assert "#fyp" not in tags and "#viral" not in tags and "#racunshopee" not in tags
-    assert "#parfumwanita" in tags and ("#racuntiktok" in tags or "#tiktokshop" in tags)
+    assert "#fyp" not in tags and "#viral" not in tags and "#racuntiktok" not in tags
+    assert "#parfumwanita" in tags and tags[-1] == "#tiktokshop"
     assert 4 <= len(tags) <= 5 and all(t == t.lower() for t in tags)
     s = r.clean_hashtags(["#a", "#b", "#c", "#d", "#e", "#f"], "shopee", extra=[])
-    assert len(s) <= 5 and "#racunshopee" in s
+    assert s == ["#a", "#b", "#c"]
 
 
-def test_check_length_counts_body_only():
+def test_no_racun_hashtags_anywhere():
+    for p in ("tiktok", "shopee"):
+        tags = r.clean_hashtags(["#racunshopee", "#racuntiktok", "#racunskincare", "#serum"],
+                                p, extra=["#racun", "#rekomendasiserum"])
+        assert not any("racun" in t for t in tags)
+    assert r.clean_hashtags(["#serum"], "shopee", extra=["#rekomendasiserum"]) == [
+        "#serum", "#rekomendasiserum"]
+
+
+def test_check_length_tiktok_counts_body_only():
     assert r.check("x" * 150, ["#a"], "tiktok") is None
     assert r.check("x" * 151, ["#a"], "tiktok") == "too_long"
-    assert r.check("x" * 200, ["#a"], "shopee") is None
     assert r.check("", ["#a"], "shopee") == "empty"
+
+
+def test_check_length_shopee_counts_whole_caption():
+    tags = ["#serum", "#rekomendasiserum"]
+    room = 150 - len(r.compose("", tags))
+    assert r.body_limit("shopee", tags) == room
+    assert len(r.compose("x" * room, tags)) == 150
+    assert r.check("x" * room, tags, "shopee") is None
+    assert r.check("x" * (room + 1), tags, "shopee") == "too_long"
+    assert r.body_limit("tiktok", tags) == 150
 
 
 def test_check_link_and_other_platform():

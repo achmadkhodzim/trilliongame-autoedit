@@ -18,7 +18,7 @@ from . import claude_cli
 from . import social_rules as rules
 from .social_template import rule_facts, spoken_benefits, template_caption, template_hashtags
 
-SOCIAL_PROMPT_VERSION = 1
+SOCIAL_PROMPT_VERSION = 2  # 2: Shopee 150 incl. CTA + hashtags, no "racun" tags
 ANGLES = ["masalah pembeli", "situasi pakai", "bukti dan detail", "harga dan nilai",
           "kesan pertama", "perbandingan"]
 
@@ -37,14 +37,15 @@ kata-kata talent yang jadi sumbernya (field "said"). Jangan mengarang angka, dur
 (caption TikTok tidak menyebut Shopee, dan sebaliknya). Jangan menyebut nama toko kecil.
 - Jangan menulis ajakan beli atau "cek link/keranjang": itu ditambahkan otomatis.
 - Jangan pakai #fyp, #viral, atau hashtag sejenis. Hashtag huruf kecil.
+- Jangan pakai hashtag "racun" apa pun (#racuntiktok, #racunshopee, dan sejenisnya).
 
-Aturan per platform (panjang "body" sebelum ajakan dan hashtag):
-- tiktok: body paling banyak {rules.LIMITS["tiktok"]} karakter. Baris 1: hook + satu kata kunci \
-pencarian. Baris 2: satu alasan beli atau kapan dipakai. Hashtag 4-5: kategori, long-tail, \
-gaya/acara, dan {rules.PLATFORM_TAG["tiktok"]}.
-- shopee: body paling banyak {rules.LIMITS["shopee"]} karakter. Baris 1: kata kunci deskriptif \
-dulu (mudah dicari). Baris 2: isi berbeda dari TikTok. Hashtag 3-5, termasuk \
-{rules.PLATFORM_TAG["shopee"]}.
+Aturan per platform:
+- tiktok: "body" (sebelum ajakan dan hashtag) paling banyak {rules.LIMITS["tiktok"]} karakter. \
+Baris 1: hook + satu kata kunci pencarian. Baris 2: satu alasan beli atau kapan dipakai. \
+Hashtag 4-5: kategori, long-tail, gaya/acara, dan {rules.PLATFORM_TAG["tiktok"]}.
+- shopee: SELURUH caption (body + ajakan "{rules.CTA}" + hashtag) paling banyak \
+{rules.LIMITS["shopee"]} karakter, jadi body cukup satu kalimat pendek, sekitar 70 karakter. \
+Awali dengan kata kunci deskriptif (mudah dicari), isinya berbeda dari TikTok. Hashtag 2-3.
 
 Jawab HANYA dengan JSON sesuai skema, tanpa teks lain."""
 
@@ -105,11 +106,12 @@ def _ai_answer(chat: Callable[..., Any], cfg: dict[str, Any], system: str, user:
     return answer if isinstance(answer, dict) else None
 
 
-def _shorten(chat: Callable[..., Any], cfg: dict[str, Any], long: dict[str, str]) -> dict[str, str]:
-    """One call for every too-long platform; returns the new bodies it gave."""
+def _shorten(chat: Callable[..., Any], cfg: dict[str, Any],
+             long: dict[str, tuple[str, int]]) -> dict[str, str]:
+    """One call for every too-long platform (body, body limit); returns the new bodies."""
     platforms = list(long)
-    lines = [f"- {p} (paling banyak {rules.LIMITS[p]} karakter): {body}"
-             for p, body in long.items()]
+    lines = [f"- {p} (paling banyak {limit} karakter): {body}"
+             for p, (body, limit) in long.items()]
     answer = _ai_answer(chat, cfg, _SHORTEN_SYSTEM,
                         "Persingkat caption ini:\n" + "\n".join(lines), _shorten_schema(platforms))
     out: dict[str, str] = {}
@@ -212,7 +214,8 @@ def make_social(product: dict[str, str], spoken: str, variety: int, siblings: li
             long[p] = (body, hashtags)
 
     if long:
-        shorter = _shorten(chat, cfg, {p: b for p, (b, _) in long.items()})
+        shorter = _shorten(chat, cfg, {p: (b, rules.body_limit(p, tags))
+                                        for p, (b, tags) in long.items()})
         for p, (_, hashtags) in long.items():
             if p in shorter:
                 body = rules.strip_ctas(shorter[p]).strip()

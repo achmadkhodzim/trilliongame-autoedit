@@ -54,8 +54,10 @@ def test_ai_caption_passes_guards():
         assert c["source"] == "ai"
         lines = c["text"].splitlines()
         assert lines[-2] == rules.CTA and lines[-1].split() == c["hashtags"]
-        assert rules.PLATFORM_TAG[p] in c["hashtags"]
+        assert not any("racun" in t for t in c["hashtags"])
         assert rules.check(c["body"], c["hashtags"], p) is None
+    assert rules.PLATFORM_TAG["tiktok"] in r["platforms"]["tiktok"]["hashtags"]
+    assert len(r["platforms"]["shopee"]["text"]) <= 150
     assert "link" not in r["platforms"]["tiktok"]["body"].lower()
     assert r["benefits"] == [{"text": "wangi awet", "said": "wanginya awet banget"}]
     assert r["facts"]["category"] == "parfum"
@@ -105,7 +107,7 @@ def test_too_long_still_long_goes_to_template():
 
 def test_both_long_share_one_shorten_call():
     chat = Fake(answer(tiktok=cap("a" * 180), shopee=cap("c" * 230)),
-                {"captions": {"tiktok": {"body": "b" * 100}, "shopee": {"body": "d" * 150}}})
+                {"captions": {"tiktok": {"body": "b" * 100}, "shopee": {"body": "d" * 60}}})
     r = run(chat)
     assert len(chat.calls) == 2
     assert {r["platforms"][p]["source"] for p in BOTH} == {"ai"}

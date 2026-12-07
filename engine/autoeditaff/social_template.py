@@ -117,7 +117,8 @@ def template_caption(platform: str, product: str, facts: dict[str, str],
     patterns = _PATTERNS[platform]
     start = variety % len(patterns)
     order = [patterns[(start + i) % len(patterns)] for i in range(len(patterns))]
-    limit = rules.LIMITS[platform]
+    hashtags = template_hashtags(platform, facts)
+    limit = rules.body_limit(platform, hashtags)
     body = ""
     # patterns using benefit2 are the longest; when over the limit they are dropped first
     for skip_b2 in (False, True):
@@ -137,7 +138,6 @@ def template_caption(platform: str, product: str, facts: dict[str, str],
             room = limit - len(generic.format(product=""))
             values["product"] = values["product"][: max(room, 0)].strip() or "produk ini"
             body = _render(generic, values) or "Produk ini, dicoba langsung"
-    hashtags = template_hashtags(platform, facts)
     if rules.check(body, hashtags, platform):  # facts/benefits were unsafe: neutral body
         body = _render(_GENERIC[platform], {"product": "produk ini"}) or ""
         hashtags = rules.clean_hashtags([], platform, _FALLBACK_TAGS[platform])

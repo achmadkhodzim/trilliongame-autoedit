@@ -17,7 +17,7 @@ test('source chip shows AI model, Template, writing, or none', () => {
 test('counter shows body length over the limit, with spaces', () => {
   const text = `${'a'.repeat(118)}\nCek keranjang kiri bawah ya!\n#x`
   assert.equal(counterText(text, 'tiktok'), '118 / 150')
-  assert.equal(counterText(text, 'shopee'), '118 / 200')
+  assert.equal(counterText(text, 'shopee'), '150 / 150') // whole caption: 118 + CTA line + "#x"
   assert.equal(isOverLimit(text, 'tiktok'), false)
   assert.equal(isOverLimit(`${'a'.repeat(151)}\n#x`, 'tiktok'), true)
   assert.equal(isOverLimit(`${'a'.repeat(150)}\n#x`, 'tiktok'), false)
@@ -33,4 +33,12 @@ test('anyPending is true when one video is writing', () => {
   assert.equal(anyPending([v(false)]), false)
   assert.equal(anyPending([]), false)
   assert.equal(anyPending(undefined), false)
+})
+
+test('Shopee counts the whole caption, hashtags included', () => {
+  const tail = '\nCek keranjang kiri bawah ya!\n#serum #rekomendasiserum'
+  const fits = 'a'.repeat(150 - tail.length) + tail
+  assert.equal(counterText(fits, 'shopee'), '150 / 150')
+  assert.equal(isOverLimit(fits, 'shopee'), false)
+  assert.equal(isOverLimit('a' + fits, 'shopee'), true)
 })

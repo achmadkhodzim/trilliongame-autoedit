@@ -5,9 +5,11 @@ from __future__ import annotations
 import re
 
 CTA = "Cek keranjang kiri bawah ya!"
-LIMITS = {"tiktok": 150, "shopee": 200}
-PLATFORM_TAG = {"tiktok": "#racuntiktok", "shopee": "#racunshopee"}
-_TAG_COUNT = {"tiktok": (4, 5), "shopee": (3, 5)}
+LIMITS = {"tiktok": 150, "shopee": 150}
+# Shopee Video counts the whole caption (body, CTA line and hashtags); TikTok only the body
+WHOLE_CAPTION = frozenset({"shopee"})
+PLATFORM_TAG: dict[str, str] = {"tiktok": "#tiktokshop"}  # Shopee has no required tag
+_TAG_COUNT = {"tiktok": (4, 5), "shopee": (2, 3)}
 _BANNED_TAGS = {
     "#fyp", "#foryou", "#foryoupage", "#fypage", "#viral", "#xyzbca", "#masukberanda",
     "#trending", "#fypp", "#berandatiktok",
@@ -52,8 +54,12 @@ def _norm_tag(tag: str) -> str:
     return f"#{core}" if core else ""
 
 
+def _banned(tag: str) -> bool:
+    return tag in _BANNED_TAGS or "racun" in tag  # no #racuntiktok / #racunshopee style tags
+
+
 def clean_hashtags(tags: list[str], platform: str, extra: list[str]) -> list[str]:
-    required = PLATFORM_TAG[platform]
+    required = PLATFORM_TAG.get(platform, "")
     other = "shopee" if platform == "tiktok" else "tiktok"
     low, high = _TAG_COUNT[platform]
 
@@ -61,21 +67,29 @@ def clean_hashtags(tags: list[str], platform: str, extra: list[str]) -> list[str
         out: list[str] = []
         for raw_tag in raw:
             t = _norm_tag(raw_tag)
-            if t and t not in _BANNED_TAGS and other not in t and t != required and t not in out:
+            if t and not _banned(t) and other not in t and t != required and t not in out:
                 out.append(t)
         return out
 
-    chosen = usable(tags)[: high - 1]
+    slots = 1 if required else 0
+    chosen = usable(tags)[: high - slots]
     for t in usable(extra):
-        if len(chosen) + 1 >= low:
+        if len(chosen) + slots >= low:
             break
         if t not in chosen:
             chosen.append(t)
-    return [*chosen, required]
+    return [*chosen, required] if required else chosen
 
 
 def compose(body: str, hashtags: list[str]) -> str:
     return f"{body}\n{CTA}\n{' '.join(hashtags)}"
+
+
+def body_limit(platform: str, hashtags: list[str]) -> int:
+    """Characters left for the body once the CTA and hashtags are counted, where they count."""
+    if platform in WHOLE_CAPTION:
+        return LIMITS[platform] - len(compose("", hashtags))
+    return LIMITS[platform]
 
 
 def check(body: str, hashtags: list[str], platform: str) -> str | None:
@@ -86,7 +100,7 @@ def check(body: str, hashtags: list[str], platform: str) -> str | None:
         return "link"
     if names_other_platform(whole, platform):
         return "other_platform"
-    if len(body) > LIMITS[platform]:
+    if len(body) > body_limit(platform, hashtags):
         return "too_long"
     return None
 
