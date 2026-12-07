@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AccountPicker } from '@/components/AccountPicker'
 import { Logo } from '@/components/common'
+import { SidebarCollapsed } from '@/lib/sidebar'
 import { Button } from '@/components/ui/button'
 import { ApiError, type Me } from '@/lib/api'
 import { useT } from '@/lib/i18n'
@@ -84,6 +85,7 @@ function Shell({ me }: { me: Me }) {
   }
   if (!canOpen(role, path)) return <Navigate to={homeFor(role)} replace />
   return (
+    <SidebarCollapsed.Provider value={collapsed}>
     <div className="min-h-dvh md:flex">
       {/* desktop sidebar */}
       <aside className={cn('hidden md:flex shrink-0 flex-col gap-1 sticky top-0 h-dvh transition-[width] duration-300 ease-emphasized', collapsed ? 'w-24 items-center px-2 py-4' : 'w-64 px-3 py-4')}>
@@ -204,6 +206,7 @@ function Shell({ me }: { me: Me }) {
         </div>
       </nav>
     </div>
+    </SidebarCollapsed.Provider>
   )
 }
 

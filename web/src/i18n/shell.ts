@@ -5,6 +5,8 @@ const en = {
   allAccounts: 'All accounts',
   allMyAccounts: 'All my accounts',
   noAccountsYet: 'No accounts yet. Ask the owner to give you one.',
+  noAccountsOwner: 'No accounts yet. Add one on the Accounts page.',
+  accountsOff: 'Your accounts are switched off.',
   nav: {
     dashboard: 'Dashboard',
     home: 'Home',
@@ -114,6 +116,8 @@ const id: typeof en = {
   allAccounts: 'Semua akun',
   allMyAccounts: 'Semua akunku',
   noAccountsYet: 'Belum punya akun. Minta owner menambahkan akun untukmu.',
+  noAccountsOwner: 'Belum ada akun. Tambahkan di halaman Akun.',
+  accountsOff: 'Akunmu sedang nonaktif.',
   nav: {
     dashboard: 'Dashboard',
     home: 'Beranda',

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { accountParam, defaultUploadAccount, pickerOptions, inputsQuery, noneHeld, productsQuery, uploadQuery } from './activeAccount.ts'
+import { accountParam, defaultUploadAccount, pickerOptions, inputsQuery, noneHeld, noneHeldAt, productsQuery, uploadQuery } from './activeAccount.ts'
 
 test('accountParam: all sends nothing, none and ids go as they are', () => {
   assert.equal(accountParam('all'), null)
@@ -41,6 +41,14 @@ test('noneHeld: No account ends when the active account changes, and stays ended
   assert.equal(step('all'), 'all')
   assert.equal(step('A1'), null) // sidebar moved to A1
   assert.equal(step('all'), null) // and back: No account does not come back
+})
+
+test('noneHeldAt: any use of the picker ends No account, even the same value', () => {
+  const chosen = { under: 'all', picks: 3 }
+  assert.deepEqual(noneHeldAt(chosen, 'all', 3), chosen)
+  assert.equal(noneHeldAt(chosen, 'all', 4), null) // sidebar re-picked "all": no change of value, still ends it
+  assert.equal(noneHeldAt(chosen, 'A1', 3), null)
+  assert.equal(noneHeldAt(null, 'all', 3), null)
 })
 
 test('inputsQuery', () => {

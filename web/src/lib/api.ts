@@ -208,7 +208,7 @@ export interface Me extends Member {
   has_api_key: boolean
   accounts: AccountBrief[] // accounts they hold (owner: all)
   active_account: string | null // the account the pages are narrowed to; null: all of theirs
-  sees_no_account: boolean // holds no account, so lists are empty
+  sees_no_account: boolean // may see videos without an account (owner, or an admin holding at least one account)
 }
 
 /** A 401 means the session ended: go to the login page and come back here afterwards. */

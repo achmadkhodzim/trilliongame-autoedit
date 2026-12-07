@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { useMe } from './me.ts'
 import { api, type AccountBrief, type Me, type Product, type UploadList } from './api.ts'
 
@@ -59,15 +59,40 @@ export function useActiveAccount(): [AccountChoice, (c: Exclude<AccountChoice, '
  */
 export function usePageAccount(): [AccountChoice, (c: AccountChoice) => Promise<void>] {
   const [active, setActive] = useActiveAccount()
-  const [none, setNone] = useState<string | null>(null) // the active account 'none' was chosen under
-  const held = noneHeld(none, active)
-  if (held !== none) setNone(held) // the active account changed: 'none' is over, for good
+  const picks = useSyncExternalStore(subscribePicks, () => picked, () => picked)
+  const [none, setNone] = useState<NoneChoice | null>(null) // 'none' was chosen under this active account and picker epoch
+  const held = noneHeldAt(none, active, picks)
+  if (held !== none) setNone(held) // the active account changed or the picker was used: 'none' is over, for good
   const set = async (c: AccountChoice) => {
-    if (c === 'none') return setNone(active)
+    if (c === 'none') return setNone({ under: active, picks })
     setNone(null)
     if (c !== active) await setActive(c)
   }
   return [held === null ? active : 'none', set]
+}
+
+/** Counts every explicit choice in the account picker, including re-picking the value it shows. */
+let picked = 0
+const pickListeners = new Set<() => void>()
+function subscribePicks(l: () => void) {
+  pickListeners.add(l)
+  return () => void pickListeners.delete(l)
+}
+/** The account picker was used: a page's 'No account' choice ends, whatever was picked. */
+export function notePick() {
+  picked += 1
+  pickListeners.forEach((l) => l())
+}
+
+/** Where a page chose 'No account': under which active account, at which picker count. */
+export interface NoneChoice {
+  under: string
+  picks: number
+}
+
+/** The 'No account' choice while it still stands: same active account and no picker use since. */
+export function noneHeldAt(chosen: NoneChoice | null, active: AccountChoice, picks: number): NoneChoice | null {
+  return chosen && noneHeld(chosen.under, active) !== null && chosen.picks === picks ? chosen : null
 }
 
 /** The account 'none' was chosen under, kept only while it is still the active one. */

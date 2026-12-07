@@ -715,7 +715,7 @@ function ReviewBar({ job }: { job: Job }) {
 function JobCoverTitle({ job, pid, busy, onQueued }: { job: Job; pid: string; busy: boolean; onQueued: () => void }) {
   const t = useT()
   const { data: products } = useQuery({ queryKey: ['products'], queryFn: () => api.get<Product[]>('/api/products') })
-  const { data: videos = [] } = useJobs(pid)
+  const { data: videos = [] } = useJobs(pid, undefined, 'all') // the title is shared by the videos of every account of mine, not the active one
   const p = products?.find((x) => x.id === pid)
   const shown = job.cover?.title
   return (

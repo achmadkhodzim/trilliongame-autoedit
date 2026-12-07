@@ -1,7 +1,8 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { pickerOptions, useActiveAccount } from '@/lib/activeAccount'
+import { notePick, pickerOptions, useActiveAccount } from '@/lib/activeAccount'
 import { useT } from '@/lib/i18n'
 import { useMe } from '@/lib/me'
+import type { KeyboardEvent } from 'react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 
@@ -12,7 +13,11 @@ export function AccountPicker({ className }: { className?: string }) {
   const [choice, setChoice] = useActiveAccount()
   if (!me) return null
   const options = pickerOptions(me)
-  if (!options.length) return <p className={cn('text-xs text-muted-foreground', className)}>{t.noAccountsYet}</p>
+  if (!options.length) {
+    const hint = me.role === 'owner' ? t.noAccountsOwner : me.accounts.length ? t.accountsOff : t.noAccountsYet
+    return <p className={cn('text-xs text-muted-foreground', className)}>{hint}</p>
+  }
+  const pick = { onPointerUp: notePick, onClick: notePick, onKeyDown: (e: KeyboardEvent) => (e.key === 'Enter' || e.key === ' ') && notePick() } // re-picking the shown value fires no change, but still ends a page's "No account"
   const known = choice === 'all' || options.some((a) => a.id === choice)
   return (
     <Select value={known ? choice : 'all'} onValueChange={(c) => setChoice(c).catch((e) => toast.error((e as Error).message))}>
@@ -20,9 +25,9 @@ export function AccountPicker({ className }: { className?: string }) {
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value="all">{me.role === 'owner' ? t.allAccounts : t.allMyAccounts}</SelectItem>
+        <SelectItem value="all" {...pick}>{me.role === 'owner' ? t.allAccounts : t.allMyAccounts}</SelectItem>
         {options.map((a) => (
-          <SelectItem key={a.id} value={a.id}>
+          <SelectItem key={a.id} value={a.id} {...pick}>
             {a.name}
           </SelectItem>
         ))}

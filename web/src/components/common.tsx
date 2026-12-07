@@ -1,5 +1,5 @@
 import { CircleDashed, Eye, Clapperboard, Loader2, XCircle, Ban, ImageOff, PackageSearch, Upload } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import { AccountPicker } from '@/components/AccountPicker'
 import { ActivityPill } from '@/components/ActivityPill'
 import { NotificationBell } from '@/components/NotificationBell'
@@ -8,10 +8,12 @@ import { Badge } from '@/components/ui/badge'
 import { stepLabel, type Job } from '@/lib/api'
 import { useT } from '@/lib/i18n'
 import { useMe } from '@/lib/me'
+import { SidebarCollapsed } from '@/lib/sidebar'
 import { cn } from '@/lib/utils'
 
 export function PageHeader({ title, sub, children, className }: { title: string; sub?: ReactNode; children?: ReactNode; className?: string }) {
   const role = useMe().data?.role
+  const collapsed = useContext(SidebarCollapsed)
   const feed = role === 'owner' || role === 'uploader' // other roles get 403 on the event feed
   return (
     <header className="sticky top-0 z-30 bg-background/95 backdrop-blur pt-[env(safe-area-inset-top)]">
@@ -21,6 +23,7 @@ export function PageHeader({ title, sub, children, className }: { title: string;
           {sub && <p className="truncate text-xs text-muted-foreground">{sub}</p>}
         </div>
         {children}
+        {role && collapsed && <AccountPicker className="hidden w-44 md:flex" />}
         <ThemeToggle />
         {feed && <ActivityPill />}
         {feed && <NotificationBell />}
