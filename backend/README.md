@@ -5,6 +5,7 @@ FastAPI dashboard API. Serves the built PWA from `web/dist` on the same port.
 ```powershell
 cd backend; uv sync
 uv run uvicorn app.main:app --host 0.0.0.0 --port 8000   # or scripts\dashboard.ps1
+uv run python -m app.serve --port 8000 --https-port 8443 --certfile C --keyfile K   # http + https, one process
 uv run ruff check app
 ```
 

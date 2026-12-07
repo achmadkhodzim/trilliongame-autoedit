@@ -2029,6 +2029,17 @@ def system_stats() -> dict[str, Any]:
     return system.snapshot()
 
 
+@app.get("/ca.cer", include_in_schema=False)
+def ca_cert() -> Response:
+    """The local CA a phone installs once to trust the dashboard's https address (public cert,
+    no key; outside /api so a phone can fetch it before anyone logs in)."""
+    from . import tls
+    der = tls.ca_der()
+    if der is None:
+        raise HTTPException(404, "no local certificate authority")
+    return Response(der, media_type="application/x-x509-ca-cert")
+
+
 # ---------- PWA ----------
 
 if WEB_DIST.exists():
