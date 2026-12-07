@@ -335,7 +335,9 @@ Buang:
 - retake: kalimat yang diulang karena salah ucap / diulang dari awal. Buang percobaan yang
   LEBIH AWAL, simpan percobaan TERAKHIR yang lengkap.
 - false_start: kalimat yang terputus / ditinggalkan lalu dimulai ulang.
-- blooper: "eh", "bentar", "salah", "ulang ya", tertawa, ngomong ke kru, kata pengisi.
+- blooper: "eh", "bentar", "salah", "ulang ya", tertawa, kata pengisi.
+- crew: ngomong ke kru / orang di belakang kamera (manggil nama, minta geser, nanya), bukan
+  ke penonton.
 - repeat: frasa yang terucap dua kali berturut-turut tanpa menambah info.
 Jangan buang kalimat yang hanya mirip tapi menambah informasi baru. Jangan buang klausa
 penutup (CTA) yang lengkap. Kalau ragu, simpan.
@@ -406,7 +408,7 @@ def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any]
             "type": "object", "properties": {
                 "id": {"type": "integer"},
                 "kind": {"type": "string",
-                         "enum": ["retake", "false_start", "blooper", "repeat"]},
+                         "enum": ["retake", "false_start", "blooper", "crew", "repeat"]},
                 "reason": {"type": "string"}},
             "required": ["id", "kind", "reason"]}}}, "required": ["drop"]}
         lines = "\n".join(f"[{c['id']}] {c['start']:.1f}s: {c['text']}" for c in cl)
@@ -436,7 +438,9 @@ def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any]
         standalone = prev is None or bool(_PUNCT.search(prev["text"]))
         tiny = len(c["text"].split()) <= cfg.get("tiny_clause", 2) and standalone
         if not (c["id"] in hinted or _is_blooper(c["text"]) or tiny):
-            rejected.append({"id": c["id"], "kind": d.get("kind"), "text": c["text"][:60]})
+            rejected.append({"id": c["id"], "kind": d.get("kind"), "text": c["text"][:60],
+                             **{k: c[k] for k in ("start", "end", "w0", "w1")},
+                             "reason": str(d.get("reason", ""))[:80]})
             continue
         drops.append({**{k: c[k] for k in ("id", "start", "end", "text")},
                       "kind": d.get("kind"), "reason": str(d.get("reason", ""))[:80]})

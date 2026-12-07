@@ -22,7 +22,8 @@ def _read(d: Path, name: str) -> Any:
 def saved_llm_answer(saved: dict[str, Any]) -> list[dict[str, Any]]:
     out = [{"id": d["id"], "kind": d["kind"], "reason": d.get("reason", "")}
            for d in saved.get("drops", []) if not str(d.get("reason", "")).startswith("rule:")]
-    out += [{"id": r["id"], "kind": r["kind"], "reason": ""} for r in saved.get("rejected", [])]
+    out += [{"id": r["id"], "kind": r["kind"], "reason": r.get("reason", "")}
+            for r in saved.get("rejected", [])]
     return out
 
 
@@ -97,7 +98,45 @@ def _items(fixes: dict[str, Any], kind: str) -> list[dict[str, Any]]:
     return [x for x in fixes.get("items", []) if x.get("kind") == kind and x.get("src")]
 
 
-def score_job(name: str, rep: dict[str, Any], fixes: dict[str, Any]) -> dict[str, Any]:
+def _kind_of(why: str) -> str:
+    """The kind in a why_cut answer: "retake:blooper: ..." -> "blooper"."""
+    return why.split(":")[1] if why.startswith("retake:") else why
+
+
+def score_verdicts(keep: list, plan: dict[str, Any], words: list[dict[str, Any]],
+                   fixes: dict[str, Any], verdicts: dict[str, Any] | None) -> dict[str, Any]:
+    """The reviewer's verdicts against the replay. right_cuts_lost: cuts judged right that the
+    rules no longer make. unsure_confirmed: clauses the rules held back that the reviewer cut.
+    by_kind: right / wrong per kind; a hand restore with no wrong verdict on it counts wrong."""
+    from .verdicts import overlap_share
+
+    items = (verdicts or {}).get("items", [])
+    cut = [v for v in items if v.get("origin") == "cut"]
+    unsure = [v for v in items if v.get("origin") == "unsure"]
+    by_kind: dict[str, dict[str, int]] = {}
+
+    def add(kind: str, verdict: str) -> None:
+        by_kind.setdefault(kind or "other", {"right": 0, "wrong": 0})[verdict] += 1
+
+    for v in cut:
+        add(v.get("kind", ""), v["verdict"])
+    wrong = [v["src"] for v in cut if v["verdict"] == "wrong"]
+    for x in _items(fixes, "restore"):
+        if not any(overlap_share(x["src"], w) >= 0.5 for w in wrong):
+            add(_kind_of(why_cut(plan, words, x["src"])), "wrong")
+
+    def row(v: dict[str, Any]) -> dict[str, Any]:
+        return {"src": v["src"], "text": v.get("text", ""), "kind": v.get("kind", "")}
+
+    return {"right_cuts_lost": [row(v) for v in cut
+                                if v["verdict"] == "right" and _kept(keep, v["src"]) >= 0.5],
+            "unsure_confirmed": [row(v) for v in unsure if v["verdict"] == "right"],
+            "unsure_left": sum(v["verdict"] == "wrong" for v in unsure),
+            "by_kind": by_kind}
+
+
+def score_job(name: str, rep: dict[str, Any], fixes: dict[str, Any],
+              verdicts: dict[str, Any] | None = None) -> dict[str, Any]:
     keep, words, plan = rep["keep"], rep["words"], rep["plan"]
     rs, cs = _items(fixes, "restore"), _items(fixes, "cut")
     still_cut = [{"src": x["src"], "text": x.get("text", ""), "why": why_cut(plan, words, x["src"])}
@@ -106,6 +145,7 @@ def score_job(name: str, rep: dict[str, Any], fixes: dict[str, Any]) -> dict[str
                   for x in cs if _kept(keep, x["src"]) >= 0.5]
     return {"job": name, "restores": len(rs), "restores_still_cut": still_cut,
             "cuts": len(cs), "cuts_still_kept": still_kept,
+            **score_verdicts(keep, plan, words, fixes, verdicts),
             "speech_cuts": speech_cuts(keep, words, rep["duration"]), "keep": keep}
 
 
@@ -155,12 +195,22 @@ def new_cuts(before: dict[str, Any], now: dict[str, Any], words: list[dict[str, 
     return _flipped(before, now, words, fixes, kept_now=False)
 
 
-def _totals(jobs: list[dict[str, Any]]) -> dict[str, int]:
-    tot = {k: sum(len(j[k]) if isinstance(j[k], list) else j[k] for j in jobs)
-           for k in ("restores", "restores_still_cut", "cuts", "cuts_still_kept",
-                     "changed", "new_cuts")}
+def _totals(jobs: list[dict[str, Any]]) -> dict[str, Any]:
+    tot: dict[str, Any] = {k: sum(len(j[k]) if isinstance(j[k], list) else j[k] for j in jobs)
+                           for k in ("restores", "restores_still_cut", "cuts", "cuts_still_kept",
+                                     "changed", "new_cuts", "right_cuts_lost",
+                                     "unsure_confirmed", "unsure_left")}
     tot["changed_words"] = sum(r["words"] for j in jobs for r in j["changed"])
     tot["new_cut_words"] = sum(r["words"] for j in jobs for r in j["new_cuts"])
+    kinds: dict[str, dict[str, Any]] = {}
+    for j in jobs:
+        for k, c in j["by_kind"].items():
+            t = kinds.setdefault(k, {"right": 0, "wrong": 0})
+            t["right"] += c["right"]
+            t["wrong"] += c["wrong"]
+    for t in kinds.values():
+        t["share_right"] = round(t["right"] / (t["right"] + t["wrong"]), 2)
+    tot["by_kind"] = dict(sorted(kinds.items()))
     return tot
 
 
@@ -172,12 +222,14 @@ def run(work_root: Path, baseline: dict[str, Any] | None,
     jobs: list[dict[str, Any]] = []
     skipped: list[dict[str, str]] = []
     for d in sorted(p for p in work_root.iterdir() if p.is_dir()):
-        fixed = (d / "fixes.json").exists()
+        has_fixes = (d / "fixes.json").exists()
+        fixed = has_fixes or (d / "verdicts.json").exists()
         if not fixed and not (all_jobs and (d / "retakes.json").exists()):
             continue
         try:
             meta = _read(d, "job.json")
-            fixes = _read(d, "fixes.json") if fixed else {"items": []}
+            fixes = _read(d, "fixes.json") if has_fixes else {"items": []}
+            verdicts = _read(d, "verdicts.json") if (d / "verdicts.json").exists() else None
             if _read(d, "retakes.json").get("mode") == "script":
                 # a script-mode plan saved no clause drops to replay: the rules alone would
                 # pass for the AI cut, and they were not it
@@ -187,7 +239,7 @@ def run(work_root: Path, baseline: dict[str, Any] | None,
         except (FileNotFoundError, KeyError, ValueError) as e:
             skipped.append({"job": d.name, "reason": str(e)})
             continue
-        sc = score_job(d.name, rep, fixes)
+        sc = score_job(d.name, rep, fixes, verdicts)
         sc["fixed"] = fixed
         b = base.get(d.name, {})
         sc["changed"] = changed_cuts(b, sc, rep["words"], fixes)

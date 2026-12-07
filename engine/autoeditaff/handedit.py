@@ -200,17 +200,27 @@ def effective_keep(edl: dict, fixes: dict | None, duration: float) -> list[Inter
     return normalize(apply(main, fixes, duration), duration)
 
 
-# Which source names a cut run, when several overlap it: the user's own edits first, then the
+# Which source names a cut word, when several overlap it: the user's own edits first, then the
 # most specific automatic rule.
 KINDS_ASSIGN = ("hand", "note", "restart", "reopening", "retake", "false_start", "blooper",
-                "repeat", "script", "review", "stutter", "after_closing", "other")
-# Order on the job page: the kinds most often wrong first (list items and restart repeats).
-KINDS_RANK = ("restart", "reopening", "retake", "false_start", "script", "review", "blooper",
-              "repeat", "stutter", "after_closing", "note", "hand", "other")
+                "crew", "repeat", "script", "review", "stutter", "after_closing", "other")
+_HUMAN = ("hand", "note")
+_AI_KINDS = ("script", "review")
+# "rule: ..." reasons written by retakes.plan_rules -> a short code the web words itself
+_RULES = (("rule: restarted in clause", "restarted"),
+          ("rule: tried again in clause", "tried_again"),
+          ("rule: same opening tried again", "reopened"),
+          ("rule: blooper words", "blooper_words"),
+          ("rule: dangling words", "dangling"))
 
 
-def _sources(fixes, retakes, review, words) -> list[tuple[float, float, str, str, str]]:
-    """``(s, e, kind, sub, reason)`` of every place a cut came from."""
+def _rule_code(why: str) -> str:
+    return next((c for p, c in _RULES if why.startswith(p)), "rule")
+
+
+def _sources(fixes, retakes, review, words) -> list[dict]:
+    """``{s, e, kind, sub, reason, by, rule}`` of every place a cut came from. ``by`` is
+    ``human`` (hand or note cut), ``ai`` (an LLM choice) or ``rule``."""
     from . import notefix
 
     def span(i0: int, i1: int) -> tuple[float, float] | None:
@@ -218,17 +228,25 @@ def _sources(fixes, retakes, review, words) -> list[tuple[float, float, str, str
             return None
         return float(words[i0]["s"]), float(words[i1]["e"])
 
-    out: list[tuple[float, float, str, str, str]] = []
-    out += [(s, e, "hand", "", "") for s, e in hand_cuts(fixes)]
-    out += [(s, e, "note", "", "") for s, e in notefix.cuts(fixes)]
+    def src(s, e, kind, sub="", reason="", by=None, rule="") -> dict:
+        by = by or ("human" if kind in _HUMAN else "ai" if kind in _AI_KINDS else "rule")
+        return {"s": float(s), "e": float(e), "kind": kind, "sub": sub, "reason": reason,
+                "by": by, "rule": rule}
+
+    out: list[dict] = []
+    out += [src(s, e, "hand") for s, e in hand_cuts(fixes)]
+    out += [src(s, e, "note") for s, e in notefix.cuts(fixes)]
     rt = retakes or {}
     for r in rt.get("restarts", []):
         if (sp := span(int(r["i0"]), int(r["i1"]))) is not None:
-            out.append((*sp, "restart", "", ""))
+            out.append(src(*sp, "restart"))
     for d in rt.get("drops", []):
         why = str(d.get("reason") or "")
-        out.append((float(d["start"]), float(d["end"]), str(d.get("kind") or "retake"), "",
-                    "" if why.startswith("rule:") else why))
+        kind = str(d.get("kind") or "retake")
+        if why.startswith("rule:"):
+            out.append(src(d["start"], d["end"], kind, by="rule", rule=_rule_code(why)))
+        else:
+            out.append(src(d["start"], d["end"], kind, reason=why, by="ai"))
     wd = sorted(int(i) for i in rt.get("word_drops", []))
     tail = set()
     for i in reversed(wd):  # a run of dropped words reaching the take's end: said after closing
@@ -238,62 +256,100 @@ def _sources(fixes, retakes, review, words) -> list[tuple[float, float, str, str
         kind = ("script" if rt.get("mode") == "script" else
                 "after_closing" if i in tail else "reopening")
         if (sp := span(i, i)) is not None:
-            out.append((*sp, kind, "", ""))
+            out.append(src(*sp, kind))
     for st in rt.get("stutters", []):
         if (sp := span(int(st["i"]), int(st["i"]))) is not None:
-            out.append((*sp, "stutter", "", ""))
+            out.append(src(*sp, "stutter"))
     for iss in (review or {}).get("issues", []):
         if iss.get("src"):
-            out.append((float(iss["src"][0]), float(iss["src"][1]), "review",
-                        str(iss.get("kind") or ""), str(iss.get("reason") or "")))
-    return [x for x in out if x[2] in KINDS_ASSIGN]
+            out.append(src(iss["src"][0], iss["src"][1], "review", str(iss.get("kind") or ""),
+                           str(iss.get("reason") or "")))
+    return [x for x in out if x["kind"] in KINDS_ASSIGN]
+
+
+def _mid_in(w: dict, s: float, e: float) -> bool:
+    return s <= (float(w["s"]) + float(w["e"])) / 2 <= e
+
+
+def _part_id(tag: str, s: float, e: float) -> str:
+    return hashlib.sha1(f"{tag}:{s:.3f}:{e:.3f}".encode()).hexdigest()[:10]
+
+
+def _unsure(tl: list[dict], retakes: dict | None, clauses: list[dict] | None,
+            vitems: list[dict]) -> list[dict]:
+    """Clauses the LLM wanted to cut that the evidence rule held back and that are still in
+    the video: ``{id, s, e, text, words, kind, reason, verdict}``."""
+    from . import verdicts as vd
+
+    byid = {c["id"]: c for c in clauses or []}
+    out = []
+    for r in (retakes or {}).get("rejected", []):
+        if "start" in r and "end" in r:
+            s, e = float(r["start"]), float(r["end"])
+        else:  # saved before the range was stored: rebuild, and only trust a matching text
+            c = byid.get(r.get("id"))
+            if c is None or c["text"][:60] != r.get("text"):
+                continue
+            s, e = float(c["start"]), float(c["end"])
+        ws = [w for w in tl if _mid_in(w, s, e)]
+        kept = [w for w in ws if w["kept"]]
+        if not ws or len(kept) * 2 < len(ws):  # already (mostly) cut some other way
+            continue
+        v = vd.match(vitems, s, e, "unsure")
+        out.append({"id": _part_id("unsure", s, e), "s": round(s, 3), "e": round(e, 3),
+                    "text": " ".join(w["w"] for w in ws), "words": [w["i"] for w in kept],
+                    "kind": str(r.get("kind") or "retake"), "reason": str(r.get("reason") or ""),
+                    "verdict": v["verdict"] if v else None})
+    return out
 
 
 def cut_parts(transcript: dict, edl: dict, fixes: dict | None, retakes: dict | None,
               review: dict | None, fillers, duration: float,
-              wording_plan: dict | None = None) -> dict:
-    """The cut runs of speech in the take with the reason they went, for the job page.
+              wording_plan: dict | None = None, verdicts: dict | None = None,
+              clauses: list[dict] | None = None) -> dict:
+    """What was cut out of the take's speech and why, one part per decision, for the job page.
 
-    A run is consecutive cut words (the hook is ignored); a run of filler words only is left
-    out. Each part: ``{id, s, e, text, words, kind, sub, reason}``, the often-wrong kinds first.
-    """
+    Consecutive cut words go in one part while the same source explains them (the hook is
+    ignored); filler-only parts are left out. Each part: ``{id, s, e, text, words, kind, sub,
+    reason, by, rule, verdict}``, in time order. ``unsure``: clauses the AI held back (see
+    `_unsure`; ``clauses`` rebuilds old ones that stored no range)."""
     from . import notefix, trim, wording
+    from . import verdicts as vd
 
     cap = notefix.caption_transcript(wording.apply(transcript, wording_plan), fixes)
     tl = notefix.timeline(cap, edl)
     raw = trim.all_words(transcript)
     srcs = _sources(fixes, retakes, review, raw)
     fill = normalize(fillers or [])
+    vitems = (verdicts or {}).get("items", [])
 
-    def inside(w: dict, rngs) -> bool:
-        mid = (float(w["s"]) + float(w["e"])) / 2
-        return any(a <= mid <= b for a, b, *_ in rngs)
+    def best(w: dict) -> int | None:
+        hits = [k for k, x in enumerate(srcs) if _mid_in(w, x["s"], x["e"])]
+        return min(hits, key=lambda k: KINDS_ASSIGN.index(srcs[k]["kind"]), default=None)
 
-    runs: list[list[dict]] = []
+    groups: list[tuple[int | None, list[dict]]] = []
     for w in tl:
         if w["kept"]:
             continue
-        if runs and runs[-1][-1]["i"] == w["i"] - 1:
-            runs[-1].append(w)
+        b = best(w)
+        if groups and groups[-1][1][-1]["i"] == w["i"] - 1 and groups[-1][0] == b:
+            groups[-1][1].append(w)
         else:
-            runs.append([w])
+            groups.append((b, [w]))
     parts = []
-    for run in runs:
-        if all(inside(w, fill) for w in run):
+    for b, run in groups:
+        if all(any(_mid_in(w, a, z) for a, z in fill) for w in run):
             continue
-        hits = [x for x in srcs if any(inside(w, [x]) for w in run)]
-        best = min(hits, key=lambda x: KINDS_ASSIGN.index(x[2]), default=None)
+        x = srcs[b] if b is not None else {"kind": "other", "sub": "", "reason": "",
+                                           "by": "rule", "rule": ""}
         s, e = float(run[0]["s"]), float(run[-1]["e"])
+        v = vd.match(vitems, s, e, "cut")
         parts.append({
-            "id": hashlib.sha1(f"part:{s:.3f}:{e:.3f}".encode()).hexdigest()[:10],
-            "s": round(s, 3), "e": round(e, 3),
-            "text": " ".join(w["w"] for w in run),
-            "words": [w["i"] for w in run],
-            "kind": best[2] if best else "other",
-            "sub": best[3] if best else "",
-            "reason": best[4] if best else "",
+            "id": _part_id("part", s, e), "s": round(s, 3), "e": round(e, 3),
+            "text": " ".join(w["w"] for w in run), "words": [w["i"] for w in run],
+            "kind": x["kind"], "sub": x["sub"], "reason": x["reason"], "by": x["by"],
+            "rule": x["rule"], "verdict": v["verdict"] if v else None,
         })
-    parts.sort(key=lambda p: (KINDS_RANK.index(p["kind"]), p["s"]))
     keep = effective_keep(edl, fixes, duration)
     main = [s for s in edl["segments"] if s["role"] != "hook" and s.get("out")]
     return {
@@ -302,6 +358,7 @@ def cut_parts(transcript: dict, edl: dict, fixes: dict | None, retakes: dict | N
         "out_offset": round(float(main[0]["out"][0]), 3) if main else 0.0,
         "words": [{k: w[k] for k in ("i", "w", "s", "e", "kept", "out")} for w in tl],
         "parts": parts,
+        "unsure": _unsure(tl, retakes, clauses, vitems),
     }
 
 

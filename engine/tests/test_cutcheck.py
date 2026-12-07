@@ -180,3 +180,33 @@ def test_script_mode_job_is_skipped_not_replayed(tmp_path):
     _job(tmp_path, "j1", _spec("mau beli.", 1.0), {"mode": "script", "drops": []}, {"items": []})
     out = cutcheck.run(tmp_path, None)
     assert out["jobs"] == [] and out["skipped"][0]["reason"].startswith("script mode")
+
+
+def test_score_job_verdicts():
+    rep = {"plan": {"drops": [{"start": 5.0, "end": 6.0, "kind": "retake"}]}, "words": [],
+           "duration": 10.0, "keep": [[0.0, 2.0], [7.0, 10.0]]}
+    fixes = {"items": [{"kind": "restore", "src": [3.0, 4.0], "text": "a"},    # wrong verdict
+                       {"kind": "restore", "src": [5.0, 6.0], "text": "b"}]}   # no verdict
+    vd = {"items": [
+        {"src": [1.0, 1.5], "origin": "cut", "verdict": "right", "kind": "restart", "text": "x"},
+        {"src": [8.0, 9.0], "origin": "cut", "verdict": "right", "kind": "retake", "text": "y"},
+        {"src": [3.0, 4.0], "origin": "cut", "verdict": "wrong", "kind": "restart", "text": "a"},
+        {"src": [8.5, 9.0], "origin": "unsure", "verdict": "right", "kind": "repeat", "text": "z"},
+        {"src": [2.5, 3.0], "origin": "unsure", "verdict": "wrong", "kind": "retake"}]}
+    s = cutcheck.score_job("j", rep, fixes, vd)
+    assert [x["text"] for x in s["right_cuts_lost"]] == ["x", "y"]   # replay keeps them
+    assert [x["text"] for x in s["unsure_confirmed"]] == ["z"] and s["unsure_left"] == 1
+    assert s["by_kind"] == {"restart": {"right": 1, "wrong": 1},
+                            "retake": {"right": 1, "wrong": 1}}       # "b" counted via its rule
+
+
+def test_run_scores_a_job_with_only_verdicts(tmp_path):
+    d = _job(tmp_path, "j1", _spec("mau beli.", 1.0), {"drops": [], "rejected": []},
+             {"items": []})
+    (d / "fixes.json").unlink()
+    (d / "verdicts.json").write_text(json.dumps({"items": [
+        {"src": [1.0, 1.28], "origin": "cut", "verdict": "right", "kind": "retake"}]}))
+    out = cutcheck.run(tmp_path, None)
+    assert [j["job"] for j in out["jobs"]] == ["j1"]
+    assert out["totals"]["right_cuts_lost"] == 1
+    assert out["totals"]["by_kind"] == {"retake": {"right": 1, "wrong": 0, "share_right": 1.0}}
