@@ -69,8 +69,9 @@ test('wordAt finds the word being said in the finished video', () => {
 })
 
 test('wordAtTake finds any word, cut or kept, at a time in the take', () => {
+  assert.equal(P.wordAtTake(W, -1), null, 'before the first word')
   assert.equal(P.wordAtTake(W, 1.1), 1)
-  assert.equal(P.wordAtTake(W, 1.5), null, 'in a gap')
+  assert.equal(P.wordAtTake(W, 1.5), 1, 'in a gap the last word stays lit (no flicker)')
   assert.equal(P.wordAtTake(W, 13.2), 4)
 })
 

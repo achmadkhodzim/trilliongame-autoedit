@@ -202,7 +202,7 @@ export function ParagraphReview({ job, videoRef, next, onSaved }: { job: Job; vi
   const playBtn = (s: number, e: number) =>
     canPlay && (
       <div className="grid gap-2">
-        <Button variant="outline" size="sm" className="justify-self-start" disabled={preview.state !== 'ready'} onClick={() => { setPlaying((x) => !x); setClipI(null) }}>
+        <Button variant="outline" size="sm" className="justify-self-start" disabled={preview.state !== 'ready'} onClick={() => { videoRef.current?.pause(); setPlaying((x) => !x); setClipI(null) }}>
           {preview.state !== 'ready' ? <Loader2 className="animate-spin" /> : playing ? <X /> : <Play />}
           {preview.state !== 'ready' ? c.previewMaking : c.playAround}
         </Button>
@@ -213,8 +213,9 @@ export function ParagraphReview({ job, videoRef, next, onSaved }: { job: Job; vi
     )
   const sel = (on: boolean) => on && 'ring-2 ring-primary ring-offset-1 ring-offset-card'
   /** the word the video (or the 2 s clip) is saying: karaoke highlight */
-  const lit = (i: number) => (i === clipI || (clipI == null && vt.on && i === vt.i)) && 'rounded-sm bg-primary text-primary-foreground no-underline'
-  const ahead = (w: CPWord) => clipI == null && vt.playing && vt.i != null && w.i > vt.i && 'text-muted-foreground/60'
+  // while the 2 s clip is open only its word lights; the finished video's highlight waits
+  const lit = (i: number) => (playing ? i === clipI : vt.on && i === vt.i) && 'rounded-sm bg-primary text-primary-foreground no-underline'
+  const ahead = (w: CPWord) => !playing && vt.playing && vt.i != null && w.i > vt.i && 'text-muted-foreground/60'
 
   // ---- the paragraph
   const range = panel?.kind === 'word' ? [panel.a, panel.b ?? panel.a].sort((x, y) => x - y) : null
@@ -473,7 +474,7 @@ function ClipPlayer({ src, range: [s, e], onTime }: { src: string; range: [numbe
     let raf = 0
     const tick = () => {
       const v = ref.current
-      if (v) onTime(v.paused ? null : v.currentTime)
+      if (v && v.readyState >= 1 && v.currentTime >= s - 0.1) onTime(v.currentTime)
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
@@ -481,7 +482,7 @@ function ClipPlayer({ src, range: [s, e], onTime }: { src: string; range: [numbe
       cancelAnimationFrame(raf)
       onTime(null)
     }
-  }, [onTime])
+  }, [onTime, s])
   useEffect(() => {
     const v = ref.current
     if (!v) return

@@ -97,9 +97,15 @@ export function wordAt(words: CPWord[], t: number): number | null {
   return best
 }
 
-/** The word, cut or kept, said at `t` seconds of the take (null in a gap). */
+/** The word, cut or kept, said at `t` seconds of the take: the last one started, so a gap
+ * between words keeps the previous one (null before the first). */
 export function wordAtTake(words: CPWord[], t: number): number | null {
-  return words.find((w) => w.s <= t && t < w.e)?.i ?? null
+  let best: number | null = null
+  for (const w of words) {
+    if (w.s <= t + 0.02) best = w.i
+    else break
+  }
+  return best
 }
 
 /** Cut parts lying between kept words `a` and `b`: what the video just jumped over. */
