@@ -759,3 +759,14 @@ test('an offer page opened by hand is kept in the browser and sent to the app; a
   assert.deepEqual([post.body.item_id, post.body.stats.commission], ['4242', 47464]) // the app keeps it if saved there
   assert.deepEqual(await e.send({ type: 'offer', item_id: 'x', data: answer(3) }, tab), { ok: false })
 })
+
+test('a message whose handling throws still gets an answer, with the error', async () => {
+  const e = makeEnv()
+  await e.seed(['1'])
+  const set = e.ctx.chrome.storage.local.set
+  e.ctx.chrome.storage.local.set = async () => { throw new Error('disk full') }
+  const r = await Promise.race([e.send({ type: 'tick', item_id: '1', on: true }), new Promise((res) => setTimeout(() => res('no answer'), 200))])
+  e.ctx.chrome.storage.local.set = set
+  assert.deepEqual(r, { ok: false, error: 'disk full' })
+  assert.equal((await e.send({ type: 'tick', item_id: '1', on: true })).ok, true) // the next one works again
+})

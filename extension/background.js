@@ -785,6 +785,9 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       return reply(r)
     }
     reply({ ok: false })
-  })()
+  })().catch((e) => { // never leave the page without an answer: it would read as "helper reloaded"
+    console.error('autoeditaff', msg && msg.type, e)
+    reply({ ok: false, error: String((e && e.message) || e) })
+  })
   return true
 })

@@ -22,19 +22,39 @@
   // still belongs to the page the address now shows.
   const ANSWER_GRACE_MS = 2000
   let rows = {} // researchRows, kept current from storage while the UI runs
+  let rowsVersion = 0 // counts researchRows changes seen, so an older snapshot never wins
   let ui = null // { observer, panel } while on a /search page
 
   const safe = (fn) => (...a) => { try { return fn(...a) } catch (e) { console.debug('autoeditaff', e) } }
   const alive = () => { try { return !!chrome.runtime?.id } catch { return false } }
 
+  // The helper was reloaded or updated while this page was open: this copy of the script can
+  // no longer reach it, and only reloading the page brings the new one in.
+  let orphaned = false
+  let lastFail = '' // why the last message got no answer, for the panel's note
+  const DEAD = /context invalidated|extension context/i
+
   function send(msg) {
     return new Promise((resolve) => {
-      if (!alive()) return resolve(null)
+      const fail = (why) => {
+        lastFail = String(why || 'tidak ada jawaban')
+        if (!alive() || DEAD.test(lastFail)) orphaned = true
+        console.warn('autoeditaff: no answer to', msg.type, '-', lastFail)
+        resolve(null)
+      }
+      if (!alive()) return fail('extension context invalidated')
       try {
-        chrome.runtime.sendMessage(msg, (r) => { void chrome.runtime.lastError; resolve(r ?? null) })
-      } catch { resolve(null) }
+        chrome.runtime.sendMessage(msg, (r) => {
+          const err = chrome.runtime.lastError
+          if (err || r == null) return fail(err && err.message)
+          resolve(r)
+        })
+      } catch (e) { fail(e && e.message) }
     })
   }
+
+  // The note for a message that got no answer.
+  const failText = () => orphaned ? RELOADED : `Helper tidak menjawab (${lastFail}). Coba lagi; kalau tetap gagal, muat ulang halaman ini.`
 
   function el(tag, cls, text) {
     const n = document.createElement(tag)
@@ -52,7 +72,11 @@
     pageItemIds = found.map((r) => r.item_id)
     pageUrl = location.pathname + location.search
     answerAt = Date.now()
-    if (found.length) send({ type: 'searchRows', rows: found, pageItemIds })
+    if (found.length) {
+      send({ type: 'searchRows', rows: found, pageItemIds }).then((r) => {
+        if (!r && orphaned && ui) ui.panel.note(failText()) // a new search after the helper was reloaded
+      })
+    }
     if (ui) ui.panel.render()
   }))
   window.postMessage({ source: 'autoeditaff-cs', kind: 'replay-search' }, location.origin)
@@ -161,7 +185,9 @@ button:focus-visible { outline: 2px solid #ff7700; outline-offset: 1px; }
         send(on ? { type: 'tick', item_id: itemId, on } : { type: 'untable', item_ids: [itemId] }).then((r) => {
           if (r && r.ok) return
           if (b.isConnected) show(!on) // refused or no answer: back to what it was
-          if (!r && ui) ui.panel.note(RELOADED)
+          if (!ui) return
+          if (!r) ui.panel.note(failText())
+          else ui.panel.note(r.error ? `Gagal: ${r.error}` : 'Item ini belum ada di data riset helper. Muat ulang halaman ini supaya datanya terbaca lagi.')
         })
       }
     }))
@@ -317,6 +343,7 @@ button.quiet:hover:not(:disabled) { background: #fafafa; }
 .status.warn { color: #b45309; font-weight: 600; }
 .status.warn .i { color: #b45309; }
 .note { padding: 6px 10px; background: #fff7e6; color: #7a3d06; border-bottom: 1px solid #f1d6ad; }
+.note.dead { display: flex; align-items: center; gap: 10px; justify-content: space-between; background: #fdecea; color: #9b1c1c; font-weight: 600; }
 .scroll { overflow: auto; flex: 1; }
 table { border-collapse: collapse; width: 100%; }
 th, td { padding: 5px 6px; border-bottom: 1px solid #e5e5e5; text-align: right; white-space: nowrap; vertical-align: top; }
@@ -421,7 +448,7 @@ input[type=checkbox]:disabled { cursor: default; }
       if (!run) return
       const r = await send({ type: 'saves' })
       if (saveRun !== run) return
-      if (!r) { saveRun = null; return note(RELOADED) }
+      if (!r) { saveRun = null; return note(failText()) }
       if (r.ok && Array.isArray(r.result)) {
         const by = new Map(r.result.filter((x) => x && x.item_id != null).map((x) => [String(x.item_id), x]))
         let open = 0
@@ -480,7 +507,7 @@ input[type=checkbox]:disabled { cursor: default; }
         send({ type: 'tick', item_id: r.item_id, on: want }).then((x) => {
           if (x && x.ok) return
           cb.checked = !want // refused or no answer: back to what it was
-          if (!x) note(RELOADED)
+          if (!x) note(failText())
         })
       }))
       tdT.append(cb)
@@ -510,7 +537,7 @@ input[type=checkbox]:disabled { cursor: default; }
       x.setAttribute('aria-label', `Keluarkan ${name} dari tabel`)
       x.addEventListener('click', safe(async () => {
         x.disabled = true
-        if (!(await send({ type: 'untable', item_ids: [r.item_id] }))) note(RELOADED)
+        if (!(await send({ type: 'untable', item_ids: [r.item_id] }))) note(failText())
       }))
       tdX.append(x)
       tr.append(tdX)
@@ -530,7 +557,7 @@ input[type=checkbox]:disabled { cursor: default; }
         const on = n < list.length
         cb.disabled = true
         const r = await send({ type: 'tickMany', item_ids: list.map((x) => x.item_id), on })
-        if (!r) return note(RELOADED)
+        if (!r) return note(failText())
         render() // storage brings the new ticks; this puts the box back if nothing changed
       }))
       return cb
@@ -565,7 +592,7 @@ input[type=checkbox]:disabled { cursor: default; }
       resume.title = 'Lanjutkan setelah login atau cek di Shopee selesai (sama dengan Resume di popup)'
       resume.addEventListener('click', safe(async () => {
         resume.disabled = true
-        if (!(await send({ type: 'resume' }))) note(RELOADED)
+        if (!(await send({ type: 'resume' }))) note(failText())
         refresh()
       }))
       const read = btn(waiting ? null : 'main', 'percent', `Baca komisi (${F.num(want)})`)
@@ -575,7 +602,7 @@ input[type=checkbox]:disabled { cursor: default; }
       read.addEventListener('click', safe(async () => {
         read.disabled = true
         const r = await send({ type: 'readTicked' })
-        if (!r) return note(RELOADED)
+        if (!r) return note(failText())
         note(r.added ? `${r.added} item masuk antrean` : 'Semua yang dipilih sudah dibaca atau sudah antre')
         refresh()
       }))
@@ -585,7 +612,7 @@ input[type=checkbox]:disabled { cursor: default; }
       all.addEventListener('click', safe(async () => {
         all.disabled = true
         const r = await send({ type: 'getAll', pageItemIds })
-        if (!r) return note(RELOADED)
+        if (!r) return note(failText())
         note(r.added ? `${r.added} item masuk antrean` : 'Semua item di halaman ini sudah dibaca atau sudah antre')
         refresh()
       }))
@@ -593,7 +620,7 @@ input[type=checkbox]:disabled { cursor: default; }
       stop.disabled = !running() && st.state !== 'needs_check'
       stop.addEventListener('click', safe(async () => {
         stop.disabled = true
-        if (!(await send({ type: 'stopOffers' }))) note(RELOADED)
+        if (!(await send({ type: 'stopOffers' }))) note(failText())
         refresh()
       }))
       const save = btn(null, 'save', 'Simpan')
@@ -603,14 +630,22 @@ input[type=checkbox]:disabled { cursor: default; }
       clear.disabled = !count()
       clear.addEventListener('click', safe(async () => {
         if (!window.confirm(`Keluarkan semua ${count()} item dari tabel riset? Angka di kartu tetap ada.`)) return
-        if (!(await send({ type: 'clearRows' }))) note(RELOADED)
+        if (!(await send({ type: 'clearRows' }))) note(failText())
       }))
       const status = el('div', s.warn ? 'status warn' : 'status')
       status.append(icon(s.warn ? 'circle-alert' : s.busy ? 'loader-circle' : 'chart-column'), s.text)
       bar.append(status, ...(waiting ? [resume] : []), read, all, stop, save, clear)
 
       const parts = [head, bar]
-      if (noteText) parts.push(el('div', 'note', noteText))
+      if (noteText) {
+        const n = el('div', orphaned ? 'note dead' : 'note', noteText)
+        if (orphaned) { // stays until the page is reloaded: nothing here works any more
+          const again = btn('main', 'play', 'Muat ulang halaman')
+          again.addEventListener('click', () => location.reload())
+          n.append(again)
+        }
+        parts.push(n)
+      }
       const scroll = el('div', 'scroll')
       const list = sortedRows()
       if (!list.length) {
@@ -644,7 +679,7 @@ input[type=checkbox]:disabled { cursor: default; }
     function note(text) {
       noteText = text
       clearTimeout(noteTimer)
-      noteTimer = setTimeout(() => { noteText = ''; renderSoon() }, 6000)
+      if (!orphaned) noteTimer = setTimeout(() => { noteText = ''; renderSoon() }, 6000)
       if (!open) open = true
       render()
     }
@@ -653,11 +688,17 @@ input[type=checkbox]:disabled { cursor: default; }
     function refresh() { // progress and state from the background (also expires old rows)
       clearTimeout(refreshTimer)
       refreshTimer = setTimeout(safe(async () => {
+        const asked = rowsVersion
         const r = await send({ type: 'researchState' })
         if (!r || !ui) return
         st = { queue: Array.isArray(r.queue) ? r.queue : [], current: r.current || null,
           done: Number(r.done) || 0, total: Number(r.total) || 0, state: r.state || 'idle', message: r.message || null }
-        if (r.rows && typeof r.rows === 'object') rows = r.rows
+        // Rows read before a newer storage change (a Pilih, Hapus semua, a search answer) would
+        // put the cards and the table back to how they were: keep the newer ones then.
+        if (r.rows && typeof r.rows === 'object' && rowsVersion === asked) {
+          rows = r.rows
+          scanSoon()
+        }
         renderSoon()
         if (dlg && dlg.phase !== 'saving') paintAll(dlg) // an offer read finished or started
       }), 200)
@@ -927,7 +968,7 @@ input[type=checkbox]:disabled { cursor: default; }
           hits.replaceChildren(el('div', 'muted', 'Mencari…'))
           const r = await send({ type: 'searchProducts', q })
           if (mine !== seq || !d.alive) return
-          if (!r) return void hits.replaceChildren(el('div', 'bad', RELOADED))
+          if (!r) return void hits.replaceChildren(el('div', 'bad', failText()))
           if (!r.ok) return void hits.replaceChildren(el('div', 'bad', r.error || 'Gagal mencari'))
           const found = (Array.isArray(r.result) ? r.result : []).filter((h) => h && h.id != null).slice(0, 8)
           if (!found.length) return void hits.replaceChildren(el('div', 'muted', 'Tidak ketemu'))
@@ -953,7 +994,7 @@ input[type=checkbox]:disabled { cursor: default; }
       if (!d.alive) return
       if (!r || !r.ok) { // offline, no key: nothing changes, the user can try again
         d.phase = 'checkFailed'
-        showError(d, r ? r.error || 'Gagal' : RELOADED)
+        showError(d, r ? r.error || 'Gagal' : failText())
         d.ok.textContent = 'Coba lagi'
         d.ok.disabled = false
         return paintAll(d)
@@ -1015,7 +1056,7 @@ input[type=checkbox]:disabled { cursor: default; }
         d.phase = 'ready'
         lock(d, false)
         d.status.textContent = ''
-        return showError(d, r ? r.error || 'Gagal' : RELOADED)
+        return showError(d, r ? r.error || 'Gagal' : failText())
       }
       const by = new Map((Array.isArray(r.result?.results) ? r.result.results : [])
         .filter((x) => x && x.item_id != null).map((x) => [String(x.item_id), x]))
@@ -1055,7 +1096,7 @@ input[type=checkbox]:disabled { cursor: default; }
       if (!d.alive || !d.back.isConnected) return // closed, or the panel left with the page
       const r = await send({ type: 'saves' })
       if (!d.alive) return
-      if (!r) return void showError(d, RELOADED)
+      if (!r) return void showError(d, failText())
       if (r.ok && Array.isArray(r.result)) {
         showError(d, '')
         const by = new Map(r.result.filter((x) => x && x.item_id != null).map((x) => [String(x.item_id), x]))
@@ -1120,6 +1161,7 @@ input[type=checkbox]:disabled { cursor: default; }
       if (changes.researchRows) {
         const v = changes.researchRows.newValue
         rows = v && typeof v === 'object' ? v : {}
+        rowsVersion++
         scanSoon()
         ui.panel.render()
       }

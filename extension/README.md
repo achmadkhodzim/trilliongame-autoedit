@@ -19,7 +19,9 @@ logged-in browser, so this runs in your own Chrome.
    shown once, so copy it right away. Without a valid key the icon shows `!` and the popup
    says to add it.
 
-After editing these files, press the reload icon on the extension's card. The popup uses the dashboard's look (Material 3, Navy with gold) and follows Chrome's light or dark setting; the font is Roboto Flex, bundled in `fonts/` under the SIL Open Font License.
+After editing these files, press the reload icon on the extension's card, then reload any Shopee
+tab that was already open: its old copy of the helper can no longer reach the new one (the research
+panel then says *Helper dimuat ulang* with a **Muat ulang halaman** button). The popup uses the dashboard's look (Material 3, Navy with gold) and follows Chrome's light or dark setting; the font is Roboto Flex, bundled in `fonts/` under the SIL Open Font License.
 
 ## What it does
 
