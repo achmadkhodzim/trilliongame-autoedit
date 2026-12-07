@@ -77,6 +77,9 @@ export default function NewJob() {
   const autoMatch = !link.trim() && prods.length > 1
   const autoDetect = !link.trim() && prods.length === 0
   const ready = videos.length > 0
+  // select all / none of a set of takes (the whole visible list or one account's group)
+  const pickAll = (names: string[], on: boolean) =>
+    setVideos((cur) => (on ? [...new Set([...cur, ...names])] : cur.filter((x) => !names.includes(x))))
 
   return (
     <>
@@ -131,8 +134,11 @@ export default function NewJob() {
               )}
             </button>}
 
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>{canUpload ? n.orPickInput : n.pickInput}</span>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+              <span className="mr-auto">{canUpload ? n.orPickInput : n.pickInput}</span>
+              {list.length > 0 && (
+                <SelectAll names={list.map((v) => v.name)} picked={videos} onChange={pickAll} label={n.selectAll(list.length)} />
+              )}
               {hiddenUsed > 0 && (
                 <button className="underline" onClick={() => setShowUsed(!showUsed)}>
                   {showUsed ? n.hideEdited : n.showEdited(hiddenUsed)}
@@ -143,9 +149,15 @@ export default function NewJob() {
               {list.length === 0 && <p className="py-4 text-center text-sm text-muted-foreground">{n.noNewVideos}</p>}
               {groupTakes(list, t.takes.noAccount).map((g) => (
                 <div key={g.account_id ?? 'none'} className="grid gap-1.5">
-                  <p className="sticky top-0 bg-card py-1 text-xs font-medium text-muted-foreground">
-                    {g.account_name} ({g.takes.length})
-                  </p>
+                  <div className="sticky top-0 z-10 bg-card py-1 text-xs font-medium text-muted-foreground">
+                    <SelectAll
+                      names={g.takes.map((v) => v.name)}
+                      picked={videos}
+                      onChange={pickAll}
+                      label={`${g.account_name} (${g.takes.length})`}
+                      aria={n.selectAccount(g.account_name)}
+                    />
+                  </div>
                   {g.takes.map((v) => {
                 const on = videos.includes(v.name)
                 return (
@@ -249,5 +261,32 @@ export default function NewJob() {
         </div>
       </Page>
     </>
+  )
+}
+
+/** A checkbox that picks all of `names`, or none when they are all picked; dashed when some are. */
+function SelectAll({ names, picked, onChange, label, aria }: {
+  names: string[]
+  picked: string[]
+  onChange: (names: string[], on: boolean) => void
+  label: string
+  aria?: string
+}) {
+  const n = names.filter((x) => picked.includes(x)).length
+  const all = n > 0 && n === names.length
+  return (
+    <label className="flex cursor-pointer items-center gap-2 hover:text-foreground">
+      <input
+        type="checkbox"
+        className="size-4 accent-primary"
+        checked={all}
+        ref={(el) => {
+          if (el) el.indeterminate = n > 0 && !all
+        }}
+        onChange={() => onChange(names, !all)}
+        aria-label={aria}
+      />
+      {label}
+    </label>
   )
 }
