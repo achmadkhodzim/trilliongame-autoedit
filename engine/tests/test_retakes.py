@@ -285,3 +285,15 @@ def test_long_repeat_with_a_different_ending_is_a_restart():
     words = _w(_spec("kalian bisa sniff aja dari kalian bisa sniff aja banget.", 1.0))
     r = restarts(words)
     assert len(r) == 1 and (r[0]["i0"], r[0]["i1"]) == (0, 4)
+
+
+def test_emphasis_repeat_with_few_content_words_is_not_a_restart():
+    # IMG_6332 1:09: said twice for emphasis, the editor kept both
+    spec = [("jadi", 69.52, 69.66, .85), ("memang", 69.7, 69.9, .98), ("ini", 69.92, 70.0, 1.0),
+            ("patut", 70.04, 70.26, 1.0), ("banget", 70.28, 70.5, 1.0),
+            ("dibilang,", 70.54, 71.04, .95), ("jadi", 71.6, 71.76, 1.0),
+            ("ini", 71.82, 71.92, 1.0), ("memang", 71.96, 72.16, 1.0),
+            ("patut", 72.18, 72.38, 1.0), ("banget", 72.4, 72.7, 1.0),
+            ("dibilang", 72.74, 73.18, 1.0), ("HB", 73.22, 73.44, 1.0),
+            ("bangsawan", 73.56, 74.28, 1.0)]
+    assert restarts(_w(spec)) == []
