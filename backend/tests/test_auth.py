@@ -159,3 +159,15 @@ def test_identify_runs_off_the_event_loop(api, monkeypatch):
     api.get("/api/health")
     api.get("/api/jobs")
     assert seen and seen[-1] is False
+
+
+def test_login_and_language_replies_have_the_me_shape(api):
+    """The web seeds its ['me'] cache with these replies; a partial user (no `accounts`)
+    crashed the account picker right after logging in."""
+    r = api.post("/api/login", json={"username": "rina", "password": "rahasia123"})
+    me = api.get("/api/me").json()
+    assert r.json() == me
+    assert {"accounts", "active_account", "sees_no_account", "has_api_key"} <= me.keys()
+    r = api.put("/api/me/language", json={"language": "id"})
+    assert r.status_code == 200 and r.json() == api.get("/api/me").json()
+    assert r.json()["language"] == "id"

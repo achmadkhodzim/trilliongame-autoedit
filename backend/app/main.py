@@ -147,7 +147,7 @@ def login(body: LoginIn, request: Request, response: Response) -> dict[str, Any]
         raise errors.http(401, "Wrong username or password", "wrong_login")
     auth.limiter.cleared(body.username)
     auth.set_cookie(response, request, users.new_session(user["id"]))
-    return user
+    return _me(user)  # the same shape as GET /api/me: the web seeds its ['me'] cache with it
 
 
 @app.post("/api/logout")
@@ -197,7 +197,7 @@ def set_my_language(body: LanguageIn, request: Request) -> dict[str, Any]:
         user = users.set_language(request.state.user["id"], body.language)
     except ValueError as e:
         raise errors.http(400, e) from e
-    return {**user, "has_api_key": users.has_api_key(user["id"])}
+    return _me(user)  # the same shape as GET /api/me: the web seeds its ['me'] cache with it
 
 
 @app.post("/api/me/api-key")
