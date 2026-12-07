@@ -109,50 +109,95 @@ def score_job(name: str, rep: dict[str, Any], fixes: dict[str, Any]) -> dict[str
             "speech_cuts": speech_cuts(keep, words, rep["duration"]), "keep": keep}
 
 
-def changed_cuts(before: dict[str, Any], now: dict[str, Any],
-                 fixes: dict[str, Any]) -> list[dict[str, Any]]:
-    hand = [x["src"] for k in ("restore", "cut") for x in _items(fixes, k)]
-    out = []
-    for c in before.get("speech_cuts", []):
-        if _kept(now["keep"], c["src"]) >= 0.5 and not any(_overlap(c["src"], h) > 0 for h in hand):
-            out.append({"job": before.get("job", now.get("job")), "src": c["src"],
-                        "text": c["text"]})
-    return out
+def _inside(keep: list, t: float) -> bool:
+    return any(k[0] <= t <= k[1] for k in keep)
 
 
-def new_cuts(before: dict[str, Any], now: dict[str, Any],
-             fixes: dict[str, Any]) -> list[dict[str, Any]]:
-    """Speech the rules now cut that the baseline run kept (at least half of the range) and
-    no hand fix touches: new cuts nobody has listened to yet."""
-    if "keep" not in before:
+def _word_runs(job: str, words: list[dict[str, Any]], idx: list[int]) -> list[dict[str, Any]]:
+    """Group word indexes into runs of neighbouring words: (job, source range, text)."""
+    groups: list[list[int]] = []
+    for i in idx:
+        if groups and i == groups[-1][-1] + 1:
+            groups[-1].append(i)
+        else:
+            groups.append([i])
+    return [{"job": job, "src": [round(words[g[0]]["s"], 3), round(words[g[-1]]["e"], 3)],
+             "text": " ".join(words[i]["w"] for i in g), "words": len(g)} for g in groups]
+
+
+def _flipped(before: dict[str, Any], now: dict[str, Any], words: list[dict[str, Any]],
+             fixes: dict[str, Any], kept_now: bool) -> list[dict[str, Any]]:
+    """Words whose midpoint is cut in one run and kept in the other (kept_now: cut in the
+    baseline, kept now), leaving out every word a hand fix touches."""
+    if "keep" not in before or "keep" not in now:
         return []
     hand = [x["src"] for k in ("restore", "cut") for x in _items(fixes, k)]
-    return [{"job": now.get("job", before.get("job")), "src": c["src"], "text": c["text"]}
-            for c in now.get("speech_cuts", [])
-            if _kept(before["keep"], c["src"]) >= 0.5
-            and not any(_overlap(c["src"], h) > 0 for h in hand)]
+    idx = []
+    for i, w in enumerate(words):
+        mid = (w["s"] + w["e"]) / 2
+        if (_inside(now["keep"], mid) == kept_now and _inside(before["keep"], mid) != kept_now
+                and not any(_hit(w, h) for h in hand)):
+            idx.append(i)
+    return _word_runs(now.get("job", before.get("job", "")), words, idx)
 
 
-def run(work_root: Path, baseline: dict[str, Any] | None) -> dict[str, Any]:
+def changed_cuts(before: dict[str, Any], now: dict[str, Any], words: list[dict[str, Any]],
+                 fixes: dict[str, Any]) -> list[dict[str, Any]]:
+    """Words the baseline run cut that the rules now keep and no hand fix touches: AI cuts
+    that came back, for the user to listen to."""
+    return _flipped(before, now, words, fixes, kept_now=True)
+
+
+def new_cuts(before: dict[str, Any], now: dict[str, Any], words: list[dict[str, Any]],
+             fixes: dict[str, Any]) -> list[dict[str, Any]]:
+    """Words the baseline run kept that the rules now cut and no hand fix touches: new cuts
+    nobody has listened to yet."""
+    return _flipped(before, now, words, fixes, kept_now=False)
+
+
+def _totals(jobs: list[dict[str, Any]]) -> dict[str, int]:
+    tot = {k: sum(len(j[k]) if isinstance(j[k], list) else j[k] for j in jobs)
+           for k in ("restores", "restores_still_cut", "cuts", "cuts_still_kept",
+                     "changed", "new_cuts")}
+    tot["changed_words"] = sum(r["words"] for j in jobs for r in j["changed"])
+    tot["new_cut_words"] = sum(r["words"] for j in jobs for r in j["new_cuts"])
+    return tot
+
+
+def run(work_root: Path, baseline: dict[str, Any] | None,
+        all_jobs: bool = False) -> dict[str, Any]:
+    """Replay every job with fixes.json and score it. all_jobs: also every other job with
+    retakes.json, only compared with the baseline (changed / new cuts)."""
     base = {j["job"]: j for j in (baseline or {}).get("jobs", [])}
     jobs: list[dict[str, Any]] = []
     skipped: list[dict[str, str]] = []
-    changed: list[dict[str, Any]] = []
-    for d in sorted(p for p in work_root.iterdir() if (p / "fixes.json").exists()):
+    for d in sorted(p for p in work_root.iterdir() if p.is_dir()):
+        fixed = (d / "fixes.json").exists()
+        if not fixed and not (all_jobs and (d / "retakes.json").exists()):
+            continue
         try:
             meta = _read(d, "job.json")
-            fixes = _read(d, "fixes.json")
+            fixes = _read(d, "fixes.json") if fixed else {"items": []}
+            if _read(d, "retakes.json").get("mode") == "script":
+                # a script-mode plan saved no clause drops to replay: the rules alone would
+                # pass for the AI cut, and they were not it
+                skipped.append({"job": d.name, "reason": "script mode: not replayed"})
+                continue
             rep = replay_job(d, load_template(meta.get("template")))
         except (FileNotFoundError, KeyError, ValueError) as e:
             skipped.append({"job": d.name, "reason": str(e)})
             continue
         sc = score_job(d.name, rep, fixes)
-        sc["new_cuts"] = []
-        if d.name in base:
-            changed += changed_cuts(base[d.name], sc, fixes)
-            sc["new_cuts"] = new_cuts(base[d.name], sc, fixes)
+        sc["fixed"] = fixed
+        b = base.get(d.name, {})
+        sc["changed"] = changed_cuts(b, sc, rep["words"], fixes)
+        sc["new_cuts"] = new_cuts(b, sc, rep["words"], fixes)
         jobs.append(sc)
-    tot = {k: sum(len(j[k]) if isinstance(j[k], list) else j[k] for j in jobs)
-           for k in ("restores", "restores_still_cut", "cuts", "cuts_still_kept", "new_cuts")}
-    tot["changed"] = len(changed)
+    tot: dict[str, Any] = _totals([j for j in jobs if j["fixed"]])
+    if all_jobs:
+        rest = [j for j in jobs if not j["fixed"]]
+        tot["unfixed"] = {"jobs": len(rest), **{
+            k: v for k, v in _totals(rest).items()
+            if k in ("changed", "changed_words", "new_cuts", "new_cut_words")}}
+    changed = [{**r, "fixed": j["fixed"]} for j in jobs for r in j["changed"]]
     return {"jobs": jobs, "skipped": skipped, "totals": tot, "changed": changed}

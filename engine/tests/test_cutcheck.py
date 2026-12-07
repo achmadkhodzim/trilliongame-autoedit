@@ -52,24 +52,42 @@ def test_job_missing_retakes_is_skipped(tmp_path):
     assert "retakes.json" in out["skipped"][0]["reason"]
 
 
-def test_changed_cuts_lists_a_cut_the_new_rules_keep():
-    before = {"job": "j1", "speech_cuts": [{"src": [2.3, 2.6], "text": "dan"}]}
+def _w(*spec):
+    return [{"w": w, "s": s, "e": e} for w, s, e in spec]
+
+
+def test_changed_cuts_lists_words_the_new_rules_keep():
+    words = _w(("mau", 1.0, 1.3), ("dan", 2.3, 2.6), ("ini", 3.0, 3.3))
+    before = {"job": "j1", "keep": [[0.0, 2.0], [2.9, 5.0]]}
     now = {"job": "j1", "keep": [[0.0, 20.0]]}
-    assert cutcheck.changed_cuts(before, now, {"items": []}) == [
-        {"job": "j1", "src": [2.3, 2.6], "text": "dan"}]
+    assert cutcheck.changed_cuts(before, now, words, {"items": []}) == [
+        {"job": "j1", "src": [2.3, 2.6], "text": "dan", "words": 1}]
     fx = {"items": [{"kind": "restore", "src": [2.3, 2.6]}]}
-    assert cutcheck.changed_cuts(before, now, fx) == []
+    assert cutcheck.changed_cuts(before, now, words, fx) == []
+    assert cutcheck.changed_cuts({"job": "j1"}, now, words, {"items": []}) == []  # no keep
 
 
-def test_new_cuts_lists_speech_the_baseline_kept():
+def test_changed_cuts_sees_words_inside_a_range_still_mostly_cut():
+    # the baseline cut 2.0-6.0 (a long pause and "apalagi ya"); now only the words come back:
+    # 0.7 s of a 4 s range is kept, so a range check (>= 50% kept) missed them
+    words = _w(("apalagi", 4.0, 4.3), ("ya", 4.35, 4.6), ("oke", 6.2, 6.5))
+    before = {"job": "j1", "keep": [[0.0, 2.0], [6.0, 9.0]]}
+    now = {"job": "j1", "keep": [[0.0, 2.0], [3.95, 4.65], [6.0, 9.0]]}
+    assert cutcheck.changed_cuts(before, now, words, {"items": []}) == [
+        {"job": "j1", "src": [4.0, 4.6], "text": "apalagi ya", "words": 2}]
+
+
+def test_new_cuts_lists_words_the_baseline_kept():
+    words = _w(("mau", 1.0, 1.3), ("dan", 2.3, 2.6), ("ini", 3.0, 3.3))
     before = {"job": "j1", "keep": [[0.0, 20.0]]}
-    now = {"job": "j1", "speech_cuts": [{"src": [2.3, 2.6], "text": "dan"}]}
-    assert cutcheck.new_cuts(before, now, {"items": []}) == [
-        {"job": "j1", "src": [2.3, 2.6], "text": "dan"}]
+    now = {"job": "j1", "keep": [[0.0, 2.0], [2.9, 5.0]]}
+    assert cutcheck.new_cuts(before, now, words, {"items": []}) == [
+        {"job": "j1", "src": [2.3, 2.6], "text": "dan", "words": 1}]
     fx = {"items": [{"kind": "cut", "src": [2.2, 2.5]}]}
-    assert cutcheck.new_cuts(before, now, fx) == []                  # a hand fix touches it
-    assert cutcheck.new_cuts({"job": "j1", "keep": [[0.0, 2.4]]}, now, {"items": []}) == []
-    assert cutcheck.new_cuts({"job": "j1"}, now, {"items": []}) == []  # old baseline, no keep
+    assert cutcheck.new_cuts(before, now, words, fx) == []          # a hand fix touches it
+    assert cutcheck.new_cuts({"job": "j1", "keep": [[0.0, 2.0], [2.9, 5.0]]}, now, words,
+                             {"items": []}) == []                   # cut in both runs
+    assert cutcheck.new_cuts({"job": "j1"}, now, words, {"items": []}) == []  # no keep
 
 
 def test_run_reports_new_cut_against_baseline(tmp_path):
@@ -77,7 +95,7 @@ def test_run_reports_new_cut_against_baseline(tmp_path):
     _job(tmp_path, "j1", words, {"drops": [], "rejected": []}, {"items": []})
     base = {"jobs": [{"job": "j1", "speech_cuts": [], "keep": [[0.0, 20.0]]}]}
     out = cutcheck.run(tmp_path, base)
-    assert out["totals"]["new_cuts"] == 1
+    assert out["totals"]["new_cuts"] == 1 and out["totals"]["new_cut_words"] == 1
     assert out["jobs"][0]["new_cuts"][0]["text"] == "dan"
 
 
@@ -131,7 +149,34 @@ def test_speech_cuts_only_gaps_with_a_word_midpoint():
 def test_run_reports_changed_cut_against_baseline(tmp_path):
     words = _spec("mau beli yang lain.", 1.0) + [("dan", 2.3, 2.6, 0.9)] + _spec("ini dia.", 2.9)
     _job(tmp_path, "j1", words, {"drops": [], "rejected": []}, {"items": []})
-    base = {"jobs": [{"job": "j1", "speech_cuts": [{"src": [2.3, 2.6], "text": "dan"}]}]}
+    base = {"jobs": [{"job": "j1", "keep": [[0.0, 2.25], [2.65, 20.0]]}]}
     out = cutcheck.run(tmp_path, base)
-    assert out["totals"]["changed"] == 1
+    assert out["totals"]["changed"] == 1 and out["totals"]["changed_words"] == 1
     assert out["changed"][0]["job"] == "j1" and out["changed"][0]["text"] == "dan"
+    assert out["changed"][0]["fixed"] is True
+
+
+def _unfixed(tmp_path, name, words, retakes):
+    d = _job(tmp_path, name, words, retakes, {"items": []})
+    (d / "fixes.json").unlink()
+    return d
+
+
+def test_all_replays_jobs_without_fixes_against_the_baseline(tmp_path):
+    words = _spec("mau beli yang lain.", 1.0) + [("dan", 2.3, 2.6, 0.9)] + _spec("ini dia.", 2.9)
+    _unfixed(tmp_path, "j2", words, {"drops": [], "rejected": []})
+    _unfixed(tmp_path, "j3", words, None)                        # no retakes.json: not a job
+    base = {"jobs": [{"job": "j2", "keep": [[0.0, 2.25], [2.65, 20.0]]}]}
+    assert cutcheck.run(tmp_path, base)["jobs"] == []            # without --all: fixed jobs only
+    out = cutcheck.run(tmp_path, base, all_jobs=True)
+    assert [j["job"] for j in out["jobs"]] == ["j2"] and out["skipped"] == []
+    assert out["totals"]["changed"] == 0                         # totals of fixed jobs
+    assert out["totals"]["unfixed"] == {"jobs": 1, "changed": 1, "changed_words": 1,
+                                        "new_cuts": 0, "new_cut_words": 0}
+    assert out["changed"][0]["text"] == "dan" and out["changed"][0]["fixed"] is False
+
+
+def test_script_mode_job_is_skipped_not_replayed(tmp_path):
+    _job(tmp_path, "j1", _spec("mau beli.", 1.0), {"mode": "script", "drops": []}, {"items": []})
+    out = cutcheck.run(tmp_path, None)
+    assert out["jobs"] == [] and out["skipped"][0]["reason"].startswith("script mode")

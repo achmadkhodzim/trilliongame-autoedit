@@ -225,6 +225,8 @@ def main(argv: list[str] | None = None) -> int:
 
     cc = sub.add_parser("cut-check", help="replay the cut rules against the hand fixes")
     cc.add_argument("--save-baseline", action="store_true")
+    cc.add_argument("--all", action="store_true",
+                    help="also replay jobs without fixes.json (changed / new cuts only)")
 
     a = ap.parse_args(argv)
     log = lambda m: print(m, file=sys.stderr, flush=True)  # noqa: E731
@@ -238,20 +240,27 @@ def main(argv: list[str] | None = None) -> int:
         bp = root / "cut_check.baseline.json"
         base = json.loads(bp.read_text(encoding="utf-8")) \
             if bp.exists() and not a.save_baseline else None
-        res = cutcheck.run(root / "work", base)
+        res = cutcheck.run(root / "work", base, all_jobs=a.all)
         txt = json.dumps(res, ensure_ascii=False, indent=1)
         (root / "cut_check.json").write_text(txt, encoding="utf-8")
         if a.save_baseline:
             bp.write_text(txt, encoding="utf-8")
         _print({"totals": res["totals"], "skipped": res["skipped"]})
+
+        def at(r: dict) -> str:
+            t = int(r["src"][0])
+            return f"{t // 60}:{t % 60:02d}"
+
         for j in res["jobs"]:
             for r in j["restores_still_cut"]:
-                t = int(r["src"][0])
-                print(f"{j['job']}  {t // 60}:{t % 60:02d}  {r['why']}  | {r['text']}")
+                print(f"{j['job']}  {at(r)}  {r['why']}  | {r['text']}")
+        # what the user listens to: AI cuts that came back, and cuts nobody has heard yet
         for j in res["jobs"]:
+            tag = "" if j["fixed"] else " (no fixes)"
+            for r in j["changed"]:
+                print(f"CHANGED {j['job']}{tag}  {at(r)}  | {r['text']}")
             for r in j["new_cuts"]:
-                t = int(r["src"][0])
-                print(f"NEW CUT {j['job']}  {t // 60}:{t % 60:02d}  | {r['text']}")
+                print(f"NEW CUT {j['job']}{tag}  {at(r)}  | {r['text']}")
         return 0
     if a.cmd == "compare":
         from . import refcompare
