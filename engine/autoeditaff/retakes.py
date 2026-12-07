@@ -433,11 +433,15 @@ def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any]
             continue
         seen.add(c["id"])
         # An 8B model over-cuts (it dropped CTAs in tests), so every drop needs evidence:
-        # a retake hint, blooper words, or a tiny clause.
+        # a retake hint, blooper words, a tiny clause, or a long pause before it. After a long
+        # pause the talent starts over or says something off-script ("| 27 s | Gimana sih
+        # catamu?"): of the drops held back on hand-fixed jobs, 7 of 11 the user cut by hand
+        # came after 3 s or more, against 6 of 22 they left in.
         prev = byid.get(c["id"] - 1)
         standalone = prev is None or bool(_PUNCT.search(prev["text"]))
         tiny = len(c["text"].split()) <= cfg.get("tiny_clause", 2) and standalone
-        if not (c["id"] in hinted or _is_blooper(c["text"]) or tiny):
+        paused = prev is not None and c["start"] - prev["end"] >= cfg.get("held_pause", 3.0)
+        if not (c["id"] in hinted or _is_blooper(c["text"]) or tiny or paused):
             rejected.append({"id": c["id"], "kind": d.get("kind"), "text": c["text"][:60],
                              **{k: c[k] for k in ("start", "end", "w0", "w1")},
                              "reason": str(d.get("reason", ""))[:80]})
