@@ -4,11 +4,14 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Empty, jobThumbUrl, Page, PageHeader, StatusBadge, Thumb } from '@/components/common'
+import { ProductVideosDialog } from '@/components/products/ProductVideosDialog'
 import { ProductLinks } from '@/components/products/ProductLinks'
 import { CoverTitleEditor, FileNameField, PhotoPreview, photoUrl, productLabel, TitleReview, usePhotoUpload } from '@/components/products/ProductParts'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { VideoPanel } from '@/components/VideoPanel'
 import { api, jobTitle, type Product } from '@/lib/api'
 import { fmtDate, fmtNumber, useT } from '@/lib/i18n'
 import { useCanEditProducts } from '@/lib/me'
@@ -61,6 +64,7 @@ function Detail({ p }: { p: Product }) {
   const name = productLabel(p, t)
   const photo = usePhotoUpload(p)
   const [showPhoto, setShowPhoto] = useState(false)
+  const [videosOpen, setVideosOpen] = useState(false)
   useEffect(() => {
     window.scrollTo(0, 0) // opened from a scrolled list: start at the top
   }, [p.id])
@@ -146,10 +150,8 @@ function Detail({ p }: { p: Product }) {
                   </Button>
                 )}
                 {(p.n_done ?? 0) > 0 && (
-                  <Button asChild variant="secondary" size="sm">
-                    <Link to={`/jobs?product=${encodeURIComponent(p.id)}&filter=done`}>
-                      <Clapperboard /> {t.products.videoCount(p.n_done!)}
-                    </Link>
+                  <Button variant="secondary" size="sm" onClick={() => setVideosOpen(true)}>
+                    <Clapperboard /> {t.products.videoCount(p.n_done!)}
                   </Button>
                 )}
                 {s.posts > 0 && <span className="text-xs text-muted-foreground">{d.reported(s.posts)}</span>}
@@ -178,6 +180,8 @@ function Detail({ p }: { p: Product }) {
             <Videos productId={p.id} />
           </Section>
         </div>
+
+        <ProductVideosDialog key={videosOpen ? 'open' : 'closed'} productId={p.id} initial="done" open={videosOpen} onOpenChange={setVideosOpen} />
 
         <Section title={d.linksSection}>
           <ProductLinks product={p} />
@@ -261,10 +265,13 @@ function DeleteButton({ p }: { p: Product }) {
   )
 }
 
-/** The newest edits made with this product, each opening its edit page. */
+/** The newest edits made with this product, each opening in a pop-up. */
 function Videos({ productId }: { productId: string }) {
   const t = useT()
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [allOpen, setAllOpen] = useState(false)
   const { data: jobs = [], isLoading } = useJobs(productId)
+  const openJob = jobs.find((j) => j.id === openId)
   if (isLoading) return <p className="text-sm text-muted-foreground">{t.common.loading}</p>
   if (!jobs.length) return <p className="text-sm text-muted-foreground">{t.products.detail.noJobs}</p>
   return (
@@ -272,7 +279,7 @@ function Videos({ productId }: { productId: string }) {
       <ul className="-mx-2 grid">
         {jobs.slice(0, JOBS_SHOWN).map((j) => (
           <li key={j.id}>
-            <Link to={`/jobs/${j.id}`} className="flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-foreground/[0.04]">
+            <button type="button" onClick={() => setOpenId(j.id)} className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-foreground/[0.04]">
               <Thumb src={jobThumbUrl(j)} className="aspect-[9/16] w-9 shrink-0 rounded-md" />
               <span className="grid min-w-0 flex-1">
                 <span className="truncate text-sm font-medium">{jobTitle(j)}</span>
@@ -282,15 +289,19 @@ function Videos({ productId }: { productId: string }) {
               </span>
               <StatusBadge job={j} />
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-            </Link>
+            </button>
           </li>
         ))}
       </ul>
       {jobs.length > JOBS_SHOWN && (
-        <Link to={`/jobs?product=${encodeURIComponent(productId)}`} className="w-fit text-sm text-primary hover:underline">
+        <button type="button" onClick={() => setAllOpen(true)} className="w-fit text-sm text-primary hover:underline">
           {t.products.detail.seeAll(jobs.length)} →
-        </Link>
+        </button>
       )}
+      <Dialog open={!!openJob} onOpenChange={(o) => !o && setOpenId(null)}>
+        <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-md">{openJob && <VideoPanel job={openJob} />}</DialogContent>
+      </Dialog>
+      <ProductVideosDialog key={allOpen ? 'open' : 'closed'} productId={productId} initial="all" open={allOpen} onOpenChange={setAllOpen} />
     </div>
   )
 }
