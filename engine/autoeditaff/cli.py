@@ -73,6 +73,15 @@ def _timeline_cmd(a: argparse.Namespace) -> int:
         _print(handedit.timeline_data(
             info, job.read("transcript.json"), job.read("edl.json"), fixes, plan, levels,
             Path(info["path"]).exists()))
+    elif a.cmd == "cut-parts":
+        def opt(name: str) -> dict | None:
+            return job.read(name) if job.has(name) else None
+
+        info = job.read("probe.json")
+        _print(handedit.cut_parts(
+            job.read("transcript.json"), job.read("edl.json"), fixes, opt("retakes.json"),
+            opt("review.json"), (opt("silences.json") or {}).get("fillers"),
+            float(info["duration"]), opt("wording.json")))
     elif a.cmd == "timeline-save":
         target = json.loads(a.keep_file.read_text(encoding="utf-8"))
         try:
@@ -199,6 +208,8 @@ def main(argv: list[str] | None = None) -> int:
 
     td = sub.add_parser("timeline-data", help="timeline editor data for a job (JSON)")
     td.add_argument("--job", required=True)
+    cp = sub.add_parser("cut-parts", help="the cut speech runs with their reasons (JSON)")
+    cp.add_argument("--job", required=True)
     ts = sub.add_parser("timeline-save", help="store hand edits so the take matches --keep-file")
     ts.add_argument("--job", required=True)
     ts.add_argument("--keep-file", type=Path, required=True)
@@ -327,7 +338,7 @@ def main(argv: list[str] | None = None) -> int:
         _print(results)
         return 0
 
-    if a.cmd in ("timeline-data", "timeline-save", "timeline-reset", "preview"):
+    if a.cmd in ("timeline-data", "cut-parts", "timeline-save", "timeline-reset", "preview"):
         return _timeline_cmd(a)
 
     if a.cmd == "download":

@@ -200,6 +200,111 @@ def effective_keep(edl: dict, fixes: dict | None, duration: float) -> list[Inter
     return normalize(apply(main, fixes, duration), duration)
 
 
+# Which source names a cut run, when several overlap it: the user's own edits first, then the
+# most specific automatic rule.
+KINDS_ASSIGN = ("hand", "note", "restart", "reopening", "retake", "false_start", "blooper",
+                "repeat", "script", "review", "stutter", "after_closing", "other")
+# Order on the job page: the kinds most often wrong first (list items and restart repeats).
+KINDS_RANK = ("restart", "reopening", "retake", "false_start", "script", "review", "blooper",
+              "repeat", "stutter", "after_closing", "note", "hand", "other")
+
+
+def _sources(fixes, retakes, review, words) -> list[tuple[float, float, str, str, str]]:
+    """``(s, e, kind, sub, reason)`` of every place a cut came from."""
+    from . import notefix
+
+    def span(i0: int, i1: int) -> tuple[float, float] | None:
+        if not (0 <= i0 <= i1 < len(words)):
+            return None
+        return float(words[i0]["s"]), float(words[i1]["e"])
+
+    out: list[tuple[float, float, str, str, str]] = []
+    out += [(s, e, "hand", "", "") for s, e in hand_cuts(fixes)]
+    out += [(s, e, "note", "", "") for s, e in notefix.cuts(fixes)]
+    rt = retakes or {}
+    for r in rt.get("restarts", []):
+        if (sp := span(int(r["i0"]), int(r["i1"]))) is not None:
+            out.append((*sp, "restart", "", ""))
+    for d in rt.get("drops", []):
+        why = str(d.get("reason") or "")
+        out.append((float(d["start"]), float(d["end"]), str(d.get("kind") or "retake"), "",
+                    "" if why.startswith("rule:") else why))
+    wd = sorted(int(i) for i in rt.get("word_drops", []))
+    tail = set()
+    for i in reversed(wd):  # a run of dropped words reaching the take's end: said after closing
+        if i == len(words) - 1 - len(tail):
+            tail.add(i)
+    for i in wd:
+        kind = ("script" if rt.get("mode") == "script" else
+                "after_closing" if i in tail else "reopening")
+        if (sp := span(i, i)) is not None:
+            out.append((*sp, kind, "", ""))
+    for st in rt.get("stutters", []):
+        if (sp := span(int(st["i"]), int(st["i"]))) is not None:
+            out.append((*sp, "stutter", "", ""))
+    for iss in (review or {}).get("issues", []):
+        if iss.get("src"):
+            out.append((float(iss["src"][0]), float(iss["src"][1]), "review",
+                        str(iss.get("kind") or ""), str(iss.get("reason") or "")))
+    return [x for x in out if x[2] in KINDS_ASSIGN]
+
+
+def cut_parts(transcript: dict, edl: dict, fixes: dict | None, retakes: dict | None,
+              review: dict | None, fillers, duration: float,
+              wording_plan: dict | None = None) -> dict:
+    """The cut runs of speech in the take with the reason they went, for the job page.
+
+    A run is consecutive cut words (the hook is ignored); a run of filler words only is left
+    out. Each part: ``{id, s, e, text, words, kind, sub, reason}``, the often-wrong kinds first.
+    """
+    from . import notefix, trim, wording
+
+    cap = notefix.caption_transcript(wording.apply(transcript, wording_plan), fixes)
+    tl = notefix.timeline(cap, edl)
+    raw = trim.all_words(transcript)
+    srcs = _sources(fixes, retakes, review, raw)
+    fill = normalize(fillers or [])
+
+    def inside(w: dict, rngs) -> bool:
+        mid = (float(w["s"]) + float(w["e"])) / 2
+        return any(a <= mid <= b for a, b, *_ in rngs)
+
+    runs: list[list[dict]] = []
+    for w in tl:
+        if w["kept"]:
+            continue
+        if runs and runs[-1][-1]["i"] == w["i"] - 1:
+            runs[-1].append(w)
+        else:
+            runs.append([w])
+    parts = []
+    for run in runs:
+        if all(inside(w, fill) for w in run):
+            continue
+        hits = [x for x in srcs if any(inside(w, [x]) for w in run)]
+        best = min(hits, key=lambda x: KINDS_ASSIGN.index(x[2]), default=None)
+        s, e = float(run[0]["s"]), float(run[-1]["e"])
+        parts.append({
+            "id": hashlib.sha1(f"part:{s:.3f}:{e:.3f}".encode()).hexdigest()[:10],
+            "s": round(s, 3), "e": round(e, 3),
+            "text": " ".join(w["w"] for w in run),
+            "words": [w["i"] for w in run],
+            "kind": best[2] if best else "other",
+            "sub": best[3] if best else "",
+            "reason": best[4] if best else "",
+        })
+    parts.sort(key=lambda p: (KINDS_RANK.index(p["kind"]), p["s"]))
+    keep = effective_keep(edl, fixes, duration)
+    main = [s for s in edl["segments"] if s["role"] != "hook" and s.get("out")]
+    return {
+        "duration": duration,
+        "keep": [[round(a, 3), round(b, 3)] for a, b in keep],
+        "out_offset": round(float(main[0]["out"][0]), 3) if main else 0.0,
+        "words": [{k: w[k] for k in ("i", "w", "s", "e", "kept", "out")} for w in tl],
+        "parts": parts,
+    }
+
+
 def timeline_data(info: dict, transcript: dict, edl: dict, fixes: dict | None,
                   wording_plan: dict | None, levels: list[float] | None,
                   source_exists: bool) -> dict:
