@@ -270,31 +270,37 @@ def get_job(job_id: str) -> dict[str, Any] | None:
         return _row(c.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone())
 
 
-def list_jobs(limit: int = 200, product_id: str | None = None) -> list[dict[str, Any]]:
+def list_jobs(limit: int = 200, product_id: str | None = None,
+              where: tuple[str, list[str]] | None | bool = True) -> list[dict[str, Any]]:
+    """Newest first. `where` is a (clause, params) filter applied before `limit`
+    (see scope.where); None means nothing is visible; the default adds no filter."""
+    if where is None:
+        return []
+    clauses: list[str] = []
+    params: list[Any] = []
+    if product_id:
+        clauses.append("product_id=?")
+        params.append(product_id)
+    if isinstance(where, tuple):
+        clauses.append(where[0])
+        params.extend(where[1])
+    sql = "SELECT * FROM jobs" + (" WHERE " + " AND ".join(clauses) if clauses else "")
     with conn() as c:
-        if product_id:
-            rows = c.execute("SELECT * FROM jobs WHERE product_id=? ORDER BY created DESC LIMIT ?",
-                             (product_id, limit)).fetchall()
-        else:
-            rows = c.execute("SELECT * FROM jobs ORDER BY created DESC LIMIT ?",
-                             (limit,)).fetchall()
+        rows = c.execute(sql + " ORDER BY created DESC LIMIT ?", (*params, limit)).fetchall()
     return [_row(r) for r in rows]  # type: ignore[misc]
 
 
-def done_counts(job_ids: set[str] | None = None) -> dict[str, int]:
-    """Finished edits per product id. With `job_ids`, only those jobs count."""
-    if job_ids is not None:
-        with conn() as c:
-            rows = c.execute("SELECT id, product_id FROM jobs WHERE status='done' AND "
-                             "product_id IS NOT NULL").fetchall()
-        out: dict[str, int] = {}
-        for jid, pid in rows:
-            if jid in job_ids:
-                out[pid] = out.get(pid, 0) + 1
-        return out
+def done_counts(where: tuple[str, list[str]] | None | bool = True) -> dict[str, int]:
+    """Finished edits per product id; `where` as in list_jobs."""
+    if where is None:
+        return {}
+    sql = "SELECT product_id, COUNT(*) FROM jobs WHERE status='done' AND product_id IS NOT NULL"
+    params: list[str] = []
+    if isinstance(where, tuple):
+        sql += " AND " + where[0]
+        params = where[1]
     with conn() as c:
-        rows = c.execute("SELECT product_id, COUNT(*) FROM jobs WHERE status='done' AND "
-                         "product_id IS NOT NULL GROUP BY product_id").fetchall()
+        rows = c.execute(sql + " GROUP BY product_id", params).fetchall()
     return {r[0]: r[1] for r in rows}
 
 

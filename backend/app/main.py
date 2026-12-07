@@ -505,13 +505,15 @@ def list_jobs(request: Request, product: str | None = None, since: float | None 
     and ?until= (unix seconds) and/or ?q= (words), every matching edit, uncapped."""
     own = _own_takes(request)
     out = []
+    s = request.state.scope
+    w = scope.where(s, account)
     names = {a["id"]: a["name"] for a in accounts.list_accounts()}
     if since is not None or until is not None or (q or "").strip():
         covers = {p["id"]: p.get("cover_title") or "" for p in prod.list_products()}
-        found = jobsearch.filter_jobs(db.list_jobs(100000, product), since, until, q, names, covers)
+        found = jobsearch.filter_jobs(db.list_jobs(100000, product, w), since, until, q, names,
+                                      covers)
     else:
-        found = db.list_jobs(5000, product) if product else db.list_jobs()
-    s = request.state.scope
+        found = db.list_jobs(5000, product, w) if product else db.list_jobs(200, None, w)
     rows = [j for j in found if scope.matches(s, j, account)
             and (own is None or takes.rel(j["video"]) in own)]
     states = posts.upload_states([j["id"] for j in rows])
@@ -1392,11 +1394,11 @@ def search_products(q: str = "", limit: int = 20) -> list[dict[str, Any]]:
 
 
 @app.get("/api/products/recent")
-def recent_products(limit: int = 5) -> list[dict[str, Any]]:
+def recent_products(request: Request, limit: int = 5) -> list[dict[str, Any]]:
     """Products of the most recent edits (newest first), shown before the user types."""
     out: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for j in db.list_jobs(500):
+    for j in db.list_jobs(500, None, scope.where(request.state.scope)):
         pid = j.get("product_id")
         if not pid or pid in seen:
             continue
@@ -1413,7 +1415,7 @@ def recent_products(limit: int = 5) -> list[dict[str, Any]]:
 def list_products(request: Request, account: str | None = None) -> list[dict[str, Any]]:
     s = request.state.scope
     out = []
-    done = db.done_counts({j["id"] for j in db.list_jobs(100000) if scope.matches(s, j, account)})
+    done = db.done_counts(scope.where(s, account))
     stats = posts.link_stats(s, account)
     for p in prod.list_products():
         p = posts.with_link_stats(p, stats)
@@ -1781,13 +1783,13 @@ def _openable(links: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 @app.post("/api/products/{pid}/rerender-covers")
-def rerender_covers(pid: str) -> dict[str, int]:
+def rerender_covers(pid: str, request: Request) -> dict[str, int]:
     """Re-render the covers of this product's finished videos (after a new cover title). Videos
     with an upload report keep theirs: that cover is already out on Shopee/TikTok."""
     if not prod.get(pid):
         raise errors.http(404, "product not found", "product_not_found")
     done = []
-    for j in db.list_jobs(100000):
+    for j in db.list_jobs(100000, pid, scope.where(request.state.scope)):
         wd = work_dir() / j["id"]
         if (j.get("product_id") == pid and j["status"] == "done"
                 and ((wd / "cover.json").exists() or (wd / "thumbnails.json").exists())):

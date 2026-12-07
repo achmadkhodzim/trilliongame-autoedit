@@ -247,3 +247,54 @@ def test_inputs_account_param(login, world, media):
     assert names(rina, "?account=none") == []  # she holds an account: no loose takes
     assert names(rina, f"?account={a2['id']}") == []  # not hers
     assert names(rina, f"?account={a1['id']}") == ["akun1/t.mp4"]
+
+
+def test_jobs_scope_applies_before_the_limit(login, media, L):
+    a1 = accounts.create_account("Akun 1", "akun1")
+    a2 = accounts.create_account("Akun 2", "akun2")
+    for i in range(3):
+        db.insert_job(id=f"old{i}", video=f"o{i}.mp4", status="done", account_id=a1["id"],
+                      product_id=L["P"], created=1000.0 + i)
+    for i in range(210):
+        db.insert_job(id=f"new{i}", video=f"n{i}.mp4", status="done", account_id=a2["id"],
+                      product_id=L["P"], created=5000.0 + i)
+    rina, owner = login("rina"), login("akhoz")
+    scope.set_accounts(_uid("rina"), [a1["id"]])
+    assert _ids(rina.get("/api/jobs")) == ["old0", "old1", "old2"]
+    assert len(owner.get("/api/jobs").json()) == 200
+    assert _ids(owner.get(f"/api/jobs?account={a1['id']}")) == ["old0", "old1", "old2"]
+    assert _ids(rina.get(f"/api/jobs?product={L['P']}")) == ["old0", "old1", "old2"]
+    lk, p = _link(rina.get("/api/products").json(), L["L1"])
+    assert p["n_done"] == 3
+
+
+def test_recent_products_only_from_visible_jobs(login, world, L):
+    a1, _ = world
+    db.insert_job(id="jq", video="q.mp4", status="done", account_id=world[1]["id"],
+                  product_id=_other_pid(L), created=9999999999.0)
+    rina = login("rina")
+    scope.set_accounts(_uid("rina"), [a1["id"]])
+    names = [h["name"] for h in rina.get("/api/products/recent").json()]
+    assert names == ["Vest"]
+
+
+def _other_pid(L):
+    from app import products as prod
+    return next(p["id"] for p in prod.list_products() if p["name"] == "Other")
+
+
+def test_rerender_covers_only_visible_jobs(login, world, L, monkeypatch):
+    from app import main
+    a1, _ = world
+    queued = []
+    monkeypatch.setattr(main, "_queue_cover", queued.append)
+    monkeypatch.setattr(main.worker, "wake", lambda: None)
+    for jid in ("j0", "j1", "j2"):
+        wd = main.work_dir() / jid
+        wd.mkdir(parents=True, exist_ok=True)
+        (wd / "cover.json").write_text("{}")
+    users.create_user("ida", "rahasia123", "admin")
+    ida = login("ida")
+    scope.set_accounts(_uid("ida"), [a1["id"]])
+    r = ida.post(f"/api/products/{L['P']}/rerender-covers")
+    assert r.status_code == 200 and sorted(queued) == ["j0", "j1"], (r.text, queued)  # j2 is another account's

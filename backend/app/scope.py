@@ -54,6 +54,27 @@ def matches(s: Scope, job: dict[str, Any], account: str | None) -> bool:
     return job.get("account_id") == account
 
 
+def where(s: Scope, account: str | None = None) -> tuple[str, list[str]] | None:
+    """The SQL twin of `matches` over jobs.account_id: (clause, params), or None when nothing
+    can match. Lets lists filter before their row limit."""
+    none_sql = "(account_id IS NULL OR account_id = '')"
+    if account in (None, "", "all"):
+        parts: list[str] = []
+        params: list[str] = []
+        if s.all:
+            parts.append("(account_id IS NOT NULL AND account_id != '')")
+        elif s.accounts:
+            held = sorted(s.accounts)
+            parts.append(f"account_id IN ({','.join('?' * len(held))})")
+            params = held
+        if s.no_account:
+            parts.append(none_sql)
+        return (f"({' OR '.join(parts)})", params) if parts else None
+    if account == "none":
+        return (none_sql, []) if s.no_account else None
+    return ("account_id = ?", [account]) if sees_account(s, account) else None
+
+
 def set_accounts(uid: str, ids: list[str]) -> list[str]:
     ids = sorted(set(ids))
     for i in ids:
