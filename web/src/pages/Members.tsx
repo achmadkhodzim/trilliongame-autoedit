@@ -25,7 +25,8 @@ export default function Members() {
   const done = () => qc.invalidateQueries({ queryKey: ['members'] })
   const patch = useMutation({
     mutationFn: (v: { id: number; body: Record<string, unknown> }) => api.patch<Member>(`/api/users/${v.id}`, v.body),
-    onSuccess: (_m, v) => {
+    onSuccess: (m, v) => {
+      qc.setQueryData<Member[]>(['members'], (old) => old?.map((x) => (x.id === m.id ? { ...x, ...m } : x)))
       done()
       if (String(v.id) === String(meId)) qc.invalidateQueries({ queryKey: ['me'] }) // the nav follows my own change
     },
@@ -79,7 +80,7 @@ export default function Members() {
                     {t.members.resetPassword}
                   </Button>
                   <div className="col-span-2 md:col-span-full">
-                    <AccountTicks member={m} accounts={accounts} onSave={(account_ids) => patch.mutate({ id: m.id, body: { account_ids } })} />
+                    <AccountTicks member={m} accounts={accounts} busy={patch.isPending && patch.variables?.id === m.id} onSave={(account_ids) => patch.mutate({ id: m.id, body: { account_ids } })} />
                   </div>
                 </li>
               ))}
@@ -94,7 +95,7 @@ export default function Members() {
 }
 
 /** Which accounts a member may see; the owner always sees all. */
-function AccountTicks({ member, accounts, onSave }: { member: Member; accounts: Account[]; onSave: (ids: string[]) => void }) {
+function AccountTicks({ member, accounts, busy, onSave }: { member: Member; accounts: Account[]; busy: boolean; onSave: (ids: string[]) => void }) {
   const t = useT().members
   if (member.role === 'owner') return <p className="text-xs text-muted-foreground">{t.accounts}: {t.allAccounts}</p>
   if (!accounts.length) return <p className="text-xs text-muted-foreground">{t.noAccountsExist}</p>
@@ -106,7 +107,7 @@ function AccountTicks({ member, accounts, onSave }: { member: Member; accounts: 
       <span className="text-xs text-muted-foreground" aria-hidden>{t.accounts}</span>
       {accounts.map((a) => (
         <label key={a.id} className="flex min-h-11 items-center gap-2 text-sm md:min-h-8">
-          <input type="checkbox" className="size-4 accent-[var(--brand)]" checked={held.includes(a.id)} onChange={(e) => toggle(a.id, e.target.checked)} />
+          <input type="checkbox" className="size-4 accent-[var(--brand)]" checked={held.includes(a.id)} disabled={busy} onChange={(e) => toggle(a.id, e.target.checked)} />
           {a.name}
         </label>
       ))}

@@ -25,7 +25,7 @@ export function PageHeader({ title, sub, children, className }: { title: string;
         {feed && <ActivityPill />}
         {feed && <NotificationBell />}
       </div>
-      {role !== 'talent' && (
+      {role && (
         <div className="mx-auto max-w-5xl px-4 pb-2 md:hidden">
           <AccountPicker />
         </div>

@@ -91,7 +91,7 @@ function Shell({ me }: { me: Me }) {
           <Logo />
           {!collapsed && <span className="text-lg font-medium">AutoEdit</span>}
         </div>
-        {!collapsed && role !== 'talent' && <AccountPicker className="mb-3" />}
+        {!collapsed && <AccountPicker className="mb-3" />}
         {canNew && (
           <button
             type="button"
