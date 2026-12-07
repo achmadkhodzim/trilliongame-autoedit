@@ -121,6 +121,7 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
               </Button>
             )}
           </div>
+          {picked.length > 0 && <p className="text-[11px] text-muted-foreground">{u.orderHint(name)}</p>}
           {products.isLoading && <p className="text-xs text-muted-foreground">{t.common.loading}</p>}
           {!products.isLoading && links.length === 0 && missing.length === 0 && <p className="text-xs text-muted-foreground">{u.noPlatformLinks(name)}</p>}
           <ul className="grid max-h-[min(24rem,45dvh)] gap-1.5 overflow-y-auto">
@@ -131,8 +132,9 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
               const byAccount = accountUseText(l)
               return (
                 <li key={l.id}>
-                  <label className={cn('flex cursor-pointer items-start gap-2.5 rounded-lg border px-2.5 py-2 text-xs has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50', on && 'border-primary/60 bg-secondary/40')}>
-                    <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary" checked={on} disabled={busy || (!on && full)} onChange={(e) => toggle(l.id, e.target.checked)} />
+                  <label className={cn('relative flex cursor-pointer items-start gap-2.5 rounded-lg border px-2.5 py-2 text-xs has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50', on && 'border-primary/60 bg-secondary/40')}>
+                    <input type="checkbox" className="peer sr-only" checked={on} disabled={busy || (!on && full)} onChange={(e) => toggle(l.id, e.target.checked)} />
+                    <OrderBox n={on ? picked.indexOf(l.id) + 1 : 0} />
                     <span className="grid min-w-0 flex-1 gap-0.5">
                       <span className="flex min-w-0 items-baseline gap-2">
                         <span className="truncate text-sm font-medium">{label}</span>
@@ -152,8 +154,9 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
             })}
             {missing.map((m) => (
               <li key={m.id}>
-                <label className="flex cursor-pointer items-center gap-2 rounded-md border border-dashed px-2 py-1.5 text-xs has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
-                  <input type="checkbox" checked disabled={busy} onChange={() => toggle(m.id, false)} />
+                <label className="relative flex cursor-pointer items-center gap-2 rounded-md border border-dashed px-2 py-1.5 text-xs has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
+                  <input type="checkbox" className="peer sr-only" checked disabled={busy} onChange={() => toggle(m.id, false)} />
+                  <OrderBox n={picked.indexOf(m.id) + 1} />
                   <span className="min-w-0 flex-1 truncate text-muted-foreground" title={m.url ?? m.id}>
                     {u.removedLink(m.url ?? m.id)}
                   </span>
@@ -184,6 +187,16 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** The tick of a seller link: its place in the picked order (1, 2, 3…), which is the order the
+ *  links go into the post (Shopee's basket order); an empty box when not picked. */
+function OrderBox({ n }: { n: number }) {
+  return (
+    <span aria-hidden className={cn('mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border-2 text-[11px] font-bold tabular-nums peer-focus-visible:ring-2 peer-focus-visible:ring-ring', n ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/50 bg-background')}>
+      {n || ''}
+    </span>
   )
 }
 
