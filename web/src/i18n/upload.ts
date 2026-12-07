@@ -39,6 +39,14 @@ const en = {
   removedLink: (link: string) => `Removed link ${link}`,
   removeAsk: (platform: string, video: string) => `Remove the ${platform} report for ${video}? The link counts go back down.`,
   removeReport: 'Remove report',
+  pickedOf: (n: number, limit: number) => `${n} of ${limit} picked`,
+  picked: (n: number) => `${n} picked`,
+  copyLinks: (n: number) => `Copy ${n} link${n === 1 ? '' : 's'}`,
+  copyTip: 'Copy the picked links, one per line, to paste into the post',
+  linksCopied: (n: number) => `${n} link${n === 1 ? '' : 's'} copied`,
+  copyFailed: 'Could not copy. Open each link and copy it by hand.',
+  noNumbers: 'No Shopee numbers yet',
+  shopeeLinksOf: (n: number) => `${n} Shopee link${n === 1 ? '' : 's'}`,
 }
 
 const id: typeof en = {
@@ -80,6 +88,14 @@ const id: typeof en = {
   removedLink: (link: string) => `Link terhapus ${link}`,
   removeAsk: (platform: string, video: string) => `Hapus laporan ${platform} untuk ${video}? Jumlah pemakaian link-nya berkurang lagi.`,
   removeReport: 'Hapus laporan',
+  pickedOf: (n: number, limit: number) => `${n} dari ${limit} dipilih`,
+  picked: (n: number) => `${n} dipilih`,
+  copyLinks: (n: number) => `Salin ${n} link`,
+  copyTip: 'Salin link yang dipilih, satu per baris, untuk ditempel di posting',
+  linksCopied: (n: number) => `${n} link tersalin`,
+  copyFailed: 'Gagal menyalin. Buka tiap link dan salin manual.',
+  noNumbers: 'Belum ada angka Shopee',
+  shopeeLinksOf: (n: number) => `${n} link Shopee`,
 }
 
 export default { en, id }

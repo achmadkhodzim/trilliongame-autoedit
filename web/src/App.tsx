@@ -21,6 +21,7 @@ import Members from '@/pages/Members'
 import MyTakes from '@/pages/MyTakes'
 import NewJob from '@/pages/NewJob'
 import Products from '@/pages/Products'
+import ProductDetail from '@/pages/ProductDetail'
 import Settings from '@/pages/Settings'
 import Upload from '@/pages/Upload'
 import Templates from '@/pages/Templates'
@@ -174,6 +175,7 @@ function Shell({ me }: { me: Me }) {
           <Route path="/jobs/:id" element={<JobDetail />} />
           <Route path="/jobs/:id/timeline" element={<TimelineEdit />} />
           <Route path="/products" element={<Products />} />
+          <Route path="/products/:id" element={<ProductDetail />} />
           <Route path="/templates" element={<Templates />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/members" element={<Members />} />

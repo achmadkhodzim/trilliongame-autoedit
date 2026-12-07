@@ -1,13 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ExternalLink, Loader2 } from 'lucide-react'
-import { useState } from 'react'
+import { Check, Copy, ExternalLink, Loader2 } from 'lucide-react'
+import { useState, type MouseEvent } from 'react'
 import { toast } from 'sonner'
+import { Thumb } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { api, type LinkStats, type Platform, type PostReport, type Product, type ProductLink, type UploadVideo } from '@/lib/api'
+import { copyText } from '@/lib/clipboard'
 import { useT } from '@/lib/i18n'
-import { dataFrom, statLine } from '@/lib/linkStats'
+import { dataFrom } from '@/lib/linkStats'
+import { count, pct, rp, shortUrl } from '@/lib/productTable'
+import { cn } from '@/lib/utils'
 import { linkPlatform, linkSorts, missingPicked, sortLinks, videoCount, type LinkSort } from '@/lib/links'
 
 export const PLATFORM_NAMES: Record<Platform, string> = { shopee: 'Shopee', tiktok: 'TikTok' }
@@ -31,6 +35,17 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
   // carried links since moved to another product or deleted: ticked, so they can be unticked
   const missing = products.data ? missingPicked(picked, links.map((l) => l.id), products.data.flatMap((p) => p.links ?? [])) : []
   const full = limit !== null && picked.length >= limit
+  const allLinks = (products.data ?? []).flatMap((p) => p.links ?? [])
+  const pickedUrls = picked.map((id) => allLinks.find((l) => l.id === id)?.url).filter((u): u is string => !!u)
+  const canCopy = pickedUrls.length > 0 && (full || limit === null)
+  const [copied, setCopied] = useState(false)
+  const copy = async (e: MouseEvent<HTMLButtonElement>) => {
+    const ok = await copyText(pickedUrls.join('\n'), e.currentTarget.closest<HTMLElement>('[role=dialog]'))
+    if (!ok) return void toast.error(u.copyFailed)
+    toast.success(u.linksCopied(pickedUrls.length))
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
   const urlOk = linkPlatform(url) === platform
 
   const done = (msg: string, kind: 'saved' | 'removed') => {
@@ -80,24 +95,46 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
               </label>
             )}
           </div>
-          {limit !== null && <p className="text-xs text-muted-foreground">{u.allowsLinks(name, limit)}</p>}
+          {product && (
+            <div className="flex items-center gap-2.5 rounded-lg bg-surface-high p-2">
+              <Thumb src={product.has_photo ? `/api/products/${product.id}/photo` : null} className="aspect-square size-10 shrink-0 rounded-md" />
+              <span className="grid min-w-0">
+                <span className="truncate text-sm font-medium">{product.name || product.id}</span>
+                <span className="truncate text-xs text-muted-foreground">{[product.id, platform === 'shopee' ? u.shopeeLinksOf(links.length) : u.nLinks(links.length)].join(' · ')}</span>
+              </span>
+            </div>
+          )}
+          <div className={cn('flex min-h-9 flex-wrap items-center gap-2 rounded-lg text-xs', canCopy && 'bg-secondary py-1.5 pr-1.5 pl-3 text-secondary-foreground')}>
+            <span className={cn(!canCopy && 'text-muted-foreground')}>
+              {limit !== null ? `${u.pickedOf(picked.length, limit)} · ${u.allowsLinks(name, limit)}` : u.picked(picked.length)}
+            </span>
+            {canCopy && (
+              <Button size="sm" className="ml-auto" onClick={copy} title={u.copyTip}>
+                {copied ? <Check /> : <Copy />} {copied ? t.common.copied : u.copyLinks(pickedUrls.length)}
+              </Button>
+            )}
+          </div>
           {products.isLoading && <p className="text-xs text-muted-foreground">{t.common.loading}</p>}
           {!products.isLoading && links.length === 0 && missing.length === 0 && <p className="text-xs text-muted-foreground">{u.noPlatformLinks(name)}</p>}
-          <ul className="grid max-h-64 gap-1 overflow-y-auto">
+          <ul className="grid max-h-[min(24rem,45dvh)] gap-1.5 overflow-y-auto">
             {links.map((l) => {
               const on = picked.includes(l.id)
               const label = l.seller || (l.item_id ? u.item(l.item_id) : u.noSeller)
               return (
                 <li key={l.id}>
-                  <label className="flex cursor-pointer items-center gap-2 rounded-md border px-2 py-1.5 text-xs has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
-                    <input type="checkbox" checked={on} disabled={busy || (!on && full)} onChange={(e) => toggle(l.id, e.target.checked)} />
-                    <span className="grid min-w-0 flex-1">
-                      <span className="truncate" title={l.url}>{label}{l.stats?.location ? ` · ${l.stats.location}` : ''}</span>
-                      {l.stats && <StatLines link={l} stats={l.stats} />}
+                  <label className={cn('flex cursor-pointer items-start gap-2.5 rounded-lg border px-2.5 py-2 text-xs has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50', on && 'border-primary/60 bg-secondary/40')}>
+                    <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary" checked={on} disabled={busy || (!on && full)} onChange={(e) => toggle(l.id, e.target.checked)} />
+                    <span className="grid min-w-0 flex-1 gap-0.5">
+                      <span className="flex min-w-0 items-baseline gap-2">
+                        <span className="truncate text-sm font-medium">{label}</span>
+                        {l.stats?.location && <span className="shrink-0 text-muted-foreground">{l.stats.location}</span>}
+                        <span className="ml-auto shrink-0 text-muted-foreground">{videoCount(l.posts, t)}</span>
+                      </span>
+                      {platform === 'shopee' && <LinkFacts link={l} stats={l.stats ?? null} />}
+                      <span className="truncate font-mono text-[11px] text-muted-foreground" title={l.url}>{shortUrl(l.url)}</span>
                     </span>
-                    <span className="shrink-0 text-[10px] text-muted-foreground">{videoCount(l.posts, t)}</span>
-                    <a href={l.url} target="_blank" rel="noreferrer" aria-label={u.openName(label)} className="shrink-0 text-muted-foreground hover:text-primary" onClick={(e) => e.stopPropagation()}>
-                      <ExternalLink className="size-3" />
+                    <a href={l.url} target="_blank" rel="noreferrer" aria-label={u.openName(label)} title={u.openName(label)} className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/8 hover:text-primary" onClick={(e) => e.stopPropagation()}>
+                      <ExternalLink className="size-3.5" />
                     </a>
                   </label>
                 </li>
@@ -140,22 +177,24 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
   )
 }
 
-/** Numbers under a seller link: commission and sales, creators in the warning colour (more
- *  creators, more competition), and how old the numbers are. */
-function StatLines({ link, stats }: { link: ProductLink; stats: LinkStats }) {
+/** A Shopee link's numbers: price, commission (in the success colour), sales, creators (in the
+ *  warning colour: more creators, more competition), total sold, rating, and how old they are. */
+function LinkFacts({ link, stats }: { link: ProductLink; stats: LinkStats | null }) {
   const t = useT()
-  const line = statLine({ ...stats, creators: undefined }, t)
-  const creators = stats.creators === undefined ? '' : statLine({ creators: stats.creators }, t)
+  const x = t.products.stats
+  if (!stats) return <span className="text-muted-foreground">{t.upload.noNumbers}</span>
+  const commission = stats.no_offer
+    ? x.noOffer
+    : [stats.commission_pct != null ? pct(stats.commission_pct) : '', stats.commission != null ? x.perSale(count(stats.commission)) : ''].filter(Boolean).join(' · ')
   return (
-    <>
-      {(line || creators) && (
-        <span className="text-[11px] text-muted-foreground">
-          {line}
-          {line && creators && ' · '}
-          {creators && <span className="text-warn">{creators}</span>}
-        </span>
-      )}
-      {link.stats_at != null && <span className="text-[11px] text-muted-foreground">{dataFrom(link.stats_at, t)}</span>}
-    </>
+    <span className="flex flex-wrap gap-x-2.5 gap-y-0.5 text-muted-foreground">
+      {stats.price != null && <span className="font-medium text-foreground">{rp(stats.price)}</span>}
+      {commission && <span className={cn(!stats.no_offer && 'font-medium text-ok')}>{commission}</span>}
+      {stats.sold_month != null && <span>{x.soldMonth(count(stats.sold_month))}</span>}
+      {stats.creators != null && <span className="text-warn">{x.creators(stats.creators, count(stats.creators))}</span>}
+      {stats.sold_total != null && <span>{x.soldTotal(count(stats.sold_total))}</span>}
+      {stats.rating != null && <span>★ {stats.rating.toFixed(1)}</span>}
+      {link.stats_at != null && <span>{dataFrom(link.stats_at, t)}</span>}
+    </span>
   )
 }
