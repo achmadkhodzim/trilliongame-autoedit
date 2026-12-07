@@ -26,8 +26,8 @@ const en = {
   coverTitle: 'Title: ',
   openProduct: 'Product page',
   sharedTitle: (n: number) => n > 1
-    ? `The cover title belongs to the product: all ${n} videos of it use it. Saving here re-renders only this video's cover; re-render the others on the product page.`
-    : "The cover title belongs to the product. Saving here re-renders this video's cover.",
+    ? `The cover title belongs to the product: all ${n} videos of it use it. Saving re-renders the covers of the ones not posted yet; posted videos keep theirs.`
+    : "The cover title belongs to the product. Saving re-renders this video's cover, unless it's posted already.",
   onCoverNow: (title: string) => `On this cover now: ${title}`,
   tagline: 'Tagline',
   regenerate: 'Regenerate',
@@ -166,8 +166,8 @@ const id: typeof en = {
   coverTitle: 'Judul: ',
   openProduct: 'Halaman produk',
   sharedTitle: (n: number) => n > 1
-    ? `Judul cover milik produk: semua ${n} videonya memakai judul ini. Simpan di sini hanya merender ulang cover video ini; render ulang yang lain di halaman produk.`
-    : 'Judul cover milik produk. Simpan di sini merender ulang cover video ini.',
+    ? `Judul cover milik produk: semua ${n} videonya memakai judul ini. Simpan akan merender ulang cover video yang belum diposting; yang sudah diposting tidak diubah.`
+    : 'Judul cover milik produk. Simpan akan merender ulang cover video ini, kecuali sudah diposting.',
   onCoverNow: (title: string) => `Di cover ini sekarang: ${title}`,
   tagline: 'Tagline',
   regenerate: 'Buat ulang',

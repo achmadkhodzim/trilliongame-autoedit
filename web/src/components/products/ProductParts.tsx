@@ -179,7 +179,10 @@ export function TitleReview({ products, scoped }: { products: Product[]; scoped?
 }
 
 /** Opened from one video's page: the title stays the product's (every video of it uses it),
- *  but saving re-renders only this video's cover. */
+ *  and saving re-renders the covers of its videos that are not posted yet. */
+/** POST /api/products/:id/rerender-covers: covers queued, and posted videos left as they are. */
+interface Rerendered { queued: number; posted?: number }
+
 export interface CoverTitleJob {
   id: string
   busy: boolean
@@ -187,8 +190,8 @@ export interface CoverTitleJob {
 }
 
 /** The cover title: type it (with a fit check for the 2-line cover frame), ask for
- *  suggestions, save, and re-render the covers of this product's videos (or, with `job`,
- *  of that one video). */
+ *  suggestions, save, and re-render the covers of this product's videos not posted yet (with
+ *  `job`, saving does both at once). */
 export function CoverTitleEditor({ p, job }: { p: Product; job?: CoverTitleJob }) {
   const t = useT()
   const qc = useQueryClient()
@@ -197,11 +200,12 @@ export function CoverTitleEditor({ p, job }: { p: Product; job?: CoverTitleJob }
   const saveCover = useMutation({
     mutationFn: async () => {
       await api.patch(`/api/products/${p.id}`, { cover_title: coverTitle.trim() })
-      if (job) await api.post(`/api/jobs/${job.id}/rerun`, { from_step: 'cover' })
+      return job ? api.post<Rerendered>(`/api/products/${p.id}/rerender-covers`) : null
     },
-    onSuccess: () => {
-      toast.success(job ? t.products.coverTitleSavedJob : t.products.coverTitleSaved)
+    onSuccess: (r) => {
+      toast.success(r ? `${t.products.coverTitleSaved}. ${t.products.coversQueued(r.queued, r.posted ?? 0)}` : t.products.coverTitleSaved)
       qc.invalidateQueries({ queryKey: ['products'] })
+      if (r) qc.invalidateQueries({ queryKey: ['jobs'] })
       job?.onQueued()
     },
     onError: (e) => {
@@ -218,8 +222,11 @@ export function CoverTitleEditor({ p, job }: { p: Product; job?: CoverTitleJob }
     onError: (e) => toast.error((e as Error).message),
   })
   const rerender = useMutation({
-    mutationFn: () => api.post<{ queued: number }>(`/api/products/${p.id}/rerender-covers`),
-    onSuccess: (r) => toast.success(t.products.videosQueued(r.queued)),
+    mutationFn: () => api.post<Rerendered>(`/api/products/${p.id}/rerender-covers`),
+    onSuccess: (r) => {
+      toast.success(t.products.coversQueued(r.queued, r.posted ?? 0))
+      qc.invalidateQueries({ queryKey: ['jobs'] })
+    },
     onError: (e) => toast.error((e as Error).message),
   })
   const fitPx = coverFitPx(coverTitle.trim() || p.name || '')

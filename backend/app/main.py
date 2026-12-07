@@ -1606,18 +1606,23 @@ def suggest_title(pid: str) -> dict[str, Any]:
 
 @app.post("/api/products/{pid}/rerender-covers")
 def rerender_covers(pid: str) -> dict[str, int]:
+    """Re-render the covers of this product's finished videos (after a new cover title). Videos
+    with an upload report keep theirs: that cover is already out on Shopee/TikTok."""
     if not prod.get(pid):
         raise errors.http(404, "product not found", "product_not_found")
-    n = 0
+    done = []
     for j in db.list_jobs(100000):
         wd = work_dir() / j["id"]
         if (j.get("product_id") == pid and j["status"] == "done"
                 and ((wd / "cover.json").exists() or (wd / "thumbnails.json").exists())):
-            _queue_cover(j["id"])
-            n += 1
-    if n:
+            done.append(j["id"])
+    states = posts.upload_states(done)
+    todo = [jid for jid in done if states[jid] == "ready"]
+    for jid in todo:
+        _queue_cover(jid)
+    if todo:
         worker.wake()
-    return {"queued": n}
+    return {"queued": len(todo), "posted": len(done) - len(todo)}
 
 
 def _reports(n: int) -> str:
