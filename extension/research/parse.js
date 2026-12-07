@@ -107,6 +107,14 @@
     return { shop_id: id, username: username ? String(username) : null }
   }
 
+  // A shop page loads several shop answers (get_shop_base_v2 with the username, then get_shop_tab
+  // without it): one without a username keeps the username already known for the same shop.
+  function mergeShop(prev, found) {
+    if (!found) return prev || null
+    if (!found.username && prev && prev.shop_id === found.shop_id) return prev
+    return found
+  }
+
   // The shop id of the shop page at pathname, or null when it is not a shop page:
   // /shop/<id>[/...] directly; /<username>[/...] when a shop answer for that username came by.
   // /search (already the research page), product pages and other Shopee pages give null.
@@ -122,7 +130,7 @@
     return name.toLowerCase() === shop.username.toLowerCase() ? shop.shop_id : null
   }
 
-  const api = { parseSearch, parseOffer, offerFromTexts, rupiah, percent, itemIdFromHref, shopFromAnswer, shopForPage }
+  const api = { parseSearch, parseOffer, offerFromTexts, rupiah, percent, itemIdFromHref, shopFromAnswer, mergeShop, shopForPage }
   if (typeof module !== 'undefined') module.exports = api
   else root.AffResearch = Object.assign(root.AffResearch || {}, api)
 })(globalThis)

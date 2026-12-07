@@ -54,9 +54,8 @@ set the dashboard uses), drawn inline from `research/icons.js`.
 - On a shop page (`shopee.co.id/<shop username>`, `/shop/<id>` or `/shop/<id>/search`) a
   **Riset toko ini** button (bottom left) opens the same shop as a search page,
   `shopee.co.id/search?shop=<id>`, where the cards and the panel work. For a username address
-  the shop id comes from the shop-info answer the page loads (`/api/v4/shop/get_shop…`); if
-  the button never shows there, that answer has another name: capture it and adjust
-  `page-hook.js`.
+  the shop id comes from the shop answers the page loads (`/api/v4/shop/get_shop_base_v2` carries
+  the username; a later `get_shop_tab` for the same shop has none and keeps it).
 - The **Riset** button (bottom right) opens the research panel: the items you put in the table
   (with **Pilih** or **Ambil semua**; other items seen only feed the numbers on their cards), their numbers,
   and the offer progress. **Stop** ends the offer reading; a Shopee login or check page pauses

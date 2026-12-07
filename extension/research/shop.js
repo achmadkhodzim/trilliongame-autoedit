@@ -20,7 +20,7 @@
     if (e.source !== window || !d || d.source !== 'autoeditaff-hook' || d.kind !== 'shop') return
     const found = R.shopFromAnswer(d.json, d.url)
     if (found) {
-      shop = found
+      shop = R.mergeShop(shop, found)
       sync()
     }
   }))

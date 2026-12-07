@@ -2,7 +2,8 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
-const { parseSearch, parseOffer, rupiah, percent, itemIdFromHref, shopFromAnswer, shopForPage } = require('../research/parse.js')
+const R = require('../research/parse.js')
+const { parseSearch, parseOffer, rupiah, percent, itemIdFromHref, shopFromAnswer, shopForPage } = R
 
 test('parseSearch reads exact counts and computes revenue', () => {
   const [r] = parseSearch({ items: [{ itemid: 1835009883, shopid: 62582411, adsid: null,
@@ -93,4 +94,15 @@ test('shopForPage: /shop/<id>, a username page with its answer, never /search or
   assert.equal(shopForPage('/product/1346168602/29911708676', shop), null)
   assert.equal(shopForPage('/', shop), null)
   assert.equal(shopForPage('/merahjingga', { shop_id: '1', username: null }), null)
+})
+
+test('mergeShop: an answer without a username keeps the one known for that shop', () => {
+  const base = { shop_id: '39943822', username: 'cozme' }
+  const tab = { shop_id: '39943822', username: null } // get_shop_tab, after get_shop_base_v2
+  assert.deepEqual(R.mergeShop(base, tab), base)
+  assert.equal(R.shopForPage('/cozme', R.mergeShop(base, tab)), '39943822')
+  assert.deepEqual(R.mergeShop(base, { shop_id: '5', username: null }), { shop_id: '5', username: null }) // another shop
+  assert.deepEqual(R.mergeShop(base, { shop_id: '5', username: 'lain' }), { shop_id: '5', username: 'lain' })
+  assert.deepEqual(R.mergeShop(null, tab), tab)
+  assert.deepEqual(R.mergeShop(base, null), base)
 })
