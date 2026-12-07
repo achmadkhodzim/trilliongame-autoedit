@@ -128,7 +128,15 @@ def restarts(words: list[dict[str, Any]], window: int = 10, min_p: float = 0.3,
             continue
         for i in range(max(0, j - window), j - 1):
             if norm[i:i + 2] == big and words[j]["s"] - words[i]["s"] < 6.0:
-                span = list(range(i, j))
+                # the retry may open on filler words left out of the 2-word match ("cocok juga
+                # nih kalau ... | juga nih kalau ..."): they belong to the retry, the first
+                # try's copies go with the dropped span
+                b = 0
+                while (b < j - i - 1 and i - b > 0 and norm[i - b - 1] == norm[j - b - 1]
+                       and not _PUNCT.search(words[i - b - 1]["w"])
+                       and not _PUNCT.search(words[j - b - 1]["w"])):
+                    b += 1
+                span = list(range(i - b, j - b))
                 if any(_SENT_END.search(words[k]["w"]) for k in span):
                     break  # a finished sentence in between: new sentence, not a restart
                 if taken.intersection(span):
@@ -148,12 +156,12 @@ def restarts(words: list[dict[str, Any]], window: int = 10, min_p: float = 0.3,
                 long_try = 2 * m >= len(span) and sum(t not in _STOP for t in norm[i:i + m]) >= 3
                 if len(span) > 4 and not long_try and not (after1 & after2) and not mumbled_span:
                     continue  # a short span ("kalian bisa sniff") is a restart anyway
-                r: dict[str, Any] = {"i0": i, "i1": j - 1, "kind": "restart"}
+                r: dict[str, Any] = {"i0": i - b, "i1": j - b - 1, "kind": "restart"}
                 if j + 2 < len(words):
                     mumbled = min(words[k].get("p", 1.0) for k in (j, j + 1)) < mumble_p
                     paused = words[j + 2]["s"] - words[j + 1]["e"] > pause
                     if mumbled or paused:
-                        span = list(range(i, j + 2))
+                        span = list(range(i - b, j + 2))
                         r.update(i1=j + 1, until=words[j + 2]["s"])
                 taken.update(span)
                 out.append({**r, "text": " ".join(words[k]["w"] for k in span)})

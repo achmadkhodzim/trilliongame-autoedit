@@ -326,3 +326,19 @@ def test_finished_line_with_a_new_continuation_is_not_a_retake():
             + _spec("Nih aku lagi mau pakai Dishes nomor 601,", 12.68)
             + _spec("ini bibir aku,", 15.58))
     assert _kept(spec).startswith("Ini aku lagi mau pakai L 'Oreal")
+
+
+def test_restart_keeps_the_retry_whole_when_its_opening_starts_on_a_filler():
+    # IMG_6341 1:18: "cocok juga nih kalau misalnya kalian mau pakai ini sebegitu |
+    # juga nih kalau ...": the shared opening starts at "juga", so that word of the good
+    # take stays and the first try's "juga" goes
+    spec = [("cocok", 74.5, 74.7, .84), ("juga", 74.76, 74.92, .99), ("nih", 74.98, 75.08, .97),
+            ("kalau", 75.08, 75.22, .83), ("misalnya", 75.24, 75.48, .89),
+            ("kalian", 75.52, 75.7, .7), ("mau", 75.7, 75.78, .98), ("pakai", 75.8, 76.0, .95),
+            ("ini", 76.08, 76.32, .98), ("sebegitu", 76.58, 77.55, .28),
+            ("juga", 78.82, 78.98, .89), ("nih", 79.04, 79.12, .99), ("kalau", 79.12, 79.26, .9),
+            ("misalnya", 79.28, 79.52, .98), ("kalian", 79.58, 79.78, .76),
+            ("mau", 79.78, 79.88, .97), ("pakai", 79.9, 80.1, .99), ("ini", 80.2, 80.38, .99),
+            ("sebagai", 80.54, 81.12, 1.0), ("skin", 81.18, 81.42, .74)]
+    r = restarts(_w(spec))
+    assert len(r) == 1 and (r[0]["i0"], r[0]["i1"]) == (1, 9)
