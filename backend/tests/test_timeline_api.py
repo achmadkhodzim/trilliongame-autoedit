@@ -260,3 +260,33 @@ def test_cut_parts_runs_engine_and_adds_state(env):
 def test_preview_status_does_not_start_one(env):
     r = env["client"].get("/api/jobs/j1/preview/status")
     assert r.status_code == 200 and r.json()["state"] == "no_source" and env["calls"] == []
+
+
+def test_verdicts_are_saved_by_the_engine(env):
+    env["engine"] = {"saved": 1, "items": 1}
+    item = {"src": [1.0, 2.0], "text": "x", "kind": "retake", "by": "ai", "origin": "cut",
+            "verdict": "right"}
+    r = env["client"].post("/api/jobs/j1/verdicts", json={"items": [item]})
+    assert r.status_code == 200 and r.json()["saved"] == 1
+    args = env["calls"][0]
+    assert args[:3] == ["verdict-save", "--job", "j1"] and "--user" in args
+    sent = json.loads((env["dir"] / "verdicts_new.json").read_text())
+    assert sent["items"][0]["verdict"] == "right" and env["updates"] == []
+
+
+@pytest.mark.parametrize("items", [
+    [],
+    [{"src": [2.0, 1.0], "origin": "cut", "verdict": "right"}],
+    [{"src": [1.0], "origin": "cut", "verdict": "right"}],
+    [{"src": [1.0, 2.0], "origin": "cut", "verdict": "maybe"}],
+    [{"src": [1.0, 2.0], "origin": "other", "verdict": "right"}],
+])
+def test_bad_verdicts_are_422(env, items):
+    r = env["client"].post("/api/jobs/j1/verdicts", json={"items": items})
+    assert r.status_code == 422 and env["calls"] == []
+
+
+def test_uploader_may_save_verdicts():
+    from app import access
+    assert access.allowed("POST", "/api/jobs/{jid}/verdicts", "uploader")
+    assert not access.allowed("POST", "/api/jobs/{jid}/verdicts", "talent")

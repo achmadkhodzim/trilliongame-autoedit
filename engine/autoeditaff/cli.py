@@ -12,6 +12,7 @@ import argparse
 import json
 import os
 import sys
+from datetime import datetime
 from pathlib import Path
 
 from afstore.products import LinkExists
@@ -65,6 +66,9 @@ def _timeline_cmd(a: argparse.Namespace) -> int:
     def has_hook_off(fx: dict | None) -> bool:
         return any(i.get("kind") == "hook_off" for i in handedit.hand_items(fx))
 
+    def opt(name: str) -> dict | None:
+        return job.read(name) if job.has(name) else None
+
     if a.cmd == "timeline-data":
         info = job.read("probe.json")
         wav = job.path("audio16k.wav")
@@ -74,14 +78,30 @@ def _timeline_cmd(a: argparse.Namespace) -> int:
             info, job.read("transcript.json"), job.read("edl.json"), fixes, plan, levels,
             Path(info["path"]).exists()))
     elif a.cmd == "cut-parts":
-        def opt(name: str) -> dict | None:
-            return job.read(name) if job.has(name) else None
-
-        info = job.read("probe.json")
+        info, tr, rt = job.read("probe.json"), job.read("transcript.json"), opt("retakes.json")
+        cl = None
+        if any("start" not in r for r in (rt or {}).get("rejected", [])):
+            # held-back clauses saved before their range was: rebuild the clauses
+            from . import retakes, trim
+            try:
+                c = load_template(job.read("job.json").get("template"))["retakes"]
+            except (FileNotFoundError, KeyError, ValueError):
+                c = {}
+            cl = retakes.clauses(trim.all_words(tr), c.get("pause", 0.35), c.get("max_words", 14))
         _print(handedit.cut_parts(
-            job.read("transcript.json"), job.read("edl.json"), fixes, opt("retakes.json"),
-            opt("review.json"), (opt("silences.json") or {}).get("fillers"),
-            float(info["duration"]), opt("wording.json")))
+            tr, job.read("edl.json"), fixes, rt, opt("review.json"),
+            (opt("silences.json") or {}).get("fillers"), float(info["duration"]),
+            opt("wording.json"), opt("verdicts.json"), cl))
+    elif a.cmd == "verdict-save":
+        from . import verdicts
+        new = json.loads(a.json.read_text(encoding="utf-8"))["items"]
+        try:
+            out = verdicts.merge(opt("verdicts.json"), new, a.user,
+                                 datetime.now().isoformat(timespec="seconds"))
+        except ValueError as e:
+            raise SystemExit(f"ValueError: {e}") from e
+        job.write("verdicts.json", out)
+        _print({"saved": len(new), "items": len(out["items"])})
     elif a.cmd == "timeline-save":
         target = json.loads(a.keep_file.read_text(encoding="utf-8"))
         try:
@@ -210,6 +230,10 @@ def main(argv: list[str] | None = None) -> int:
     td.add_argument("--job", required=True)
     cp = sub.add_parser("cut-parts", help="the cut speech runs with their reasons (JSON)")
     cp.add_argument("--job", required=True)
+    vs = sub.add_parser("verdict-save", help="store reviewer verdicts on AI cuts (verdicts.json)")
+    vs.add_argument("--job", required=True)
+    vs.add_argument("--json", type=Path, required=True, help='{"items": [...]}')
+    vs.add_argument("--user", default="")
     ts = sub.add_parser("timeline-save", help="store hand edits so the take matches --keep-file")
     ts.add_argument("--job", required=True)
     ts.add_argument("--keep-file", type=Path, required=True)
@@ -338,7 +362,8 @@ def main(argv: list[str] | None = None) -> int:
         _print(results)
         return 0
 
-    if a.cmd in ("timeline-data", "cut-parts", "timeline-save", "timeline-reset", "preview"):
+    if a.cmd in ("timeline-data", "cut-parts", "verdict-save", "timeline-save", "timeline-reset",
+                 "preview"):
         return _timeline_cmd(a)
 
     if a.cmd == "download":

@@ -191,11 +191,70 @@ def test_cut_parts_lists_speech_runs_with_kind():
     assert res["keep"] == [[0.0, 0.9], [3.0, 5.9], [7.0, 7.9], [9.0, 9.9]]
 
 
-def test_cut_parts_ranks_often_wrong_kinds_first():
+def test_cut_parts_in_time_order():
     retakes = {"restarts": [{"i0": 1, "i1": 2}], "stutters": [{"i": 8}],
                "drops": [{"start": 10.0, "end": 11.5, "kind": "blooper", "reason": "x"}]}
+    res = he.cut_parts(_cp_transcript(), _cp_edl(_CP_KEEP), None, retakes, None,
+                       [(6.0, 6.5)], 12.0)
+    assert [p["kind"] for p in res["parts"]] == ["restart", "stutter", "blooper"]
+
+
+def test_cut_parts_one_part_per_decision():
+    # "dah" and "ya" are next to each other but two different LLM drops: judged one by one
+    retakes = {"drops": [{"start": 10.0, "end": 10.5, "kind": "retake", "reason": "diulang"},
+                         {"start": 11.0, "end": 11.5, "kind": "blooper",
+                          "reason": "rule: blooper words"}]}
     res = he.cut_parts(_cp_transcript(), _cp_edl(_CP_KEEP), None, retakes, None, [], 12.0)
-    assert [p["kind"] for p in res["parts"]] == ["restart", "blooper", "stutter", "other"]
+    parts = {p["text"]: p for p in res["parts"]}
+    assert parts["dah"]["kind"] == "retake" and parts["dah"]["by"] == "ai"
+    assert parts["dah"]["reason"] == "diulang" and parts["dah"]["rule"] == ""
+    assert parts["ya"]["by"] == "rule" and parts["ya"]["rule"] == "blooper_words"
+    assert parts["ya"]["reason"] == ""
+
+
+def test_cut_parts_rule_codes_and_who():
+    retakes = {"restarts": [{"i0": 1, "i1": 2}],
+               "drops": [{"start": 10.0, "end": 11.5, "kind": "retake",
+                          "reason": "rule: same opening tried again in clause 4"}]}
+    fx = he.merge(None, [(8.0, 8.6)], [], [])
+    res = he.cut_parts(_cp_transcript(), _cp_edl(_CP_KEEP), fx, retakes, None, [], 12.0)
+    parts = {p["text"]: p for p in res["parts"]}
+    assert parts["dah ya"]["rule"] == "reopened" and parts["dah ya"]["by"] == "rule"
+    assert parts["jadi aku"]["by"] == "rule" and parts["jadi aku"]["kind"] == "restart"
+    assert parts["ini"]["by"] == "human"
+
+
+def test_cut_parts_carries_verdicts():
+    retakes = {"restarts": [{"i0": 1, "i1": 2}]}
+    vd = {"items": [{"src": [1.0, 2.4], "origin": "cut", "verdict": "right"},
+                    {"src": [1.0, 2.5], "origin": "unsure", "verdict": "wrong"}]}
+    res = he.cut_parts(_cp_transcript(), _cp_edl(_CP_KEEP), None, retakes, None, [], 12.0,
+                       verdicts=vd)
+    parts = {p["text"]: p for p in res["parts"]}
+    assert parts["jadi aku"]["verdict"] == "right" and parts["dah ya"]["verdict"] is None
+
+
+def test_cut_parts_unsure_clauses():
+    # the LLM wanted "bagus" (kept) and "dah ya" (already cut) gone; the rules held both back
+    retakes = {"rejected": [{"id": 5, "kind": "retake", "text": "bagus", "start": 9.0,
+                             "end": 9.5, "w0": 9, "w1": 9, "reason": "mirip"},
+                            {"id": 6, "kind": "blooper", "text": "dah ya", "start": 10.0,
+                             "end": 11.5, "w0": 10, "w1": 11}]}
+    vd = {"items": [{"src": [9.0, 9.5], "origin": "unsure", "verdict": "wrong"}]}
+    res = he.cut_parts(_cp_transcript(), _cp_edl(_CP_KEEP), None, retakes, None, [], 12.0,
+                       verdicts=vd)
+    assert [(u["text"], u["words"], u["reason"], u["verdict"]) for u in res["unsure"]] == [
+        ("bagus", [9], "mirip", "wrong")]
+
+
+def test_cut_parts_unsure_rebuilt_from_clauses():
+    retakes = {"rejected": [{"id": 1, "kind": "retake", "text": "ini bagus"},
+                            {"id": 2, "kind": "retake", "text": "changed"}]}
+    cl = [{"id": 1, "start": 8.0, "end": 9.5, "text": "ini bagus"},
+          {"id": 2, "start": 0.0, "end": 0.5, "text": "oke"}]
+    res = he.cut_parts(_cp_transcript(), _cp_edl(_CP_KEEP), None, retakes, None, [], 12.0,
+                       clauses=cl)
+    assert [(u["text"], u["words"]) for u in res["unsure"]] == [("ini bagus", [9])]
 
 
 def test_cut_parts_hand_and_review_sources():
