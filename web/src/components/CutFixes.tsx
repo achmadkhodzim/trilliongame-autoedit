@@ -7,13 +7,15 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { api, type Job } from '@/lib/api'
 import {
-  applyPending, clipRange, context, outAt, runs, verdictItems, wordsNear,
+  applyPending, clipRange, context, groupParts, outAt, runs, verdictItems, wordsNear,
   type CPWord, type CutPart, type CutParts, type Pending, type PreviewState, type UnsurePart, type Verdict,
 } from '@/lib/cutParts'
 import { useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+/** A time in the take, to a tenth: cuts a second apart stay apart. */
+const clock1 = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`
 
 /** Every speech cut the AI made, to judge right or wrong (wrong goes back in), the clauses the
  * AI held back ("AI unsure") to cut or leave, and "cut this" on the finished video. Verdicts go
@@ -136,9 +138,9 @@ export function CutFixes({ job, videoRef, next, onSaved }: { job: Job; videoRef:
   const text = (idx: number[]) => runs(idx).map(([a, b]) => d.words.slice(a, b + 1).map((w) => w.w).join(' ')).join(' … ')
   const kindLabel = (k: string, sub = '') => (c.kind[k] ?? k) + (sub ? ` · ${t.jobDetail.kind[sub as keyof typeof t.jobDetail.kind] ?? sub}` : '')
 
-  const head = (key: string, s: number, e: number, at: number | null, chipsEl: ReactNode) => (
+  const head = (key: string, s: number, e: number, at: number | null, chipsEl: ReactNode, play = true) => (
     <div className="flex flex-wrap items-center gap-1.5">
-      {canPlay && (
+      {play && canPlay && (
         <Button
           variant="outline"
           size="icon-sm"
@@ -150,9 +152,10 @@ export function CutFixes({ job, videoRef, next, onSaved }: { job: Job; videoRef:
           {preview.state === 'ready' ? playing === key ? <X /> : <Play /> : <Loader2 className="animate-spin" />}
         </Button>
       )}
+      <span className="text-xs tabular-nums text-muted-foreground">{c.take(clock1(s))}</span>
       {at != null && (
         <button type="button" className="text-xs font-medium tabular-nums underline-offset-2 hover:underline" title={c.seek} onClick={() => seek(at)}>
-          {c.at(clock(at))}
+          · {c.at(clock(at))}
         </button>
       )}
       {chipsEl}
@@ -198,28 +201,47 @@ export function CutFixes({ job, videoRef, next, onSaved }: { job: Job; videoRef:
       <CardContent className="grid gap-3">
         {d.parts.length > 0 && (
           <ul className="grid gap-2">
-            {d.parts.map((p) => {
-              const human = p.by === 'human'
-              const v = verdictOf(p)
-              const back = restored.has(p.id)
-              const why = p.by === 'ai' ? p.reason : p.rule ? c.rule[p.rule] ?? '' : ''
+            {groupParts(d.words, d.parts).map((g) => {
+              const many = g.parts.length > 1
+              const rows = g.parts.map((p) => {
+                const human = p.by === 'human'
+                const v = verdictOf(p)
+                const back = restored.has(p.id)
+                const why = p.by === 'ai' ? p.reason : p.rule ? c.rule[p.rule] ?? '' : ''
+                return (
+                  <div key={p.id} className={cn('grid gap-2 rounded-md border p-2', back && 'border-primary/40 bg-primary/5', v === 'right' && !back && 'border-ok/40', human && !back && 'opacity-75')}>
+                    {many ? (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-xs tabular-nums text-muted-foreground">{c.take(clock1(p.s))}</span>
+                        <Badge variant="secondary">{kindLabel(p.kind, p.sub)}</Badge>
+                        {!human && <Badge variant="outline">{p.by === 'ai' ? c.byAi : c.byRule}</Badge>}
+                      </div>
+                    ) : head(p.id, p.s, p.e, g.at, (
+                      <>
+                        <Badge variant="secondary">{kindLabel(p.kind, p.sub)}</Badge>
+                        {!human && <Badge variant="outline">{p.by === 'ai' ? c.byAi : c.byRule}</Badge>}
+                      </>
+                    ))}
+                    {sentence(p.words, p.text, !back)}
+                    {(back || why) && <p className="text-xs text-muted-foreground">{back ? c.willReturn : why}</p>}
+                    {human ? (
+                      <Button variant={back ? 'ghost' : 'secondary'} size="sm" className="justify-self-start" disabled={busy} onClick={() => toggleBack(p)}>
+                        {back ? <><Undo2 /> {c.undo}</> : <><RotateCcw /> {c.putBack}</>}
+                      </Button>
+                    ) : (
+                      verdictButtons(v, c.right, c.wrong, () => judgeCut(p, 'right'), () => judgeCut(p, 'wrong'))
+                    )}
+                  </div>
+                )
+              })
+              if (!many) return <li key={g.key}>{rows}</li>
               return (
-                <li key={p.id} className={cn('grid gap-2 rounded-md border p-2', back && 'border-primary/40 bg-primary/5', v === 'right' && !back && 'border-ok/40')}>
-                  {head(p.id, p.s, p.e, outAt(d.words, p.words), (
-                    <>
-                      <Badge variant="secondary">{kindLabel(p.kind, p.sub)}</Badge>
-                      {!human && <Badge variant="outline">{p.by === 'ai' ? c.byAi : c.byRule}</Badge>}
-                    </>
-                  ))}
-                  {sentence(p.words, p.text, !back)}
-                  {(back || why) && <p className="text-xs text-muted-foreground">{back ? c.willReturn : why}</p>}
-                  {human ? (
-                    <Button variant={back ? 'ghost' : 'secondary'} size="sm" className="justify-self-start" disabled={busy} onClick={() => toggleBack(p)}>
-                      {back ? <><Undo2 /> {c.undo}</> : <><RotateCcw /> {c.putBack}</>}
-                    </Button>
-                  ) : (
-                    verdictButtons(v, c.right, c.wrong, () => judgeCut(p, 'right'), () => judgeCut(p, 'wrong'))
-                  )}
+                <li key={g.key} className="grid gap-2 rounded-md border border-dashed p-2">
+                  <div className="grid gap-1">
+                    {head(g.key, g.s, g.e, g.at, null)}
+                    <p className="text-xs text-muted-foreground">{c.stretch(g.parts.length, clock1(g.s), clock1(g.e))}</p>
+                  </div>
+                  {rows}
                 </li>
               )
             })}

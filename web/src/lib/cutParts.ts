@@ -131,3 +131,26 @@ export function verdictItems(parts: CutPart[], unsure: UnsurePart[], judged: Map
   }
   return out
 }
+
+/** Neighbouring cut parts that meet at the same place in the finished video (one stretch
+ * of the take the video jumps over), the AI's and rules' parts first, people's last. */
+export interface PartGroup {
+  key: string
+  at: number | null
+  s: number
+  e: number
+  parts: CutPart[]
+}
+export function groupParts(words: CPWord[], parts: CutPart[]): PartGroup[] {
+  const out: PartGroup[] = []
+  for (const p of [...parts].sort((a, b) => a.s - b.s)) {
+    const at = outAt(words, p.words)
+    const last = out[out.length - 1]
+    if (last && at != null && last.at != null && Math.abs(last.at - at) < 0.05) {
+      last.parts.push(p)
+      last.e = Math.max(last.e, p.e)
+    } else out.push({ key: p.id, at, s: p.s, e: p.e, parts: [p] })
+  }
+  for (const g of out) g.parts.sort((a, b) => Number(a.by === 'human') - Number(b.by === 'human') || a.s - b.s)
+  return out
+}
