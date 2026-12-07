@@ -4,8 +4,8 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { AccountSelect } from '@/components/AccountSelect'
-import { CutFixes } from '@/components/CutFixes'
 import { DownloadButton, NeedsAccount } from '@/components/DownloadButton'
+import { ParagraphReview } from '@/components/ParagraphReview'
 import { CoverTitleEditor } from '@/components/products/ProductParts'
 import { ScrollRow } from '@/components/ScrollRow'
 import { Page, PageHeader, StatusBadge, Thumb } from '@/components/common'
@@ -19,7 +19,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { api, fmtSec, jobTitle, stepLabel, STEPS, timeAgo, type CutReview, type Job, type Product, type Template } from '@/lib/api'
+import { api, fmtSec, jobTitle, stepLabel, STEPS, timeAgo, type Job, type Product, type Template } from '@/lib/api'
 import { fmtNumber, useT } from '@/lib/i18n'
 import { TAG_COMFORT_PX, taglineFitPx } from '@/lib/coverFit'
 import { useMe } from '@/lib/me'
@@ -57,7 +57,8 @@ export default function JobDetail() {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const reviewQ = useReviewQueue(job)
   const urlTab = new URLSearchParams(loc.search).get('tab')
-  const [tab, setTab] = useState(urlTab || 'overview')
+  // no tab asked for: a finished video opens on Edit review, anything else on Overview
+  const [tab, setTab] = useState(urlTab || '')
   // a pop-up's "Open" can point at a tab (?tab=redo), also when this job is already open
   const openUrlTab = useEffectEvent((t: string) => {
     if (t !== tab) setTab(t)
@@ -69,7 +70,7 @@ export default function JobDetail() {
   const switchTab = (k: string) => {
     if (k === tab) return
     setTab(k)
-    nav({ search: k === 'overview' ? '' : `?tab=${k}` }, { replace: true })
+    nav({ search: `?tab=${k}` }, { replace: true })
   }
 
   const refresh = () => {
@@ -125,14 +126,15 @@ export default function JobDetail() {
   const v = Math.floor(job.updated)
   const chosen = job.chosen_thumb ?? 0
   const stepIdx = STEPS.indexOf(job.step || '')
+  const canReview = job.status === 'done' && !!job.has_output
   const tabs = [
     { key: 'overview', label: t.jobDetail.tabs.overview, show: true, dot: job.status === 'failed' || job.status === 'needs_product' },
-    { key: 'review', label: t.jobDetail.tabs.review, show: !!job.review, dot: false },
+    { key: 'review', label: t.jobDetail.tabs.review, show: canReview, dot: false },
     { key: 'thumbnail', label: t.jobDetail.tabs.thumbnail, show: job.n_thumbs > 0, dot: false },
     { key: 'cover', label: t.jobDetail.tabs.cover, show: !!job.cover, dot: !!job.cover?.needs_review },
     { key: 'redo', label: t.jobDetail.tabs.redo, show: true, dot: false },
   ].filter((x) => x.show)
-  const cur = tabs.some((x) => x.key === tab) ? tab : 'overview'
+  const cur = tabs.some((x) => x.key === tab) ? tab : canReview ? 'review' : 'overview'
 
   return (
     <>
@@ -168,9 +170,6 @@ export default function JobDetail() {
         </div>
 
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
-          {job.status === 'done' && job.has_output && (
-            <CutFixes key={job.id} job={job} videoRef={videoRef} next={!!reviewQ.next} onSaved={reviewQ.goNext} />
-          )}
           <ScrollRow active={cur} className="-mx-1 bg-background/95 backdrop-blur @3xl/main:sticky @3xl/main:top-16 @3xl/main:z-20" innerClassName="px-1 py-1">
             {tabs.map((x) => (
               <button
@@ -258,7 +257,9 @@ export default function JobDetail() {
               )}
             </>
           )}
-          {cur === 'review' && job.review && <ReviewCard r={job.review} />}
+          {cur === 'review' && canReview && (
+            <ParagraphReview key={job.id} job={job} videoRef={videoRef} next={!!reviewQ.next} onSaved={reviewQ.goNext} />
+          )}
           {cur === 'thumbnail' && job.n_thumbs > 0 && (
             <Card>
               <CardHeader>
@@ -391,63 +392,6 @@ function Stat({ k, v }: { k: string; v: string }) {
       <dt className="text-xs text-muted-foreground">{k}</dt>
       <dd className="font-medium tabular-nums">{v}</dd>
     </div>
-  )
-}
-
-function ReviewCard({ r }: { r: CutReview }) {
-  const t = useT()
-  const kind = (k: string) => t.jobDetail.kind[k] ?? k
-  const delta = r.kept_after - r.kept_before
-  return (
-    <Card>
-      <CardHeader className="flex-row items-center justify-between gap-2">
-        <CardTitle className="text-base">{t.jobDetail.tabs.review}</CardTitle>
-        <div className="flex gap-1.5">
-          {r.status === 'skipped' && <Badge className="bg-warn/15 text-warn border-warn/30">{t.jobDetail.skipped}</Badge>}
-          {r.status === 'disabled' && <Badge variant="outline">{t.jobDetail.off}</Badge>}
-          {r.status === 'ok' && <Badge variant="outline">{r.applied.length ? t.jobDetail.nFixed(r.applied.length) : t.jobDetail.clean}</Badge>}
-        </div>
-      </CardHeader>
-      <CardContent className="grid gap-3 text-sm">
-        {r.status === 'ok' && !r.applied.length && <p className="text-muted-foreground">{t.jobDetail.nothingToFix}</p>}
-        {r.applied.length > 0 && (
-          <ul className="grid gap-1.5">
-            {r.applied.map((a, i) => (
-              <li key={i}>
-                <span className="font-medium">{a.action === 'removed' ? t.jobDetail.removed : t.jobDetail.adjusted}</span>{' '}
-                “{a.text}” <span className="text-muted-foreground">— {kind(a.kind)}{a.reason ? `: ${a.reason}` : ''}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {r.status === 'ok' && r.applied.length > 0 && (
-          <p className="text-xs text-muted-foreground">
-            {t.jobDetail.keptSummary(fmtSec(r.kept_before), fmtSec(r.kept_after), `${delta >= 0 ? '+' : ''}${dec(delta, 1)}`, dec(r.removed_sec, 1), dec(r.added_sec, 1))}
-          </p>
-        )}
-        {r.unfixed.length > 0 && (
-          <div className="text-xs text-muted-foreground">
-            <p className="font-medium">{t.jobDetail.heardNotChanged}</p>
-            <ul>
-              {r.unfixed.map((u, i) => (
-                <li key={i}>“{u.text}” — {kind(u.kind)}{u.reason ? `, ${u.reason}` : ''}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {r.rejected.length > 0 && (
-          <details className="text-xs text-muted-foreground">
-            <summary>{t.jobDetail.nIgnored(r.rejected.length)}</summary>
-            <ul className="mt-1">
-              {r.rejected.map((x, i) => (
-                <li key={i}>“{x.text}” — {x.reason}</li>
-              ))}
-            </ul>
-          </details>
-        )}
-        {r.note && <p className="text-xs text-muted-foreground">{r.note}</p>}
-      </CardContent>
-    </Card>
   )
 }
 
