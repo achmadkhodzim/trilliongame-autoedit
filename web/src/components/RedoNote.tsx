@@ -38,7 +38,7 @@ export function RedoNote({ job }: { job: Job }) {
           <SlidersHorizontal /> {t.jobDetail.redo.fixOnTimeline}
         </Button>
       </CardHeader>
-      <CardContent className="grid gap-3">
+      <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-3 wrap-anywhere">
         <NoteFixes job={job} />
       </CardContent>
     </Card>
@@ -152,7 +152,7 @@ function NoteFixes({ job }: { job: Job }) {
         </>
       )}
       {proposal && (
-        <div className="grid gap-2">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
           <p className="text-xs text-muted-foreground">
             {t.jobDetail.redo.yourNote}
             <span className="text-foreground">“{proposal.note}”</span>
@@ -196,11 +196,11 @@ function NoteFixes({ job }: { job: Job }) {
         </div>
       )}
       {!!data?.applied.length && (
-        <div className="grid gap-1 border-t pt-3">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-1 border-t pt-3">
           <p className="text-xs font-medium text-muted-foreground">{t.jobDetail.redo.yourFixes}</p>
           {data.applied.map((f) => (
-            <div key={f.id} className="flex items-center gap-2 text-sm">
-              <span className="min-w-0 flex-1 truncate">{f.label}</span>
+            <div key={f.id} className="flex items-start gap-2 text-sm">
+              <span className="min-w-0 flex-1 pt-0.5">{f.label}</span>
               <button
                 type="button"
                 title={t.jobDetail.redo.takeOutHint}
