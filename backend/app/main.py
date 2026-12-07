@@ -1658,25 +1658,25 @@ def shopee_retry() -> dict[str, Any]:
     return shopee_ext.status()
 
 
-def _with_stats(p: dict[str, Any] | None) -> dict[str, Any]:
+def _with_stats(p: dict[str, Any] | None, request: Request) -> dict[str, Any]:
     """A product answer whose links carry their posted-video counts (one stats query)."""
-    return posts.with_link_stats(p or {}, posts.link_stats())
+    return posts.with_link_stats(p or {}, posts.link_stats(request.state.scope))
 
 
 @app.post("/api/products")
-def add_product(body: ProductCreate) -> dict[str, Any]:
+def add_product(body: ProductCreate, request: Request) -> dict[str, Any]:
     args = ["product", body.url.strip()]
     if body.name and body.name.strip():
         args += ["--name", body.name.strip()]
     try:
-        return _with_stats(worker.run_engine_sync(args))
+        return _with_stats(worker.run_engine_sync(args), request)
     except Exception as e:  # noqa: BLE001
         raise errors.http(400, f"could not add product: {e}", "product_add_failed",
                           error=str(e)) from e
 
 
 @app.patch("/api/products/{pid}")
-def patch_product(pid: str, body: ProductPatch) -> dict[str, Any]:
+def patch_product(pid: str, body: ProductPatch, request: Request) -> dict[str, Any]:
     p = prod.get(pid) or {}
     if not p:
         raise errors.http(404, "product not found", "product_not_found")
@@ -1690,7 +1690,7 @@ def patch_product(pid: str, body: ProductPatch) -> dict[str, Any]:
         p["cover_title_source"] = "user"
     if body.file_name is not None:
         p["file_name"] = filenames.fold(body.file_name)
-    return _with_stats(prod.save(p))
+    return _with_stats(prod.save(p), request)
 
 
 class TitleQueue(BaseModel):
@@ -1826,7 +1826,7 @@ ALREADY_ON = re.compile(r"this link is already on .+ \(\w+\)$")
 
 
 @app.post("/api/products/{pid}/links")
-def add_link(pid: str, body: LinkCreate) -> dict[str, Any]:
+def add_link(pid: str, body: LinkCreate, request: Request) -> dict[str, Any]:
     """A Shopee link is read by the engine (name, photo, item id) and added to this product;
     a TikTok link is stored as pasted."""
     url = body.url.strip()
@@ -1842,7 +1842,7 @@ def add_link(pid: str, body: LinkCreate) -> dict[str, Any]:
                 afstore.add_link(c, pid, url, seller=seller)
             except afstore.LinkExists as e:  # pragma: no cover - TikTok links carry no item
                 raise HTTPException(409, str(e)) from e
-        return _with_stats(prod.get(pid))
+        return _with_stats(prod.get(pid), request)
     try:
         worker.run_engine_sync(["product", url, "--to", pid], timeout=240)
     except Exception as e:  # noqa: BLE001
@@ -1857,7 +1857,7 @@ def add_link(pid: str, body: LinkCreate) -> dict[str, Any]:
             for lk in (afstore.get_product(c, pid) or {}).get("links", []):
                 if lk["url"] == url and not lk.get("seller"):
                     afstore.update_link(c, lk["id"], seller=seller)
-    return _with_stats(prod.get(pid))
+    return _with_stats(prod.get(pid), request)
 
 
 def _link_or_404(c: Any, lid: str) -> dict[str, Any]:
@@ -1868,7 +1868,7 @@ def _link_or_404(c: Any, lid: str) -> dict[str, Any]:
 
 
 @app.patch("/api/links/{lid}")
-def patch_link(lid: str, body: LinkPatch) -> dict[str, Any]:
+def patch_link(lid: str, body: LinkPatch, request: Request) -> dict[str, Any]:
     with prod.db() as c:
         _link_or_404(c, lid)
         f: dict[str, Any] = {}
@@ -1877,11 +1877,11 @@ def patch_link(lid: str, body: LinkPatch) -> dict[str, Any]:
         if body.active is not None:
             f["active"] = body.active
         lk = afstore.update_link(c, lid, **f)
-    return {**lk, **posts.stats_fields(posts.link_stats().get(lid, {}))}
+    return {**lk, **posts.stats_fields(posts.link_stats(request.state.scope).get(lid, {}))}
 
 
 @app.post("/api/links/{lid}/move")
-def move_link(lid: str, body: LinkMove) -> dict[str, Any]:
+def move_link(lid: str, body: LinkMove, request: Request) -> dict[str, Any]:
     """A link filed under the wrong product moves to another one; it keeps its id."""
     with prod.db() as c:
         lk = _link_or_404(c, lid)
@@ -1890,7 +1890,7 @@ def move_link(lid: str, body: LinkMove) -> dict[str, Any]:
         if lk["product_id"] == body.product_id:
             raise errors.http(400, "the link is already on that product", "link_already_there")
         afstore.move_link(c, lid, body.product_id)
-        return _with_stats(afstore.get_product(c, body.product_id))
+        return _with_stats(afstore.get_product(c, body.product_id), request)
 
 
 @app.delete("/api/links/{lid}")
@@ -1915,7 +1915,8 @@ def product_photo(pid: str) -> FileResponse:
 
 
 @app.post("/api/products/{pid}/photo")
-def upload_product_photo(pid: str, file: UploadFile = File(...)) -> dict[str, Any]:
+def upload_product_photo(pid: str, request: Request,
+                         file: UploadFile = File(...)) -> dict[str, Any]:
     p = prod.get(pid)
     if not p:
         raise errors.http(404, "product not found", "product_not_found")
@@ -1926,7 +1927,7 @@ def upload_product_photo(pid: str, file: UploadFile = File(...)) -> dict[str, An
     with dest.open("wb") as out:
         shutil.copyfileobj(file.file, out)
     p["ref_photo"] = str(dest)
-    return _with_stats(prod.save(p))
+    return _with_stats(prod.save(p), request)
 
 
 # ---------- templates, bgm, fonts ----------

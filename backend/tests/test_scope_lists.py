@@ -155,3 +155,19 @@ def test_files_raw_other_account_404(login, world, media):
     names = [e["name"] for e in rina.get("/api/files?path=input").json()["entries"]]
     assert names == ["akun1"]
     assert owner.get("/api/files/raw?path=input/akun2/x.mp4").status_code == 200
+
+
+def test_product_answers_follow_scope(login, world, L):
+    a1, _ = world
+    users.create_user("ida", "rahasia123", "admin")
+    ida, owner = login("ida"), login("akhoz")
+    scope.set_accounts(_uid("ida"), [a1["id"]])
+    _report(owner, "j1", L["L1"])
+    _report(owner, "j2", L["L1"])
+    r = ida.patch(f"/api/products/{L['P']}", json={"name": "Vest"})
+    assert r.status_code == 200, r.text
+    lk = next(x for x in r.json()["links"] if x["id"] == L["L1"])
+    assert lk["posts"] == 1 and [a["account_id"] for a in lk["by_account"]] == [a1["id"]]
+    r = ida.patch(f"/api/links/{L['L1']}", json={"active": True})
+    assert r.status_code == 200 and r.json()["posts"] == 1
+    assert owner.patch(f"/api/links/{L['L1']}", json={"active": True}).json()["posts"] == 2
