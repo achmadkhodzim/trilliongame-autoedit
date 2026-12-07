@@ -454,6 +454,33 @@ def test_restart_whose_first_try_ends_on_a_comma_is_still_a_restart():
     assert len(r) == 1 and (r[0]["i0"], r[0]["i1"]) == (0, 3)
 
 
+def test_trailed_off_first_try_said_again_almost_whole_is_a_restart():
+    # img-6386 0:32 (real timings): "Ini untuk yang Warm Spring nomor, | 1.56 s | ini untuk
+    # yang Warm Spring. ini untuk": the first try stops on its last word and is said again;
+    # the shared opening is 5 words ("ini untuk" found by the backward extension), not 3
+    spec = [("gimana.", 26.9, 27.32, 1.0), ("Ini", 31.76, 31.92, .87),
+            ("untuk", 31.98, 32.2, 1.0), ("yang", 32.24, 32.36, 1.0), ("Warm", 32.4, 32.58, .84),
+            ("Spring", 32.66, 33.12, .97), ("nomor,", 33.22, 33.58, .74),
+            ("ini", 35.14, 35.28, 1.0), ("untuk", 35.36, 35.56, 1.0), ("yang", 35.6, 35.72, 1.0),
+            ("Warm", 35.74, 35.92, 1.0), ("Spring.", 36.0, 36.34, .98),
+            ("ini", 36.42, 36.54, .13), ("untuk", 36.54, 36.72, .93)]
+    r = restarts(_w(spec))
+    assert len(r) == 1 and (r[0]["i0"], r[0]["i1"]) == (1, 6) and "until" not in r[0]
+
+
+def test_min_content_of_a_half_length_repeat_comes_from_the_caller():
+    # IMG_6332's emphasis repeat (2 content words in the shared opening) is a restart only
+    # when the caller asks for fewer content words
+    spec = [("jadi", 69.52, 69.66, .85), ("memang", 69.7, 69.9, .98), ("ini", 69.92, 70.0, 1.0),
+            ("patut", 70.04, 70.26, 1.0), ("banget", 70.28, 70.5, 1.0),
+            ("dibilang,", 70.54, 71.04, .95), ("jadi", 71.6, 71.76, 1.0),
+            ("ini", 71.82, 71.92, 1.0), ("memang", 71.96, 72.16, 1.0),
+            ("patut", 72.18, 72.38, 1.0), ("banget", 72.4, 72.7, 1.0),
+            ("dibilang", 72.74, 73.18, 1.0), ("HB", 73.22, 73.44, 1.0)]
+    assert restarts(_w(spec), min_content=3) == []
+    assert len(restarts(_w(spec), min_content=2)) == 1
+
+
 def test_wrong_name_corrected_at_once_is_still_a_reopening():
     spec = (_spec("Ini aku lagi mau pakai Maybelline.", 1.0)
             + _spec("Ini aku lagi mau pakai L 'Oreal Paris Infallible.", 3.0))

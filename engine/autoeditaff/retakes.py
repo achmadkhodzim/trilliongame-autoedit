@@ -115,7 +115,7 @@ def stutters(words: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def restarts(words: list[dict[str, Any]], window: int = 10, min_p: float = 0.3,
              pause: float = 0.7, mumble_p: float = 0.15,
-             late_pause: float = 1.5) -> list[dict[str, Any]]:
+             late_pause: float = 1.5, min_content: int = 3) -> list[dict[str, Any]]:
     """Mid-sentence restarts: "kalian bisa sniff aja dari part kalian bisa cium aja ..."
     The speaker repeats a 2-word opening within `window` words; drop the abandoned span.
     If the repeated opening is itself mumbled (word probability < mumble_p) or trails off
@@ -176,8 +176,14 @@ def restarts(words: list[dict[str, Any]], window: int = 10, min_p: float = 0.3,
                 after2 = set(norm[j + m:j + m + 3]) - _STOP
                 mumbled_span = min(words[k].get("p", 1.0) for k in span) < mumble_p
                 # a first try repeated for half its length is a restart whatever follows, when
-                # the shared opening has enough content words (not "jadi ini memang patut ...")
-                long_try = 2 * m >= len(span) and sum(t not in _STOP for t in norm[i:i + m]) >= 3
+                # the shared opening has enough content words (not "jadi ini memang patut ...");
+                # the opening counts the filler words found before the 2-word match too. A
+                # first try said again all but its last word trailed off ("Ini untuk yang
+                # Warm Spring nomor, | ini untuk yang Warm Spring."): a restart as well
+                shared = norm[i - b:i + m]
+                long_try = 2 * len(shared) >= len(span) and (
+                    sum(t not in _STOP for t in shared) >= min_content
+                    or len(shared) >= len(span) - 1)
                 if len(span) > 4 and not long_try and not (after1 & after2) and not mumbled_span:
                     continue  # a short span ("kalian bisa sniff") is a restart anyway
                 r: dict[str, Any] = {"i0": i - b, "i1": j - b - 1, "kind": "restart"}
@@ -496,7 +502,8 @@ def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any]
     result["word_drops"] = sorted(word_drops | set(tail))
     result["rejected"] = rejected
     result["restarts"] = (restarts(words, mumble_p=cfg.get("mumble_p", 0.15),
-                                   late_pause=cfg.get("restart_late_pause", 1.5))
+                                   late_pause=cfg.get("restart_late_pause", 1.5),
+                                   min_content=cfg.get("restart_min_content", 3))
                           if cfg.get("restarts", True) else [])
     return result
 
