@@ -1,19 +1,23 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Clapperboard, LayoutGrid, List, Loader2, MoreVertical, Package, Plus, RotateCcw, Square, Trash2, X } from 'lucide-react'
 import { DropdownMenu, Popover } from 'radix-ui'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams, type LinkProps } from 'react-router-dom'
 import { toast } from 'sonner'
 import { ScrollRow } from '@/components/ScrollRow'
 import { Empty, jobThumbUrl, Page, PageHeader, StatusBadge, Thumb } from '@/components/common'
 import { AccountSelect } from '@/components/AccountSelect'
+import { DateRangePicker, useRangeChoice } from '@/components/DateRangePicker'
 import { ProductSearch } from '@/components/ProductSearch'
+import { SearchBox } from '@/components/SearchBox'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useAccounts } from '@/lib/accounts'
 import { api, fmtSec, jobTitle, timeAgo, type Job, type Template } from '@/lib/api'
+import { listRange, LIST_PRESETS, type Range } from '@/lib/dateRange'
 import { useT, type Messages } from '@/lib/i18n'
 import { accountTargets, byAccount } from '@/lib/jobAccounts'
+import { JOB_FILTERS, jobMatches, jobsQuery, tabCounts, type JobFilter } from '@/lib/jobFilters'
 import { useMe } from '@/lib/me'
 import { cn } from '@/lib/utils'
 
@@ -22,23 +26,35 @@ function JobLink({ readOnly, ...p }: LinkProps & { readOnly?: boolean }) {
   return readOnly ? <div className={p.className}>{p.children as React.ReactNode}</div> : <Link {...p} />
 }
 
-const FILTERS = ['all', 'active', 'review', 'ready', 'done', 'failed'] as const
-
-/** The newest 200 edits, or every edit of one product. */
-export function useJobs(product?: string | null) {
+/** The newest 200 edits, or every edit of one product; optionally within a date range and matching a search. */
+export function useJobs(product?: string | null, filter?: { range: Range | null; q: string }) {
+  const { key, url } = jobsQuery(product, filter?.range ?? null, filter?.q ?? '')
   return useQuery({
-    queryKey: product ? ['jobs', { product }] : ['jobs'],
-    queryFn: () => api.get<Job[]>(product ? `/api/jobs?product=${encodeURIComponent(product)}` : '/api/jobs'),
+    queryKey: key,
+    queryFn: () => api.get<Job[]>(url),
     refetchInterval: (q) =>
       (q.state.data || []).some((j) => j.status === 'running' || j.status === 'queued') ? 1500 : 8000,
   })
+}
+
+/** `value`, but only after it stopped changing for `ms`. */
+function useDebounced<T>(value: T, ms: number): T {
+  const [v, setV] = useState(value)
+  useEffect(() => {
+    const id = setTimeout(() => setV(value), ms)
+    return () => clearTimeout(id)
+  }, [value, ms])
+  return v
 }
 
 export default function Jobs() {
   const t = useT()
   const [sp, setSp] = useSearchParams()
   const product = sp.get('product')
-  const { data: jobs = [], isLoading } = useJobs(product)
+  const [rangeChoice, setRangeChoice] = useRangeChoice('jobs-range', { fallback: { preset: 'all' }, presets: LIST_PRESETS })
+  const [search, setSearch] = useState('')
+  const q = useDebounced(search, 300)
+  const { data: jobs = [], isLoading } = useJobs(product, { range: listRange(rangeChoice, Date.now() / 1000), q })
   const role = useMe().data?.role
   const readOnly = role === 'admin'
   const setProduct = (id: string | null) =>
@@ -48,7 +64,7 @@ export default function Jobs() {
       else n.delete('product')
       return n
     })
-  const fromUrl = (): (typeof FILTERS)[number] => {
+  const fromUrl = (): JobFilter => {
     const v = sp.get('filter')
     return v === 'attention' ? 'failed' : v === 'done' || v === 'review' || v === 'ready' || v === 'active' ? v : 'all'
   }
@@ -69,21 +85,8 @@ export default function Jobs() {
   const [acct, setAcct] = useState('all') // 'all', 'none' or an account id
   const active = jobs.filter((j) => j.status === 'running' || j.status === 'queued')
   const inAccount = byAccount(jobs, acct)
-  const shown = inAccount.filter((j) =>
-    f === 'all'
-      ? true
-      : f === 'active'
-        ? active.includes(j)
-        : f === 'done'
-          ? j.status === 'done'
-          : f === 'review'
-            ? j.status === 'done' && !j.ready
-            : f === 'ready'
-              ? j.status === 'done' && !!j.ready
-              : j.status === 'failed' || j.status === 'canceled' || j.status === 'needs_product',
-  )
-  const count = (k: string) =>
-    k === 'review' ? inAccount.filter((j) => j.status === 'done' && !j.ready).length : k === 'ready' ? inAccount.filter((j) => j.status === 'done' && j.ready).length : 0
+  const shown = inAccount.filter((j) => jobMatches(j, f))
+  const counts = tabCounts(inAccount)
 
   return (
     <>
@@ -105,10 +108,14 @@ export default function Jobs() {
         )}
       </PageHeader>
       <Page>
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <SearchBox value={search} onChange={setSearch} placeholder={t.common.searchVideos} className="w-full md:w-72" />
+          <DateRangePicker value={rangeChoice} onChange={setRangeChoice} presets={LIST_PRESETS} />
+        </div>
         <div className="mb-4 flex items-center gap-2">
         <ScrollRow active={f} className="flex-1" innerClassName="gap-2">
           <ProductFilter product={product} name={jobs[0]?.product_name} onChange={setProduct} />
-          {FILTERS.map((k) => (
+          {JOB_FILTERS.map((k) => (
             <button
               key={k}
               data-active={f === k}
@@ -119,8 +126,7 @@ export default function Jobs() {
               )}
             >
               {t.jobs.filters[k]}
-              {k === 'active' && active.length > 0 && ` (${active.length})`}
-              {count(k) > 0 && ` (${count(k)})`}
+              {` (${counts[k]})`}
             </button>
           ))}
         </ScrollRow>
