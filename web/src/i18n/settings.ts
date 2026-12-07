@@ -10,6 +10,9 @@ const en = {
     noGpu: 'GPU not found (nvidia-smi)',
     ollamaOk: (n: number) => `Ollama running (${n} model${n === 1 ? '' : 's'})`,
     ollamaDown: (url: string) => `Ollama not reachable at ${url}. Run “ollama serve”.`,
+    atOnce: 'Edits at the same time',
+    atOnceHint: 'More finishes a batch sooner. The AI steps still take turns on the GPU, so it never runs out of memory. Pick 1 if the PC feels slow while editing.',
+    atOnceSaved: (n: number) => (n === 1 ? 'Edits now run one at a time' : `Up to ${n} edits now run at once`),
   },
   phone: {
     title: 'Open on your phone',
@@ -69,6 +72,9 @@ const id: typeof en = {
     noGpu: 'GPU tidak ditemukan (nvidia-smi)',
     ollamaOk: (n: number) => `Ollama jalan (${n} model)`,
     ollamaDown: (url: string) => `Ollama tidak bisa dihubungi di ${url}. Jalankan “ollama serve”.`,
+    atOnce: 'Edit sekaligus',
+    atOnceHint: 'Makin banyak, satu batch makin cepat selesai. Langkah AI tetap bergiliran di GPU, jadi memorinya tidak akan habis. Pilih 1 kalau PC terasa lambat saat mengedit.',
+    atOnceSaved: (n: number) => (n === 1 ? 'Edit sekarang diproses satu per satu' : `Sekarang maksimal ${n} edit diproses sekaligus`),
   },
   phone: {
     title: 'Buka di HP',

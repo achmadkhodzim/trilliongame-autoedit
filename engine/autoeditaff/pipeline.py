@@ -269,7 +269,6 @@ def step_review(job: Job) -> dict[str, Any]:
     if out["status"] != "ok":
         job.write("review.json", out)
         return _review_summary(out)
-    model = None
     try:
         a = _trim_inputs(job, tpl)
         fx = _fixes(job)
@@ -277,12 +276,8 @@ def step_review(job: Job) -> dict[str, Any]:
         ranges = review_mod.kept_ranges(e0)
         wav = job.path("review_preview.wav")
         review_mod.write_preview(job.path("audio16k.wav"), ranges, wav)
-        model = transcribe.load_model(tpl["transcribe"])
-        heard = transcribe.transcribe(wav, tpl["transcribe"], meta["product"], model=model)
+        heard = transcribe.transcribe(wav, tpl["transcribe"], meta["product"])
         if tpl["transcribe"].get("align", True):
-            del model  # VRAM for the aligner
-            model = None
-            gpu.free()
             heard = align.align_transcript(heard, wav)
         hook = job.read("hook.json").get("chosen") if job.has("hook.json") else None
         llm_cfg = {**tpl["llm"], "think": cfg.get("think", True)}
@@ -325,8 +320,7 @@ def step_review(job: Job) -> dict[str, Any]:
             if cfg.get("verify", True):
                 review_mod.write_preview(job.path("audio16k.wav"),
                                          review_mod.kept_ranges(e1), wav)
-                after = transcribe.transcribe(wav, tpl["transcribe"], meta["product"],
-                                              model=model)
+                after = transcribe.transcribe(wav, tpl["transcribe"], meta["product"])
                 out["heard_after"] = " ".join(w["w"] for w in trim.all_words(after))
     except Exception as exc:  # never fail the job on review problems
         print(f"[review] skipped: {exc!r}")
@@ -336,9 +330,6 @@ def step_review(job: Job) -> dict[str, Any]:
                    applied=[], n_applied=0, kept_after=k_before,
                    removed_sec=0.0, added_sec=0.0)
     finally:
-        if model is not None:
-            del model
-            gpu.free()
         if job.has("review_preview.wav"):
             job.path("review_preview.wav").unlink()
     job.write("review.json", out)

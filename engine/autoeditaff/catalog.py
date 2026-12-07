@@ -260,6 +260,7 @@ def cover_title(entry: dict[str, Any] | None, fallback_name: str) -> str:
     return fallback_name
 
 
+@gpu.turn()
 def match_videos(videos: list[Path], products: list[dict[str, Any]], prompt: str,
                  detect_cfg: dict[str, Any], fps: float = 0.5,
                  crops_dir: Path | None = None) -> list[dict[str, Any]]:

@@ -17,6 +17,7 @@ interface Activity {
   notes: { id: string; video: string }[]
   imports: number
   titles: number
+  parallel?: number
 }
 
 export function ActivityPill() {
@@ -83,7 +84,7 @@ export function ActivityPill() {
           ))}
           {data.imports > 0 && <Row to="/products" icon={<Link2 className="size-4" />} onPick={() => setOpen(false)} title={t.addingLinks(data.imports)} sub={T.shell.nav.products} spin />}
           {data.titles > 0 && <Row to="/products" icon={<Type className="size-4" />} onPick={() => setOpen(false)} title={t.writingTitles(data.titles)} sub={T.shell.nav.products} spin />}
-          {data.queued > 0 && <Row to="/jobs?filter=active" icon={<ListOrdered className="size-4" />} onPick={() => setOpen(false)} title={t.waiting(data.queued)} sub={t.oneAtATime} />}
+          {data.queued > 0 && <Row to="/jobs?filter=active" icon={<ListOrdered className="size-4" />} onPick={() => setOpen(false)} title={t.waiting(data.queued)} sub={t.atOnce(data.parallel ?? 1)} />}
           <div className="mt-1 border-t pt-1">
             <p className="px-3 pb-1 pt-1.5 text-xs font-medium text-muted-foreground">{t.lastFinished}</p>
             {last.length === 0 && <p className="px-3 pb-2 text-sm text-muted-foreground">{t.nothingYet}</p>}
@@ -113,8 +114,8 @@ function RunningRow({ job, onPick }: { job: Activity['running'][number]; onPick:
   const now = useNow(1000)
   const working = useT().common.working
   return (
-    <Link to={`/jobs/${job.id}`} onClick={onPick} className="grid gap-1.5 rounded-md px-3 py-2 hover:bg-accent">
-      <span className="flex items-center gap-2 text-sm">
+    <Link to={`/jobs/${job.id}`} onClick={onPick} className="grid grid-cols-[minmax(0,1fr)] gap-1.5 rounded-md px-3 py-2 hover:bg-accent">
+      <span className="flex min-w-0 items-center gap-2 text-sm">
         <Loader2 className="size-4 shrink-0 animate-spin text-run" />
         <span className="min-w-0 flex-1 truncate font-medium">
           {job.video}
@@ -122,7 +123,7 @@ function RunningRow({ job, onPick }: { job: Activity['running'][number]; onPick:
         </span>
         {job.started && <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">{fmtSec(now - job.started)}</span>}
       </span>
-      <span className="flex items-center gap-2 pl-6 text-xs text-muted-foreground">
+      <span className="flex min-w-0 items-center gap-2 pl-6 text-xs text-muted-foreground">
         <span className="shrink-0">{stepLabel(job.step, working)}</span>
         <span className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
           <span className="block h-full rounded-full bg-run transition-[width]" style={{ width: `${Math.round(job.progress * 100)}%` }} />

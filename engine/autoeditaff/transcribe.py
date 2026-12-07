@@ -46,6 +46,7 @@ def load_model(cfg: dict[str, Any]) -> Any:
                         compute_type=cfg["compute_type"] if dev == "cuda" else "int8")
 
 
+@gpu.turn()
 def transcribe(audio: Path, cfg: dict[str, Any], product: str | None = None,
                model: Any = None) -> dict[str, Any]:
     """model: an already loaded model (load_model) to reuse; it is then not freed here."""

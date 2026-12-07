@@ -18,6 +18,8 @@ from typing import Any
 
 import numpy as np
 
+from . import gpu
+
 MODEL_ID = "MahmoudAshraf/mms-300m-1130-forced-aligner"
 SR = 16000
 PAD = 0.35  # seconds of audio around a segment
@@ -142,6 +144,7 @@ class Aligner:
             self.torch.cuda.empty_cache()
 
 
+@gpu.turn()
 def align_transcript(transcript: dict[str, Any], wav: Path,
                      aligner: Aligner | None = None, chunk: float = 30.0) -> dict[str, Any]:
     """The transcript with aligned word times (whisper's kept as ws/we), `aligned: True`.

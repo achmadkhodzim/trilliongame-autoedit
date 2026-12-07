@@ -99,6 +99,7 @@ class Similarity:
         return self.torch.sigmoid(logits).squeeze(-1).float().cpu().tolist()
 
 
+@gpu.turn()
 def analyze_products(video: Path, product: str, prompt: str, ref_photo: Path | None,
                      cfg: dict[str, Any]) -> dict[str, Any]:
     gpu.prepare_cuda_dlls()

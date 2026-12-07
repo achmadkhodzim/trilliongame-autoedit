@@ -1,4 +1,6 @@
-"""In-process job runner: one engine subprocess at a time (the GPU is the bottleneck).
+"""In-process job runner: up to `parallel_jobs()` engine subprocesses at once (dashboard
+setting, 1-3, default 2), oldest first. The engine makes the edits take turns for the
+GPU-heavy model steps (engine gpu.turn), so the rest of each edit overlaps.
 
 Jobs live in SQLite; the engine CLI does the work and writes JSON in the job work dir.
 Progress comes from the engine's `[step] ...` log lines on stderr.
@@ -38,8 +40,11 @@ STEPS = _engine_steps()
 STEP_RE = re.compile(r"^\[(\w+)\] (\.\.\.|done in .*|exists, skipped)")
 
 _wake = threading.Event()
-_current: dict[str, Any] = {"job": None, "proc": None}
+_procs: dict[str, subprocess.Popen[str]] = {}  # job id -> its engine process
+_active: dict[str, threading.Thread] = {}      # job id -> the thread running it
+_active_lock = threading.Lock()
 _cancel: set[str] = set()
+MAX_PARALLEL = 3
 
 
 def wake() -> None:
@@ -89,8 +94,8 @@ def run_engine_sync(args: list[str], timeout: float = 180) -> Any:
 
 def kill(job_id: str) -> bool:
     _cancel.add(job_id)
-    p = _current.get("proc")
-    if _current.get("job") == job_id and p and p.poll() is None:
+    p = _procs.get(job_id)
+    if p and p.poll() is None:
         if os.name == "nt":  # kill ffmpeg children too
             subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True)
         else:
@@ -178,11 +183,11 @@ def run_job(job: dict[str, Any]) -> None:
     log = jdir / "dashboard.log"
     log.write_text(f"$ autoeditaff {' '.join(args)}\n", encoding="utf-8")
     proc = _popen(args, jdir / "dashboard.out.json")
-    _current.update(job=jid, proc=proc)
+    _procs[jid] = proc
     try:
         tail = _stream(jid, proc, log)
     finally:
-        _current.update(job=None, proc=None)
+        _procs.pop(jid, None)
         set_skip_review(jid, False)  # the review consumed it, or this run never reached it
     if jid in _cancel:
         _cancel.discard(jid)
@@ -222,12 +227,12 @@ def run_match(jobs: list[dict[str, Any]]) -> None:
             continue
         for j in js:
             db.update_job(j["id"], status="running", step="match", progress=0)
-        out = work_dir() / f"_match_{int(time.time())}.json"
+        out = work_dir() / f"_match_{js[0]['id']}.json"  # per job: matches may overlap
         crops = work_dir() / "_match_crops"
         try:
             proc = _popen(["match", *[j["video"] for j in js], "--products", *cands,
                            "--crops-dir", str(crops)], out)
-            _current.update(job=js[0]["id"], proc=proc)
+            _procs[js[0]["id"]] = proc
             assert proc.stderr
             err = proc.stderr.read()
             proc.wait()
@@ -241,7 +246,7 @@ def run_match(jobs: list[dict[str, Any]]) -> None:
                 notify.job_finished(db.get_job(j["id"]))
             continue
         finally:
-            _current.update(job=None, proc=None)
+            _procs.pop(js[0]["id"], None)
             out.unlink(missing_ok=True)
         for j in js:
             m = res.get(str(Path(j["video"]).resolve()))
@@ -272,11 +277,11 @@ def _needs_product(j: dict[str, Any], m: dict[str, Any] | None) -> None:
         log = jdir / "dashboard.log"
         log.write_text(f"$ autoeditaff {' '.join(args)}\n", encoding="utf-8")
         proc = _popen(args, jdir / "dashboard.out.json")
-        _current.update(job=jid, proc=proc)
+        _procs[jid] = proc
         try:
             _stream(jid, proc, log)
         finally:
-            _current.update(job=None, proc=None)
+            _procs.pop(jid, None)
         if jid in _cancel:
             _cancel.discard(jid)
             db.update_job(jid, status="canceled", step=None)
@@ -292,22 +297,56 @@ def _needs_product(j: dict[str, Any], m: dict[str, Any] | None) -> None:
     notify.job_finished(db.get_job(jid))
 
 
+def parallel_jobs() -> int:
+    """How many edits run at once (Settings page), 1..MAX_PARALLEL, default 2."""
+    try:
+        n = int(db.get_setting("parallel_jobs", 2))
+    except (TypeError, ValueError):
+        n = 2
+    return max(1, min(MAX_PARALLEL, n))
+
+
+def _run_one(j: dict[str, Any]) -> None:
+    try:
+        # A job that still needs its product is matched when its turn comes (then queued
+        # again and edited right after), so the rest of a batch stays "queued" instead of
+        # all showing "matching" at once.
+        if not j["product_id"] and j.get("candidates") is not None:
+            run_match([j])
+        else:
+            run_job(j)
+    except Exception:  # noqa: BLE001 - keep the worker alive
+        traceback.print_exc()
+    finally:
+        with _active_lock:
+            _active.pop(j["id"], None)
+        _wake.set()
+
+
+def dispatch() -> list[str]:
+    """Start the oldest queued jobs while fewer than parallel_jobs() run; their ids."""
+    started: list[str] = []
+    with _active_lock:
+        free = parallel_jobs() - len(_active)
+        for j in db.queued_jobs() if free > 0 else []:
+            if len(started) >= free:
+                break
+            if j["id"] in _active:  # already taken (a match puts its job back to queued)
+                continue
+            t = threading.Thread(target=_run_one, args=(j,), name=f"job-{j['id']}",
+                                 daemon=True)
+            _active[j["id"]] = t
+            started.append(j["id"])
+            t.start()
+    return started
+
+
 def _loop() -> None:
     while True:
         _wake.wait(timeout=3)
         _wake.clear()
         try:
-            # Strictly one job at a time, oldest first. A job that still needs its product
-            # is matched on its own when its turn comes (then edited right after), so the
-            # rest of the batch stays "queued" instead of all showing "matching" at once.
-            jobs = db.queued_jobs()
-            if jobs:
-                j = jobs[0]
-                if not j["product_id"] and j.get("candidates") is not None:
-                    run_match([j])
-                else:
-                    run_job(j)
-                _wake.set()
+            dispatch()
         except Exception:  # noqa: BLE001 - keep the worker alive
             traceback.print_exc()
             time.sleep(2)

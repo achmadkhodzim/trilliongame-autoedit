@@ -3,6 +3,7 @@ import { Bell, CheckCircle2, Cpu, FolderOpen, Loader2, Smartphone, XCircle } fro
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Field, Page, PageHeader } from '@/components/common'
+import { Segmented } from '@/components/Segmented'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -57,6 +58,15 @@ export default function Settings() {
     },
     onError: (e) => toast.error((e as Error).message),
   })
+  const saveParallel = useMutation({
+    mutationFn: (parallel_jobs: number) => api.put<S>('/api/settings', { parallel_jobs }),
+    onSuccess: (d) => {
+      qc.setQueryData(['settings'], d)
+      qc.invalidateQueries({ queryKey: ['activity'] })
+      toast.success(t.settings.pc.atOnceSaved(d.parallel_jobs))
+    },
+    onError: (e) => toast.error((e as Error).message),
+  })
   const submitLimits = () => {
     const out: Record<string, number | null> = {}
     for (const [k, label] of [['shopee', 'Shopee'], ['tiktok', 'TikTok']] as const) {
@@ -85,6 +95,17 @@ export default function Settings() {
           <CardContent className="grid gap-2 text-sm">
             <Status ok={!!s.gpu} label={s.gpu ? t.settings.pc.gpu(s.gpu) : t.settings.pc.noGpu} />
             <Status ok={s.ollama.ok} label={s.ollama.ok ? t.settings.pc.ollamaOk(s.ollama.models.length) : t.settings.pc.ollamaDown(s.ollama.url)} />
+            <div className="mt-2 grid gap-1.5">
+              <span className="text-sm font-medium">{t.settings.pc.atOnce}</span>
+              <Segmented
+                label={t.settings.pc.atOnce}
+                value={String(saveParallel.isPending ? saveParallel.variables : s.parallel_jobs)}
+                options={Array.from({ length: s.max_parallel }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))}
+                onChange={(v) => saveParallel.mutate(Number(v))}
+                className="max-w-56"
+              />
+              <p className="text-xs text-muted-foreground">{t.settings.pc.atOnceHint}</p>
+            </div>
           </CardContent>
         </Card>
 

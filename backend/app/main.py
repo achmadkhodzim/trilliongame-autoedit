@@ -16,14 +16,14 @@ import time
 import unicodedata
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import httpx
 from afstore import products as afstore
 from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, PositiveInt
+from pydantic import BaseModel, Field, PositiveInt
 from starlette.concurrency import run_in_threadpool
 from starlette.routing import Match
 
@@ -1361,7 +1361,7 @@ def activity() -> dict[str, Any]:
     imp = [i for i in imports.items() if i["state"] in ("waiting", "adding")]
     tit = [i for i in title_queue.items() if i["state"] in ("waiting", "working")]
     return {"running": running, "queued": queued, "notes": notes,
-            "imports": len(imp), "titles": len(tit)}
+            "imports": len(imp), "titles": len(tit), "parallel": worker.parallel_jobs()}
 
 
 @app.get("/api/events/recent")
@@ -1804,6 +1804,7 @@ class SettingsBody(BaseModel):
     engine_overrides: dict[str, Any] | None = None
     telegram: dict[str, Any] | None = None
     link_limits: dict[str, PositiveInt | None] | None = None
+    parallel_jobs: Annotated[int, Field(ge=1, le=worker.MAX_PARALLEL)] | None = None
 
 
 def _lan_ips() -> list[str]:
@@ -1849,6 +1850,7 @@ def get_settings() -> dict[str, Any]:
         "telegram": {"enabled": bool(tg.get("enabled")), "chat_id": tg.get("chat_id", ""),
                      "has_token": bool(tg.get("token"))},
         "link_limits": posts.limits(),
+        "parallel_jobs": worker.parallel_jobs(), "max_parallel": worker.MAX_PARALLEL,
     }
 
 
@@ -1865,6 +1867,9 @@ def put_settings(body: SettingsBody) -> dict[str, Any]:
         if bad:
             raise HTTPException(400, f"unknown platform: {sorted(bad)[0]}")
         db.set_setting("link_limits", {**posts.limits(), **body.link_limits})
+    if body.parallel_jobs is not None:
+        db.set_setting("parallel_jobs", body.parallel_jobs)
+        worker.wake()  # more slots: start the next queued edits now
     return get_settings()
 
 

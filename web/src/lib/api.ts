@@ -181,6 +181,8 @@ export interface Settings {
   lan_ips: string[]
   telegram: { enabled: boolean; chat_id: string; has_token: boolean }
   link_limits: { shopee: number | null; tiktok: number | null }
+  parallel_jobs: number
+  max_parallel: number
 }
 
 export type Role = 'owner' | 'admin' | 'uploader' | 'talent'
