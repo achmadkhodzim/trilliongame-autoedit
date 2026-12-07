@@ -877,6 +877,24 @@ def timeline_data(jid: str) -> dict[str, Any]:
     return data
 
 
+@app.get("/api/jobs/{jid}/cut-parts")
+def cut_parts(jid: str) -> dict[str, Any]:
+    """What the AI cut out of the take (speech only), for the job page's quick fixes."""
+    j = _job_or_404(jid)
+    if not (work_dir() / jid / "edl.json").exists():
+        raise errors.http(409, "this job has no finished cut yet", "no_cut_yet")
+    data = _engine(["cut-parts", "--job", jid])
+    data["preview"] = preview_maker.status(jid)
+    data["busy"] = j["status"] in ("queued", "running")
+    return data
+
+
+@app.get("/api/jobs/{jid}/preview/status")
+def preview_status(jid: str) -> dict[str, Any]:
+    _job_or_404(jid)
+    return preview_maker.status(jid)
+
+
 @app.post("/api/jobs/{jid}/preview")
 def make_preview(jid: str) -> dict[str, Any]:
     _job_or_404(jid)
