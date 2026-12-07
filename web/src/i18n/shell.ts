@@ -90,6 +90,7 @@ const en = {
   },
   range: {
     presets: {
+      all: 'All time',
       today: 'Today',
       yesterday: 'Yesterday',
       '7d': 'Last 7 days',
@@ -194,6 +195,7 @@ const id: typeof en = {
   },
   range: {
     presets: {
+      all: 'Semua waktu',
       today: 'Hari ini',
       yesterday: 'Kemarin',
       '7d': '7 hari terakhir',

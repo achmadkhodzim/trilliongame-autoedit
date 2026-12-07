@@ -1,7 +1,7 @@
 /** The Dashboard's date range: whole local days, `from` included, `to` (the next midnight) not. */
 import { fmtDate, getLang, msgs, type Lang } from './i18n.ts'
 
-export type Preset = 'today' | 'yesterday' | '7d' | '30d' | 'month' | 'custom'
+export type Preset = 'all' | 'today' | 'yesterday' | '7d' | '30d' | 'month' | 'custom'
 export interface RangeChoice {
   preset: Preset
   start?: string // YYYY-MM-DD, custom only
@@ -13,6 +13,8 @@ export interface Range {
 }
 
 export const PRESETS: Preset[] = ['today', 'yesterday', '7d', '30d', 'month', 'custom']
+/** For list pages: the same menu with "All time" first. */
+export const LIST_PRESETS: Preset[] = ['all', ...PRESETS]
 
 export function presetLabel(p: Preset, lang: Lang = getLang()): string {
   return msgs(lang).shell.range.presets[p]
@@ -56,6 +58,11 @@ export function rangeFor(c: RangeChoice, now: number): Range {
     }
   }
   return { from: sec(midnight(y, m, d - 6)), to: tomorrow }
+}
+
+/** The range to filter a list by; null means no date limit (All time). */
+export function listRange(c: RangeChoice, now: number): Range | null {
+  return c.preset === 'all' ? null : rangeFor(c, now)
 }
 
 export function inRange(t: number | null | undefined, r: Range): boolean {

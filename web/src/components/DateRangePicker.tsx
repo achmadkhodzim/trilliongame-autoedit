@@ -6,13 +6,17 @@ import { dayKey, presetLabel, PRESETS, type Preset, type RangeChoice } from '@/l
 import { useLang, useT } from '@/lib/i18n'
 
 /** The range, kept in this browser under `key`. */
-export function useRangeChoice(key: string): [RangeChoice, (c: RangeChoice) => void] {
+export function useRangeChoice(
+  key: string,
+  opts: { fallback?: RangeChoice; presets?: Preset[] } = {},
+): [RangeChoice, (c: RangeChoice) => void] {
+  const { fallback = { preset: '7d' }, presets = PRESETS } = opts
   const [choice, setChoice] = useState<RangeChoice>(() => {
     try {
       const c = JSON.parse(localStorage.getItem(key) ?? '') as RangeChoice
-      if (PRESETS.includes(c.preset)) return c
+      if (presets.includes(c.preset)) return c
     } catch { /* none saved */ }
-    return { preset: '7d' }
+    return fallback
   })
   const set = (c: RangeChoice) => {
     setChoice(c)
@@ -22,7 +26,7 @@ export function useRangeChoice(key: string): [RangeChoice, (c: RangeChoice) => v
 }
 
 /** A preset menu; "Custom" adds a from and a to date (both days included). */
-export function DateRangePicker({ value, onChange }: { value: RangeChoice; onChange: (c: RangeChoice) => void }) {
+export function DateRangePicker({ value, onChange, presets = PRESETS }: { value: RangeChoice; onChange: (c: RangeChoice) => void; presets?: Preset[] }) {
   const t = useT().shell.range
   const lang = useLang()
   const today = dayKey(new Date())
@@ -40,7 +44,7 @@ export function DateRangePicker({ value, onChange }: { value: RangeChoice; onCha
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {PRESETS.map((p) => (
+          {presets.map((p) => (
             <SelectItem key={p} value={p}>
               {presetLabel(p, lang)}
             </SelectItem>

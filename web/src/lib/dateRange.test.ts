@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { daysIn, inRange, rangeFor, rangeLabel } from './dateRange.ts'
+import { daysIn, inRange, LIST_PRESETS, listRange, presetLabel, PRESETS, rangeFor, rangeLabel } from './dateRange.ts'
 
 // Sat 6 Dec 2026, 15:30 local time
 const NOW = new Date(2026, 11, 6, 15, 30).getTime() / 1000
@@ -64,4 +64,22 @@ test('rangeLabel and day labels follow the language', () => {
   assert.equal(rangeLabel({ preset: 'custom', start: '2026-11-28', end: '2026-12-02' }, NOW, 'id'), '28 Nov – 2 Des')
   assert.equal(daysIn(rangeFor({ preset: 'today' }, NOW), 'id')[0].label, '6 Des')
   assert.equal(daysIn(rangeFor({ preset: 'today' }, NOW), 'en')[0].label, 'Dec 6')
+})
+
+test('listRange: all time has no bounds', () => {
+  assert.equal(listRange({ preset: 'all' }, NOW), null)
+})
+
+test('listRange: other presets match rangeFor', () => {
+  assert.deepEqual(listRange({ preset: 'today' }, NOW), rangeFor({ preset: 'today' }, NOW))
+})
+
+test('LIST_PRESETS leads with all; PRESETS has none', () => {
+  assert.equal(LIST_PRESETS[0], 'all')
+  assert.ok(!(PRESETS as string[]).includes('all'))
+})
+
+test('presetLabel for all', () => {
+  assert.equal(presetLabel('all', 'en'), 'All time')
+  assert.equal(presetLabel('all', 'id'), 'Semua waktu')
 })
