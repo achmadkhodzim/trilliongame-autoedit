@@ -46,7 +46,8 @@ On Shopee search pages (`shopee.co.id/search?...`) the helper reads the search r
 already loads and puts the numbers right in each product card, under the photo, one per line:
 the shop's name, sold per month, revenue per month, sold in total, likes, commission (% and
 rupiah per sale) and creators once the offer page was read, location and how long ago it was
-listed. **Pilih** on a card only ticks it; **Offer** opens its affiliate offer page in a new tab.
+listed. **Pilih** on a card puts it in the research table, ticked (the button then reads **Di tabel**;
+press it again to take the item out); **Offer** opens its affiliate offer page in a new tab.
 The look follows the old tgtools collector (orange), with icons from Lucide (ISC licence, the
 set the dashboard uses), drawn inline from `research/icons.js`.
 
@@ -56,16 +57,18 @@ set the dashboard uses), drawn inline from `research/icons.js`.
   the shop id comes from the shop-info answer the page loads (`/api/v4/shop/get_shop…`); if
   the button never shows there, that answer has another name: capture it and adjust
   `page-hook.js`.
-- The **Riset** button (bottom right) opens the research panel: every item seen, its numbers,
+- The **Riset** button (bottom right) opens the research panel: the items you put in the table
+  (with **Pilih** or **Ambil semua**; other items seen only feed the numbers on their cards), their numbers,
   and the offer progress. **Stop** ends the offer reading; a Shopee login or check page pauses
   it until you finish it: if the offer page then loads, it carries on by itself, otherwise press
   **Lanjutkan** in the panel (the same as **Resume** in the popup).
-- The box in the table's header ticks every item in the list, or unticks them all once all are
-  ticked (it only ticks; nothing is read until **Baca komisi**).
+- The box in the table's header ticks every item in the table, or unticks them all once all are
+  ticked (it only ticks; nothing is read until **Baca komisi**). An unticked item stays in the
+  table; ✕ at the end of a row takes it out.
 - **Baca komisi (N)** reads the affiliate offer page (creators, commission in rupiah and in %)
   of every ticked item, one page at a time in one tab, a few seconds apart. N counts the ticked
   items not read in the last 24 hours and not already queued.
-- **Ambil semua** ticks every item on the current results page and reads their offers (items
+- **Ambil semua** puts every item on the current results page in the table, ticked, and reads their offers (items
   read in the last 24 hours are skipped).
 - **Simpan** sends the ticked items to the app (needs the app and your extension key). Per item
   choose **Produk baru** (a new product is made from it) or **Produk yang ada** (search your
@@ -76,7 +79,7 @@ set the dashboard uses), drawn inline from `research/icons.js`.
   that failed stays ticked so you can try again. An item whose offer is still queued or being
   read shows *Komisi belum dibaca* and is left out of that save (it stays ticked); save it again
   once it is read. Reading an item again after its save (a new search or offer) clears its ✓.
-- **Hapus semua** empties the list and stops the offer reading.
+- **Hapus semua** empties the table and stops the offer reading; the cards keep their numbers.
 - **Baca komisi** on the dashboard's Products page reads the offer page of every saved Shopee
   link that has no commission yet (or, with products selected, of those products again). The
   helper takes that list on its next check of the app (within 30 s), reads the pages in the same

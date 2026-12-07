@@ -123,9 +123,11 @@ button:focus-visible { outline: 2px solid #ff7700; outline-offset: 1px; }
 
   R.ui = { FONT, icon, useFont } // shared with research/shop.js
 
+  // The card's Pilih button: in the research table or not.
   function tickLook(b, on) {
     b.setAttribute('aria-checked', String(on))
-    b.replaceChildren(icon(on ? 'check' : 'square'), on ? 'Dipilih' : 'Pilih')
+    b.replaceChildren(icon(on ? 'check' : 'square'), on ? 'Di tabel' : 'Pilih')
+    b.title = on ? 'Keluarkan dari tabel riset' : 'Masukkan ke tabel riset (untuk Baca komisi dan Simpan)'
   }
 
   // Clicks inside our block never reach Shopee's card link or its handlers.
@@ -155,7 +157,7 @@ button:focus-visible { outline: 2px solid #ff7700; outline-offset: 1px; }
         const on = b.getAttribute('aria-checked') !== 'true'
         const show = (v) => tickLook(b, v)
         show(on) // storage brings the real state back
-        send({ type: 'tick', item_id: itemId, on }).then((r) => {
+        send(on ? { type: 'tick', item_id: itemId, on } : { type: 'untable', item_ids: [itemId] }).then((r) => {
           if (r && r.ok) return
           if (b.isConnected) show(!on) // refused or no answer: back to what it was
           if (!r && ui) ui.panel.note(RELOADED)
@@ -203,8 +205,7 @@ button:focus-visible { outline: 2px solid #ff7700; outline-offset: 1px; }
     const tick = el('button', 'tick')
     tick.dataset.act = 'tick'
     tick.setAttribute('role', 'checkbox')
-    tickLook(tick, !!row.ticked)
-    tick.title = 'Pilih untuk Baca komisi atau Simpan (di panel riset)'
+    tickLook(tick, R.inTable(row))
     const link = el('button', 'link')
     link.append(icon('external-link'), 'Offer')
     link.dataset.act = 'link'
@@ -328,6 +329,8 @@ td.name .seller { color: #777; font-size: 11px; }
 td.k { color: #b45309; font-weight: 600; }
 td.warn { color: #c2410c; text-align: left; }
 td.ok { color: #22a745; font-weight: 700; }
+td.t .x { border: 0; background: none; color: #999; cursor: pointer; padding: 0 4px; font: inherit; line-height: 1; }
+td.t .x:hover { color: #c2410c; }
 tr.page td { background: #fffaf4; }
 tbody tr:hover td { background: #fff7e6; }
 .empty { padding: 16px 10px; color: #777; }
@@ -374,9 +377,11 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
     let noteTimer = 0
     let renderTimer = 0
 
-    const count = () => Object.keys(rows).length
+    // The table holds only what was put there (Pilih, Ambil semua); other rows feed the cards.
+    const tableRows = () => Object.values(rows).filter(R.inTable)
+    const count = () => tableRows().length
     const running = () => !!st.current || st.queue.length > 0
-    const tickedIds = () => Object.values(rows).filter((r) => r && r.ticked).map((r) => String(r.item_id))
+    const tickedIds = () => tableRows().filter((r) => r.ticked).map((r) => String(r.item_id))
     // What "Baca komisi" would queue: ticked, not read in 24 h, not queued or open now.
     const toRead = () => R.getAllTargets(tickedIds(), rows, Date.now()).filter((id) => !R.offerPending(id, st.queue, st.current))
     const btn = (cls, ic, text) => {
@@ -395,7 +400,7 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
 
     function sortedRows() {
       const pos = new Map(pageItemIds.map((id, i) => [id, i]))
-      return Object.values(rows).sort((a, b) => (b.seen_at || 0) - (a.seen_at || 0) ||
+      return tableRows().sort((a, b) => (b.seen_at || 0) - (a.seen_at || 0) ||
         (pos.get(a.item_id) ?? 1e9) - (pos.get(b.item_id) ?? 1e9))
     }
 
@@ -435,6 +440,16 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
       } else tr.append(el('td', null, o.creators), el('td', o.state === 'read' ? 'k' : null, o.commission),
         el('td', o.state === 'read' ? 'k' : null, o.pct))
       tr.append(el('td', 't ok', R.isSaved(r) ? '✓' : '')) // a newer read than the save clears it
+      const tdX = el('td', 't')
+      const x = el('button', 'x', '✕')
+      x.title = 'Keluarkan dari tabel'
+      x.setAttribute('aria-label', `Keluarkan ${name} dari tabel`)
+      x.addEventListener('click', safe(async () => {
+        x.disabled = true
+        if (!(await send({ type: 'untable', item_ids: [r.item_id] }))) note(RELOADED)
+      }))
+      tdX.append(x)
+      tr.append(tdX)
       return tr
     }
 
@@ -461,7 +476,7 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
       clearTimeout(renderTimer)
       renderTimer = 0
       if (!open) {
-        const pill = btn('pill', 'chart-column', `Riset · ${F.num(count())} item`)
+        const pill = btn('pill', 'chart-column', `Riset · ${F.num(count())} di tabel`)
         const n = tickedIds().length
         if (n) pill.append(el('span', 'badge', `${F.num(n)} dipilih`))
         pill.title = 'Buka panel riset'
@@ -473,7 +488,7 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
       const head = el('div', 'head')
       const close = btn(null, 'chevron-down', 'Tutup')
       close.addEventListener('click', safe(() => { open = false; render() }))
-      head.append(icon('chart-column'), el('div', 'title', 'Riset produk'), el('span', 'badge', `${F.num(count())} item`),
+      head.append(icon('chart-column'), el('div', 'title', 'Riset produk'), el('span', 'badge', `${F.num(count())} di tabel`),
         el('div', 'grow'), close)
 
       const bar = el('div', 'bar')
@@ -500,7 +515,7 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
         refresh()
       }))
       const all = btn(null, 'list-checks', 'Ambil semua')
-      all.title = 'Centang dan baca offer semua item di halaman hasil ini (yang dibaca 24 jam terakhir dilewati)'
+      all.title = 'Masukkan semua item di halaman hasil ini ke tabel dan baca offernya (yang dibaca 24 jam terakhir dilewati)'
       all.disabled = !pageItemIds.some((id) => rows[id]) // after "Hapus semua" until the next answer
       all.addEventListener('click', safe(async () => {
         all.disabled = true
@@ -518,11 +533,11 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
       }))
       const save = btn(null, 'save', 'Simpan')
       save.disabled = !count()
-      save.addEventListener('click', safe(() => openSave(Object.values(rows).filter((r) => r.ticked))))
+      save.addEventListener('click', safe(() => openSave(tableRows().filter((r) => r.ticked))))
       const clear = btn('quiet', 'trash', 'Hapus semua')
       clear.disabled = !count()
       clear.addEventListener('click', safe(async () => {
-        if (!window.confirm(`Hapus semua ${count()} item dari daftar riset?`)) return
+        if (!window.confirm(`Keluarkan semua ${count()} item dari tabel riset? Angka di kartu tetap ada.`)) return
         if (!(await send({ type: 'clearRows' }))) note(RELOADED)
       }))
       const status = el('div', s.warn ? 'status warn' : 'status')
@@ -534,12 +549,12 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
       const scroll = el('div', 'scroll')
       const list = sortedRows()
       if (!list.length) {
-        scroll.append(el('div', 'empty', 'Belum ada item. Cari produk di Shopee, hasilnya masuk ke sini.'))
+        scroll.append(el('div', 'empty', 'Tabel masih kosong. Tekan Pilih di kartu produk, atau Ambil semua untuk semua item di halaman ini.'))
       } else {
         const table = el('table')
         const hr = el('tr')
         const heads = [['t', '✓'], ['name', 'Nama'], ['', 'Terjual'], ['', 'Terjual/bulan'], ['', 'Omzet/bulan'],
-          ['', 'Creator'], ['', 'Komisi'], ['', '% Komisi'], ['t', 'Saved']]
+          ['', 'Creator'], ['', 'Komisi'], ['', '% Komisi'], ['t', 'Saved'], ['t', '']]
         for (const [c, t] of heads) hr.append(el('th', c, t))
         hr.firstChild.replaceChildren(tickAll(list))
         const thead = el('thead')

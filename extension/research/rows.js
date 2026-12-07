@@ -3,7 +3,7 @@
   const RECENT_MS = 86400000
   const STAT_FIELDS = ['price', 'sold_total', 'sold_month', 'revenue_month', 'likes', 'location', 'listed_at',
     'rating', 'is_ad', 'creators', 'commission', 'commission_pct', 'no_offer']
-  const KEEP = ['ticked', 'saved_at', 'offer_at', 'creators', 'commission', 'commission_pct', 'no_offer']
+  const KEEP = ['in_table', 'ticked', 'saved_at', 'offer_at', 'creators', 'commission', 'commission_pct', 'no_offer']
 
   function mergeRows(store, rows, now) {
     const out = { ...store }
@@ -63,6 +63,10 @@
     return { queue: out, added }
   }
 
+  // In the panel's table: put there with Pilih or Ambil semua (rows saved before the table had
+  // its own flag are in it when ticked). Every other row only feeds the numbers on its card.
+  const inTable = (row) => !!row && (row.in_table === true || (row.in_table === undefined && row.ticked === true))
+
   // When the row's numbers were last read (ms): the newer of the search answer and the offer page.
   const capturedAt = (row) => Math.max(Number(row.seen_at) || 0, Number(row.offer_at) || 0)
 
@@ -97,7 +101,7 @@
   }
 
   const api = { TTL_MS, RECENT_MS, mergeRows, applyOffer, expire, getAllTargets, enqueue, toSaveItem, capturedAt, isSaved,
-    offerPending }
+    offerPending, inTable }
   if (typeof module !== 'undefined') module.exports = api
   else root.AffResearch = Object.assign(root.AffResearch || {}, api)
 })(globalThis)

@@ -340,7 +340,30 @@ test('ticks, rows and the pdp guard', async () => {
   const r = await e.send({ type: 'getAll', pageItemIds: ['9'] }) // read just now: skipped
   assert.equal(r.added, 0)
   await e.send({ type: 'clearRows' })
-  assert.deepEqual(e.data.researchRows, {})
+  assert.deepEqual(outOfTable(e), ['4', '6', '9']) // the table empties; the cards keep their numbers
+  assert.equal(e.data.researchRows['9'].creators, 3)
+})
+
+const outOfTable = (e) => Object.values(e.data.researchRows).filter((r) => !r.in_table && !r.ticked).map((r) => r.item_id).sort()
+
+test('Pilih puts a row in the table; unticking leaves it there; untable takes it out and unqueues it', async () => {
+  const e = makeEnv()
+  await e.seed(['1', '2', '3'])
+  assert.equal(e.data.researchRows['1'].in_table, undefined) // seen only: not in the table
+  await e.send({ type: 'tick', item_id: '1', on: true })
+  await e.send({ type: 'tickMany', item_ids: ['2', '3'], on: true })
+  assert.deepEqual(['1', '2', '3'].map((id) => e.data.researchRows[id].in_table), [true, true, true])
+  await e.send({ type: 'tick', item_id: '1', on: false })
+  assert.deepEqual([e.data.researchRows['1'].ticked, e.data.researchRows['1'].in_table], [false, true])
+  await e.send({ type: 'readTicked' }) // 2 opens, 3 waits
+  const r = await e.send({ type: 'untable', item_ids: ['3', '99', 'x'] })
+  assert.deepEqual(r, { ok: true, count: 1 })
+  assert.deepEqual([e.data.researchRows['3'].ticked, e.data.researchRows['3'].in_table], [false, false])
+  assert.deepEqual(e.data.offerQueue, [])
+  assert.equal(e.data.researchRows['99'], undefined)
+  assert.equal((await e.send({ type: 'untable', item_ids: ['99'] })).ok, false)
+  await e.send({ type: 'searchRows', rows: [{ item_id: '1', sold_month: 9 }] }) // a new answer keeps the flag
+  assert.equal(e.data.researchRows['1'].in_table, true)
 })
 
 test('readTicked queues only ticked rows not read in the last 24 h', async () => {
@@ -373,7 +396,7 @@ test('tickMany ticks and unticks known rows at once; unticking drops queued offe
   assert.equal(e.data.current.item_id, '1')
 })
 
-test('getAll ticks the rows it queues; a row read in the last 24 h is neither queued nor ticked', async () => {
+test('getAll puts every row of the page in the table, ticked; a row read in the last 24 h is not queued', async () => {
   const e = makeEnv()
   await e.send({ type: 'searchRows', rows: [{ item_id: '1' }, { item_id: '2' }, { item_id: '3' }] })
   e.data.researchRows['3'].offer_at = Date.now()
@@ -381,7 +404,8 @@ test('getAll ticks the rows it queues; a row read in the last 24 h is neither qu
   assert.equal(r.added, 2)
   assert.equal(e.data.current.item_id, '1')
   assert.deepEqual(e.data.offerQueue, ['2'])
-  assert.deepEqual(['1', '2', '3'].map((id) => e.data.researchRows[id].ticked), [true, true, undefined])
+  assert.deepEqual(['1', '2', '3'].map((id) => e.data.researchRows[id].ticked), [true, true, true])
+  assert.deepEqual(['1', '2', '3'].map((id) => e.data.researchRows[id].in_table), [true, true, true])
   assert.equal(typeof e.data.researchRows['1'].seen_at, 'number') // ticking keeps the row's data
   await e.send({ type: 'getAll', pageItemIds: ['2'] }) // already queued: stays queued and ticked
   assert.deepEqual(e.data.offerQueue, ['2'])
@@ -390,16 +414,14 @@ test('getAll ticks the rows it queues; a row read in the last 24 h is neither qu
 
 test('no rows, no queue: getAll and tick never create rows for ids no search answer gave', async () => {
   const e = makeEnv()
-  await e.seed(['1', '2'])
-  await e.send({ type: 'clearRows' }) // "Hapus semua", then "Ambil semua"
-  const r = await e.send({ type: 'getAll', pageItemIds: ['1', '2'] })
+  const r = await e.send({ type: 'getAll', pageItemIds: ['1', '2'] }) // no search answer yet
   assert.equal(r.added, 0)
-  assert.deepEqual(e.data.researchRows, {})
+  assert.deepEqual(e.data.researchRows ?? {}, {})
   assert.equal(e.data.current ?? null, null)
   assert.deepEqual(e.data.offerQueue ?? [], [])
   const t = await e.send({ type: 'tick', item_id: '7', on: true }) // unknown id
   assert.equal(t.ok, false)
-  assert.deepEqual(e.data.researchRows, {})
+  assert.deepEqual(e.data.researchRows ?? {}, {})
   assert.deepEqual(e.data.offerQueue ?? [], [])
   assert.equal(e.data.current ?? null, null)
   await e.seed(['3'])
@@ -417,7 +439,7 @@ test('"Hapus semua" also stops the offer run and closes the offer tab; a late an
   await e.send({ type: 'getAll', pageItemIds: ['1', '2', '3'] })
   const cur = { ...e.data.current }
   await e.send({ type: 'clearRows' })
-  assert.deepEqual(e.data.researchRows, {})
+  assert.deepEqual(outOfTable(e), ['1', '2', '3'])
   assert.deepEqual(e.data.offerQueue, [])
   assert.deepEqual(e.data.offerRun, { done: 0, total: 0 })
   assert.equal(e.data.current, null)
@@ -425,7 +447,7 @@ test('"Hapus semua" also stops the offer run and closes the offer tab; a late an
   assert.equal(e.tabs.has(cur.tabId), false)
   await e.ctx.finishOffer(cur, answer(5)) // its answer arrives after the stop
   await e.runTimers()
-  assert.deepEqual(e.data.researchRows, {})
+  assert.equal(e.data.researchRows[cur.item_id].offer_at, undefined) // the late answer changed nothing
   assert.equal([...e.tabs.values()].filter((t) => t.url.startsWith(OFFER)).length, 0)
 })
 
@@ -437,7 +459,7 @@ test('"Hapus semua" during an offer check pauses and leaves the check tab open',
   await e.nav(tab, 'https://accounts.shopee.co.id/authenticate/login')
   const before = e.log.length
   await e.send({ type: 'clearRows' })
-  assert.deepEqual(e.data.researchRows, {})
+  assert.deepEqual(outOfTable(e), ['1', '2'])
   assert.deepEqual([e.data.state, e.data.paused, e.data.message], ['paused', true, STOP_CHECK])
   assert.deepEqual(e.data.offerQueue, [])
   assert.equal(e.data.offerTab, null)

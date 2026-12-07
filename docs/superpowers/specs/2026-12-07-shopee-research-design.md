@@ -18,7 +18,9 @@ where links are chosen (upload report, Products page).
 
 1. On `shopee.co.id/search`, every product card shows exact stats read from the
    `search_items` answer the page loads anyway.
-2. A collapsible table panel on the Shopee page lists every item seen, with tick boxes.
+2. A collapsible table panel on the Shopee page lists the items the user put in it (Pilih on a
+   card, or Ambil semua), with tick boxes. (User decided 2026-12-07: not every item seen; the
+   others only feed their cards.)
 3. Ticked items, on "Baca komisi" (or every item on the current results page, with "Get all"), get their
    affiliate offer page opened one at a time to read creators and commission.
 4. Collected data stays in the browser; each item is removed 3 days after its data was

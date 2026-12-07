@@ -624,7 +624,8 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       }
       return reply({ ok: true })
     }
-    // tick (one card) and tickMany (the panel's tick-all box) only mark rows; "Baca komisi"
+    // tick (Pilih on a card, a box in the table) and tickMany (the table's header box) only mark
+    // rows; ticking also puts a row in the table, unticking leaves it there; "Baca komisi"
     // (readTicked) reads offers. Unticking drops a row's offer from the queue if not yet open.
     if (msg.type === 'tick' || msg.type === 'tickMany') {
       const ids = [...new Set((msg.type === 'tick' ? [msg.item_id] : Array.isArray(msg.item_ids) ? msg.item_ids : [])
@@ -636,7 +637,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         const rows = { ...r.rows }
         for (const id of ids) {
           if (!rows[id]) continue // only rows a search answer made; an unknown id is never created
-          rows[id] = { ...rows[id], ticked: on }
+          rows[id] = on ? { ...rows[id], ticked: true, in_table: true } : { ...rows[id], ticked: false }
           count++
         }
         if (!count) return
@@ -650,6 +651,30 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         await chrome.storage.local.set(set)
       })
       return reply(msg.type === 'tick' ? { ok: count > 0 } : { ok: true, count })
+    }
+    if (msg.type === 'untable') { // "Di tabel" on a card, ✕ in the table: out of the table, unticked
+      const ids = [...new Set((Array.isArray(msg.item_ids) ? msg.item_ids : []).map((x) => String(x ?? '')).filter((x) => ID.test(x)))]
+      const count = await serial(async () => {
+        const r = await research()
+        const rows = { ...r.rows }
+        let n = 0
+        for (const id of ids) {
+          if (!rows[id]) continue
+          rows[id] = { ...rows[id], ticked: false, in_table: false }
+          n++
+        }
+        if (!n) return 0
+        const asked = new Set(await appOffers()) // the dashboard's items stay queued
+        const gone = r.queue.filter((x) => ids.includes(x) && rows[x] && !asked.has(x))
+        const set = { researchRows: rows }
+        if (gone.length) {
+          set.offerQueue = r.queue.filter((x) => !gone.includes(x))
+          set.offerRun = { done: r.run.done, total: Math.max(r.run.done, r.run.total - gone.length) }
+        }
+        await chrome.storage.local.set(set)
+        return n
+      })
+      return reply({ ok: count > 0, count })
     }
     if (msg.type === 'readTicked') { // "Baca komisi": every ticked row, skipping offers read in 24 h
       const added = await serial(async () => {
@@ -665,13 +690,13 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       const added = await serial(async () => {
         const r = await research()
         // Only rows a search answer made (after "Hapus semua" the page's ids have none).
-        const targets = R.getAllTargets(ids, r.rows, Date.now()).filter((id) => ID.test(id) && r.rows[id])
-        if (targets.length) { // Get all ticks what it queues (an id already queued stays queued)
+        const onPage = ids.filter((id) => ID.test(id) && r.rows[id])
+        if (onPage.length) { // every item of the page joins the table, ticked
           const rows = { ...r.rows }
-          for (const id of targets) rows[id] = { ...rows[id], ticked: true }
+          for (const id of onPage) rows[id] = { ...rows[id], ticked: true, in_table: true }
           await chrome.storage.local.set({ researchRows: rows })
         }
-        return addOffers(r, targets)
+        return addOffers(r, R.getAllTargets(onPage, r.rows, Date.now())) // read in 24 h: not again
       })
       if (added) tick()
       return reply({ ok: true, added })
@@ -687,9 +712,14 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       return reply({ rows: r.rows, queue: r.queue, current: offerItem(s.current), done: r.run.done, total: r.run.total,
         state: s.state, message: s.message })
     }
-    if (msg.type === 'clearRows') { // "Hapus semua" also stops the offer run
-      await stopOffers()
-      await serial(() => chrome.storage.local.set({ researchRows: {} }))
+    if (msg.type === 'clearRows') { // "Hapus semua": the table empties and the offer run stops;
+      await stopOffers() // the cards keep their numbers (rows still drop out after 3 days)
+      await serial(async () => {
+        const { rows } = await research()
+        const out = {}
+        for (const [id, row] of Object.entries(rows)) out[id] = { ...row, ticked: false, in_table: false }
+        await chrome.storage.local.set({ researchRows: out })
+      })
       return reply({ ok: true })
     }
     // ---- Product research: the save dialog (calls the app with the extension key) ----
