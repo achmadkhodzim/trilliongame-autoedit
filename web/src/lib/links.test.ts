@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ProductLink } from './api.ts'
 import { msgs } from './i18n.ts'
-import { accountUseText, linkPlatform, linkSorts, missingPicked, sameAccountUses, sortLinks, splitLinks, videoCount } from './links.ts'
+import { accountUseText, linkPlatform, linkSorts, missingPicked, sortLinks, splitLinks, videoCount } from './links.ts'
 
 test('linkPlatform tells Shopee and TikTok links apart, like the server', () => {
   assert.equal(linkPlatform('https://s.shopee.co.id/abc'), 'shopee')
@@ -50,13 +50,8 @@ test('videoCount and linkSorts follow the language', () => {
   assert.equal(linkSorts(msgs('id'))[3].label, 'Terbaru')
 })
 
-test('per-account use: text, and other videos of the same account', () => {
+test('per-account use text, most first as the server sends it', () => {
   const link = { by_account: [{ account_id: 'A1', name: 'Akun UTAMA', n: 2 }, { account_id: 'A2', name: 'Akun B', n: 1 }] }
   assert.equal(accountUseText(link), 'Akun UTAMA 2 · Akun B 1')
   assert.equal(accountUseText({}), '')
-  assert.equal(sameAccountUses(link, 'A1', false), 2)
-  assert.equal(sameAccountUses(link, 'A1', true), 1) // its own report is not "another video"
-  assert.equal(sameAccountUses(link, 'A2', true), 0)
-  assert.equal(sameAccountUses(link, 'A3', false), 0)
-  assert.equal(sameAccountUses(link, null, false), 0)
 })

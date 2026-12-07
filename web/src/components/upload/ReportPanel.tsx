@@ -13,7 +13,7 @@ import { useT } from '@/lib/i18n'
 import { dataFrom } from '@/lib/linkStats'
 import { count, pct, rp, shortUrl } from '@/lib/productTable'
 import { cn } from '@/lib/utils'
-import { accountUseText, linkPlatform, linkSorts, missingPicked, sameAccountUses, sortLinks, videoCount, type LinkSort } from '@/lib/links'
+import { accountUseText, linkPlatform, linkSorts, missingPicked, sortLinks, videoCount, type LinkSort } from '@/lib/links'
 
 export const PLATFORM_NAMES: Record<Platform, string> = { shopee: 'Shopee', tiktok: 'TikTok' }
 
@@ -128,7 +128,6 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
             {links.map((l) => {
               const on = picked.includes(l.id)
               const label = l.seller || (l.item_id ? u.item(l.item_id) : u.noSeller)
-              const mine = sameAccountUses(l, video.account_id, !!existing?.link_ids.includes(l.id))
               const byAccount = accountUseText(l)
               return (
                 <li key={l.id}>
@@ -141,7 +140,6 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
                         <span className="ml-auto shrink-0 text-muted-foreground">{videoCount(l.posts, t)}</span>
                       </span>
                       {byAccount && <span className="truncate text-muted-foreground">{u.postedBy(byAccount)}</span>}
-                      {mine > 0 && <span className="font-medium text-warn">{u.sameAccountUsed(video.account_name ?? '', mine)}</span>}
                       {platform === 'shopee' && <LinkFacts link={l} stats={l.stats ?? null} />}
                       <span className="truncate font-mono text-[11px] text-muted-foreground" title={l.url}>{shortUrl(l.url)}</span>
                     </span>

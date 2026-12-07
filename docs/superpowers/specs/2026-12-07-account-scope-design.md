@@ -74,11 +74,11 @@ account filter is chosen separately on Jobs and on Upload. The owner wants:
   previews) or take files (`/api/files*`, `/api/inputs`) goes through the same check. The only
   static mount is the web app's own `/assets`, which holds no job data. There is no Telegram yet.
 
-## The report dialog's same-account warning
+## The report dialog's "Posted by" line
 
-Unchanged: "<account> already used this link in N other videos" counts for the account of the
-video being reported (the account it is posted from), whatever the picker says. The "Posted by"
-line lists only accounts the viewer holds (owner: all).
+A seller link may go into any number of videos, from any account (the only cap is 6 Shopee links
+per video), so there is no same-account warning. The "Posted by: <account> n · …" line lists only
+accounts the viewer holds (owner: all).
 
 ## Shape (builder decides details)
 
