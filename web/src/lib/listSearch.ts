@@ -32,3 +32,17 @@ export function uploadProducts(videos: UploadVideo[]): ProductChoice[] {
   }
   return [...by.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
+
+export const PICK_LIMIT = 50
+
+/** Products matching every typed word, for the product picker: names that start with the first
+ *  word come first, then the ones with the most videos. At most PICK_LIMIT rows; `more` counts
+ *  the matches left out. */
+export function pickProducts(products: ProductChoice[], q: string): { rows: ProductChoice[]; more: number } {
+  const first = q.trim().toLowerCase().split(/\s+/)[0] ?? ''
+  const starts = (p: ProductChoice) => (first && p.name.toLowerCase().startsWith(first) ? 0 : 1)
+  const hits = products
+    .filter((p) => matchesSearch([p.name], q))
+    .sort((a, b) => starts(a) - starts(b) || b.n - a.n || a.name.localeCompare(b.name))
+  return { rows: hits.slice(0, PICK_LIMIT), more: Math.max(0, hits.length - PICK_LIMIT) }
+}

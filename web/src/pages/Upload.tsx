@@ -8,6 +8,7 @@ import { Empty, jobThumbUrl, Page, PageHeader, Thumb } from '@/components/common
 import { DownloadButton, NeedsAccount } from '@/components/DownloadButton'
 import { ReportPanel } from '@/components/upload/ReportPanel'
 import { CaptionPanel } from '@/components/upload/CaptionPanel'
+import { ProductPicker } from '@/components/upload/ProductPicker'
 import { ReportButtons, TAP } from '@/components/upload/ReportButtons'
 import { UploadCard } from '@/components/upload/UploadCard'
 import { downloadsText, facts, ReportChips, StateBadge, when } from '@/components/upload/UploadParts'
@@ -84,27 +85,12 @@ export default function Upload() {
     <>
       <PageHeader title={t.upload.title} sub={t.upload.sub} />
       <Page className="grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-4">
-        <div className="flex flex-wrap gap-2">
-          <SearchBox value={search} onChange={setSearch} placeholder={t.common.searchVideos} className="w-full md:min-w-60 md:flex-1" />
-          <AccountFilter value={account} onChange={setAccount} label={t.upload.account} className="min-w-0 flex-1 sm:w-44 sm:flex-none" />
-          <Select value={product} onValueChange={setProduct}>
-            <SelectTrigger className="min-w-0 flex-1 sm:w-56 sm:flex-none" aria-label={t.upload.product}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t.upload.allProducts}</SelectItem>
-              {product !== 'all' && !products.some((p) => p.id === product) && (
-                <SelectItem value={product}>{product}</SelectItem>
-              )}
-              {products.map((p) => (
-                <SelectItem key={p.id} value={p.id}>
-                  {p.name} ({p.n})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+          <SearchBox value={search} onChange={setSearch} placeholder={t.common.searchVideos} className="col-span-2 w-full md:min-w-60 md:flex-1" />
+          <AccountFilter value={account} onChange={setAccount} label={t.upload.account} className="w-full min-w-0 sm:w-44 sm:flex-none" />
+          <ProductPicker products={products} value={product} onChange={setProduct} className="w-full min-w-0 sm:w-56 sm:flex-none" />
           <Select value={state} onValueChange={setState}>
-            <SelectTrigger className="min-w-0 flex-1 sm:w-40 sm:flex-none" aria-label={t.upload.uploadStatus}>
+            <SelectTrigger className="w-full min-w-0 data-[size=default]:h-11 sm:w-40 sm:flex-none md:data-[size=default]:h-10" aria-label={t.upload.uploadStatus}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
