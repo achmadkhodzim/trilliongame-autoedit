@@ -2,15 +2,19 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, CheckCheck, ExternalLink, UploadCloud } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { DateRangePicker, useRangeChoice } from '@/components/DateRangePicker'
+import { SearchBox } from '@/components/SearchBox'
 import { Empty, jobThumbUrl, Page, PageHeader, Thumb } from '@/components/common'
 import { DownloadButton, NeedsAccount } from '@/components/DownloadButton'
 import { PLATFORM_NAMES, ReportPanel } from '@/components/upload/ReportPanel'
+import { PLATFORMS, ReportButtons, TAP } from '@/components/upload/ReportButtons'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api, fmtSec, jobTitle, type Platform, type PostReport, type UploadList, type UploadVideo } from '@/lib/api'
+import { listRange, LIST_PRESETS } from '@/lib/dateRange'
 import { fmtDate, fmtTime, useT, type Messages } from '@/lib/i18n'
+import { filterUploads } from '@/lib/listSearch'
 import { firstDir, isSortKey, postedAt, sortLabel, sortUploads, type SortDir, type SortKey } from '@/lib/uploadSort'
 import { afterReport } from '@/lib/uploadState'
 import { cn } from '@/lib/utils'
@@ -24,17 +28,6 @@ const STATE_STYLE: Record<UploadVideo['state'], string> = {
   both: 'bg-ok text-on-ok',
 }
 const TINT: Record<Platform, string> = { shopee: 'border-shopee text-shopee', tiktok: 'border-tiktok text-tiktok' }
-/** Report buttons say the state themselves: a bold outline to act on, a solid fill once posted. */
-const TO_REPORT: Record<Platform, string> = {
-  shopee: 'border-2 border-shopee bg-transparent text-shopee hover:bg-shopee/10 hover:text-shopee dark:border-shopee dark:bg-transparent dark:hover:bg-shopee/10',
-  tiktok: 'border-2 border-tiktok bg-transparent text-tiktok hover:bg-tiktok/10 hover:text-tiktok dark:border-tiktok dark:bg-transparent dark:hover:bg-tiktok/10',
-}
-const REPORTED: Record<Platform, string> = {
-  shopee: 'bg-shopee font-bold text-on-shopee hover:bg-shopee/90',
-  tiktok: 'bg-tiktok text-on-tiktok hover:bg-tiktok/90',
-}
-/** Chunky, pressable: 44px to tap on a phone, 40px on the PC. */
-const TAP = 'h-11 rounded-full font-semibold transition-[border-radius,background-color] duration-300 ease-spring active:rounded-[0.75rem] md:h-10'
 /** The row lights up in the platform's colour for a moment after its report is saved. */
 const LIT_ROW: Record<Platform, string> = { shopee: 'bg-shopee/15', tiktok: 'bg-tiktok/15' }
 const LIT_CELL: Record<Platform, string> = {
@@ -42,7 +35,6 @@ const LIT_CELL: Record<Platform, string> = {
   tiktok: 'bg-linear-to-r from-tiktok/15 to-tiktok/15',
 }
 const LIT_MS = 1400
-const PLATFORMS: Platform[] = ['shopee', 'tiktok']
 const SORT_KEY = 'upload-sort'
 type Lit = { id: string; platform: Platform }
 
@@ -66,10 +58,12 @@ export default function Upload() {
   const qc = useQueryClient()
   const [account, setAccount] = useState('all')
   const [state, setState] = useState('ready')
+  const [search, setSearch] = useState('')
+  const [rangeChoice, setRangeChoice] = useRangeChoice('upload-range', { fallback: { preset: 'all' }, presets: LIST_PRESETS })
   const [sort, setSortState] = useState<Sort>(savedSort)
   const [report, setReport] = useState<{ id: string; platform: Platform } | null>(null)
   const [lit, setLit] = useState<Lit | null>(null)
-  const { data, isLoading, error } = useQuery({
+  const { data, dataUpdatedAt, isLoading, error } = useQuery({
     queryKey: ['upload', account, state],
     queryFn: () => {
       const q = new URLSearchParams()
@@ -94,7 +88,7 @@ export default function Upload() {
   }
   /** A column header: the first click sorts by it, the next one flips the direction. */
   const sortBy = (key: SortKey) => setSort(sort.key === key ? { key, dir: sort.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: firstDir(key) })
-  const videos = sortUploads(data?.videos ?? [], sort.key, sort.dir)
+  const videos = sortUploads(filterUploads(data?.videos ?? [], search, listRange(rangeChoice, dataUpdatedAt / 1000)), sort.key, sort.dir)
   const open = videos.find((v) => v.id === report?.id)
   const onReport = (id: string) => (platform: Platform) => setReport({ id, platform })
 
@@ -103,6 +97,7 @@ export default function Upload() {
       <PageHeader title={t.upload.title} sub={t.upload.sub} />
       <Page className="grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-wrap gap-2">
+          <SearchBox value={search} onChange={setSearch} placeholder={t.common.searchVideos} className="w-full md:min-w-60 md:flex-1" />
           <Select value={account} onValueChange={setAccount}>
             <SelectTrigger className="min-w-0 flex-1 sm:w-44 sm:flex-none" aria-label={t.upload.account}>
               <SelectValue />
@@ -129,12 +124,13 @@ export default function Upload() {
               ))}
             </SelectContent>
           </Select>
+          <DateRangePicker value={rangeChoice} onChange={setRangeChoice} presets={LIST_PRESETS} />
         </div>
         {isLoading && <p className="text-sm text-muted-foreground">{t.common.loading}</p>}
         {error && <p className="text-sm text-bad">{(error as Error).message}</p>}
         {data && videos.length === 0 && (
-          <Empty icon={<UploadCloud className="size-8" />} title={t.upload.emptyTitle}>
-            {t.upload.emptyBody}
+          <Empty icon={<UploadCloud className="size-8" />} title={data.videos.length > 0 ? t.upload.noMatch : t.upload.emptyTitle}>
+            {data.videos.length > 0 ? t.upload.noMatchBody : t.upload.emptyBody}
           </Empty>
         )}
         {videos.length > 0 && <UploadTable videos={videos} sort={sort} lit={lit} onSort={sortBy} onDone={refresh} onReport={onReport} />}
@@ -191,22 +187,6 @@ function ReportChips({ v }: { v: UploadVideo }) {
       {PLATFORM_NAMES[p]} · {t.upload.nLinks(r.link_ids.length)} <ExternalLink className="size-3" />
     </a>
   ))
-}
-
-/** Report (not posted yet: a bold outline) or Edit (posted: solid in the platform's colour, ticked). */
-function ReportButtons({ v, lit, onReport }: { v: UploadVideo; lit: Platform | null; onReport: (p: Platform) => void }) {
-  const t = useT()
-  return PLATFORMS.map((p) =>
-    v.posts[p] || lit === p ? (
-      <Button key={p} size="sm" className={cn(TAP, REPORTED[p])} onClick={() => onReport(p)} title={t.upload.editReportOf(PLATFORM_NAMES[p])}>
-        <Check strokeWidth={3} /> {PLATFORM_NAMES[p]}
-      </Button>
-    ) : (
-      <Button key={p} size="sm" variant="outline" className={cn(TAP, TO_REPORT[p])} onClick={() => onReport(p)} title={t.upload.reportOn(PLATFORM_NAMES[p])}>
-        {PLATFORM_NAMES[p]}
-      </Button>
-    ),
-  )
 }
 
 /** A sortable column header: shows which way the table is sorted when it is the sort column. */
