@@ -25,14 +25,14 @@ export function SearchBox({
         placeholder={placeholder}
         aria-label={placeholder}
         onChange={(e) => onChange(e.target.value)}
-        className="h-9 pr-8 pl-8 [&::-webkit-search-cancel-button]:hidden"
+        className="h-11 pr-11 pl-8 md:h-10 md:pr-9 [&::-webkit-search-cancel-button]:hidden"
       />
       {value && (
         <button
           type="button"
           aria-label={t.common.clearSearch}
           onClick={() => onChange('')}
-          className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-full p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="absolute top-1/2 right-0 grid size-11 -translate-y-1/2 place-items-center rounded-full text-muted-foreground md:size-8 md:right-0.5 hover:bg-accent hover:text-foreground"
         >
           <X className="size-3.5" />
         </button>
