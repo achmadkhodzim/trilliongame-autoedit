@@ -117,6 +117,7 @@ zoom:
   min_segment: 1.2          # only zoom segments at least this long
   ramp: 0.4                 # seconds to ease into the zoom, like a pinch; 0 = instant punch-in
   follow_product: true      # center the punch-in on the product box when visible
+  keep_top: 0.08            # the punch-in never cuts the frame lower than this (the head)
   split_long: 5.0           # split kept pieces longer than this at a word gap, to add a punch-in
 
 captions:

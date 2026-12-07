@@ -216,10 +216,50 @@ def visibility_at(products: dict[str, Any], s: float, e: float) -> float:
     return float(np.mean(vals)) if vals else 0.0
 
 
-def box_near(products: dict[str, Any], s: float, e: float,
-             thr: float) -> list[float] | None:
-    """Best visible box within [s, e], normalized [x0, y0, x1, y1]."""
-    fs = [f for f in products["frames"] if s <= f["t"] <= e and f["vis"] >= thr and "box" in f]
+def _iou(a: list[float], b: list[float]) -> float:
+    w = min(a[2], b[2]) - max(a[0], b[0])
+    h = min(a[3], b[3]) - max(a[1], b[1])
+    inter = max(0.0, w) * max(0.0, h)
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def set_prop_times(products: dict[str, Any], far: float = 20.0, iou: float = 0.6,
+                   share: float = 0.05, table: float = 0.5, still_iou: float = 0.9,
+                   still_n: int = 3, still_span: float = 4.0) -> set[float]:
+    """Frames whose product box is a prop standing on the table (a lineup of variants, a
+    bottle on the desk): the box sits in the lower part of the frame (its top below `table`)
+    and either comes back at the same spot far apart in the take, in at least `share` of
+    the frames, or stands still: the same box to the pixel (`still_iou`) in at least
+    `still_n` other frames over `still_span` seconds or more. products.json keeps one box
+    per frame, so a lineup item that scores best only now and then never comes back often
+    enough, but a hand never holds a product that still. A product the talent holds up is
+    raised to the face, even when it is held at the same spot all take long."""
+    boxed = [fr for fr in products["frames"] if fr.get("box")]
+    if not boxed:
+        return set()
+    props = set()
+    for fr in boxed:
+        if fr["box"][1] < table:
+            continue
+        same = sum(1 for g in boxed
+                   if abs(g["t"] - fr["t"]) >= far and _iou(fr["box"], g["box"]) >= iou)
+        if same >= share * len(boxed):
+            props.add(fr["t"])
+            continue
+        still = [g["t"] for g in boxed
+                 if g is not fr and _iou(fr["box"], g["box"]) >= still_iou]
+        if len(still) >= still_n and max(*still, fr["t"]) - min(*still, fr["t"]) >= still_span:
+            props.add(fr["t"])
+    return props
+
+
+def box_near(products: dict[str, Any], s: float, e: float, thr: float,
+             skip: set[float] = frozenset()) -> list[float] | None:
+    """Best visible box within [s, e], normalized [x0, y0, x1, y1], leaving out frames in
+    `skip` (a prop on the table, see set_prop_times)."""
+    fs = [f for f in products["frames"] if s <= f["t"] <= e and f["vis"] >= thr and "box" in f
+          and f["t"] not in skip]
     if not fs:
         return None
     return max(fs, key=lambda f: f["vis"])["box"]

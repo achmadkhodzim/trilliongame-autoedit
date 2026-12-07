@@ -10,6 +10,7 @@ from typing import Any
 from .edl import base_crop, zoom_crop
 from .media import probe, run_ffmpeg, sdr_prefix
 from .trim import all_words
+from .vision import set_prop_times
 
 
 def _rel(path: str | Path, start: Path) -> str:
@@ -164,35 +165,6 @@ def edit_end(edl: dict[str, Any]) -> float | None:
     return max(ends) if ends else None
 
 
-def _iou(a: list[float], b: list[float]) -> float:
-    w = min(a[2], b[2]) - max(a[0], b[0])
-    h = min(a[3], b[3]) - max(a[1], b[1])
-    inter = max(0.0, w) * max(0.0, h)
-    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
-    return inter / union if union > 0 else 0.0
-
-
-def set_prop_times(products: dict[str, Any], far: float = 20.0, iou: float = 0.6,
-                   share: float = 0.05, table: float = 0.5) -> set[float]:
-    """Frames whose product box is a prop standing on the table (a lineup of variants, a
-    bottle on the desk): the box sits in the lower part of the frame (its top below `table`)
-    and comes back at the same spot far apart in the take, in at least `share` of the frames.
-    A product the talent holds up is raised to the face, even when it is held at the same
-    spot all take long."""
-    boxed = [fr for fr in products["frames"] if fr.get("box")]
-    if not boxed:
-        return set()
-    props = set()
-    for fr in boxed:
-        if fr["box"][1] < table:
-            continue
-        same = sum(1 for g in boxed
-                   if abs(g["t"] - fr["t"]) >= far and _iou(fr["box"], g["box"]) >= iou)
-        if same >= share * len(boxed):
-            props.add(fr["t"])
-    return props
-
-
 def end_pose_frame(products: dict[str, Any], duration: float, speech_end: float,
                    settle: float, thr: float,
                    skip: set[float] = frozenset()) -> dict[str, Any] | None:
@@ -281,9 +253,7 @@ def thumb_crop(info: dict[str, Any], out_w: int, out_h: int, box: list[float] | 
         return base
     bw = (box[2] - box[0]) * info["width"]
     z = min(cfg.get("max_zoom", 1.2), max(1.0, 0.55 * base["w"] / max(bw, 1)))
-    crop = zoom_crop(base, info, z, (cx, (box[1] + box[3]) / 2))
-    top = base["y"] + int(cfg.get("keep_top", 0.08) * base["h"]) // 2 * 2
-    return {**crop, "y": min(crop["y"], top)}
+    return zoom_crop(base, info, z, (cx, (box[1] + box[3]) / 2), cfg.get("keep_top", 0.08))
 
 
 def thumbnails(source: Path, info: dict[str, Any], products: dict[str, Any] | None,
