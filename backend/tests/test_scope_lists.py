@@ -125,7 +125,7 @@ def test_events_hidden_for_other_accounts(login, world):
     events.emit("info", "n", "loose", "/", "new_takes", {"account": None, "n": 1, "names": "loose"})
     events.emit("info", "p", "p", None, "product_added", {"name": "p", "incomplete": False})
     mine = [e["body"] for e in rina.get("/api/events/recent").json()]
-    assert sorted(mine) == ["a1", "p", "y"]
+    assert sorted(mine) == ["a1", "y"]  # no job, no account: owner and admins only
     assert len(owner.get("/api/events/recent").json()) == 9
     last = rina.get("/api/events").json()["last"]
     events.emit("success", "Edit done", "q", "/jobs/j2", "edit_done", {"label": "q"})
@@ -171,3 +171,58 @@ def test_product_answers_follow_scope(login, world, L):
     r = ida.patch(f"/api/links/{L['L1']}", json={"active": True})
     assert r.status_code == 200 and r.json()["posts"] == 1
     assert owner.patch(f"/api/links/{L['L1']}", json={"active": True}).json()["posts"] == 2
+
+
+@pytest.mark.parametrize("path", [
+    "input/akun1/../akun2/x.mp4", r"input\akun1\..\akun2\x.mp4", "input/./akun2/x.mp4",
+    "input/akun2/x.mp4"])
+def test_files_path_tricks_404(login, world, media, path):
+    a1, _ = world
+    for d in ("akun1", "akun2"):
+        (media / "input" / d).mkdir(parents=True, exist_ok=True)
+        (media / "input" / d / "x.mp4").write_bytes(b"x")
+    rina = login("rina")
+    scope.set_accounts(_uid("rina"), [a1["id"]])
+    assert rina.get("/api/files/raw", params={"path": path}).status_code == 404
+    assert rina.get("/api/files/thumb", params={"path": path}).status_code == 404
+    assert rina.get("/api/files", params={"path": "input/akun1/../akun2"}).status_code == 404
+    assert rina.get("/api/files", params={"path": "input/akun2"}).status_code == 404
+
+
+def test_files_listing_jobs_only_visible(login, world, media):
+    a1, a2 = world
+    for d in ("akun1", "akun2"):
+        (media / "input" / d).mkdir(parents=True, exist_ok=True)
+        (media / "input" / d / "IMG_1.MOV").write_bytes(b"x")
+    db.insert_job(id="m1", video=str(media / "input" / "akun1" / "IMG_1.MOV"), status="done", account_id=a1["id"])
+    db.insert_job(id="m2", video=str(media / "input" / "akun2" / "IMG_1.MOV"), status="done", account_id=a2["id"])
+    rina, owner = login("rina"), login("akhoz")
+    scope.set_accounts(_uid("rina"), [a1["id"]])
+    e = rina.get("/api/files", params={"path": "input/akun1"}).json()["entries"]
+    assert [j["id"] for j in e[0]["jobs"]] == ["m1"]
+    e = owner.get("/api/files", params={"path": "input/akun1"}).json()["entries"]
+    assert sorted(j["id"] for j in e[0]["jobs"]) == ["m1", "m2"]
+
+
+def test_activity_notes_only_visible(login, world, monkeypatch):
+    a1, _ = world
+    from app import note_reader
+    monkeypatch.setattr(note_reader, "reading", lambda: ["j1", "j2", "gone"])
+    rina, owner = login("rina"), login("akhoz")
+    scope.set_accounts(_uid("rina"), [a1["id"]])
+    assert [n["id"] for n in rina.get("/api/activity").json()["notes"]] == ["j1"]
+    assert [n["id"] for n in owner.get("/api/activity").json()["notes"]] == ["j1", "j2", "gone"]
+
+
+def test_take_routes_refuse_other_account(login, world, media):
+    a1, _ = world
+    for d in ("akun1", "akun2"):
+        (media / "input" / d).mkdir(parents=True, exist_ok=True)
+        (media / "input" / d / "x.mp4").write_bytes(b"x")
+    rina = login("rina")
+    scope.set_accounts(_uid("rina"), [a1["id"]])
+    r = rina.post("/api/jobs", json={"videos": ["akun2/x.mp4"], "product": "Vest"})
+    assert r.status_code == 400 and r.json()["code"] == "video_not_found"
+    assert rina.post("/api/inputs/skip", json={"names": ["akun2/x.mp4"]}).status_code == 404
+    assert (media / "input" / "akun2" / "x.mp4").exists()
+    assert rina.post("/api/inputs/skip", json={"names": ["akun1/x.mp4"]}).status_code == 200

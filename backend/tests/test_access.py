@@ -81,7 +81,7 @@ def test_uploader_cannot_upload_takes(clients):
     assert r.status_code == 403 and r.json()["detail"] == "Your role can't do this"
 
 
-def test_admin_and_uploader_see_every_take_and_job(clients, media):
+def test_admin_and_uploader_see_takes_and_jobs_of_their_accounts(clients, media):
     aid = accounts.create_account("Akun 1", "akun1")["id"]
     grant_all()  # members see only the accounts they hold
     (media / "input" / "akun1").mkdir(exist_ok=True)

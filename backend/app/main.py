@@ -37,6 +37,7 @@ from . import (
     errors,
     events,
     filenames,
+    files,
     fixmerge,
     imports,
     jobsearch,
@@ -542,7 +543,7 @@ def upload_list(request: Request, account: str | None = None,
 
 
 @app.post("/api/jobs")
-def create_jobs(body: JobCreate) -> list[dict[str, Any]]:
+def create_jobs(body: JobCreate, request: Request) -> list[dict[str, Any]]:
     if not body.videos:
         raise errors.http(400, "pick at least one video", "pick_video")
     try:
@@ -557,7 +558,7 @@ def create_jobs(body: JobCreate) -> list[dict[str, Any]]:
         except ValueError as e:
             raise errors.http(400, f"video not found in input: {v}", "video_not_found",
                               name=v) from e
-        if not p.exists():
+        if not p.exists() or not files.visible_path(request.state.scope, p):
             raise errors.http(400, f"video not found in input: {v}", "video_not_found", name=v)
         vids.append(p)
     vids.sort(key=lambda p: p.name.lower())  # queue in shooting order (IMG_6264 before 6265)
@@ -1318,17 +1319,26 @@ class TakesSkip(BaseModel):
 
 
 @app.post("/api/inputs/skip")
-def skip_inputs(body: TakesSkip) -> dict[str, int]:
+def skip_inputs(body: TakesSkip, request: Request) -> dict[str, int]:
     """Take takes off the to-edit queue without editing them, or put them back."""
+    for n in body.names:
+        try:
+            p = takes.resolve(n)
+        except ValueError as e:
+            raise errors.http(400, e) from e
+        if not files.visible_path(request.state.scope, p):
+            raise errors.http(404, f"video not found in input: {n}", "video_not_found", name=n)
     return {"changed": takes.set_skipped(body.names, body.skip)}
 
 
 @app.delete("/api/inputs/{name:path}")
-def delete_input(name: str) -> dict[str, str]:
+def delete_input(name: str, request: Request) -> dict[str, str]:
     try:
         p = takes.resolve(name)
     except ValueError as e:
         raise errors.http(400, e) from e
+    if not files.visible_path(request.state.scope, p):
+        raise errors.http(404, f"video not found in input: {name}", "video_not_found", name=name)
     p.unlink(missing_ok=True)
     return {"deleted": takes.rel(p)}
 
@@ -1480,6 +1490,8 @@ def activity(request: Request) -> dict[str, Any]:
     notes = []
     for jid in note_reader.reading():
         j = db.get_job(jid)
+        if not (scope.sees_job(s, j) if j else s.all):
+            continue
         notes.append({"id": jid, "video": Path(j["video"]).stem if j else jid})
     imp = [i for i in imports.items() if i["state"] in ("waiting", "adding")]
     tit = [i for i in title_queue.items() if i["state"] in ("waiting", "working")]
@@ -2069,7 +2081,6 @@ def health() -> dict[str, Any]:
 
 @app.get("/api/files")
 def files_list(request: Request, path: str = "") -> dict[str, Any]:
-    from . import files
     try:
         return files.listing(path, request.state.scope)
     except ValueError as e:
@@ -2080,7 +2091,6 @@ def files_list(request: Request, path: str = "") -> dict[str, Any]:
 
 @app.get("/api/files/thumb")
 def files_thumb(request: Request, path: str) -> FileResponse:
-    from . import files
     try:
         p = files.safe_path(path)
     except ValueError as e:
@@ -2095,7 +2105,6 @@ def files_thumb(request: Request, path: str) -> FileResponse:
 
 @app.get("/api/files/raw")
 def files_raw(request: Request, path: str, download: bool = False) -> FileResponse:
-    from . import files
     try:
         p = files.safe_path(path)
     except ValueError as e:

@@ -95,7 +95,7 @@ def visible(s: Scope, ev: dict[str, Any], jobs: dict[str, Any] | None = None) ->
             a = next((x for x in accounts.list_accounts() if x["name"] == p["account"]), None)
             return bool(a) and sees_account(s, a["id"])
         return s.no_account
-    return True
+    return s.no_account  # no video, no account: owner and admins only
 
 
 def since(after: int | None, s: Scope | None = None) -> dict[str, Any]:
