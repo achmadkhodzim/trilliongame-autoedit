@@ -426,6 +426,14 @@ def test_filler_after_a_long_pause_still_leads_a_restart():
         assert len(r) == 1 and r[0]["i0"] == 0, lead
 
 
+def test_multi_word_blooper_after_a_long_pause_still_leads_a_restart():
+    for lead in ("eh mana sih", "gak keliatan"):
+        spec = (_spec("kalian bisa sniff aja dari", 1.0)
+                + _spec(f"{lead} kalian bisa cium aja dari part", 4.5))
+        r = restarts(_w(spec))
+        assert len(r) == 1 and r[0]["i0"] == 0, lead
+
+
 def test_restart_whose_first_try_ends_on_a_comma_is_still_a_restart():
     words = _w(_spec("kalian bisa sniff aja, kalian bisa cium aja dari part", 1.0))
     r = restarts(words)

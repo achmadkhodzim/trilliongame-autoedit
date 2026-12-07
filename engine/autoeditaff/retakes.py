@@ -164,10 +164,12 @@ def restarts(words: list[dict[str, Any]], window: int = 10, min_p: float = 0.3,
                 # ("ringan banget | 2.4 s | teksturnya ringan banget", "... dari | 2 s | oke
                 # kalian bisa cium" are still retries: no new content word after the pause)
                 late = [k for k in span[1:] if words[k]["s"] - words[k - 1]["e"] > late_pause]
-                if late and late[-1] > i + m and any(
-                        norm[k] and norm[k] not in _STOP and norm[k] not in _FILLER
-                        and not _is_blooper(words[k]["w"])
-                        for k in range(late[-1], span[-1] + 1)):
+                # a blooper there ("eh mana sih", "gak keliatan") keeps it a restart
+                tail = range(late[-1], span[-1] + 1) if late else range(0)
+                if (late and late[-1] > i + m
+                        and not _is_blooper(" ".join(words[k]["w"] for k in tail))
+                        and any(norm[k] and norm[k] not in _STOP and norm[k] not in _FILLER
+                                for k in tail)):
                     break
                 # fillers ("tuh", "yang") follow anything: only content words count
                 after1 = set(norm[i + m:min(j, i + m + 3)]) - _STOP
