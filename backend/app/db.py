@@ -72,6 +72,11 @@ CREATE TABLE IF NOT EXISTS users (
   created REAL NOT NULL,
   language TEXT             -- en | id: the dashboard language they picked (NULL: not picked)
 );
+CREATE TABLE IF NOT EXISTS user_accounts (
+  user_id TEXT NOT NULL,
+  account_id TEXT NOT NULL,
+  PRIMARY KEY (user_id, account_id)
+);
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
@@ -170,9 +175,23 @@ def init() -> None:
                   "WHERE jobs.id = posts.job_id) WHERE account_id IS NULL")
         if "language" not in {r[1] for r in c.execute("PRAGMA table_info(users)")}:
             c.execute("ALTER TABLE users ADD COLUMN language TEXT")
+        if "active_account" not in {r[1] for r in c.execute("PRAGMA table_info(users)")}:
+            c.execute("ALTER TABLE users ADD COLUMN active_account TEXT")  # NULL: all mine
         c.execute("CREATE UNIQUE INDEX IF NOT EXISTS jobs_video_id ON jobs(video_id) "
                   "WHERE video_id IS NOT NULL")
+    grant_accounts_once()
     remap_legacy_products()
+
+
+def grant_accounts_once() -> None:
+    """First start with account scopes: every existing non-owner member gets every existing
+    account, so nobody loses sight of their videos. Never again: new members start with none."""
+    if get_setting("accounts_granted_v1"):
+        return
+    with conn() as c:
+        c.execute("INSERT OR IGNORE INTO user_accounts (user_id, account_id) "
+                  "SELECT u.id, a.id FROM users u, accounts a WHERE u.role != 'owner'")
+    set_setting("accounts_granted_v1", True)
 
 
 def remap_legacy_products() -> int:
