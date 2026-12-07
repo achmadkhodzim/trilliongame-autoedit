@@ -13,7 +13,7 @@ import { useT } from '@/lib/i18n'
 import { dataFrom } from '@/lib/linkStats'
 import { count, pct, rp, shortUrl } from '@/lib/productTable'
 import { cn } from '@/lib/utils'
-import { accountUseText, findProducts, linkPlatform, linkSorts, missingPicked, otherProductsOf, sortLinks, videoCount, type LinkSort } from '@/lib/links'
+import { accountUseText, defaultLinkSort, findProducts, linkPlatform, linkSorts, missingPicked, otherProductsOf, sortLinks, videoCount, type LinkSort } from '@/lib/links'
 
 /** Report (or edit, or remove) where a video was posted on one platform: the video's link and
  *  which seller links went into it: the video's product's first, and any other product's (one
@@ -26,7 +26,7 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
   const existing: PostReport | undefined = video.posts[platform]
   const [url, setUrl] = useState(existing?.video_url ?? '')
   const [picked, setPicked] = useState<string[]>(existing?.link_ids ?? [])
-  const [sort, setSort] = useState<LinkSort>('fewest')
+  const [sort, setSort] = useState<LinkSort>(() => defaultLinkSort(platform))
   const [error, setError] = useState('')
   // Search hits carry no links, so the product comes from the full list (cached, shared with Products).
   const products = useQuery({ queryKey: ['products'], queryFn: () => api.get<Product[]>('/api/products') })
