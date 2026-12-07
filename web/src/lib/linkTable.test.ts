@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { ProductLink } from './api.ts'
+import { DEFAULT_LINK_SORT, nextLinkSort, parseLinkSort, sortLinkRows, thumbUrl } from './linkTable.ts'
+
+const L = (id: string, o: Partial<ProductLink>): ProductLink =>
+  ({ id, product_id: 'P1', platform: 'shopee', url: 'u', seller: null, item_id: null, shop_id: null, active: true, created: 0, ...o }) as ProductLink
+
+const rows = [
+  L('a', { seller: 'Beta', created: 1, posts: 3, stats: { commission: 5000, price: 90000 } }),
+  L('b', { seller: 'alpha', created: 2, posts: 0, stats: { commission: 9000 } }),
+  L('c', { seller: 'Gamma', created: 3, posts: 1, stats: { no_offer: true, commission: 99999, price: 50000 } }),
+  L('d', { seller: 'Delta', created: 4, active: false, stats: { commission: 20000 } }),
+  L('e', { seller: null, created: 5, posts: 0 }),
+]
+const ids = (s: Parameters<typeof sortLinkRows>[1]) => sortLinkRows(rows, s).map((l) => l.id).join('')
+
+test('sortLinkRows: active first, missing values last, no-offer has no commission', () => {
+  assert.equal(ids({ key: 'commission', dir: 'desc' }), 'baecd')
+  assert.equal(ids({ key: 'commission', dir: 'asc' }), 'abecd')
+  assert.equal(ids({ key: 'price', dir: 'asc' }), 'caebd')
+  assert.equal(ids({ key: 'shop', dir: 'asc' }), 'baced')
+  assert.equal(ids({ key: 'videos', dir: 'asc' }), 'ebcad')
+})
+
+test('nextLinkSort and parseLinkSort', () => {
+  assert.deepEqual(nextLinkSort(DEFAULT_LINK_SORT, 'commission'), { key: 'commission', dir: 'asc' })
+  assert.deepEqual(nextLinkSort(DEFAULT_LINK_SORT, 'videos'), { key: 'videos', dir: 'asc' })
+  assert.deepEqual(parseLinkSort('rating:desc'), { key: 'rating', dir: 'desc' })
+  assert.deepEqual(parseLinkSort('nope:desc'), DEFAULT_LINK_SORT)
+})
+
+test('thumbUrl asks Shopee for the small version once', () => {
+  const u = 'https://down-id.img.susercontent.com/file/id-11134207-abc'
+  assert.equal(thumbUrl(u), `${u}_tn`)
+  assert.equal(thumbUrl(`${u}_tn`), `${u}_tn`)
+  assert.equal(thumbUrl('/api/products/P1/photo'), '/api/products/P1/photo')
+})

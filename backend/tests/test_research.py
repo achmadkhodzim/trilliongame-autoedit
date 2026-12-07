@@ -77,6 +77,14 @@ def test_save_updates_linked_item_stats_and_empty_seller(api):
     assert lk["seller"] == "Cilubaa" and lk["stats"]["commission"] == 47464
 
 
+def test_save_keeps_the_item_photo_for_the_link(api):
+    pic = "https://down-id.img.susercontent.com/file/id-11134207-abcdefgh"
+    api.post("/api/shopee/save", json={"items": [item("111", image=pic + "_tn")]})
+    assert link_of(api, "111")["image"] == pic
+    api.post("/api/shopee/save", json={"items": [item("111", image="https://evil.example/x.jpg")]})
+    assert link_of(api, "111")["image"] == pic  # only Shopee photos are kept
+
+
 def test_save_keeps_typed_seller(api):
     api.patch(f"/api/links/{link_of(api, '111')['id']}", json={"seller": "Typed"})
     api.post("/api/shopee/save", json={"items": [item("111", target="new")]})

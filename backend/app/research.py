@@ -37,12 +37,13 @@ def known(item_ids: list[str]) -> dict[str, dict[str, Any]]:
 
 
 def _finish(c: Any, item: dict[str, Any]) -> None:
-    """Seller (only where empty) and the latest numbers of a linked item."""
+    """Seller (only where empty), photo and the latest numbers of a linked item."""
     lk = store.link_for_item(c, item["item_id"])
     if lk and item.get("seller"):
         c.execute("UPDATE product_links SET seller=? WHERE id=? AND (seller IS NULL OR seller='')",
                   (item["seller"], lk["id"]))
         c.commit()
+    store.save_item_image(c, item["item_id"], item.get("image"))
     store.save_item_stats(c, item["item_id"], item.get("stats") or {},
                           at=item.get("captured_at") or time.time())
 

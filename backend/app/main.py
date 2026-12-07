@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import socket
+import sqlite3
 import subprocess
 import time
 import unicodedata
@@ -1415,6 +1416,11 @@ def shopee_product(body: ShopeePage) -> dict[str, Any]:
         shopee_ext.done(body.item_id, None, msg)
         raise HTTPException(400, msg) from e
     shopee_ext.done(body.item_id, entry)
+    try:  # the seller link's own photo, for the product page's link table
+        with prod.db() as c:
+            afstore.save_item_image(c, body.item_id.strip(), body.image)
+    except sqlite3.Error:
+        pass
     name = str(entry.get("name") or entry.get("id"))[:120]
     events.emit("warning" if entry.get("incomplete") else "success", "Product details read",
                 name, "/products", "product_read",

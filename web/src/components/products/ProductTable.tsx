@@ -1,7 +1,8 @@
-import { ArrowDown, ArrowUp, ChevronRight, ChevronsUpDown, CircleAlert } from 'lucide-react'
+import { ChevronRight, CircleAlert } from 'lucide-react'
 import type { MouseEvent, ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Thumb } from '@/components/common'
+import { SortHead } from '@/components/SortHead'
 import type { Product } from '@/lib/api'
 import { fmtDate, useT } from '@/lib/i18n'
 import { count, pct, rp, type ProductSort, type ProductSummary, type SortState } from '@/lib/productTable'
@@ -37,9 +38,9 @@ export function ProductTable({ rows, sort, onSort, selected, onToggle, canEdit }
         <table className="w-full min-w-[860px] border-collapse text-sm">
           <thead>
             <tr className="border-b bg-surface-high text-xs text-muted-foreground">
-              <Head k="name" sort={sort} onSort={onSort} label={label('name')} className="sticky left-0 z-10 w-[200px] bg-surface-high pl-3 sm:w-auto" />
+              <SortHead k="name" sort={sort} onSort={onSort} label={label('name')} className="sticky left-0 z-10 w-[200px] bg-surface-high pl-3 sm:w-auto" />
               {cols.map((k) => (
-                <Head key={k} k={k} sort={sort} onSort={onSort} label={label(k)} tip={TIP.has(k) ? t.products.colTip[k as keyof typeof t.products.colTip] : undefined} numeric={NUMERIC.includes(k)} />
+                <SortHead key={k} k={k} sort={sort} onSort={onSort} label={label(k)} tip={TIP.has(k) ? t.products.colTip[k as keyof typeof t.products.colTip] : undefined} numeric={NUMERIC.includes(k)} />
               ))}
               <th className="w-8" aria-hidden />
             </tr>
@@ -115,25 +116,6 @@ export function ProductTable({ rows, sort, onSort, selected, onToggle, canEdit }
         </table>
       </div>
     </div>
-  )
-}
-
-function Head({ k, sort, onSort, label, tip, numeric, className }: { k: ProductSort; sort: SortState; onSort: (k: ProductSort) => void; label: string; tip?: string; numeric?: boolean; className?: string }) {
-  const t = useT()
-  const on = sort.key === k
-  const Icon = !on ? ChevronsUpDown : sort.dir === 'asc' ? ArrowUp : ArrowDown
-  return (
-    <th scope="col" aria-sort={on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'} className={cn('px-2 py-0 font-medium', numeric ? 'text-right' : 'text-left', className)}>
-      <button
-        type="button"
-        onClick={() => onSort(k)}
-        title={tip ? `${tip}. ${t.products.sortCol(label)}` : t.products.sortCol(label)}
-        className={cn('inline-flex h-10 items-center gap-1 rounded-md px-1 whitespace-nowrap hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring', on && 'text-foreground', numeric && 'flex-row-reverse')}
-      >
-        {label}
-        <Icon className={cn('size-3.5 shrink-0', !on && 'opacity-40')} />
-      </button>
-    </th>
   )
 }
 

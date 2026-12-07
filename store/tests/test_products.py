@@ -14,8 +14,10 @@ from afstore.products import (
     item_stats,
     move_link,
     next_id,
+    save_item_image,
     save_item_stats,
     save_product,
+    shopee_image_url,
 )
 
 
@@ -159,3 +161,31 @@ def test_link_without_stats_has_none(c):
     add_link(c, p["id"], "https://s.shopee.co.id/a", item_id="5")
     lk = get_product(c, p["id"])["links"][0]
     assert lk["stats"] is None and lk["stats_at"] is None
+
+
+def test_shopee_image_url_only_takes_shopee_photos():
+    base = "https://down-id.img.susercontent.com/file/"
+    tn = "https://down-id.img.susercontent.com/file/id-11134207-7r98o-abc_tn"
+    assert shopee_image_url(tn) == base + "id-11134207-7r98o-abc"
+    cf = "https://cf.shopee.co.id.susercontent.com/file/sg-1111-abcdefgh"
+    assert shopee_image_url(cf) == base + "sg-1111-abcdefgh"
+    assert shopee_image_url("abcdef1234567890") == base + "abcdef1234567890"
+    assert shopee_image_url("https://cf.shopee.co.id/file/id-11134207-7rbk3-mam88pogibnc5b") == (
+        base + "id-11134207-7rbk3-mam88pogibnc5b")
+    resized = "https://down-id.img.susercontent.com/file/id-11134207-7r98o@resize_w450_nl.webp"
+    assert shopee_image_url(resized) == base + "id-11134207-7r98o"
+    assert shopee_image_url("https://evil.example/file/abcdef1234567890") is None
+    assert shopee_image_url("javascript:alert(1)") is None
+    assert shopee_image_url("") is None and shopee_image_url(None) is None
+
+
+def test_links_carry_their_item_photo(c):
+    p = save_product(c, {"name": "Serum"})
+    add_link(c, p["id"], "https://s.shopee.co.id/abc", item_id="111", shop_id="9")
+    add_link(c, p["id"], "https://vt.tiktok.com/ZS123/", seller="OMG Official")
+    pic = "https://down-id.img.susercontent.com/file/abcdefgh123"
+    assert save_item_image(c, "111", "https://x.susercontent.com/file/abcdefgh123") == pic
+    assert save_item_image(c, "111", "not a photo") is None  # keeps the stored one
+    links = {lk["platform"]: lk for lk in get_product(c, p["id"])["links"]}
+    assert links["shopee"]["image"] == "https://down-id.img.susercontent.com/file/abcdefgh123"
+    assert links["tiktok"]["image"] is None
