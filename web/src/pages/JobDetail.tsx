@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, Circle, ExternalLink, Loader2, PackageSearch, RotateCcw, Square, Trash2, Upload } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, Circle, ExternalLink, Loader2, PackageSearch, RotateCcw, Square, Trash2, Upload, X } from 'lucide-react'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -55,6 +55,8 @@ export default function JobDetail() {
   const templates = useQuery({ queryKey: ['templates'], queryFn: () => api.get<Template[]>('/api/templates') })
   const [tpl, setTpl] = useState<string | null>(null)
   const videoRef = useRef<HTMLVideoElement | null>(null)
+  const [videoBox, setVideoBox] = useState<HTMLDivElement | null>(null)
+  const mini = useMiniVideo(videoBox, id)
   const reviewQ = useReviewQueue(job)
   const urlTab = new URLSearchParams(loc.search).get('tab')
   // no tab asked for: a finished video opens on Edit review, anything else on Overview
@@ -146,18 +148,31 @@ export default function JobDetail() {
       <Page className="grid grid-cols-[minmax(0,1fr)] gap-4 @3xl/main:grid-cols-[minmax(0,360px)_minmax(0,1fr)] @3xl/main:items-start">
         {/* video */}
         <div className={cn('grid gap-3 @3xl/main:sticky @3xl/main:top-20', job.status === 'needs_product' && !job.has_output && 'hidden @3xl/main:grid')}>
-          <div className="relative mx-auto aspect-[9/16] w-full max-w-[360px] overflow-hidden rounded-xl border bg-black">
+          <div ref={setVideoBox} className={cn('relative mx-auto aspect-[9/16] w-full max-w-[360px] overflow-hidden rounded-xl border bg-black', mini.on && 'border-dashed bg-muted')}>
             {job.has_output ? (
-              <video
-                key={v}
-                ref={videoRef}
-                src={`/api/jobs/${id}/video?v=${v}`}
-                poster={job.n_thumbs ? `/api/jobs/${id}/thumb/${chosen}?v=${v}` : undefined}
-                controls
-                playsInline
-                preload="metadata"
-                className="size-full object-contain"
-              />
+              // scrolled away while playing (phones): the same video floats small in the corner
+              <div className={mini.on
+                ? 'fixed right-3 top-[calc(5.5rem+env(safe-area-inset-top))] z-40 aspect-[9/16] w-24 overflow-hidden rounded-lg border bg-black shadow-m3'
+                : 'absolute inset-0'}>
+                <video
+                  key={v}
+                  ref={videoRef}
+                  src={`/api/jobs/${id}/video?v=${v}`}
+                  poster={job.n_thumbs ? `/api/jobs/${id}/thumb/${chosen}?v=${v}` : undefined}
+                  controls={!mini.on}
+                  playsInline
+                  preload="metadata"
+                  className="size-full object-contain"
+                  aria-label={mini.on ? t.jobDetail.cuts.mini : undefined}
+                  onClick={mini.on ? (e) => { const el = e.currentTarget; if (el.paused) void el.play().catch(() => {}); else el.pause() } : undefined}
+                />
+                {mini.on && (
+                  <button type="button" aria-label={t.jobDetail.cuts.miniClose} onClick={() => { videoRef.current?.pause(); mini.close() }}
+                    className="absolute right-0.5 top-0.5 rounded-full bg-black/60 p-0.5 text-white">
+                    <X className="size-3.5" />
+                  </button>
+                )}
+              </div>
             ) : (
               <div className="flex size-full flex-col items-center justify-center gap-3 p-6 text-center text-sm text-muted-foreground">
                 {active ? <Loader2 className="size-8 animate-spin" /> : null}
@@ -393,6 +408,26 @@ function Stat({ k, v }: { k: string; v: string }) {
       <dd className="font-medium tabular-nums">{v}</dd>
     </div>
   )
+}
+
+/** On a phone the video scrolls away above the review: once it has played and is mostly out
+ * of sight, `on` says to float it small in a corner. `close` stops that until the next play. */
+function useMiniVideo(box: HTMLDivElement | null, jobId: string | undefined) {
+  const [away, setAway] = useState(false)
+  const [played, setPlayed] = useState(false)
+  useEffect(() => setPlayed(false), [jobId])
+  useEffect(() => {
+    if (!box) return
+    const io = new IntersectionObserver(([e]) => setAway(e.intersectionRatio < 0.3), { threshold: [0, 0.3, 1], rootMargin: '-80px 0px 0px 0px' })
+    io.observe(box)
+    const onPlay = () => setPlayed(true)
+    box.addEventListener('play', onPlay, true)
+    return () => {
+      io.disconnect()
+      box.removeEventListener('play', onPlay, true)
+    }
+  }, [box])
+  return { on: away && played, close: () => setPlayed(false) }
 }
 
 function NeedsProduct({ job, onDone }: { job: Job; onDone: () => void }) {

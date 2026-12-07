@@ -84,3 +84,26 @@ export function takeClock(s: number, lang: 'en' | 'id'): string {
   const t = `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`
   return lang === 'id' ? t.replace('.', ',') : t
 }
+
+/** The kept word being said at `t` seconds of the finished video: the last one that has
+ * started (null before the first). */
+export function wordAt(words: CPWord[], t: number): number | null {
+  let best: number | null = null
+  for (const w of words) {
+    if (w.out == null) continue
+    if (w.out <= t + 0.02) best = w.i
+    else break
+  }
+  return best
+}
+
+/** The word, cut or kept, said at `t` seconds of the take (null in a gap). */
+export function wordAtTake(words: CPWord[], t: number): number | null {
+  return words.find((w) => w.s <= t && t < w.e)?.i ?? null
+}
+
+/** Cut parts lying between kept words `a` and `b`: what the video just jumped over. */
+export function jumped(parts: CutPart[], a: number | null, b: number | null): string[] {
+  if (a == null || b == null || b - a < 2) return []
+  return parts.filter((p) => p.words.some((i) => i > a && i < b)).map((p) => p.id)
+}

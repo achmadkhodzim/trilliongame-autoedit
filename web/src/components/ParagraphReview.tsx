@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Loader2, Play, RotateCcw, Scissors, Undo2, X } from 'lucide-react'
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { Check, Focus, Loader2, Play, RotateCcw, Scissors, Undo2, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -10,7 +10,7 @@ import {
   applyPending, clipRange, verdictItems,
   type CPWord, type CutPart, type CutParts, type Pending, type PreviewState, type UnsurePart, type Verdict,
 } from '@/lib/cutParts'
-import { counts, keptBetween, nextUnjudged, paragraph, partLook, takeClock, type PartLook } from '@/lib/paragraph'
+import { counts, jumped, keptBetween, nextUnjudged, paragraph, partLook, takeClock, wordAt, wordAtTake, type PartLook } from '@/lib/paragraph'
 import { useLang, useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -49,6 +49,31 @@ export function ParagraphReview({ job, videoRef, next, onSaved }: { job: Job; vi
   const [judged, setJudged] = useState<Map<string, Verdict>>(new Map())
   const [panel, setPanel] = useState<Panel>(null)
   const [playing, setPlaying] = useState(false)
+  const vt = useVideoWord(videoRef, q.data)
+  const [follow, setFollow] = useState(true)
+  // the word the 2 s clip is saying (cut words too: the clip plays the take)
+  const [clipI, setClipI] = useState<number | null>(null)
+  const takeWords = q.data?.words
+  const onClipTime = useCallback((t: number | null) => setClipI(t == null || !takeWords ? null : wordAtTake(takeWords, t)), [takeWords])
+  // a new play starts following again; scrolling by hand while it plays stops following
+  useEffect(() => {
+    if (!vt.playing) return
+    setFollow(true)
+    const off = () => setFollow(false)
+    window.addEventListener('wheel', off, { passive: true })
+    window.addEventListener('touchmove', off, { passive: true })
+    return () => {
+      window.removeEventListener('wheel', off)
+      window.removeEventListener('touchmove', off)
+    }
+  }, [vt.playing])
+  useEffect(() => {
+    if (!vt.playing || !follow || vt.i == null) return
+    const el = document.querySelector(`[data-w="${vt.i}"]`)
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    if (r.top < innerHeight * 0.3 || r.bottom > innerHeight * 0.6) el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }, [vt.i, vt.playing, follow])
 
   const save = useMutation({
     mutationFn: async (d: CutParts) => {
@@ -100,6 +125,7 @@ export function ParagraphReview({ job, videoRef, next, onSaved }: { job: Job; vi
 
   const open = (p: Panel) => {
     setPlaying(false)
+    setClipI(null)
     setPanel(p)
   }
   const setVerdict = (key: string, v: Verdict | null) =>
@@ -176,16 +202,19 @@ export function ParagraphReview({ job, videoRef, next, onSaved }: { job: Job; vi
   const playBtn = (s: number, e: number) =>
     canPlay && (
       <div className="grid gap-2">
-        <Button variant="outline" size="sm" className="justify-self-start" disabled={preview.state !== 'ready'} onClick={() => setPlaying((x) => !x)}>
+        <Button variant="outline" size="sm" className="justify-self-start" disabled={preview.state !== 'ready'} onClick={() => { setPlaying((x) => !x); setClipI(null) }}>
           {preview.state !== 'ready' ? <Loader2 className="animate-spin" /> : playing ? <X /> : <Play />}
           {preview.state !== 'ready' ? c.previewMaking : c.playAround}
         </Button>
         {playing && preview.state === 'ready' && (
-          <ClipPlayer src={`/api/jobs/${id}/preview?v=${Math.floor(job.updated)}`} range={clipRange({ s, e }, d.duration)} />
+          <ClipPlayer src={`/api/jobs/${id}/preview?v=${Math.floor(job.updated)}`} range={clipRange({ s, e }, d.duration)} onTime={onClipTime} />
         )}
       </div>
     )
   const sel = (on: boolean) => on && 'ring-2 ring-primary ring-offset-1 ring-offset-card'
+  /** the word the video (or the 2 s clip) is saying: karaoke highlight */
+  const lit = (i: number) => (i === clipI || (clipI == null && vt.on && i === vt.i)) && 'rounded-sm bg-primary text-primary-foreground no-underline'
+  const ahead = (w: CPWord) => clipI == null && vt.playing && vt.i != null && w.i > vt.i && 'text-muted-foreground/60'
 
   // ---- the paragraph
   const range = panel?.kind === 'word' ? [panel.a, panel.b ?? panel.a].sort((x, y) => x - y) : null
@@ -204,8 +233,9 @@ export function ParagraphReview({ job, videoRef, next, onSaved }: { job: Job; vi
       const on = panel?.kind === 'part' && panel.id === p.id
       return (
         <span key={k}>
-          <button type="button" data-part={p.id} onClick={() => open(on ? null : { kind: 'part', id: p.id })} className={cn('rounded px-0.5 text-left', LOOK[look], sel(on))}>
-            {tok.words.map((w) => w.w).join(' ')}
+          <button type="button" data-part={p.id} onClick={() => open(on ? null : { kind: 'part', id: p.id })}
+            className={cn('rounded px-0.5 text-left transition-shadow', LOOK[look], sel(on), vt.flash.includes(p.id) && 'ring-2 ring-warn')}>
+            {tok.words.map((w, j) => <span key={w.i} data-w={w.i} className={cn(lit(w.i))}>{j > 0 && ' '}{w.w}</span>)}
           </button>{' '}
         </span>
       )
@@ -219,12 +249,15 @@ export function ParagraphReview({ job, videoRef, next, onSaved }: { job: Job; vi
       <span key={k}>
         <button
           type="button"
+          data-w={w.i}
           onClick={() => tapWord(w, tok.unsure)}
           className={cn(
             'rounded-sm',
+            ahead(w),
             tok.unsure && !mine && 'underline decoration-warn decoration-dotted decoration-2 underline-offset-4',
             mine && LOOK.mine,
             (inRange || onUnsure || onMine) && 'bg-primary/15',
+            lit(w.i),
           )}
         >
           {w.w}
@@ -353,6 +386,11 @@ export function ParagraphReview({ job, videoRef, next, onSaved }: { job: Job; vi
             {panelEl}
           </div>
         )}
+        {vt.playing && !follow && (
+          <Button size="sm" className="fixed left-1/2 top-[calc(5.5rem+env(safe-area-inset-top))] z-40 -translate-x-1/2 rounded-full shadow-m3" onClick={() => setFollow(true)}>
+            <Focus /> {c.follow}
+          </Button>
+        )}
         {busy && <p className="text-xs text-muted-foreground">{c.busy}</p>}
         {!busy && (n.open > 0 || dirty) && (
           <div className="flex flex-wrap items-center gap-2 border-t pt-3">
@@ -375,6 +413,40 @@ export function ParagraphReview({ job, videoRef, next, onSaved }: { job: Job; vi
   )
 }
 
+/** Which word the finished video is saying, checked every frame: `i` the kept word (null before
+ * the first), `on` once it has played a little, `flash` the cut parts it just jumped over. */
+function useVideoWord(videoRef: RefObject<HTMLVideoElement | null>, d: CutParts | undefined) {
+  const [st, setSt] = useState<{ i: number | null; on: boolean; playing: boolean; flash: string[] }>({ i: null, on: false, playing: false, flash: [] })
+  useEffect(() => {
+    if (!d) return
+    let raf = 0
+    let timer = 0
+    let last: { i: number | null; on: boolean; playing: boolean } = { i: null, on: false, playing: false }
+    const tick = () => {
+      const v = videoRef.current
+      if (v) {
+        const now = { i: wordAt(d.words, v.currentTime), on: v.currentTime > 0.05, playing: !v.paused && !v.ended }
+        if (now.i !== last.i || now.on !== last.on || now.playing !== last.playing) {
+          const jump = now.playing && last.i != null && now.i != null && now.i > last.i ? jumped(d.parts, last.i, now.i) : []
+          if (jump.length) {
+            clearTimeout(timer)
+            timer = window.setTimeout(() => setSt((x) => ({ ...x, flash: [] })), 1500)
+          }
+          setSt((x) => ({ ...now, flash: jump.length ? jump : x.flash }))
+          last = now
+        }
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => {
+      cancelAnimationFrame(raf)
+      clearTimeout(timer)
+    }
+  }, [d, videoRef])
+  return st
+}
+
 /** The take's preview copy: made when first needed, then polled until ready. */
 function usePreview(id: string, initial: PreviewState | undefined): PreviewState {
   const started = useRef(false)
@@ -394,8 +466,22 @@ function usePreview(id: string, initial: PreviewState | undefined): PreviewState
 }
 
 /** Plays `range` of the preview once (the reviewer can replay with the controls). */
-function ClipPlayer({ src, range: [s, e] }: { src: string; range: [number, number] }) {
+function ClipPlayer({ src, range: [s, e], onTime }: { src: string; range: [number, number]; onTime: (t: number | null) => void }) {
   const ref = useRef<HTMLVideoElement>(null)
+  // report the take time every frame while it plays, for the paragraph's highlight
+  useEffect(() => {
+    let raf = 0
+    const tick = () => {
+      const v = ref.current
+      if (v) onTime(v.paused ? null : v.currentTime)
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => {
+      cancelAnimationFrame(raf)
+      onTime(null)
+    }
+  }, [onTime])
   useEffect(() => {
     const v = ref.current
     if (!v) return
