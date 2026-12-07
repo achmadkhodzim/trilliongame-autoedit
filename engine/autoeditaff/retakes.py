@@ -115,6 +115,90 @@ def stutters(words: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return drops
 
 
+def _lead_in_len(norm: list[str], words: list[dict[str, Any]], i: int, j: int) -> int:
+    """Filler words before the 2-word match said in both tries ("cocok juga nih kalau ... |
+    juga nih kalau ..."): they belong to the retry, the first try's copies go with the
+    dropped span. How many there are."""
+    b = 0
+    while (b < j - i - 1 and i - b > 0 and norm[i - b - 1] == norm[j - b - 1]
+           and not _PUNCT.search(words[i - b - 1]["w"])
+           and not _PUNCT.search(words[j - b - 1]["w"])):
+        b += 1
+    return b
+
+
+def _shared_len(norm: list[str], i: int, j: int) -> int:
+    """Length of the opening both tries share from the 2-word match on (at most the whole
+    first try): what follows it is what gets compared, not what follows the first 2 words."""
+    m = 2
+    while i + m < j and j + m < len(norm) and norm[i + m] == norm[j + m]:
+        m += 1
+    return m
+
+
+def _list_items(words: list[dict[str, Any]], span: list[int], i: int, j: int, m: int) -> bool:
+    """"mau kulitnya kuning langsat, mau kulitnya yang sawo matang,": list items, when the
+    retry's item also ends on a comma within about the same length and differs after the
+    opening ("teksturnya ringan, teksturnya ringan banget," is the first try said again
+    whole: a restart)."""
+    return (words[span[-1]]["w"].rstrip().endswith(",") and i + m < j
+            and any(words[k]["w"].rstrip().endswith(",")
+                    for k in range(j, min(len(words), j + len(span) + 1))))
+
+
+def _finished_line(words: list[dict[str, Any]], norm: list[str], span: list[int], i: int,
+                   m: int, late_pause: float) -> bool:
+    """"Sudah bisa mengeksfoliasi ... gentle | 2.4 s | Bahkan sudah bisa ...": the first line
+    went on past the opening, then after a long pause the speaker said something else before
+    the opening again: the line was done, not abandoned ("ringan banget | 2.4 s | teksturnya
+    ringan banget", "... dari | 2 s | oke kalian bisa cium" are still retries: no new content
+    word after the pause). A blooper there ("eh mana sih", "gak keliatan", "apa namanya")
+    keeps it a restart."""
+    late = [k for k in span[1:] if words[k]["s"] - words[k - 1]["e"] > late_pause]
+    if not late or late[-1] <= i + m:
+        return False
+    tail = range(late[-1], span[-1] + 1)
+    return (not _is_blooper(" ".join(words[k]["w"] for k in tail))
+            and any(norm[k] and norm[k] not in _STOP and norm[k] not in _FILLER for k in tail))
+
+
+def _goes_on_alike(words: list[dict[str, Any]], norm: list[str], span: list[int], i: int,
+                   j: int, b: int, m: int, mumble_p: float, min_content: int) -> bool:
+    """The second try picks up the first: "kalian bisa sniff aja dari / kalian bisa cium aja
+    dari". A phrase said again ("beli dari sekarang mumpung ... aku amankan dari sekarang")
+    goes on differently: not a restart. A short span ("kalian bisa sniff") is a restart
+    anyway."""
+    if len(span) <= 4:
+        return True
+    # a first try repeated for half its length is a restart whatever follows, when the shared
+    # opening has enough content words (not "jadi ini memang patut ..."); the opening counts
+    # the filler words found before the 2-word match too. A first try said again all but its
+    # last word trailed off ("Ini untuk yang Warm Spring nomor, | ini untuk yang Warm
+    # Spring."): a restart as well
+    shared = norm[i - b:i + m]
+    if 2 * len(shared) >= len(span) and (sum(t not in _STOP for t in shared) >= min_content
+                                         or len(shared) >= len(span) - 1):
+        return True
+    # fillers ("tuh", "yang") follow anything: only content words count
+    after1 = set(norm[i + m:min(j, i + m + 3)]) - _STOP
+    after2 = set(norm[j + m:j + m + 3]) - _STOP
+    if after1 & after2:
+        return True
+    return min(words[k].get("p", 1.0) for k in span) < mumble_p
+
+
+def _mumbled_retry(words: list[dict[str, Any]], i: int, j: int, m: int, pause: float,
+                   mumble_p: float) -> bool:
+    """The retry's repeated opening is mumbled (a word below mumble_p). Whisper is unsure of
+    the first word after a silence ("Ini adalah cushion yang | 1.4 s | ini(p .05) adalah
+    cushion yang ..."): not a mumble when the whole first try is said again. A retry that
+    goes on differently ("kalian bisa sniff ... | 1.8 s | kalian(p .06) bisa cium") opens on
+    a real mumble."""
+    unsure_first = words[j]["s"] - words[j - 1]["e"] > pause and i + m >= j
+    opening = [j + 1] if unsure_first else [j, j + 1]
+    return min(words[k].get("p", 1.0) for k in opening) < mumble_p
+
+
 def restarts(words: list[dict[str, Any]], window: int = 10, pause: float = 0.7,
              mumble_p: float = 0.15, late_pause: float = 1.5,
              min_content: int = 3) -> list[dict[str, Any]]:
@@ -133,83 +217,29 @@ def restarts(words: list[dict[str, Any]], window: int = 10, pause: float = 0.7,
         if not all(big) or all(t in _STOP for t in big) or big[0] == big[1]:
             continue
         for i in range(max(0, j - window), j - 1):
-            if norm[i:i + 2] == big and words[j]["s"] - words[i]["s"] < 6.0:
-                # the retry may open on filler words left out of the 2-word match ("cocok juga
-                # nih kalau ... | juga nih kalau ..."): they belong to the retry, the first
-                # try's copies go with the dropped span
-                b = 0
-                while (b < j - i - 1 and i - b > 0 and norm[i - b - 1] == norm[j - b - 1]
-                       and not _PUNCT.search(words[i - b - 1]["w"])
-                       and not _PUNCT.search(words[j - b - 1]["w"])):
-                    b += 1
-                span = list(range(i - b, j - b))
-                if any(_SENT_END.search(words[k]["w"]) for k in span):
-                    break  # a finished sentence in between: new sentence, not a restart
-                # "kalian bisa sniff aja dari / kalian bisa cium aja dari": the second try goes
-                # on like the first. A phrase said again ("beli dari sekarang mumpung ... aku
-                # amankan dari sekarang") goes on differently: not a restart.
-                # compare what follows the whole shared opening, not just its first 2 words
-                m = 2
-                while i + m < j and j + m < len(words) and norm[i + m] == norm[j + m]:
-                    m += 1
-                # "mau kulitnya kuning langsat, mau kulitnya yang sawo matang,": list items,
-                # when the retry's item also ends on a comma within about the same length and
-                # differs after the opening ("teksturnya ringan, teksturnya ringan banget," is
-                # the first try said again whole: a restart)
-                if words[span[-1]]["w"].rstrip().endswith(",") and i + m < j and any(
-                        words[k]["w"].rstrip().endswith(",")
-                        for k in range(j, min(len(words), j + len(span) + 1))):
-                    break
-                if taken.intersection(span):
-                    break
-                # "Sudah bisa mengeksfoliasi ... gentle | 2.4 s | Bahkan sudah bisa ...": the
-                # first line went on past the opening, then after a long pause the speaker said
-                # something else before the opening again: the line was done, not abandoned
-                # ("ringan banget | 2.4 s | teksturnya ringan banget", "... dari | 2 s | oke
-                # kalian bisa cium" are still retries: no new content word after the pause)
-                late = [k for k in span[1:] if words[k]["s"] - words[k - 1]["e"] > late_pause]
-                # a blooper there ("eh mana sih", "gak keliatan") keeps it a restart
-                tail = range(late[-1], span[-1] + 1) if late else range(0)
-                if (late and late[-1] > i + m
-                        and not _is_blooper(" ".join(words[k]["w"] for k in tail))
-                        and any(norm[k] and norm[k] not in _STOP and norm[k] not in _FILLER
-                                for k in tail)):
-                    break
-                # fillers ("tuh", "yang") follow anything: only content words count
-                after1 = set(norm[i + m:min(j, i + m + 3)]) - _STOP
-                after2 = set(norm[j + m:j + m + 3]) - _STOP
-                mumbled_span = min(words[k].get("p", 1.0) for k in span) < mumble_p
-                # a first try repeated for half its length is a restart whatever follows, when
-                # the shared opening has enough content words (not "jadi ini memang patut ...");
-                # the opening counts the filler words found before the 2-word match too. A
-                # first try said again all but its last word trailed off ("Ini untuk yang
-                # Warm Spring nomor, | ini untuk yang Warm Spring."): a restart as well
-                shared = norm[i - b:i + m]
-                long_try = 2 * len(shared) >= len(span) and (
-                    sum(t not in _STOP for t in shared) >= min_content
-                    or len(shared) >= len(span) - 1)
-                if len(span) > 4 and not long_try and not (after1 & after2) and not mumbled_span:
-                    continue  # a short span ("kalian bisa sniff") is a restart anyway
-                r: dict[str, Any] = {"i0": i - b, "i1": j - b - 1, "kind": "restart"}
-                if j + 2 < len(words):
-                    # whisper is unsure of the first word after a silence ("Ini adalah
-                    # cushion yang | 1.4 s | ini(p .05) adalah cushion yang ..."): not a
-                    # mumble when the whole first try is said again. A retry that goes on
-                    # differently ("kalian bisa sniff ... | 1.8 s | kalian(p .06) bisa cium")
-                    # opens on a real mumble
-                    after_pause = (words[j]["s"] - words[j - 1]["e"] > pause
-                                   and i + m >= j)
-                    mumbled = min(words[k].get("p", 1.0)
-                                  for k in (j, j + 1)[after_pause:]) < mumble_p
-                    paused = words[j + 2]["s"] - words[j + 1]["e"] > pause
-                    if mumbled or paused:
-                        # both tries go; the first copy of a lead-in ("oke jadi | aku pakai
-                        # jadi aku pakai |") stays, as before the backward extension
-                        span = list(range(i, j + 2))
-                        r.update(i0=i, i1=j + 1, until=words[j + 2]["s"])
-                taken.update(span)
-                out.append({**r, "text": " ".join(words[k]["w"] for k in span)})
+            if norm[i:i + 2] != big or words[j]["s"] - words[i]["s"] >= 6.0:
+                continue
+            b = _lead_in_len(norm, words, i, j)
+            span = list(range(i - b, j - b))
+            if any(_SENT_END.search(words[k]["w"]) for k in span):
+                break  # a finished sentence in between: new sentence, not a restart
+            m = _shared_len(norm, i, j)
+            if (_list_items(words, span, i, j, m) or taken.intersection(span)
+                    or _finished_line(words, norm, span, i, m, late_pause)):
                 break
+            if not _goes_on_alike(words, norm, span, i, j, b, m, mumble_p, min_content):
+                continue
+            r: dict[str, Any] = {"i0": i - b, "i1": j - b - 1, "kind": "restart"}
+            if j + 2 < len(words) and (
+                    _mumbled_retry(words, i, j, m, pause, mumble_p)
+                    or words[j + 2]["s"] - words[j + 1]["e"] > pause):
+                # both tries go; the first copy of a lead-in ("oke jadi | aku pakai jadi aku
+                # pakai |") stays, as before the backward extension
+                span = list(range(i, j + 2))
+                r.update(i0=i, i1=j + 1, until=words[j + 2]["s"])
+            taken.update(span)
+            out.append({**r, "text": " ".join(words[k]["w"] for k in span)})
+            break
     return out
 
 
