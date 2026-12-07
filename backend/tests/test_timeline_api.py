@@ -242,3 +242,21 @@ def test_removing_a_timeline_caption_edit_rerenders_from_captions(env):
     (env["dir"] / "fixes.json").write_text(json.dumps(fx), encoding="utf-8")
     assert env["client"].delete("/api/jobs/j1/fixes/c1").status_code == 200
     assert env["updates"][0]["from_step"] == "captions"
+
+
+def test_cut_parts_needs_a_cut(env):
+    assert env["client"].get("/api/jobs/j1/cut-parts").status_code == 409
+
+
+def test_cut_parts_runs_engine_and_adds_state(env):
+    (env["dir"] / "edl.json").write_text("{}", encoding="utf-8")
+    env["engine"] = {"parts": [], "keep": [[0, 1]]}
+    r = env["client"].get("/api/jobs/j1/cut-parts")
+    assert r.status_code == 200 and env["calls"][0] == ["cut-parts", "--job", "j1"]
+    body = r.json()
+    assert body["busy"] is False and body["preview"]["state"] == "no_source"
+
+
+def test_preview_status_does_not_start_one(env):
+    r = env["client"].get("/api/jobs/j1/preview/status")
+    assert r.status_code == 200 and r.json()["state"] == "no_source" and env["calls"] == []

@@ -152,3 +152,58 @@ def test_cut_edits_and_reset_keep_caption_edits():
     assert [i["kind"] for i in he.hand_items(fx)] == ["caption", "cut", "hook_off"]
     assert [i["kind"] for i in he.hand_items(he.reset(fx))] == ["caption"]
     assert he.cut_items(fx) and not he.cut_items(he.reset(fx))
+
+
+# ---------- cut_parts: what the AI cut, for the job page ----------
+
+_CP_WORDS = ["oke", "jadi", "aku", "jadi", "aku", "pakai", "eh", "ini", "ini", "bagus", "dah", "ya"]
+
+
+def _cp_transcript():
+    ws = [{"w": w, "s": i * 1.0, "e": i * 1.0 + 0.5, "p": 1.0} for i, w in enumerate(_CP_WORDS)]
+    return {"segments": [{"start": 0, "end": 12, "text": "", "words": ws}]}
+
+
+def _cp_edl(keep):
+    segs, out = [], 0.0
+    for s, e in keep:
+        segs.append({"role": "main", "src": [s, e], "out": [out, out + e - s]})
+        out += e - s
+    return {"segments": segs}
+
+
+# kept: "oke" | cut "jadi aku" (restart) | kept "jadi aku pakai" | cut "eh" (filler)
+# | kept "ini" | cut "ini" (stutter) | kept "bagus" | cut "dah ya" (no source)
+_CP_KEEP = [(0.0, 0.9), (3.0, 5.9), (7.0, 7.9), (9.0, 9.9)]
+
+
+def test_cut_parts_lists_speech_runs_with_kind():
+    retakes = {"restarts": [{"i0": 1, "i1": 2, "kind": "restart"}], "stutters": [{"i": 8}]}
+    res = he.cut_parts(_cp_transcript(), _cp_edl(_CP_KEEP), None, retakes, None,
+                       [(6.0, 6.5)], 12.0)
+    parts = {p["text"]: p for p in res["parts"]}
+    assert parts["jadi aku"]["kind"] == "restart" and parts["jadi aku"]["words"] == [1, 2]
+    assert parts["jadi aku"]["s"] == 1.0 and parts["jadi aku"]["e"] == 2.5
+    assert parts["ini"]["kind"] == "stutter"
+    assert parts["dah ya"]["kind"] == "other"
+    assert "eh" not in parts  # a filler alone is not listed
+    assert [w["out"] for w in res["words"][:2]] == [0.0, None]
+    assert res["keep"] == [[0.0, 0.9], [3.0, 5.9], [7.0, 7.9], [9.0, 9.9]]
+
+
+def test_cut_parts_ranks_often_wrong_kinds_first():
+    retakes = {"restarts": [{"i0": 1, "i1": 2}], "stutters": [{"i": 8}],
+               "drops": [{"start": 10.0, "end": 11.5, "kind": "blooper", "reason": "x"}]}
+    res = he.cut_parts(_cp_transcript(), _cp_edl(_CP_KEEP), None, retakes, None, [], 12.0)
+    assert [p["kind"] for p in res["parts"]] == ["restart", "blooper", "stutter", "other"]
+
+
+def test_cut_parts_hand_and_review_sources():
+    fx = he.merge(None, [(10.0, 11.6)], [], [])
+    review = {"issues": [{"kind": "wrong_take", "src": [7.9, 8.6], "reason": "said twice"}]}
+    res = he.cut_parts(_cp_transcript(), _cp_edl(_CP_KEEP), fx, None, review, [], 12.0)
+    parts = {p["text"]: p for p in res["parts"]}
+    assert parts["dah ya"]["kind"] == "hand"
+    assert parts["ini"]["kind"] == "review" and parts["ini"]["reason"] == "said twice"
+    assert parts["ini"]["sub"] == "wrong_take"
+    assert parts["jadi aku"]["kind"] == "other"

@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, Check, CheckCircle2, Circle, ExternalLink, Loader2, PackageSearch, RotateCcw, Square, Trash2, Upload } from 'lucide-react'
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { AccountSelect } from '@/components/AccountSelect'
+import { CutFixes } from '@/components/CutFixes'
 import { DownloadButton, NeedsAccount } from '@/components/DownloadButton'
 import { CoverTitleEditor } from '@/components/products/ProductParts'
 import { ScrollRow } from '@/components/ScrollRow'
@@ -53,6 +54,8 @@ export default function JobDetail() {
   })
   const templates = useQuery({ queryKey: ['templates'], queryFn: () => api.get<Template[]>('/api/templates') })
   const [tpl, setTpl] = useState<string | null>(null)
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const reviewQ = useReviewQueue(job)
   const urlTab = new URLSearchParams(loc.search).get('tab')
   const [tab, setTab] = useState(urlTab || 'overview')
   // a pop-up's "Open" can point at a tab (?tab=redo), also when this job is already open
@@ -145,6 +148,7 @@ export default function JobDetail() {
             {job.has_output ? (
               <video
                 key={v}
+                ref={videoRef}
                 src={`/api/jobs/${id}/video?v=${v}`}
                 poster={job.n_thumbs ? `/api/jobs/${id}/thumb/${chosen}?v=${v}` : undefined}
                 controls
@@ -164,6 +168,9 @@ export default function JobDetail() {
         </div>
 
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+          {job.status === 'done' && job.has_output && (
+            <CutFixes key={job.id} job={job} videoRef={videoRef} next={!!reviewQ.next} onSaved={reviewQ.goNext} />
+          )}
           <ScrollRow active={cur} className="-mx-1 bg-background/95 backdrop-blur @3xl/main:sticky @3xl/main:top-16 @3xl/main:z-20" innerClassName="px-1 py-1">
             {tabs.map((x) => (
               <button
@@ -633,15 +640,23 @@ function StepTimings({ id, total }: { id: string; total: number | null }) {
 
 /** One-by-one review: mark the edit ready to upload and go to the next one to review
  *  (oldest first), or skip it for now. */
-function ReviewBar({ job }: { job: Job }) {
-  const t = useT()
-  const qc = useQueryClient()
+/** The edits waiting for review (oldest first) other than `job`, and the next one to open. */
+function useReviewQueue(job: Job | undefined) {
   const nav = useNavigate()
   const all = useJobs()
   const queue = (all.data || []).filter((j) => j.status === 'done' && !j.ready && j.has_output !== false).sort((a, b) => a.created - b.created)
-  const others = queue.filter((j) => j.id !== job.id)
-  const next = others.find((j) => j.created > job.created) || others[0]
-  const goNext = () => next && nav(`/jobs/${next.id}`, { replace: true })
+  const others = job ? queue.filter((j) => j.id !== job.id) : []
+  const next = job ? others.find((j) => j.created > job.created) || others[0] : undefined
+  const goNext = () => {
+    if (next) nav(`/jobs/${next.id}`, { replace: true })
+  }
+  return { next, left: others.length, goNext }
+}
+
+function ReviewBar({ job }: { job: Job }) {
+  const t = useT()
+  const qc = useQueryClient()
+  const { next, left, goNext } = useReviewQueue(job)
   const mark = useMutation({
     mutationFn: (ready: boolean) => api.post<Job>(`/api/jobs/${job.id}/ready`, { ready }),
     onSuccess: (j, ready) => {
@@ -655,7 +670,6 @@ function ReviewBar({ job }: { job: Job }) {
     },
     onError: (e) => toast.error((e as Error).message),
   })
-  const left = others.length
   if (job.ready)
     return (
       <div className="grid gap-2 rounded-lg border border-primary/30 bg-primary/10 p-3 text-sm">
