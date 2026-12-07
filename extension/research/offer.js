@@ -1,5 +1,5 @@
-// Isolated world on affiliate.shopee.co.id (after research/parse.js). The background opens
-// /offer/product_offer/<item_id>; the page asks its API for that offer and page-hook.js passes
+// Isolated world on affiliate.shopee.co.id (after research/parse.js). On /offer/product_offer/
+// <item_id> (opened by the background's queue, or by hand: both are kept), the page asks its API for that offer and page-hook.js passes
 // the answer on. We parse it and hand it to the background, only for the item id in this
 // tab's URL. If no answer came 8 s after load, read the visible commission and percentage,
 // but only when they identify themselves (offerFromTexts); otherwise send nothing and let

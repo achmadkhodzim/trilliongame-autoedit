@@ -125,3 +125,14 @@ def test_update_data_also_queues_product_pages(api):
     r = api.post("/api/shopee/offers", json={"product_ids": [api.ids["b"]]}).json()
     assert r["pages"] == 1  # picked: read again even with numbers
     assert api.get("/api/shopee/status").json()["pages"] == {"total": 3, "left": 3}
+
+
+def test_an_offer_read_unasked_is_kept_only_for_saved_items(api):
+    stats = {"creators": 4, "commission": 900, "commission_pct": 9, "no_offer": False}
+    r = api.post("/api/shopee/offer", json={"item_id": "111", "seller": "S",
+                                            "captured_at": time.time(), "stats": stats})
+    assert r.status_code == 200 and r.json()["total"] == 0  # not part of a dashboard run
+    assert stats_of(api, "111")["commission"] == 900
+    r = api.post("/api/shopee/offer", json={"item_id": "999", "stats": {"commission": 1}})
+    assert r.status_code == 200  # not saved in the app: nothing to keep
+    assert all(lk["item_id"] != "999" for p in api.get("/api/products").json() for lk in p["links"])

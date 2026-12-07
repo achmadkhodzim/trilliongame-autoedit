@@ -180,24 +180,31 @@ function cleanOffer(d) {
   }
 }
 
+// Every offer read goes into the browser's rows (the product page panel and the search cards
+// show it from there, no second visit needed), and to the app, which keeps it only for items
+// saved there (and ticks it off when the dashboard asked for it).
+function keepOffer(rows, id, data, now) {
+  const out = R.applyOffer(rows, cleanOffer(data), now, id)
+  delete out[id].offer_failed_at // applyOffer returned a fresh copy of this row
+  return out
+}
+function sendOffer(id, data, now) {
+  const c = cleanOffer(data)
+  postOffer({ item_id: id, seller: c.seller, captured_at: now / 1000,
+    stats: { creators: c.creators, commission: c.commission, commission_pct: c.commission_pct, no_offer: c.no_offer } })
+}
+
 async function finishOffer(cur, data) {
   const now = Date.now()
   const applied = await serial(async () => {
     const { current } = await store.get()
     if (!sameOffer(current, cur)) return false // timed out or stopped meanwhile
     const r = await research()
-    const o = {}
-    if (r.rows[cur.item_id]) { // no row ("Hapus semua" or expired): no offer-only row either
-      o.researchRows = R.applyOffer(r.rows, cleanOffer(data), now, cur.item_id)
-      delete o.researchRows[cur.item_id].offer_failed_at // applyOffer returned a fresh copy of this row
-    }
-    await chrome.storage.local.set({ ...o, offerRun: { done: r.run.done + 1, total: Math.max(r.run.total, r.run.done + 1) } })
+    await chrome.storage.local.set({ researchRows: keepOffer(r.rows, cur.item_id, data, now),
+      offerRun: { done: r.run.done + 1, total: Math.max(r.run.total, r.run.done + 1) } })
     await store.set({ current: null })
-    if (await takeAppOffer(cur.item_id)) {
-      const c = cleanOffer(data)
-      postOffer({ item_id: cur.item_id, seller: c.seller, captured_at: now / 1000,
-        stats: { creators: c.creators, commission: c.commission, commission_pct: c.commission_pct, no_offer: c.no_offer } })
-    }
+    await takeAppOffer(cur.item_id)
+    sendOffer(cur.item_id, data, now)
     return true
   })
   if (!applied) return
@@ -649,9 +656,14 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     }
     if (msg.type === 'offer') {
       const { current } = await store.get()
-      if (offerItem(current) && sender.tab && sender.tab.id === current.tabId &&
-        String(msg.item_id) === current.item_id && msg.data && typeof msg.data === 'object') {
+      const id = String(msg.item_id ?? '')
+      if (!ID.test(id) || !msg.data || typeof msg.data !== 'object') return reply({ ok: false })
+      if (offerItem(current) && sender.tab && sender.tab.id === current.tabId && id === current.item_id) {
         await finishOffer(current, msg.data)
+      } else { // an offer page opened by hand (or not the one the queue waits for): keep it too
+        const now = Date.now()
+        await serial(async () => chrome.storage.local.set({ researchRows: keepOffer((await research()).rows, id, msg.data, now) }))
+        sendOffer(id, msg.data, now)
       }
       return reply({ ok: true })
     }

@@ -468,19 +468,21 @@ test('"Hapus semua" during an offer check pauses and leaves the check tab open',
   assert.equal(e.tabs.get(tab).url, 'https://accounts.shopee.co.id/authenticate/login')
 })
 
-test('an offer answer or timeout for an item with no row is dropped, the run still counts it', async () => {
+test('an offer answer for an item with no row makes one (for the product page panel); a timeout makes none', async () => {
   const e = makeEnv()
   e.data.offerQueue = ['11', '12']
   await e.alarm()
   await e.send({ type: 'offer', item_id: '11', data: answer(4) }, e.data.current.tabId)
-  assert.deepEqual(e.data.researchRows ?? {}, {})
+  assert.deepEqual(Object.keys(e.data.researchRows), ['11'])
+  assert.equal(e.data.researchRows['11'].commission, 47464)
+  assert.equal(e.data.researchRows['11'].in_table, undefined) // not put in the research table
   assert.equal(e.data.current, null)
   assert.deepEqual(e.data.offerRun, { done: 1, total: 2 })
   await e.runTimers()
   assert.equal(e.data.current.item_id, '12')
   e.expire()
   await e.alarm() // timeout
-  assert.deepEqual(e.data.researchRows ?? {}, {})
+  assert.deepEqual(Object.keys(e.data.researchRows), ['11'])
   assert.deepEqual(e.data.offerRun, { done: 2, total: 2 })
 })
 
@@ -634,7 +636,7 @@ const askingApp = (calls, first = ['5001', '5002']) => {
   }, calls)
 }
 
-test('offers the app asks for are read and their results posted back, with no research row', async () => {
+test('offers the app asks for are read, posted back and kept in the browser too', async () => {
   const calls = []
   const e = makeEnv({ fetch: askingApp(calls) })
   await e.alarm()
@@ -648,7 +650,7 @@ test('offers the app asks for are read and their results posted back, with no re
   assert.equal(post.body.item_id, '5001')
   assert.equal(post.body.seller, 'S')
   assert.equal(typeof post.body.captured_at, 'number')
-  assert.equal(e.data.researchRows, undefined) // no row is made for them
+  assert.equal(e.data.researchRows['5001'].commission, 47464) // the product page panel shows it
   assert.deepEqual(e.data.appOffers, ['5002'])
   await e.runTimers()
   assert.equal(e.data.current.item_id, '5002')
@@ -743,4 +745,17 @@ test('while more product pages wait, the next opens without waiting for the 30 s
   await e.runTimers() // the PAGE_EVERY timer: no alarm needed
   assert.equal(e.data.current.item_id, '78')
   assert.equal(e.data.current.more, false) // the last one: back to the alarm afterwards
+})
+
+test('an offer page opened by hand is kept in the browser and sent to the app; a bad id is refused', async () => {
+  const calls = []
+  const e = makeEnv({ fetch: appFor({}, calls) })
+  e.data.key = 'k1'
+  const tab = e.addTab('https://affiliate.shopee.co.id/offer/product_offer/4242')
+  assert.deepEqual(await e.send({ type: 'offer', item_id: '4242', data: answer(3) }, tab), { ok: true })
+  assert.equal(e.data.researchRows['4242'].creators, 3)
+  assert.equal(e.data.current ?? null, null) // no run started or counted
+  const post = calls.find((c) => c.path === '/api/shopee/offer')
+  assert.deepEqual([post.body.item_id, post.body.stats.commission], ['4242', 47464]) // the app keeps it if saved there
+  assert.deepEqual(await e.send({ type: 'offer', item_id: 'x', data: answer(3) }, tab), { ok: false })
 })

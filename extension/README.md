@@ -67,6 +67,8 @@ folds it to its header line (on every product page) until you press **Tampilkan*
   **Perbarui di app** (the item is already saved) sends the numbers again; **Buka di app** opens
   its product page in the dashboard.
 - **Baca komisi** reads its offer page in the offer tab; **Halaman offer** opens it yourself.
+  Either way the commission shows in the panel and, when the item is saved in the app, goes
+  there too.
 - Only the fields listed are taken from the page's answer; your Shopee account data in it
   (address, birth date and so on) is never read or sent.
 
@@ -120,6 +122,9 @@ set the dashboard uses), drawn inline from `research/icons.js`.
   the panel or the popup stops the offer pages.
 
 Each item stays in the list for 3 days after it was last seen or read, then drops out by
-itself. Until you press **Simpan**, everything stays in this browser (`chrome.storage.local`);
-nothing goes to the app. Like the rest of the helper, it never solves captchas and never clicks
+itself. Every affiliate offer page you open, by hand or through the helper, is kept the same
+way, so the product page panel and the search cards show its commission without opening it
+again. Search numbers stay in this browser (`chrome.storage.local`) until you press **Simpan**;
+an offer read for an item already saved in the app is also sent to the app, which keeps it with
+that product's link (the app ignores items it does not have). Like the rest of the helper, it never solves captchas and never clicks
 anything on Shopee: it only reads what the pages load and opens offer pages you asked for.
