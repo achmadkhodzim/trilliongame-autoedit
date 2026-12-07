@@ -180,6 +180,10 @@ const en = {
     noCover: 'No cover yet',
     preparing: 'Preparing…',
     needsAccount: 'Set an account first',
+    save: 'Save video',
+    fetching: (pct: number) => `Downloading ${pct}%`,
+    tapToSave: 'Tap to save to Photos',
+    saveAgain: 'Save again',
   },
 }
 
@@ -353,6 +357,10 @@ const id: typeof en = {
     noCover: 'Belum ada cover',
     preparing: 'Menyiapkan…',
     needsAccount: 'Atur akun dulu',
+    save: 'Simpan video',
+    fetching: (pct: number) => `Mengunduh ${pct}%`,
+    tapToSave: 'Ketuk untuk simpan ke Foto',
+    saveAgain: 'Simpan lagi',
   },
 }
 

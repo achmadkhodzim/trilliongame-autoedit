@@ -44,6 +44,7 @@ $env:PLAYWRIGHT_BROWSERS_PATH="C:\AIModels\playwright"; uv run playwright instal
 # voice clean-up (template "voice", render step): DeepFilterNet CLI at C:\AIModels\deepfilternet\deep-filter.exe (v0.5.6 GitHub release; $env:DEEP_FILTER overrides). Missing = original sound kept
 uv run pytest -q; uv run ruff check autoeditaff tests
 uv run autoeditaff cut-check [--save-baseline]   # replay cut rules vs your hand fixes -> MEDIA_ROOT/cut_check.json
+uv run autoeditaff step social --job <id>   # post captions -> social.json
 # dashboard (API + PWA: http :8000 for this PC and the LAN, https :8443 for phones once mkcert is set up)
 powershell -ExecutionPolicy Bypass -File scripts\dashboard.ps1 [-Rebuild] [-HttpsPort 0 = http only]
 # phone https, why: iPhone browsers (Safari, Chrome, Orion and the installed PWA all run WebKit) only offer

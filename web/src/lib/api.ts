@@ -327,6 +327,20 @@ export interface UploadVideo {
   ready_at: number | null // when it was marked ready to upload
   cover: { title: string | null; tagline: string | null } | null // the text on the cover
   stats: JobStats | null
+  social: SocialInfo
+}
+export type SocialPlatform = 'tiktok' | 'shopee'
+export interface SocialCaption {
+  body: string
+  hashtags: string[]
+  text: string
+  source: 'ai' | 'template'
+}
+export interface SocialInfo {
+  platforms: Partial<Record<SocialPlatform, SocialCaption>>
+  model: string | null
+  mode: string | null
+  pending: boolean
 }
 export interface UploadList {
   limits: Record<Platform, number | null>

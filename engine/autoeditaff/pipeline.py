@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import shutil
+import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -18,6 +20,7 @@ from . import (
     notefix,
     render,
     retakes,
+    social,
     transcribe,
     trim,
     vision,
@@ -35,7 +38,7 @@ from .job import Job, open_job
 
 SKIP_REVIEW = "skip_review.json"
 STEPS = ["probe", "transcribe", "retakes", "trim", "detect", "hook", "edl", "review", "captions",
-         "render", "thumbnails", "cover"]
+         "render", "thumbnails", "cover", "social"]
 
 
 def create_job(video: Path, product: str, ref: Path | None = None, bgm: Path | None = None,
@@ -496,19 +499,95 @@ def step_cover(job: Job) -> dict[str, Any]:
     return {k: state[k] for k in ("title", "tagline", "source", "needs_review")}
 
 
+def step_social(job: Job) -> dict[str, Any]:
+    """Post captions for TikTok/Shopee -> social.json. Never fails the job."""
+    marker = job.path("social_request.json")
+    request: Any = {}
+    try:
+        if marker.exists():
+            request = json.loads(marker.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        request = {}
+    finally:
+        marker.unlink(missing_ok=True)
+    if not isinstance(request, dict):
+        request = {}
+    old = job.read("social.json") if job.has("social.json") else {}
+    if not isinstance(old, dict):
+        old = {}
+    old_platforms = old.get("platforms") if isinstance(old.get("platforms"), dict) else {}
+    attempts = int(old.get("attempts") or 0) + 1
+    created = time.strftime("%Y-%m-%dT%H:%M:%S")
+    try:
+        meta, tpl = _ctx(job)
+        soc = tpl["social"]
+        platforms = list(request.get("platforms") or soc["platforms"])
+        mode = request.get("mode") or soc["mode"]
+        try:
+            entry = catalog.find(meta.get("product_id"), meta["product"]) or {}
+        except Exception:  # noqa: BLE001 - template captions still work from the job's own name
+            entry = {}
+        product = {"name": entry.get("name") or meta["product"],
+                   "title": entry.get("title") or "",
+                   "cover_title": entry.get("cover_title") or ""}
+        spoken = ""
+        try:
+            if job.has("transcript.json") and job.has("edl.json"):
+                spoken = tagline_mod.spoken_text(job.read("transcript.json"), job.read("edl.json"))
+        except Exception:  # noqa: BLE001 - no spoken words: no benefits, still a caption
+            spoken = ""
+        product_id = entry.get("id") or meta.get("product_id")
+        sibling_ids: list[str] = []
+        try:
+            conn = catalog.db()
+        except Exception:  # noqa: BLE001 - no dashboard database: fall back
+            conn = None
+        try:
+            variety = social.variety_key(conn, job.job_id, product_id)
+            if conn is not None and product_id:
+                try:
+                    sibling_ids = [j for j in social.product_job_ids(conn, product_id)
+                                   if j != job.job_id]
+                except Exception:  # noqa: BLE001 - no jobs table
+                    sibling_ids = []
+        finally:
+            if conn is not None:
+                conn.close()
+        siblings = social.sibling_captions(job.dir.parent, sibling_ids)
+        log_path = get_settings().media_root / "logs" / "social_ai.jsonl"
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        cfg = {**soc, "timeout": soc.get("timeout", 120)}
+        if tpl.get("ai", {}).get("bin"):
+            cfg["bin"] = tpl["ai"]["bin"]
+        result = social.make_social(product, spoken, variety, siblings, cfg, platforms, mode,
+                                    log_path=log_path)
+        result["platforms"] = {**{k: v for k, v in old_platforms.items()
+                                  if k not in platforms}, **result["platforms"]}
+    except Exception as exc:  # noqa: BLE001 - a caption failure must never fail the job
+        print(f"[social] failed: {exc!r}", file=sys.stderr, flush=True)
+        result = {"prompt_version": social.SOCIAL_PROMPT_VERSION, "error": repr(exc)[:300],
+                  "platforms": old_platforms}
+    result["created"] = created
+    result["attempts"] = attempts
+    job.write("social.json", result)
+    return {"mode": result.get("mode"),
+            "sources": {p: v.get("source") for p, v in result["platforms"].items()}}
+
+
 RUNNERS: dict[str, Callable[[Job], dict[str, Any]]] = {
     "probe": step_probe, "transcribe": step_transcribe, "retakes": step_retakes,
     "trim": step_trim,
     "detect": step_detect, "hook": step_hook, "edl": step_edl, "review": step_review,
     "captions": step_captions,
     "render": step_render, "thumbnails": step_thumbnails, "cover": step_cover,
+    "social": step_social,
 }
 OUTPUTS = {"probe": "probe.json", "transcribe": "transcript.json", "retakes": "retakes.json",
            "trim": "silences.json",
            "detect": "products.json", "hook": "hook.json", "edl": "edl.json",
            "review": "review.json",
            "captions": "captions.ass", "render": "render.json", "thumbnails": "thumbnails.json",
-           "cover": "cover.json"}
+           "cover": "cover.json", "social": "social.json"}
 
 
 def run(job: Job, steps: list[str] | None = None, force: bool = False,

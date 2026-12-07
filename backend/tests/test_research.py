@@ -225,3 +225,66 @@ def test_finished_worker_keeps_a_newer_worker(monkeypatch):
     research._run()
     assert research._thread is newer
     research._thread = None
+
+
+def saves_of(api):
+    return {s["item_id"]: s for s in api.get("/api/shopee/saves").json()}
+
+
+def test_group_becomes_one_new_product(api):
+    items = [item(i, target="group", group="g1") for i in ("701", "702", "703")]
+    r = api.post("/api/shopee/save", json={"items": items}).json()
+    assert [x["state"] for x in r["results"]] == ["queued"] * 3
+    wait_until(lambda: all(saves_of(api).get(i, {}).get("state") == "added"
+                           for i in ("701", "702", "703")))
+    s = saves_of(api)
+    pid = s["701"]["product_id"]
+    assert pid and s["702"]["product_id"] == pid and s["703"]["product_id"] == pid
+    assert s["702"]["joined"] and s["703"]["joined"] and not s["701"].get("joined")
+    assert [c[1] for c in api.calls] == ["701"]  # one product page, the first item's
+    lk = link_of(api, "703")
+    assert lk["product_id"] == pid and lk["seller"] == "Cilubaa"
+    assert lk["stats"]["commission"] == 47464
+
+
+def test_group_followers_wait_for_the_first(api):
+    gate = threading.Event()
+    real = research.worker.run_engine_sync
+
+    def slow(args, timeout=0):
+        gate.wait(5)
+        return real(args, timeout)
+
+    research.worker.run_engine_sync = slow
+    try:
+        api.post("/api/shopee/save", json={"items": [item(i, target="group", group="g")
+                                                     for i in ("711", "712")]})
+        wait_until(lambda: saves_of(api).get("711", {}).get("state") == "adding")
+        assert saves_of(api)["712"]["state"] == "waiting"
+        gate.set()
+        wait_until(lambda: saves_of(api).get("712", {}).get("state") == "added")
+    finally:
+        research.worker.run_engine_sync = real
+
+
+def test_group_fails_together_when_its_product_fails(api):
+    items = [item(i, target="group", group="g") for i in ("666", "721")]
+    api.post("/api/shopee/save", json={"items": items})
+    wait_until(lambda: saves_of(api).get("721", {}).get("state") == "failed")
+    assert "no page" in saves_of(api)["721"]["error"]
+
+
+def test_group_skips_items_already_on_a_product(api):
+    items = [item("111", target="group", group="g"), item("731", target="group", group="g"),
+             item("732", target="group", group="g")]
+    r = api.post("/api/shopee/save", json={"items": items}).json()
+    assert r["results"][0]["state"] == "updated"
+    wait_until(lambda: saves_of(api).get("732", {}).get("state") == "added")
+    assert [c[1] for c in api.calls] == ["731"]
+    assert link_of(api, "732")["product_id"] == link_of(api, "731")["product_id"]
+
+
+def test_group_of_one_is_a_new_product(api):
+    api.post("/api/shopee/save", json={"items": [item("741", target="group", group="g")]})
+    wait_until(lambda: saves_of(api).get("741", {}).get("state") == "added")
+    assert not saves_of(api)["741"].get("joined")

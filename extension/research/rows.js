@@ -95,6 +95,7 @@
       target: choice.target,
     }
     if (choice.target === 'existing') item.product_id = choice.product_id
+    if (choice.target === 'group') item.group = String(choice.group) // the items with this key: one new product
     const at = capturedAt(row)
     if (at > 0) item.captured_at = at / 1000 // unix seconds, for the app's "numbers from"
     return item

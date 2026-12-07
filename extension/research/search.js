@@ -362,6 +362,19 @@ tbody tr:hover td { background: #fff7e6; }
 button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; color: #333; padding: 6px 8px; line-height: 1.3; }
 .err { padding: 8px 12px; background: #fdecea; color: #8c1d18; border-bottom: 1px solid #f3c7c3; }
 .foot { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-top: 1px solid #e5e5e5; }
+input[type=checkbox] { accent-color: #ff6600; width: 14px; height: 14px; margin: 0; flex: none; cursor: pointer; }
+input[type=checkbox]:disabled { cursor: default; }
+.bulk[hidden], .bulk [hidden] { display: none !important; }
+.bulk { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; background: #fff7e6; border-bottom: 1px solid #f5d9b8; }
+.bulk .top { display: flex; align-items: center; gap: 10px; }
+.bulk label.all { display: flex; align-items: center; gap: 6px; font-weight: 600; cursor: pointer; }
+.bulk .count { color: #777; }
+.bulk .choice { margin-top: 0; flex-wrap: wrap; }
+.bulk .find { margin-top: 0; }
+.item.row { display: flex; gap: 8px; align-items: flex-start; }
+.item.row > input { margin-top: 2px; }
+.item.row > .main { flex: 1; min-width: 0; }
+.grp { color: #b45309; font-weight: 600; }
 .foot .status { flex: 1 1 auto; }
 `
 
@@ -410,20 +423,24 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
       if (saveRun !== run) return
       if (!r) { saveRun = null; return note(RELOADED) }
       if (r.ok && Array.isArray(r.result)) {
-        const by = new Map(r.result.filter((x) => x && x.item_id != null).map((x) => [String(x.item_id), x.state]))
+        const by = new Map(r.result.filter((x) => x && x.item_id != null).map((x) => [String(x.item_id), x]))
         let open = 0
+        let joined = 0
         run.added = 0
         run.failed = 0
         for (const id of run.ids) {
-          const state = by.get(id) // none: the app forgot it (restarted)
+          const x = by.get(id) // none: the app forgot it (restarted)
+          const state = x && x.state
           if (state === 'waiting' || state === 'adding') open++
           else if (state === 'added') run.added++
           else run.failed++
+          if (state === 'added' && x.joined) joined++
         }
         if (!open) {
           saveRun = null
           refresh()
-          return note(`Produk baru selesai: ${F.num(run.added)} dibuat` +
+          return note(`Produk baru selesai: ${F.num(run.added - joined)} dibuat` +
+            (joined ? `, ${F.num(joined)} item ditautkan ke produk baru itu` : '') +
             (run.failed ? `, ${F.num(run.failed)} gagal (masih dicentang, tekan Simpan lagi)` : ''))
         }
         renderSoon()
@@ -677,8 +694,8 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
       const d = { alive: true, phase: 'checking', poll: 0, items: ticked.map((row) => {
         const item = R.toSaveItem(row, { target: 'new' }) // null without a shop id
         const ok = item && APP_ITEM.test(item.item_id) && ID.test(item.shop_id)
-        return { row, item: ok ? item : null, known: null, choice: 'new', product: null, err: '', result: null, save: null }
-      }) }
+        return { row, item: ok ? item : null, known: null, choice: 'new', product: null, err: '', result: null, save: null, checked: false }
+      }), bulk: { mode: 'existing', product: null, err: '' } }
       dlg = d
       d.back = el('div', 'back')
       d.box = el('div', 'dlg')
@@ -694,8 +711,17 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
         const nm = el('div', 'nm', it.row.name || it.row.item_id)
         if (it.row.name) nm.append(el('span', 'id', ` · ${it.row.item_id}`))
         it.body = el('div')
-        const node = el('div', 'item')
-        node.append(nm, it.body)
+        it.cb = el('input')
+        it.cb.type = 'checkbox'
+        it.cb.title = 'Centang untuk memasukkan item ini ke produk yang sama dengan item lain yang dicentang'
+        it.cb.addEventListener('change', safe(() => {
+          it.checked = it.cb.checked
+          paintAll(d)
+        }))
+        const main = el('div', 'main')
+        main.append(nm, it.body)
+        const node = el('div', 'item row')
+        node.append(it.cb, main)
         list.append(node)
       }
       const foot = el('div', 'foot')
@@ -705,7 +731,7 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
       d.ok = el('button', 'main', 'Simpan')
       d.ok.addEventListener('click', safe(() => submit(d)))
       foot.append(d.status, d.cancel, d.ok)
-      d.box.append(head, d.errBox, list, foot)
+      d.box.append(head, bulkBar(d), d.errBox, list, foot)
       root.append(d.back)
       d.box.tabIndex = -1 // focus inside at once, so Escape works before any click
       d.box.focus()
@@ -724,9 +750,29 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
 
     function paintAll(d) {
       for (const it of d.items) paintItem(d, it)
+      if (d.paintBulk) d.paintBulk()
+    }
+
+    // Can join the checked group: savable, not on a product yet, not saved, commission read.
+    const groupable = (it) => !!it.item && !it.known && !it.result && !pending(it)
+    const grouped = (d) => d.items.filter((it) => it.checked && groupable(it))
+
+    // What a checked item will become, in place of its own choice.
+    function groupLine(d, it) {
+      if (d.bulk.mode === 'existing') {
+        const p = d.bulk.product
+        return p ? el('div', 'info grp', `→ ke ${p.name} · ${p.id}`) : el('div', 'info warn', '→ ke produk yang dipilih di atas')
+      }
+      const g = grouped(d)
+      if (g.length < 2) return el('div', 'info grp', '→ jadi produk baru')
+      return el('div', 'info grp', g[0] === it
+        ? `→ jadi 1 produk baru (nama & foto dari item ini), bersama ${F.num(g.length - 1)} item lain`
+        : '→ ditautkan ke produk baru dari item centang pertama')
     }
 
     function paintItem(d, it) {
+      it.cb.disabled = d.phase !== 'ready' || !groupable(it)
+      it.cb.checked = it.checked && groupable(it)
       if (!it.item) return it.body.replaceChildren(el('div', 'info warn', NO_SHOP))
       if (it.result) return it.body.replaceChildren(resultLine(it))
       if (d.phase === 'done') return it.body.replaceChildren(el('div', 'info muted', SKIPPED))
@@ -734,6 +780,7 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
       if (d.phase === 'checking') return it.body.replaceChildren(el('div', 'info muted', 'Memeriksa di aplikasi…'))
       if (d.phase === 'checkFailed') return it.body.replaceChildren(el('div', 'info muted', 'Belum diperiksa'))
       if (it.known) return it.body.replaceChildren(el('div', 'info', knownText(it.known)))
+      if (it.checked) return it.body.replaceChildren(groupLine(d, it))
       if (!it.choiceUi) it.choiceUi = choiceUi(d, it)
       if (it.body.firstChild !== it.choiceUi) it.body.replaceChildren(it.choiceUi)
     }
@@ -749,7 +796,9 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
       }
       if (x.state === 'queued') {
         const s = it.save ? it.save.state : 'waiting'
-        if (s === 'added') return el('div', 'info ok', `Produk baru dibuat${it.save.product_id ? ` · ${it.save.product_id}` : ''}`)
+        const pid = it.save && it.save.product_id ? ` · ${it.save.product_id}` : ''
+        if (s === 'added' && it.save.joined) return el('div', 'info ok', `Ditautkan ke produk baru${pid}`)
+        if (s === 'added') return el('div', 'info ok', `Produk baru dibuat${pid}`)
         if (s === 'failed') return el('div', 'info bad', `Gagal: ${it.save.error || 'tidak diketahui'}`)
         if (s === 'adding') return el('div', 'info wait', 'Sedang dibuat jadi produk baru…')
         if (s === 'gone') return el('div', 'info muted', 'Aplikasi tidak lagi mencatat item ini. Cek halaman Produk.')
@@ -758,44 +807,115 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
       return el('div', 'info bad', `Gagal: ${x.error || 'tidak diketahui'}`)
     }
 
-    // "Produk baru" (default) or "Produk yang ada" with a search box: 300 ms after typing,
-    // the app's top 8 hits (name · id); a click picks one.
+    const pickedLine = (p) => (p ? [el('span', null, 'Dipilih: '), el('b', null, p.name), el('span', 'id', ` · ${p.id}`)] : [])
+
+    function radioOf(group, value, text, on, pick) {
+      const label = el('label')
+      const r = el('input')
+      r.type = 'radio'
+      r.name = group
+      r.value = value
+      r.checked = on
+      r.addEventListener('change', safe(() => pick(value)))
+      label.append(r, text)
+      return label
+    }
+
+    // "Produk baru" (default) or "Produk yang ada" with a search box (productSearch).
     function choiceUi(d, it) {
       const box = el('div')
       const group = `c${it.row.item_id}`
       const find = el('div', 'find')
       const picked = el('div', 'picked')
+      const search = productSearch(d, (p) => {
+        it.product = p
+        it.err = ''
+        paint()
+      })
+      const msg = el('div', 'info')
+      function paint() {
+        find.hidden = it.choice !== 'existing'
+        picked.replaceChildren(...pickedLine(it.product))
+        msg.textContent = it.err
+        msg.className = it.err ? 'info bad' : 'info'
+      }
+      const choose = (value) => {
+        it.choice = value
+        it.err = ''
+        paint()
+        if (value === 'existing') search.input.focus()
+      }
+      const choice = el('div', 'choice')
+      choice.append(radioOf(group, 'new', 'Produk baru', it.choice === 'new', choose),
+        radioOf(group, 'existing', 'Produk yang ada', it.choice === 'existing', choose))
+      find.append(picked, search.input, search.hits)
+      box.append(choice, find, msg)
+      it.paint = paint
+      paint()
+      return box
+    }
+
+    // Above the list: check all, and where the checked items go (one product they all share).
+    function bulkBar(d) {
+      const bar = el('div', 'bulk')
+      const all = el('input')
+      all.type = 'checkbox'
+      all.addEventListener('change', safe(() => {
+        for (const it of d.items) if (groupable(it)) it.checked = all.checked
+        paintAll(d)
+      }))
+      const allLabel = el('label', 'all')
+      allLabel.append(all, 'Pilih semua')
+      const count = el('span', 'count')
+      const top = el('div', 'top')
+      top.append(allLabel, count)
+      const choose = (mode) => {
+        d.bulk.mode = mode
+        d.bulk.err = ''
+        showError(d, '')
+        paintAll(d)
+        if (mode === 'existing') search.input.focus()
+      }
+      const opts = el('div', 'choice')
+      opts.append(el('span', null, 'Masukkan yang dicentang ke:'),
+        radioOf('bulk', 'existing', 'Produk yang ada', true, choose),
+        radioOf('bulk', 'new', '1 produk baru', false, choose))
+      const find = el('div', 'find')
+      const picked = el('div', 'picked')
+      const search = productSearch(d, (p) => {
+        d.bulk.product = p
+        d.bulk.err = ''
+        showError(d, '')
+        paintAll(d)
+      })
+      search.input.placeholder = 'Cari produk untuk semua yang dicentang'
+      find.append(picked, search.input, search.hits)
+      const msg = el('div', 'info bad')
+      bar.append(top, opts, find, msg)
+      d.paintBulk = () => {
+        const can = d.items.filter(groupable)
+        const n = grouped(d).length
+        bar.hidden = d.phase === 'done' || !d.items.some((it) => it.item)
+        all.disabled = d.phase !== 'ready' || !can.length
+        all.checked = n > 0 && n === can.length
+        all.indeterminate = n > 0 && n < can.length
+        count.textContent = n ? `${F.num(n)} dicentang` : 'Centang item yang produknya sama'
+        opts.hidden = !n
+        find.hidden = !n || d.bulk.mode !== 'existing'
+        picked.replaceChildren(...pickedLine(d.bulk.product))
+        msg.textContent = d.bulk.err
+        msg.hidden = !d.bulk.err
+      }
+      return bar
+    }
+
+    // A search box for the app's products: 300 ms after typing, the top 8 hits (name · id);
+    // a click hands the hit to onPick.
+    function productSearch(d, onPick) {
       const input = el('input')
       input.type = 'search'
       input.placeholder = 'Cari nama atau id produk'
       const hits = el('div', 'hits')
-      const msg = el('div', 'info')
-      function paint() {
-        find.hidden = it.choice !== 'existing'
-        picked.replaceChildren(...(it.product
-          ? [el('span', null, 'Dipilih: '), el('b', null, it.product.name), el('span', 'id', ` · ${it.product.id}`)]
-          : []))
-        msg.textContent = it.err
-        msg.className = it.err ? 'info bad' : 'info'
-      }
-      const radio = (value, text) => {
-        const label = el('label')
-        const r = el('input')
-        r.type = 'radio'
-        r.name = group
-        r.value = value
-        r.checked = it.choice === value
-        r.addEventListener('change', safe(() => {
-          it.choice = value
-          it.err = ''
-          paint()
-          if (value === 'existing') input.focus()
-        }))
-        label.append(r, text)
-        return label
-      }
-      const choice = el('div', 'choice')
-      choice.append(radio('new', 'Produk baru'), radio('existing', 'Produk yang ada'))
       let timer = 0
       let seq = 0
       input.addEventListener('input', safe(() => {
@@ -815,20 +935,12 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
             const b = el('button', 'hit')
             b.type = 'button'
             b.append(el('span', null, hitName(h)), el('span', 'id', ` · ${h.id}`))
-            b.addEventListener('click', safe(() => {
-              it.product = { id: String(h.id), name: hitName(h) }
-              it.err = ''
-              paint()
-            }))
+            b.addEventListener('click', safe(() => onPick({ id: String(h.id), name: hitName(h) })))
             return b
           }))
         }), 300)
       }))
-      find.append(picked, input, hits)
-      box.append(choice, find, msg)
-      it.paint = paint
-      paint()
-      return box
+      return { input, hits }
     }
 
     async function check(d) {
@@ -863,17 +975,34 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
       if (d.phase !== 'ready') return
       const todo = d.items.filter((it) => it.item && !it.result && !pending(it))
       if (!todo.length) return showError(d, 'Tunggu komisi selesai dibaca dulu.')
+      const group = todo.filter((it) => it.checked && groupable(it))
+      if (group.length && d.bulk.mode === 'existing' && !d.bulk.product) {
+        d.bulk.err = 'Pilih produknya dulu'
+        paintAll(d)
+        return showError(d, 'Pilih produk untuk item yang dicentang.')
+      }
       let missing = false
       for (const it of todo) {
-        if (!it.known && it.choice === 'existing' && !it.product) {
+        if (!it.known && !group.includes(it) && it.choice === 'existing' && !it.product) {
           it.err = 'Pilih produk dulu'
           missing = true
           if (it.paint) it.paint()
         }
       }
       if (missing) return showError(d, 'Ada item yang belum dipilih produknya.')
-      const items = todo.map((it) => R.toSaveItem(liveRow(it), !it.known && it.choice === 'existing'
-        ? { target: 'existing', product_id: it.product.id } : { target: 'new' })).filter(Boolean)
+      const key = `g${Date.now()}`
+      const choiceOf = (it) => {
+        if (group.includes(it)) {
+          if (d.bulk.mode === 'existing') {
+            it.product = d.bulk.product // for the "Ditautkan ke" line
+            return { target: 'existing', product_id: d.bulk.product.id }
+          }
+          return group.length > 1 ? { target: 'group', group: key } : { target: 'new' }
+        }
+        return !it.known && it.choice === 'existing' ? { target: 'existing', product_id: it.product.id } : { target: 'new' }
+      }
+      const items = todo.map((it) => R.toSaveItem(liveRow(it), choiceOf(it))).filter(Boolean)
+      const joined = d.bulk.mode === 'new' && group.length > 1 ? group.length : 0
       if (!items.length) return
       d.phase = 'saving'
       showError(d, '')
@@ -901,7 +1030,9 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
         const later = d.items.filter((it) => it.item && !it.result).length // offer still being read
         closeSave()
         if (queued.length) startRun(queued)
-        const parts = [saved && `${F.num(saved)} item tersimpan`, queued.length && `${F.num(queued.length)} sedang dibuat jadi produk baru`,
+        const alone = queued.length - joined
+        const parts = [saved && `${F.num(saved)} item tersimpan`, alone > 0 && `${F.num(alone)} sedang dibuat jadi produk baru`,
+          joined && `${F.num(joined)} item sedang dibuat jadi 1 produk baru`,
           later && `${F.num(later)} menunggu komisi (Simpan lagi nanti)`].filter(Boolean)
         return note(parts.join(' · '))
       }

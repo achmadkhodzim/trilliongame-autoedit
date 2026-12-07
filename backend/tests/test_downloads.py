@@ -112,3 +112,10 @@ def test_refused_while_the_edit_is_rerunning(env):
         r = _post(env)
         assert r.status_code == 409 and "finish" in r.json()["detail"]
     assert env["calls"] == []
+
+
+def test_download_file_supports_range_and_attachment(env):
+    _post(env)
+    r = env["client"].get("/api/jobs/j1/download-file", headers={"Range": "bytes=0-3"})
+    assert r.status_code == 206 and r.content == b"down"
+    assert r.headers["content-disposition"].startswith("attachment")

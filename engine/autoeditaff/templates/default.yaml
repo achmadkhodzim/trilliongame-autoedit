@@ -173,3 +173,9 @@ cover:
   provider: ollama          # only ollama for now; a cloud model can plug in here later
   quality: 92
   blur: 40                  # background blur behind the framed photo, px (0 = sharp)
+
+social:                     # post captions for TikTok/Shopee (Upload page)
+  mode: ai                  # ai (Claude, template if it fails) | template
+  model: sonnet
+  timeout: 120              # seconds per Claude call (caption, then shorten); the backend allows 3x
+  platforms: [tiktok, shopee]

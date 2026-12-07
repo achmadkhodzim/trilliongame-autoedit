@@ -14,6 +14,7 @@ const en = {
   render: 'Rendering',
   thumbnails: 'Thumbnails',
   cover: 'Cover',
+  social: 'Post captions',
 }
 
 const id: typeof en = {
@@ -31,6 +32,7 @@ const id: typeof en = {
   render: 'Render',
   thumbnails: 'Thumbnail',
   cover: 'Cover',
+  social: 'Caption posting',
 }
 
 export default { en, id }

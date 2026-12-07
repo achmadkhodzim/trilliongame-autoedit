@@ -82,3 +82,12 @@ test('toSaveItem carries the capture time in unix seconds', () => {
   assert.equal(toSaveItem({ item_id: '1', shop_id: '2', seen_at: 5000, offer_at: 2000 }, { target: 'new' }).captured_at, 5)
   assert.equal('captured_at' in toSaveItem({ item_id: '1', shop_id: '2' }, { target: 'new' }), false)
 })
+
+test('toSaveItem: a group choice carries its key, no product id', () => {
+  const R = require('../research/rows.js')
+  const it = R.toSaveItem({ item_id: '701', shop_id: '9', name: 'A' }, { target: 'group', group: 'g1' })
+  assert.equal(it.target, 'group')
+  assert.equal(it.group, 'g1')
+  assert.equal(it.product_id, undefined)
+  assert.equal(R.toSaveItem({ item_id: '701', shop_id: '9' }, { target: 'new' }).group, undefined)
+})
