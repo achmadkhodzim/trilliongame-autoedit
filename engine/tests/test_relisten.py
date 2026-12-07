@@ -149,3 +149,63 @@ def test_relisten_switched_off(monkeypatch):
     aligned, _ = fake_steps(monkeypatch, HEARD_6375)
     t = transcribe.hear("a.wav", {"align": True})
     assert len(aligned) == 1 and "relistened" not in t
+
+
+# IMG_6391: "03" stretched over 61.84-64.70. Its sound: a 0.3 s blip at 61.70 and the
+# word itself at 64.05-65.00 (the part the reviewer put back on the timeline).
+HOP = 0.05
+
+
+def levels(loud: list[tuple[float, float]], until: float = 70.0) -> list[float]:
+    return [-20.0 if any(a <= k * HOP < b for a, b in loud) else -60.0
+            for k in range(int(until / HOP))]
+
+
+def test_a_stretched_word_moves_to_its_longest_sound():
+    from autoeditaff.relisten import fit_to_sound
+
+    t = take(w("01", 55.08, 55.58), w("03", 61.84, 64.7), w("Dan", 75.82, 75.98))
+    out, moved = fit_to_sound(t, levels([(55.1, 55.6), (61.7, 61.95), (64.05, 65.0)]), HOP,
+                              -35, 1.5)
+    assert out["segments"][0]["words"][1] == {"w": "03", "s": 64.05, "e": 64.7, "p": 0.95}
+    assert moved == [{"word": "03", "s": 61.84, "e": 64.7, "to": [64.05, 64.7]}]
+
+
+def test_a_drawn_out_word_stays_where_it_is():
+    from autoeditaff.relisten import fit_to_sound
+
+    t = take(w("Haiii", 1.0, 2.8))
+    out, moved = fit_to_sound(t, levels([(1.0, 1.9), (2.0, 2.8)]), HOP, -35, 1.5)
+    assert out == t and moved == []  # a 0.1 s dip in a drawn-out word is not a gap
+
+
+def test_normal_words_are_left_alone_and_silence_changes_nothing():
+    from autoeditaff.relisten import fit_to_sound
+
+    t = take(w("oke", 1.0, 1.3), w("Sekarang", 1.4, 4.0))
+    assert fit_to_sound(t, levels([(1.0, 1.3)]), HOP, -35, 1.5) == (t, [])
+    out, _ = fit_to_sound(take(w("oke", 1.0, 1.3)), levels([(5.0, 6.0)]), HOP, -35, 1.5)
+    assert out["segments"][0]["words"][0]["s"] == 1.0
+
+
+def test_hearing_a_take_fits_stretched_words_to_their_sound(monkeypatch):
+    from autoeditaff import media, transcribe
+
+    fake_steps(monkeypatch, [])
+    monkeypatch.setattr(transcribe, "transcribe", lambda wav, cfg, product=None: take(
+        w("01", 55.08, 55.58), w("03", 61.84, 64.7), w("Dan", 75.82, 75.98)))
+    monkeypatch.setattr(media, "audio_levels",
+                        lambda wav: levels([(55.1, 55.6), (61.7, 61.95), (64.05, 65.0)]))
+    t = transcribe.hear("a.wav", {"align": True, "relisten": CFG}, silence_db=-35)
+    assert t["segments"][0]["words"][1]["s"] == 64.05
+    assert t["refit"][0]["word"] == "03"
+
+
+def test_a_click_is_not_mistaken_for_the_word():
+    from autoeditaff.relisten import fit_to_sound
+
+    # "selamat" over 64.1-73.4: the voice is under the silence level, one 0.05 s click is not
+    t = take(w("selamat", 64.1, 73.42))
+    assert fit_to_sound(t, levels([(68.3, 68.35)]), HOP, -35, 1.5) == (t, [])
+    t = take(w("Eh,", 23.62, 26.0))  # sound only right at its end: no 0-length word
+    assert fit_to_sound(t, levels([(25.95, 27.0)]), HOP, -35, 1.5) == (t, [])

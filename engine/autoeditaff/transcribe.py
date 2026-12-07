@@ -120,11 +120,12 @@ class Listener:
             gpu.free()
 
 
-def hear(wav: Path, cfg: dict[str, Any], product: str | None = None) -> dict[str, Any]:
+def hear(wav: Path, cfg: dict[str, Any], product: str | None = None,
+         silence_db: float | None = None) -> dict[str, Any]:
     """Transcribe, align the words, and hear stretched words again (cfg `relisten`): what
     turned up there goes into the transcript (`relistened` says what) and it is aligned
-    again."""
-    from . import align, relisten
+    again. With `silence_db`, words still stretched move to their longest sound (`refit`)."""
+    from . import align, media, relisten
 
     t = transcribe(wav, cfg, product)
     if not cfg.get("align", True):
@@ -142,4 +143,9 @@ def hear(wav: Path, cfg: dict[str, Any], product: str | None = None) -> dict[str
     if report:
         print(f"[transcribe] heard again: {'; '.join(r['heard'] for r in report)}"[:300])
         t = align.align_transcript(t, wav)
-    return {**t, "relistened": report}
+    t = {**t, "relistened": report}
+    if silence_db is not None:
+        t, moved = relisten.fit_to_sound(t, media.audio_levels(wav), 0.05, silence_db,
+                                         rc["min_word"])
+        t = {**t, "refit": moved}
+    return t

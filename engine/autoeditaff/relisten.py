@@ -66,3 +66,48 @@ def relisten(transcript: dict[str, Any], listen: Listen,
         segs.append({**seg, "words": words, "text": " ".join(x["w"] for x in words)})
     n = sum(len(s["words"]) for s in segs)
     return {**transcript, "segments": segs, "n_words": n}, report
+
+
+def fit_to_sound(transcript: dict[str, Any], levels: list[float], hop: float, db: float,
+                 min_word: float, bridge: float = 0.15, min_gain: float = 0.3,
+                 min_sound: float = 0.2) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """A word still longer than `min_word` s after hearing it again spans the word plus some
+    other sound (a breath, a click, a half-started word): the aligner spread it over both.
+    It moves to its longest stretch of sound (level above `db`, dips up to `bridge` s
+    bridged), when that is at least `min_gain` s shorter and lasts `min_sound` s (a click
+    is not a word; a voice under the level leaves the word as it is). IMG_6391: "03" over
+    61.84-64.70 with a 0.3 s blip at 61.7 and the word at 64.05; the cut kept the blip, the
+    script showed the word cut. Returns the transcript and what moved."""
+    n = len(levels)
+    gap = max(1, round(bridge / hop))
+    moved = []
+    segs = []
+    for seg in transcript["segments"]:
+        words = []
+        for w in seg.get("words", []):
+            s, e = float(w["s"]), float(w["e"])
+            best: tuple[int, int] | None = None
+            if e - s > min_word and n:
+                k0, k1 = max(0, round(s / hop)), min(n - 1, round(e / hop))
+                run: tuple[int, int] | None = None
+                runs = []
+                for k in range(k0, k1 + 1):
+                    if levels[k] <= db:
+                        continue
+                    run = (run[0], k) if run and k - run[1] <= gap else (k, k)
+                    if runs and runs[-1][0] == run[0]:
+                        runs[-1] = run
+                    else:
+                        runs.append(run)
+                if runs:
+                    best = max(runs, key=lambda r: r[1] - r[0])
+            if best is not None:
+                a, b = max(s, round(best[0] * hop, 3)), min(e, round((best[1] + 1) * hop, 3))
+                if b - a >= min_sound and (e - s) - (b - a) >= min_gain:
+                    moved.append({"word": w["w"], "s": s, "e": e, "to": [a, b]})
+                    w = {**w, "s": a, "e": b}
+            words.append(w)
+        segs.append({**seg, "words": words})
+    if not moved:
+        return transcript, []
+    return {**transcript, "segments": segs}, moved
