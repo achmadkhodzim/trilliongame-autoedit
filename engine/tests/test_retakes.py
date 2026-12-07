@@ -215,3 +215,28 @@ def test_plan_rules_uses_a_saved_llm_answer_without_asking(monkeypatch):
                               llm_answer=[{"id": 0, "kind": "blooper", "reason": "r"}])
     assert [d["text"] for d in plan["drops"]] == ["eh salah ulang ya."]
     assert plan["llm"] == "replay"
+
+
+def test_list_items_said_while_showing_are_not_false_starts():
+    # IMG_6395: "01," ... pause showing the shade ... next line, never said again
+    spec = (_spec("ini shade nomor", 30.0) + [("01,", 39.8, 40.7, 0.9)]
+            + _spec("warnanya natural banget.", 44.0) + [("02,", 50.0, 51.0, 0.9)]
+            + _spec("ini lebih terang.", 54.0))
+    assert "01," in _kept(spec) and "02," in _kept(spec)
+
+
+def test_unretried_words_before_a_pause_stay():
+    spec = _spec("ini warnanya", 10.0) + _spec("yang bold", 12.0) + _spec("cocok buat pesta.", 15.5)
+    assert "yang bold" in _kept(spec)
+
+
+def test_retried_dangling_words_are_still_dropped():
+    spec = (_spec("teksturnya tuh.", 10.0) + _spec("ringan banget", 11.5)
+            + _spec("teksturnya ringan banget.", 14.5))
+    assert _kept(spec).count("ringan") == 1
+
+
+def test_dangling_check_near_the_end_of_the_take():
+    # the last clause before the end has only one clause after it
+    spec = _spec("terima kasih.", 10.0) + _spec("sampai jumpa", 11.5) + _spec("ya.", 14.5)
+    assert "sampai jumpa" in _kept(spec)

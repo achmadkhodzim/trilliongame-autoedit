@@ -151,6 +151,14 @@ def _content(text: str) -> list[str]:
     return [t for t in (_n(x) for x in text.split()) if t and t not in _STOP]
 
 
+def _retried(c: dict[str, Any], later: list[dict[str, Any]]) -> bool:
+    """True when the clause is only filler words, or a content word comes again just after."""
+    mine = set(_content(c["text"]))
+    if not mine:
+        return True
+    return any(mine & set(_content(x["text"])) for x in later)
+
+
 def retake_hints(cl: list[dict[str, Any]], look: int = 4) -> list[dict[str, Any]]:
     hints = []
     for i, a in enumerate(cl):
@@ -392,7 +400,9 @@ def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any]
         if nwords <= 6 and _BLOOPER.search(c["text"]):
             kind, why = "blooper", "rule: blooper words"
         elif (nwords <= 2 and standalone and gap_after >= cfg.get("dangling_gap", 2.0)
-              and not _SENT_END.search(c["text"]) and nxt is not None):
+              and not _SENT_END.search(c["text"]) and not c["text"].rstrip().endswith(",")
+              and nxt is not None
+              and _retried(c, cl[k + 1:k + 1 + cfg.get("dangling_look", 3)])):
             kind, why = "false_start", "rule: dangling words before a long pause"
         if kind:
             have.add(c["id"])

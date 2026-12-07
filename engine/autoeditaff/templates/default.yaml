@@ -42,6 +42,7 @@ retakes:                    # remove retakes, false starts, stutters, bloopers
   restarts: true            # rule-based: 'kalian bisa sniff.. kalian bisa cium' drops the first try
   pause: 0.35               # clause split on pauses longer than this
   max_words: 14
+  dangling_look: 3          # 1-2 words before a long pause are dropped only if a content word comes again in the next N clauses
   max_drop_share: 0.30      # safety: LLM may not drop more than this share of speech
   llm:                      # who judges retakes (the rest of the pipeline uses `llm:` below)
     provider: claude-cli    # Claude Code on your Claude plan; log in once: `claude` then /login
