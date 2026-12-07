@@ -34,6 +34,7 @@ export interface Job {
   account_name?: string | null
   upload_state?: 'ready' | 'shopee' | 'tiktok' | 'both'
   has_output: boolean
+  has_video?: boolean // the take file is still there (a redo needs it)
   n_thumbs: number
   cover?: { title: string; tagline: string | null; source: 'transcript' | 'generated' | 'none'; needs_review: boolean; edited: boolean } | null
   review?: CutReview | null

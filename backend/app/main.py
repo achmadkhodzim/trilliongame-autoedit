@@ -326,6 +326,7 @@ def _job_public(j: dict[str, Any], account_names: dict[str, str] | None = None,
     out["upload_state"] = (upload_states[j["id"]] if upload_states is not None
                            else posts.upload_state(j["id"]))
     out["has_output"] = bool(j.get("output") and Path(j["output"]).exists())
+    out["has_video"] = Path(j["video"]).exists()  # the take; a redo needs it again
     out["n_thumbs"] = len(j.get("thumbnails") or [])
     out["product_seen"] = (work_dir() / j["id"] / "product_seen.jpg").exists()
     return out
