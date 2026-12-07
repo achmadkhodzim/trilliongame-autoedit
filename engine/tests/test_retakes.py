@@ -393,3 +393,20 @@ def test_new_sentence_after_a_long_pause_is_not_a_restart():
     # a filler after the pause is still part of the blooper
     spec[6] = ("eh", 60.7, 61.26, 1.0)
     assert len(restarts(_w(spec))) == 1
+
+
+def test_lead_in_said_after_a_pause_goes_with_the_retry():
+    # IMG_6311 1:06: a failed line, 3 s pause, "dan kalau sudah nge-set kayak gini" leads
+    # straight into the retry "enggak ada rasa lengket-lengket sama sekali ...": the editor
+    # kept the lead-in with the retry
+    spec = (_spec("nggak ada rasa lengket-lengket sama sekali sekali bahkan sudah yang transfer "
+                  "proof dan sudah", 58.9)
+            + _spec("yang drinkful", 63.2)
+            + _spec("dan kalau sudah nge-set kayak gini", 66.8, step=0.2)
+            + _spec("enggak ada rasa lengket-lengket sama sekali sudah transfer proof sudah "
+                    "drinkproof juga jadi mau", 68.72, step=0.28)
+            + _spec("dipakai mie", 72.8)
+            + _spec("jadi mau dipakai minum dan lain-lain ini aman banget.", 75.04))
+    kept = _kept(spec)
+    assert "dan kalau sudah nge-set kayak gini enggak ada rasa" in kept
+    assert "bahkan" not in kept and "drinkful" not in kept

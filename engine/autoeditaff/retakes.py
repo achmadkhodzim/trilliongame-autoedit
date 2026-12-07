@@ -421,7 +421,18 @@ def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any]
             have.add(a["id"])
             r["kept_opening"] = True
             continue
-        for cid in range(r["earlier"], r["later"]):
+        # a lead-in said after a long pause that runs straight into the retry ("... | 3 s |
+        # dan kalau sudah nge-set kayak gini | enggak ada rasa lengket-lengket ...") is the
+        # retry's own start, not part of the failed take
+        last = r["later"]
+        if r["later"] - r["earlier"] >= 2:
+            c, p = byid[r["later"] - 1], byid[r["later"] - 2]
+            opening = {_n(w["w"]) for w in words[b["w0"]:b["w0"] + m]}
+            if (c["start"] - p["end"] >= 2.0 and b["start"] - c["end"] <= 1.0
+                    and not _SENT_END.search(c["text"])
+                    and not set(_content(c["text"])) & opening):
+                last = c["id"]
+        for cid in range(r["earlier"], last):
             if cid not in done:
                 done.add(cid)
                 c = byid[cid]
