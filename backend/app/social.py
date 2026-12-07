@@ -19,7 +19,9 @@ PLATFORMS = ("tiktok", "shopee")
 SWEEP_SEC = 60
 SWEEP_MAX = 6
 WINDOW_DAYS = 30
-RUN_TIMEOUT = 600
+# the engine makes up to two Claude calls (caption, shorten) of social.timeout (120 s) each;
+# stay well above 2x so the engine always gets to write social.json before it is killed
+RUN_TIMEOUT = 360
 
 _wake = threading.Event()
 _lock = threading.Lock()

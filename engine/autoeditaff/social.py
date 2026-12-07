@@ -121,7 +121,7 @@ def _shorten(chat: Callable[..., Any], cfg: dict[str, Any], long: dict[str, str]
     return out
 
 
-def _kept_benefits(raw: Any, spoken: str) -> tuple[list[dict[str, str]], set[int]]:
+def _kept_benefits(raw: Any, spoken: str, product: str) -> tuple[list[dict[str, str]], set[int]]:
     """Benefits whose source words were really said, plus the indexes of the dropped ones."""
     kept: list[dict[str, str]] = []
     dropped: set[int] = set()
@@ -132,7 +132,7 @@ def _kept_benefits(raw: Any, spoken: str) -> tuple[list[dict[str, str]], set[int
         except (KeyError, TypeError):
             dropped.add(i)
             continue
-        if text and rules.said(src, spoken):
+        if text and rules.said(src, spoken) and not rules.unsaid_numbers(text, spoken, product):
             kept.append({"text": text, "said": src})
         else:
             dropped.add(i)
@@ -140,7 +140,8 @@ def _kept_benefits(raw: Any, spoken: str) -> tuple[list[dict[str, str]], set[int
 
 
 def _clean_ai_caption(platform: str, cap: Any, facts: dict[str, str],
-                      dropped: set[int]) -> tuple[str, list[str], str | None]:
+                      dropped: set[int], spoken: str,
+                      product: str) -> tuple[str, list[str], str | None]:
     """(body, hashtags, problem) for one AI caption; problem None means it passes."""
     try:
         body = rules.strip_ctas(str(cap["body"])).strip()
@@ -151,6 +152,8 @@ def _clean_ai_caption(platform: str, cap: Any, facts: dict[str, str],
     hashtags = rules.clean_hashtags(tags, platform, template_hashtags(platform, facts))
     if used & dropped:
         return body, hashtags, "unspoken"
+    if rules.unsaid_numbers(body, spoken, product):
+        return body, hashtags, "unspoken_number"
     return body, hashtags, rules.check(body, hashtags, platform)
 
 
@@ -170,6 +173,7 @@ def make_social(product: dict[str, str], spoken: str, variety: int, siblings: li
     """The social.json body (without created / attempts)."""
     chat = chat or claude_cli.chat_json
     name = product.get("name") or product.get("cover_title") or product.get("title") or ""
+    product_text = " ".join(product.get(k, "") for k in ("name", "title", "cover_title"))
     angle = ANGLES[variety % len(ANGLES)]
     facts = {**dict.fromkeys(_FACT_KEYS, ""), **rule_facts(name, product.get("title", ""))}
     benefits: list[dict[str, str]] = []
@@ -188,7 +192,7 @@ def make_social(product: dict[str, str], spoken: str, variety: int, siblings: li
     if answer is not None:
         ai_facts = _fact_dict(answer.get("facts"))
         facts.update({k: v for k, v in ai_facts.items() if v})
-        kept, dropped = _kept_benefits(answer.get("benefits"), spoken)
+        kept, dropped = _kept_benefits(answer.get("benefits"), spoken, product_text)
         benefits.extend(kept)
         if isinstance(answer.get("angle"), str) and answer["angle"].strip():
             result["angle"] = answer["angle"].strip()
@@ -200,7 +204,8 @@ def make_social(product: dict[str, str], spoken: str, variety: int, siblings: li
     for p in platforms:
         if p not in ai_caps:
             continue
-        body, hashtags, problem = _clean_ai_caption(p, ai_caps[p], facts, dropped)
+        body, hashtags, problem = _clean_ai_caption(p, ai_caps[p], facts, dropped,
+                                                     spoken, product_text)
         if problem is None:
             good[p] = (body, hashtags)
         elif problem == "too_long":
@@ -211,7 +216,8 @@ def make_social(product: dict[str, str], spoken: str, variety: int, siblings: li
         for p, (_, hashtags) in long.items():
             if p in shorter:
                 body = rules.strip_ctas(shorter[p]).strip()
-                if rules.check(body, hashtags, p) is None:
+                if (rules.check(body, hashtags, p) is None
+                        and not rules.unsaid_numbers(body, spoken, product_text)):
                     good[p] = (body, hashtags)
 
     template_benefits = [b["text"] for b in benefits] or spoken_benefits(spoken)

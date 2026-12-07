@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -522,13 +523,19 @@ def step_social(job: Job) -> dict[str, Any]:
         soc = tpl["social"]
         platforms = list(request.get("platforms") or soc["platforms"])
         mode = request.get("mode") or soc["mode"]
-        entry = catalog.find(meta.get("product_id"), meta["product"]) or {}
+        try:
+            entry = catalog.find(meta.get("product_id"), meta["product"]) or {}
+        except Exception:  # noqa: BLE001 - template captions still work from the job's own name
+            entry = {}
         product = {"name": entry.get("name") or meta["product"],
                    "title": entry.get("title") or "",
                    "cover_title": entry.get("cover_title") or ""}
         spoken = ""
-        if job.has("transcript.json") and job.has("edl.json"):
-            spoken = tagline_mod.spoken_text(job.read("transcript.json"), job.read("edl.json"))
+        try:
+            if job.has("transcript.json") and job.has("edl.json"):
+                spoken = tagline_mod.spoken_text(job.read("transcript.json"), job.read("edl.json"))
+        except Exception:  # noqa: BLE001 - no spoken words: no benefits, still a caption
+            spoken = ""
         product_id = entry.get("id") or meta.get("product_id")
         sibling_ids: list[str] = []
         try:
@@ -549,7 +556,7 @@ def step_social(job: Job) -> dict[str, Any]:
         siblings = social.sibling_captions(job.dir.parent, sibling_ids)
         log_path = get_settings().media_root / "logs" / "social_ai.jsonl"
         log_path.parent.mkdir(parents=True, exist_ok=True)
-        cfg = {**soc, "timeout": tpl.get("ai", {}).get("timeout", 300)}
+        cfg = {**soc, "timeout": soc.get("timeout", 120)}
         if tpl.get("ai", {}).get("bin"):
             cfg["bin"] = tpl["ai"]["bin"]
         result = social.make_social(product, spoken, variety, siblings, cfg, platforms, mode,
@@ -557,7 +564,7 @@ def step_social(job: Job) -> dict[str, Any]:
         result["platforms"] = {**{k: v for k, v in old_platforms.items()
                                   if k not in platforms}, **result["platforms"]}
     except Exception as exc:  # noqa: BLE001 - a caption failure must never fail the job
-        print(f"[social] failed: {exc!r}")
+        print(f"[social] failed: {exc!r}", file=sys.stderr, flush=True)
         result = {"prompt_version": social.SOCIAL_PROMPT_VERSION, "error": repr(exc)[:300],
                   "platforms": old_platforms}
     result["created"] = created

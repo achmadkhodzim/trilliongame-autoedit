@@ -111,7 +111,7 @@ def test_social_is_the_last_step():
 
 def test_default_template_has_social_section(tmp_path):
     assert load_template(None)["social"] == {
-        "mode": "ai", "model": "sonnet", "platforms": ["tiktok", "shopee"]}
+        "mode": "ai", "model": "sonnet", "timeout": 120, "platforms": ["tiktok", "shopee"]}
     y = tmp_path / "t.yaml"
     y.write_text("cover:\n  enabled: false\n", encoding="utf-8")
     assert load_template(y)["social"]["mode"] == "ai"
@@ -144,3 +144,29 @@ def test_sibling_captions_skip_missing_and_broken(tmp_path):
     (tmp_path / "b" / "social.json").write_text("{broken", encoding="utf-8")
     assert social.sibling_captions(tmp_path, ["a", "b", "zz", "c"]) == ["cap a", "cap c"]
     assert social.sibling_captions(tmp_path, ["a", "c"], limit=1) == ["cap a"]
+
+
+def test_context_failures_still_give_captions(tmp_path, env, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("catalog locked")
+
+    monkeypatch.setattr(pipeline.catalog, "find", boom)
+    monkeypatch.setattr(pipeline.tagline_mod, "spoken_text", boom)
+    job = _make_job(tmp_path)
+    pipeline.step_social(job)
+    assert env[0]["product"]["name"] == "Parfum Heura"
+    data = job.read("social.json")
+    assert data["error"] is None and set(data["platforms"]) == {"tiktok", "shopee"}
+
+
+def test_failure_message_goes_to_stderr(tmp_path, env, monkeypatch, capsys):
+    monkeypatch.setattr(pipeline.social, "make_social",
+                        lambda *a, **k: (_ for _ in ()).throw(ValueError("x")))
+    pipeline.step_social(_make_job(tmp_path))
+    out = capsys.readouterr()
+    assert out.out == "" and "[social] failed" in out.err
+
+
+def test_caption_calls_use_the_social_timeout(tmp_path, env):
+    pipeline.step_social(_make_job(tmp_path))
+    assert env[0]["cfg"]["timeout"] == 120

@@ -177,4 +177,5 @@ cover:
 social:                     # post captions for TikTok/Shopee (Upload page)
   mode: ai                  # ai (Claude, template if it fails) | template
   model: sonnet
+  timeout: 120              # seconds per Claude call (caption, then shorten); the backend allows 3x
   platforms: [tiktok, shopee]

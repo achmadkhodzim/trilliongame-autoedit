@@ -57,3 +57,19 @@ def test_said_is_loose_but_numbers_exact():
     assert r.said("wanginya awet sampai sore", spoken)  # most content words present
     assert not r.said("tahan 12 jam", spoken)
     assert not r.said("bikin kulit glowing", spoken)
+
+
+def test_said_with_only_numbers_and_units():
+    assert r.said("35ml", "isinya 35 ml")
+    assert r.said("35 ml", "isinya 35ml")
+    assert not r.said("35 ml", "isinya banyak")
+    assert not r.said("50 ml", "isinya 35 ml")
+
+
+def test_unsaid_numbers():
+    assert r.unsaid_numbers("tahan 12 jam", "wanginya awet", "Parfum Heura") == ["12"]
+    assert r.unsaid_numbers("tahan 12jam", "awet 12 jam", "") == []
+    assert r.unsaid_numbers("isi 35ml", "wangi", "Parfum Heura 35 ml") == []
+    assert r.unsaid_numbers("cuma 35.000", "harganya 35000", "") == []
+    assert r.unsaid_numbers("diskon 50%", "wangi", "") == ["50"]
+    assert r.unsaid_numbers("wangi awet", "wangi", "") == []

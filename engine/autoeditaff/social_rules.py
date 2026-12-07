@@ -93,7 +93,8 @@ def check(body: str, hashtags: list[str], platform: str) -> str | None:
 
 def _words(text: str) -> list[str]:
     out = []
-    for w in re.sub(r"[^\w\s]", " ", text.lower()).split():
+    spaced = re.sub(r"(?<=\d)(?=[a-z])|(?<=[a-z])(?=\d)", " ", text.lower())  # 35ml -> 35 ml
+    for w in re.sub(r"[^\w\s]", " ", spaced).split():
         if len(w) > 4:
             for s in _SUFFIXES:
                 if w.endswith(s) and len(w) - len(s) >= 3:
@@ -110,5 +111,25 @@ def said(phrase: str, spoken: str) -> bool:
         return False
     content = [w for w in words if len(w) >= 3 and w not in _STOPWORDS]
     if not content:
-        return False
+        return any(c.isdigit() for w in words for c in w)  # numbers/units only: numbers heard
     return sum(w in heard for w in content) / len(content) >= _MIN_SAID_SHARE
+
+
+_NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)*")
+_THOUSANDS_RE = re.compile(r"\d{1,3}(?:[.,]\d{3})+")
+
+
+def _numbers(text: str) -> set[str]:
+    out = set()
+    for n in _NUMBER_RE.findall(text):
+        out.add(re.sub(r"[.,]", "", n) if _THOUSANDS_RE.fullmatch(n) else n.replace(",", "."))
+    return out
+
+
+def unsaid_numbers(text: str, spoken: str, product: str) -> list[str]:
+    """Numbers in text that appear neither in the spoken words nor in the product name.
+
+    Thousands separators are ignored (35.000 == 35000) and digits stick to units either way
+    (35ml == 35 ml), because only the digit runs are compared."""
+    heard = _numbers(spoken) | _numbers(product)
+    return sorted(n for n in _numbers(text) if n not in heard)

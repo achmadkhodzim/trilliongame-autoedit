@@ -257,9 +257,15 @@ function UploadTable({ videos, sort, lit, onSort, onDone, onReport }: { videos: 
                       <ReportButtons v={v} lit={glow} onReport={onReport(v.id)} />
                     </div>
                   ) : (
-                    <p className="text-right">
-                      <NeedsAccount className="text-xs" />
-                    </p>
+                    <div className="ml-auto grid w-40 gap-2 md:w-44">
+                      <Button size="sm" variant="ghost" className={TAP} aria-expanded={shown.has(v.id)} onClick={() => toggle(v.id)}>
+                        {shown.has(v.id) ? t.upload.caption.hide : t.upload.caption.show}
+                        <ChevronDown className={cn('transition-transform', shown.has(v.id) && 'rotate-180')} />
+                      </Button>
+                      <p className="text-right">
+                        <NeedsAccount className="text-xs" />
+                      </p>
+                    </div>
                   )}
                 </td>
               </tr>

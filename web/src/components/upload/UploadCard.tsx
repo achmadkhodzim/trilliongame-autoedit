@@ -40,16 +40,16 @@ export function UploadCard({ v, lit, onDone, onReport }: { v: UploadVideo; lit: 
           </div>
         </div>
       </div>
-      {v.account_id && (
-        <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2">
+        {v.account_id && (
           <DownloadButton compact className={TAP} job={{ id: v.id, status: v.status, n_thumbs: v.has_cover ? 1 : 0, download_name: v.download_name }} onDone={onDone} />
-          <Button size="sm" variant="outline" className={TAP} aria-expanded={open} onClick={() => setOpen(!open)}>
-            {open ? t.upload.caption.hide : t.upload.caption.show}
-            <ChevronDown className={cn('transition-transform', open && 'rotate-180')} />
-          </Button>
-          <ReportButtons v={v} lit={lit} onReport={onReport} />
-        </div>
-      )}
+        )}
+        <Button size="sm" variant="outline" className={cn(TAP, !v.account_id && 'col-span-2')} aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? t.upload.caption.hide : t.upload.caption.show}
+          <ChevronDown className={cn('transition-transform', open && 'rotate-180')} />
+        </Button>
+        {v.account_id && <ReportButtons v={v} lit={lit} onReport={onReport} />}
+      </div>
       {open && <CaptionPanel v={v} />}
     </Card>
   )

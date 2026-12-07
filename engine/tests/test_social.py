@@ -161,3 +161,34 @@ def test_no_log_line_when_ai_failed(tmp_path):
     log = tmp_path / "social_ai.jsonl"
     run(Fake(LLMError("down")), log_path=log)
     assert not log.exists()
+
+
+UNSAID_TIKTOK = "Parfum wanita tahan 12 jam, wanginya enak banget"
+UNSAID_SHOPEE = "Parfum 24 jam diskon 50%"
+
+
+def test_unsaid_numbers_in_ai_caption_fall_back_to_template():
+    r = run(Fake(answer(tiktok=cap(UNSAID_TIKTOK, uses=[0]), shopee=cap(UNSAID_SHOPEE))))
+    assert r["platforms"]["tiktok"]["source"] == "template"
+    assert r["platforms"]["shopee"]["source"] == "template"
+
+
+def test_numbers_that_were_spoken_stay_ai():
+    spoken = SPOKEN + ", tahan 12 jam, diskon 50% cuma 24 jam"
+    r = run(Fake(answer(tiktok=cap(UNSAID_TIKTOK), shopee=cap(UNSAID_SHOPEE))), spoken=spoken)
+    assert {r["platforms"][p]["source"] for p in BOTH} == {"ai"}
+
+
+def test_number_only_in_the_product_name_is_allowed():
+    r = run(Fake(answer(tiktok=cap("Parfum Heura 35ml wangi awet"))))
+    assert r["platforms"]["tiktok"]["source"] == "ai"
+
+
+def test_benefit_with_unsaid_number_is_dropped():
+    r = run(Fake(answer(benefits=[{"text": "tahan 12 jam", "said": "wanginya awet"}])))
+    assert r["benefits"] == []
+
+
+def test_shortened_body_with_unsaid_number_goes_to_template():
+    chat = Fake(answer(tiktok=cap("a" * 180)), {"captions": {"tiktok": {"body": "Tahan 12 jam"}}})
+    assert run(chat)["platforms"]["tiktok"]["source"] == "template"
