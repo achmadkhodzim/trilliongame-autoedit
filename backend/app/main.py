@@ -76,6 +76,7 @@ async def lifespan(_: FastAPI):
     db.forget_old_file_names()
     worker.import_existing()
     worker.start()
+    takes.start_watch()
     if not users.has_active_owner():
         print("No owner yet: run `cd backend; uv run python -m app.users create-owner <username>`",
               flush=True)
@@ -1192,6 +1193,17 @@ def upload_inputs(request: Request, files: list[UploadFile] = File(...),
         users.record_take(name, request.state.user["id"])
         names.append(name)
     return names
+
+
+class TakesSkip(BaseModel):
+    names: list[str]
+    skip: bool = True
+
+
+@app.post("/api/inputs/skip")
+def skip_inputs(body: TakesSkip) -> dict[str, int]:
+    """Take takes off the to-edit queue without editing them, or put them back."""
+    return {"changed": takes.set_skipped(body.names, body.skip)}
 
 
 @app.delete("/api/inputs/{name:path}")

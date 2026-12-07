@@ -41,9 +41,6 @@ const en = {
   },
   alerts: {
     open: 'Open',
-    show: 'Show',
-    newTake: (name: string) => `New take: ${name}`,
-    newTakes: (n: number) => `${n} new takes in input`,
     askTitle: 'Get notified when edits finish?',
     askBody: 'A system notification when an edit, redo note or import is done while this tab is in the background.',
   },
@@ -148,9 +145,6 @@ const id: typeof en = {
   },
   alerts: {
     open: 'Buka',
-    show: 'Lihat',
-    newTake: (name: string) => `Take baru: ${name}`,
-    newTakes: (n: number) => `${n} take baru di input`,
     askTitle: 'Mau dapat notifikasi kalau edit selesai?',
     askBody: 'Notifikasi sistem saat edit, catatan redo, atau impor selesai ketika tab ini sedang di belakang.',
   },

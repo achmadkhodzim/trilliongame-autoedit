@@ -77,7 +77,16 @@ export interface CutReview {
 export interface StepTime { step: string; status: 'done' | 'skipped' | 'running' | 'failed' | 'stopped'; sec: number | null; notes?: string[] }
 export interface Timeline { steps: StepTime[]; log: string; truncated: boolean }
 
-export interface InputVideo { name: string; account_id: string | null; account_name: string | null; size_mb: number; modified: number; jobs: number }
+export interface InputVideo {
+  name: string
+  account_id: string | null
+  account_name: string | null
+  size_mb: number
+  modified: number // file time (a take copied off a phone keeps its old one)
+  arrived: number // when the backend first saw the file in input/
+  skipped: boolean // taken off the to-edit queue without an edit
+  jobs: number
+}
 
 export interface Account {
   id: string // A0001

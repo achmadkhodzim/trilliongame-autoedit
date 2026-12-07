@@ -10,7 +10,7 @@ def _r(roles: str) -> frozenset[str]:
 
 
 _JOBS = [
-    ("POST", "/api/jobs"),
+    ("POST", "/api/jobs"), ("POST", "/api/inputs/skip"),
     ("GET", "/api/jobs/{jid}"), ("PUT", "/api/jobs/{jid}/cover"), ("PATCH", "/api/jobs/{jid}"),
     ("POST", "/api/jobs/{jid}/rerun"), ("GET", "/api/jobs/{jid}/fixes"),
     ("POST", "/api/jobs/{jid}/fixes/propose"), ("POST", "/api/jobs/{jid}/fixes/apply"),

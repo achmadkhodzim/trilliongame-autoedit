@@ -93,3 +93,53 @@ def test_owner_job_from_account_folder_real_auth(media):
     assert c.post("/api/login", json={"username": "o1", "password": "rahasia123"}).status_code == 200
     r = c.post("/api/jobs", json={"videos": ["akun1/IMG_1.mp4"], "product": "Lipcream OMG"})
     assert (r.json()[0]["account_id"], r.json()[0]["account_name"]) == (a["id"], "Akun 1")
+
+
+def _bell():
+    from app import events
+    return [(e["title"], e["body"]) for e in reversed(events.recent(50))]
+
+
+def test_first_scan_is_quiet_then_new_takes_ring_the_bell_per_account(client, media):
+    from app import takes
+    accounts.create_account("HEURA", "heura")
+    inp = media / "input"
+    (inp / "old.mp4").write_bytes(b"x")
+    assert takes.scan(now=1000) == []  # what was already there is not news
+    (inp / "heura" / "IMG_1.mov").write_bytes(b"x")
+    (inp / "heura" / "IMG_2.mov").write_bytes(b"x")
+    (inp / "loose.mp4").write_bytes(b"x")
+    new = takes.scan(now=2000)
+    assert sorted(t["name"] for t in new) == ["heura/IMG_1.mov", "heura/IMG_2.mov", "loose.mp4"]
+    assert sorted(_bell()) == [("2 new takes in HEURA", "IMG_1, IMG_2"), ("New take in input/", "loose")]
+    assert takes.scan(now=3000) == []  # seen once, reported once
+    got = {t["name"]: t["arrived"] for t in client.get("/api/inputs").json()}
+    assert got["heura/IMG_1.mov"] == 2000 and got["old.mp4"] <= 1000
+
+
+def test_dashboard_uploads_and_returning_files(client, media):
+    from app import takes
+    a = accounts.create_account("HEURA", "heura")
+    takes.scan()
+    client.post("/api/inputs", data={"account_id": a["id"]}, files=[("files", ("t.mp4", b"x", "video/mp4"))])
+    assert takes.scan() == []  # the uploader knows: no bell
+    p = media / "input" / "heura" / "t.mp4"
+    p.unlink()
+    takes.scan()
+    p.write_bytes(b"x")  # same name again later: the uploads table still names it
+    assert takes.scan() == []
+    (media / "input" / "x.mp4").write_bytes(b"x")
+    takes.scan(now=10)
+    (media / "input" / "x.mp4").unlink()
+    takes.scan(now=20)
+    (media / "input" / "x.mp4").write_bytes(b"x")
+    assert [t["name"] for t in takes.scan(now=30)] == ["x.mp4"]  # gone and back: new again
+
+
+def test_skip_takes_a_take_off_the_queue_and_back(client, media):
+    (media / "input" / "a.mp4").write_bytes(b"x")
+    assert client.post("/api/inputs/skip", json={"names": ["a.mp4"]}).json() == {"changed": 1}
+    assert client.get("/api/inputs").json()[0]["skipped"] is True
+    client.post("/api/inputs/skip", json={"names": ["a.mp4"], "skip": False})
+    assert client.get("/api/inputs").json()[0]["skipped"] is False
+    assert client.post("/api/inputs/skip", json={"names": ["nope.mp4"]}).json() == {"changed": 0}

@@ -4,7 +4,7 @@ import type { InputVideo } from './api.ts'
 import { groupTakes } from './takes.ts'
 
 const t = (name: string, account_id: string | null, account_name: string | null): InputVideo => ({
-  name, account_id, account_name, size_mb: 1, modified: 0, jobs: 0,
+  name, account_id, account_name, size_mb: 1, modified: 0, arrived: 0, skipped: false, jobs: 0,
 })
 
 test('groups come in account order, No account last', () => {

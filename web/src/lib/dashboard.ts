@@ -3,9 +3,10 @@
 import type { InputVideo, Job } from './api'
 import { dayKey, daysIn, inRange, type Range } from './dateRange.ts'
 
-/** Raw takes in input/ with no job yet (newest first), and those not among the `seen` names. */
+/** The to-edit queue: raw takes in input/ with no job yet and not skipped, newest arrival first;
+ *  and those of them not among the `seen` names. */
 export function newTakes(inputs: InputVideo[], seen: ReadonlySet<string> | null): { unedited: InputVideo[]; fresh: InputVideo[] } {
-  const unedited = inputs.filter((v) => v.jobs === 0).sort((a, b) => b.modified - a.modified)
+  const unedited = inputs.filter((v) => v.jobs === 0 && !v.skipped).sort((a, b) => b.arrived - a.arrived || b.modified - a.modified)
   const fresh = seen == null ? [] : unedited.filter((v) => !seen.has(v.name))
   return { unedited, fresh }
 }

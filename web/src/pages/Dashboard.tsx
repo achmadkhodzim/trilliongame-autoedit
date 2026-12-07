@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, CheckCircle2, Eye, Film, Loader2, PackageSearch, Scissors, Upload, UploadCloud } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Eye, Loader2, PackageSearch, Upload, UploadCloud } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ScrollRow } from '@/components/ScrollRow'
@@ -7,6 +7,7 @@ import { RunningCard, useNow } from '@/components/jobActivity'
 import { jobThumbUrl, Page, PageHeader, Thumb } from '@/components/common'
 import { DateRangePicker, useRangeChoice } from '@/components/DateRangePicker'
 import { ResourceMonitor } from '@/components/ResourceMonitor'
+import { TakeQueue } from '@/components/TakeQueue'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { api, fmtSec, jobTitle, stepLabel, timeAgo, type UploadList } from '@/lib/api'
@@ -26,12 +27,12 @@ const FAILED = 'var(--chart-failed)'
 const SHOPEE = 'var(--chart-shopee)'
 const TIKTOK = 'var(--chart-tiktok)'
 
-const inputThumb = (name: string) => `/api/files/thumb?path=${encodeURIComponent(`input/${name}`)}`
-
 export default function Dashboard() {
   const t = useT()
   const d = t.dashboard
-  const isOwner = useMe().data?.role === 'owner' // /api/system is owner only
+  const role = useMe().data?.role
+  const isOwner = role === 'owner' // /api/system is owner only
+  const canEdit = role === 'owner' || role === 'uploader' // may start edits (POST /api/jobs)
   const nav = useNavigate()
   const { data: jobs = [] } = useJobs()
   const inputs = useInputs()
@@ -80,14 +81,18 @@ export default function Dashboard() {
   const finished = jobs.filter((j) => j.status === 'done')
   const toReview = finished.filter((j) => !j.ready).sort((a, b) => a.created - b.created)
   const ready = finished.filter((j) => j.ready)
-  const caughtUp = !takes.unedited.length && !needsLink.length && !failed.length && !toReview.length
+  const othersWaiting = needsLink.length > 0 || failed.length > 0 || toReview.length > 0
+  const caughtUp = !takes.unedited.length && !othersWaiting
+  const onlyTakes = !othersWaiting // the queue card above says it all
 
   return (
     <>
       <PageHeader title={d.title} sub={d.sub} />
       <Page className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        {takes.unedited.length > 0 && <TakeQueue takes={takes.unedited} fresh={freshNames} canEdit={canEdit} />}
+
         {/* needs you */}
-        <Card>
+        {(caughtUp || !onlyTakes) && <Card>
           <CardHeader>
             <CardTitle className="text-base">{d.needsYou}</CardTitle>
           </CardHeader>
@@ -96,43 +101,6 @@ export default function Dashboard() {
               <p className="flex items-center gap-2 text-sm text-muted-foreground">
                 <CheckCircle2 className="size-4 text-ok" /> {d.caughtUp}
               </p>
-            )}
-            {takes.unedited.length > 0 && (
-              <div className="grid gap-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Film className="size-4 text-primary" />
-                  <span className="text-sm font-medium">
-                    {d.takesNotEdited(takes.unedited.length)}
-                  </span>
-                  {takes.fresh.length > 0 && (
-                    <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">{d.newCount(takes.fresh.length)}</span>
-                  )}
-                  <div className="ml-auto flex gap-2">
-                    <Button size="sm" variant="outline" asChild>
-                      <Link to="/files?path=input">{d.reviewTakes}</Link>
-                    </Button>
-                    <Button size="sm" onClick={() => nav('/new', { state: { videos: takes.unedited.map((v) => v.name) } })}>
-                      <Scissors /> {d.editAll}
-                    </Button>
-                  </div>
-                </div>
-                <ScrollRow innerClassName="gap-2">
-                  {takes.unedited.slice(0, 8).map((v) => (
-                    <Link key={v.name} to="/files?path=input" title={`${v.name} · ${timeAgo(v.modified)}`} className="relative w-16 shrink-0">
-                      <Thumb src={inputThumb(v.name)} className="aspect-[9/16] w-16 rounded-md" />
-                      {freshNames.has(v.name) && (
-                        <span className="absolute left-1 top-1 rounded bg-primary px-1 text-[9px] font-bold text-primary-foreground">{d.newBadge}</span>
-                      )}
-                      <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">{v.name.replace(/\.[^.]+$/, '')}</span>
-                    </Link>
-                  ))}
-                  {takes.unedited.length > 8 && (
-                    <Link to="/files?path=input" className="flex aspect-[9/16] w-16 shrink-0 items-center justify-center rounded-md border text-xs text-muted-foreground hover:bg-accent">
-                      +{takes.unedited.length - 8}
-                    </Link>
-                  )}
-                </ScrollRow>
-              </div>
             )}
             {toReview.length > 0 && (
               <div className="grid gap-3">
@@ -178,7 +146,7 @@ export default function Dashboard() {
               <AttentionRow icon={<AlertTriangle className="size-4 text-bad" />} text={d.failedCount(failed.length)} action={d.seeWhy} />
             )}
           </CardContent>
-        </Card>
+        </Card>}
 
         {/* now */}
         <div className="grid gap-4">

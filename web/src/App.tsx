@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import type { Me } from '@/lib/api'
 import { useT } from '@/lib/i18n'
 import { useLanguageFromMe, useLogout, useMe } from '@/lib/me'
-import { useNewTakeAlerts } from '@/lib/newTakes'
+import { useNewTakeCount } from '@/lib/newTakes'
 import { canOpen, homeFor } from '@/lib/roles'
 import { useTaskAlerts } from '@/lib/taskAlerts'
 import { cn } from '@/lib/utils'
@@ -70,7 +70,7 @@ function Shell({ me }: { me: Me }) {
   const role = me.role
   const feed = role === 'owner' || role === 'uploader' // the event feed answers 403 to other roles
   useTaskAlerts((link) => nav(link), feed)
-  const fresh = useNewTakeAlerts(path === '/new' || path === '/files', () => nav('/'), feed)
+  const fresh = useNewTakeCount(feed)
   const items = NAV.filter((n) => (n.only ? n.only === role : canOpen(role, n.to))).map((n) => ({ ...n, label: t[n.k], short: n.short && t[n.short] }))
   const tabs = items.filter((n) => n.to !== '/members' && n.to !== '/accounts') // Members and Accounts stay desktop pages
   const canNew = role === 'owner' || role === 'uploader'

@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { Page, PageHeader, Thumb } from '@/components/common'
 import { AccountSelect } from '@/components/AccountSelect'
 import { ProductSearch, type ProductHit } from '@/components/ProductSearch'
+import { SelectAll } from '@/components/SelectAll'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -72,8 +73,9 @@ export default function NewJob() {
     onError: (e) => toast.error((e as Error).message),
   })
 
-  const list = (inputs.data || []).filter((v) => showUsed || v.jobs === 0 || videos.includes(v.name))
-  const hiddenUsed = (inputs.data || []).filter((v) => v.jobs > 0).length
+  const done = (v: InputVideo) => v.jobs > 0 || v.skipped // edited, or skipped from the Dashboard queue
+  const list = (inputs.data || []).filter((v) => showUsed || !done(v) || videos.includes(v.name))
+  const hiddenUsed = (inputs.data || []).filter(done).length
   const autoMatch = !link.trim() && prods.length > 1
   const autoDetect = !link.trim() && prods.length === 0
   const ready = videos.length > 0
@@ -176,6 +178,7 @@ export default function NewJob() {
                     <span className="shrink-0 text-xs text-muted-foreground">
                       {v.size_mb} MB, {timeAgo(v.modified)}
                       {v.jobs > 0 && n.editedTimes(v.jobs)}
+                      {v.skipped && n.skippedMark}
                     </span>
                   </button>
                 )
@@ -261,32 +264,5 @@ export default function NewJob() {
         </div>
       </Page>
     </>
-  )
-}
-
-/** A checkbox that picks all of `names`, or none when they are all picked; dashed when some are. */
-function SelectAll({ names, picked, onChange, label, aria }: {
-  names: string[]
-  picked: string[]
-  onChange: (names: string[], on: boolean) => void
-  label: string
-  aria?: string
-}) {
-  const n = names.filter((x) => picked.includes(x)).length
-  const all = n > 0 && n === names.length
-  return (
-    <label className="flex cursor-pointer items-center gap-2 hover:text-foreground">
-      <input
-        type="checkbox"
-        className="size-4 accent-primary"
-        checked={all}
-        ref={(el) => {
-          if (el) el.indeterminate = n > 0 && !all
-        }}
-        onChange={() => onChange(names, !all)}
-        aria-label={aria}
-      />
-      {label}
-    </label>
   )
 }

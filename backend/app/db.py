@@ -87,6 +87,11 @@ CREATE TABLE IF NOT EXISTS takes (  -- who uploaded each raw take
   uploaded_by TEXT NOT NULL,
   at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS take_arrivals (  -- when each take on disk was first seen
+  name TEXT PRIMARY KEY,    -- relative to input/, as takes.rel gives it
+  first_seen REAL NOT NULL,
+  skipped REAL              -- taken off the to-edit queue without an edit
+);
 CREATE TABLE IF NOT EXISTS downloads (  -- one row per served download file
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   job_id TEXT NOT NULL,

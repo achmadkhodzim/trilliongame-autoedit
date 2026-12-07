@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Job } from './api.ts'
-import { periodStats, perDay, perProduct } from './dashboard.ts'
+import type { InputVideo, Job } from './api.ts'
+import { newTakes, periodStats, perDay, perProduct } from './dashboard.ts'
 import { rangeFor } from './dateRange.ts'
 
 const NOW = new Date(2026, 11, 6, 15, 30).getTime() / 1000
@@ -37,4 +37,22 @@ test('perDay has one bucket per day of the range', () => {
 test('perProduct counts only edits finished in the range', () => {
   assert.deepEqual(perProduct(jobs, week), [{ id: 'P1', name: 'Vest', n: 2 }])
   assert.deepEqual(perProduct(jobs, rangeFor({ preset: '30d' }, NOW)).map((r) => r.n), [2, 1])
+})
+
+const V = (name: string, o: Partial<InputVideo> = {}): InputVideo => ({
+  name, account_id: null, account_name: null, size_mb: 1, modified: 0, arrived: 0, skipped: false, jobs: 0, ...o,
+})
+
+test('the to-edit queue: no job, not skipped, newest arrival first (not file time)', () => {
+  const q = newTakes([
+    V('old-phone.mov', { arrived: 300, modified: 1 }),
+    V('edited.mp4', { arrived: 400, jobs: 1 }),
+    V('skipped.mp4', { arrived: 500, skipped: true }),
+    V('a.mp4', { arrived: 200, modified: 900 }),
+  ], new Set(['a.mp4']))
+  assert.deepEqual(q.unedited.map((v) => v.name), ['old-phone.mov', 'a.mp4'])
+  assert.deepEqual(q.fresh.map((v) => v.name), ['old-phone.mov'])
+})
+test('first visit ever: nothing is marked new', () => {
+  assert.deepEqual(newTakes([V('a.mp4')], null).fresh, [])
 })
