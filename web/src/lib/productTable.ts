@@ -1,53 +1,12 @@
 import type { LinkStats, Product, ProductLink } from './api.ts'
 import { fmtNumber } from './i18n.ts'
 
-/** One product's numbers for the Products table and its detail page, taken over its active
- *  Shopee links (a product sold by several shops has one link per shop). */
-export interface ProductSummary {
-  price: number | null // lowest price
-  commission: number | null // highest Rp per sale (links with an offer)
-  commissionPct: number | null // highest percentage
-  soldMonth: number | null // highest sold a month
-  soldTotal: number | null // highest sold in total
-  creators: number | null // fewest creators (less competition)
-  rating: number | null // best rating
-  noOffer: boolean // every link read so far has no affiliate offer
-  shopee: number // active Shopee links
-  tiktok: number // active TikTok links
-  posts: number // videos reported over every link
-  shops: string[] // seller names, without repeats
-}
-
-const nums = (links: ProductLink[], k: keyof LinkStats): number[] =>
-  links.map((l) => l.stats?.[k]).filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
-const min = (a: number[]) => (a.length ? Math.min(...a) : null)
-const max = (a: number[]) => (a.length ? Math.max(...a) : null)
-
-export function summarize(p: Product): ProductSummary {
-  const active = (p.links ?? []).filter((l) => l.active)
-  const shopee = active.filter((l) => l.platform === 'shopee')
-  const offered = shopee.filter((l) => !l.stats?.no_offer)
-  const read = shopee.filter((l) => l.stats && (l.stats.no_offer || l.stats.commission != null || l.stats.commission_pct != null))
-  return {
-    price: min(nums(shopee, 'price')),
-    commission: max(nums(offered, 'commission')),
-    commissionPct: max(nums(offered, 'commission_pct')),
-    soldMonth: max(nums(shopee, 'sold_month')),
-    soldTotal: max(nums(shopee, 'sold_total')),
-    creators: min(nums(shopee, 'creators')),
-    rating: max(nums(shopee, 'rating')),
-    noOffer: read.length > 0 && read.every((l) => l.stats?.no_offer),
-    shopee: shopee.length,
-    tiktok: active.length - shopee.length,
-    posts: (p.links ?? []).reduce((n, l) => n + (l.posts ?? 0), 0),
-    shops: [...new Set(shopee.map((l) => l.seller).filter((s): s is string => !!s))],
-  }
-}
-
 /** Lowest and highest of some numbers (the same when there is one). */
 export interface Range { lo: number; hi: number }
 const range = (a: number[]): Range | null => (a.length ? { lo: Math.min(...a), hi: Math.max(...a) } : null)
 const sum = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) : null)
+const nums = (links: ProductLink[], k: keyof LinkStats): number[] =>
+  links.map((l) => l.stats?.[k]).filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
 
 /** A product over all its active Shopee links together, for the top of its detail page: prices
  *  and commissions as ranges, sales and creators added up (a creator on two shops counts twice),
@@ -88,6 +47,25 @@ export function overall(p: Product): ProductOverall {
   }
 }
 
+/** One product's row on the Products table: the same numbers as the top of its detail page,
+ *  plus link and video counts and its shop names. */
+export interface ProductSummary extends ProductOverall {
+  tiktok: number // active TikTok links
+  posts: number // videos reported over every link
+  shops: string[] // seller names, without repeats
+}
+
+export function summarize(p: Product): ProductSummary {
+  const active = (p.links ?? []).filter((l) => l.active)
+  const o = overall(p)
+  return {
+    ...o,
+    tiktok: active.length - o.shopee,
+    posts: (p.links ?? []).reduce((n, l) => n + (l.posts ?? 0), 0),
+    shops: [...new Set(active.filter((l) => l.platform === 'shopee').map((l) => l.seller).filter((s): s is string => !!s))],
+  }
+}
+
 /** "x" or "x – y" for a range, each end formatted by `f`. */
 export function rangeText(r: Range, f: (n: number) => string): string {
   return r.lo === r.hi ? f(r.lo) : `${f(r.lo)} – ${f(r.hi)}`
@@ -122,10 +100,10 @@ type Row = { p: Product; s: ProductSummary }
 function value(r: Row, key: ProductSort): number | string | null {
   switch (key) {
     case 'name': return (r.p.name || '').trim().toLocaleLowerCase() || null
-    case 'price': return r.s.price
-    case 'commission': return r.s.commission ?? r.s.commissionPct
+    case 'price': return r.s.price?.lo ?? null // the cheapest shop
+    case 'commission': return (r.s.commission ?? r.s.commissionPct)?.hi ?? null // the best-paying shop
     case 'sold_month': return r.s.soldMonth
-    case 'creators': return r.s.creators
+    case 'creators': return r.s.creators // added up over the shops
     case 'links': return r.s.shopee + r.s.tiktok
     case 'videos': return r.p.n_done ?? 0
     case 'added': return r.p.created ?? null

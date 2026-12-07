@@ -15,7 +15,7 @@ import { VideoPanel } from '@/components/VideoPanel'
 import { api, jobTitle, type Product } from '@/lib/api'
 import { fmtDate, fmtNumber, useT } from '@/lib/i18n'
 import { useCanEditProducts } from '@/lib/me'
-import { count, overall, pct, rangeText, rp, summarize } from '@/lib/productTable'
+import { count, pct, rangeText, rp, summarize } from '@/lib/productTable'
 import { cn } from '@/lib/utils'
 import { useJobs } from '@/pages/Jobs'
 
@@ -59,8 +59,7 @@ function Detail({ p }: { p: Product }) {
   const t = useT()
   const d = t.products.detail
   const canEdit = useCanEditProducts()
-  const s = summarize(p)
-  const o = overall(p)
+  const o = summarize(p)
   const name = productLabel(p, t)
   const photo = usePhotoUpload(p)
   const [showPhoto, setShowPhoto] = useState(false)
@@ -96,10 +95,10 @@ function Detail({ p }: { p: Product }) {
             <div className="grid min-w-0 content-start gap-4">
               <div className="grid gap-1.5">
                 <NameField p={p} canEdit={canEdit} />
-                {s.shops.length > 0 && (
+                {o.shops.length > 0 && (
                   <p className="flex flex-wrap gap-1.5 text-xs">
                     <span className="sr-only">{d.shops}:</span>
-                    {s.shops.map((shop) => (
+                    {o.shops.map((shop) => (
                       <span key={shop} className="rounded-full bg-secondary px-2.5 py-0.5 text-secondary-foreground">{shop}</span>
                     ))}
                   </p>
@@ -154,7 +153,7 @@ function Detail({ p }: { p: Product }) {
                     <Clapperboard /> {t.products.videoCount(p.n_done!)}
                   </Button>
                 )}
-                {s.posts > 0 && <span className="text-xs text-muted-foreground">{d.reported(s.posts)}</span>}
+                {o.posts > 0 && <span className="text-xs text-muted-foreground">{d.reported(o.posts)}</span>}
                 {canEdit && <DeleteButton p={p} />}
               </div>
             </div>

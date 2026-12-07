@@ -5,7 +5,7 @@ import { Thumb } from '@/components/common'
 import { SortHead } from '@/components/SortHead'
 import type { Product } from '@/lib/api'
 import { fmtDate, useT } from '@/lib/i18n'
-import { count, pct, rp, type ProductSort, type ProductSummary, type SortState } from '@/lib/productTable'
+import { count, pct, rangeText, rp, type ProductSort, type ProductSummary, type SortState } from '@/lib/productTable'
 import { cn } from '@/lib/utils'
 import { photoUrl, productLabel } from './ProductParts'
 
@@ -56,7 +56,7 @@ export function ProductTable({ rows, sort, onSort, selected, onToggle, canEdit }
                   className={cn('group cursor-pointer border-b last:border-b-0 hover:bg-foreground/[0.04]', on && 'bg-secondary/40 hover:bg-secondary/50')}
                 >
                   <td className={cn('sticky left-0 z-10 bg-card py-2 pr-3 pl-3 group-hover:bg-[color-mix(in_oklab,var(--card),var(--foreground)_4%)]', on && 'bg-[color-mix(in_oklab,var(--card),var(--secondary)_40%)]')}>
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-[180px] sm:min-w-[240px]">
                       {canEdit && (
                         <input type="checkbox" checked={on} onChange={() => onToggle(p.id)} className="size-4 shrink-0 cursor-pointer accent-primary" aria-label={t.products.selectItem(name)} />
                       )}
@@ -75,12 +75,12 @@ export function ProductTable({ rows, sort, onSort, selected, onToggle, canEdit }
                       </div>
                     </div>
                   </td>
-                  <Num>{s.price != null ? rp(s.price) : <Dash />}</Num>
-                  <Num>
-                    {s.commission != null || s.commissionPct != null ? (
+                  <Num className="whitespace-nowrap">{s.price ? rangeText(s.price, rp) : <Dash />}</Num>
+                  <Num className="whitespace-nowrap">
+                    {s.commission || s.commissionPct ? (
                       <span className="grid">
-                        <span className="font-medium text-ok">{s.commission != null ? rp(s.commission) : pct(s.commissionPct!)}</span>
-                        {s.commission != null && s.commissionPct != null && <span className="text-xs text-muted-foreground">{pct(s.commissionPct)}</span>}
+                        <span className="font-medium text-ok">{s.commission ? rangeText(s.commission, rp) : rangeText(s.commissionPct!, pct)}</span>
+                        {s.commission && s.commissionPct && <span className="text-xs text-muted-foreground">{rangeText(s.commissionPct, pct)}</span>}
                       </span>
                     ) : s.noOffer ? (
                       <span className="text-xs text-muted-foreground">{t.products.noOfferShort}</span>
@@ -89,7 +89,7 @@ export function ProductTable({ rows, sort, onSort, selected, onToggle, canEdit }
                     )}
                   </Num>
                   <Num>{s.soldMonth != null ? count(s.soldMonth) : <Dash />}</Num>
-                  <Num>{s.creators != null ? count(s.creators) : <Dash />}</Num>
+                  <Num className="whitespace-nowrap">{s.creators != null ? `${s.creatorLinks > 1 ? '≈ ' : ''}${count(s.creators)}` : <Dash />}</Num>
                   <Num>
                     <span className="grid text-xs">
                       <span className={cn(s.shopee ? 'text-shopee' : 'text-muted-foreground')}>{s.shopee} Shopee</span>

@@ -7,7 +7,7 @@ const link = (o: Partial<ProductLink>): ProductLink =>
   ({ id: 'L1', product_id: 'P1', platform: 'shopee', url: 'https://s.shopee.co.id/a', seller: null, item_id: '1', shop_id: '1', active: true, created: 0, ...o }) as ProductLink
 const prod = (o: Partial<Product>): Product => ({ id: 'P1', name: 'X', has_photo: true, links: [], ...o }) as Product
 
-test('summarize takes the best numbers over active Shopee links', () => {
+test('summarize gives the table the detail page numbers over active Shopee links', () => {
   const s = summarize(prod({
     links: [
       link({ seller: 'Toko A', stats: { price: 120000, commission: 9000, commission_pct: 9, sold_month: 50, creators: 400 }, posts: 2 }),
@@ -17,11 +17,13 @@ test('summarize takes the best numbers over active Shopee links', () => {
       link({ platform: 'tiktok', seller: 'TT', url: 'https://vt.tiktok.com/x' }),
     ],
   }))
-  assert.equal(s.price, 50000)
-  assert.equal(s.commission, 15000)
-  assert.equal(s.commissionPct, 17)
-  assert.equal(s.soldMonth, 900)
-  assert.equal(s.creators, 30)
+  assert.deepEqual(s.price, { lo: 50000, hi: 120000 })
+  assert.deepEqual(s.commission, { lo: 9000, hi: 15000 })
+  assert.deepEqual(s.commissionPct, { lo: 9, hi: 17 })
+  assert.equal(s.soldMonth, 950) // added up, as on the detail page
+  assert.equal(s.creators, 430)
+  assert.equal(s.creatorLinks, 2)
+  assert.deepEqual(s, { ...overall(prod({ links: [] })), ...s }) // same shape as overall
   assert.equal(s.noOffer, false)
   assert.equal(s.shopee, 3)
   assert.equal(s.tiktok, 1)
@@ -43,12 +45,14 @@ test('sortProducts puts missing numbers last in both directions, ties newest fir
     prod({ id: 'b', name: 'Alpha', created: 2, links: [] }),
     prod({ id: 'c', name: 'gamma', created: 3, links: [link({ stats: { price: 100 } })] }),
     prod({ id: 'd', name: '', created: 4, links: [link({ stats: { price: 300 } })] }),
+    prod({ id: 'e', name: 'eps', created: 0, links: [link({ stats: { price: 900, commission: 50 } }), link({ stats: { price: 200, commission: 10 } })] }),
   ].map((p) => ({ p, s: summarize(p) }))
   const ids = (k: Parameters<typeof sortProducts>[1]) => sortProducts(rows, k).map((r) => r.p.id).join('')
-  assert.equal(ids({ key: 'price', dir: 'asc' }), 'cdab')
-  assert.equal(ids({ key: 'price', dir: 'desc' }), 'dacb')
-  assert.equal(ids({ key: 'name', dir: 'asc' }), 'bacd')
-  assert.equal(ids({ key: 'added', dir: 'desc' }), 'dcba')
+  assert.equal(ids({ key: 'price', dir: 'asc' }), 'cedab') // by the cheapest shop
+  assert.equal(ids({ key: 'price', dir: 'desc' }), 'daecb')
+  assert.equal(ids({ key: 'commission', dir: 'desc' }), 'edcba') // by the best-paying shop
+  assert.equal(ids({ key: 'name', dir: 'asc' }), 'baecd')
+  assert.equal(ids({ key: 'added', dir: 'desc' }), 'dcbae')
 })
 
 test('nextSort flips the same column and starts others in their own direction', () => {
