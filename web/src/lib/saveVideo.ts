@@ -34,6 +34,10 @@ export async function fetchVideoFile(
     if (done) break
     parts.push(value as Uint8Array<ArrayBuffer>)
     got += value.byteLength
+    if (got > SHARE_MAX_BYTES) {
+      await reader.cancel()
+      return 'too_big'
+    }
     if (total) onProgress(Math.min(100, Math.floor((got / total) * 100)))
   }
   return new File(parts, name, { type: 'video/mp4' })

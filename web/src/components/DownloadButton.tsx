@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { Download, Loader2 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -31,6 +31,12 @@ export function DownloadButton({ job, onDone, compact = false, className }: { jo
   const ref = useRef<HTMLButtonElement>(null)
   const [phase, setPhase] = useState<{ kind: 'idle' | 'tap' | 'again' } | { kind: 'fetching'; pct: number }>({ kind: 'idle' })
 
+  // a different job, or a re-made cover/name on the same button: the kept video is stale
+  useEffect(() => {
+    if (ref.current) kept.delete(ref.current)
+    setPhase({ kind: 'idle' })
+  }, [job.id, job.n_thumbs, job.download_name])
+
   const share = async (file: File) => {
     try {
       const r = await shareFile(navigator, file)
@@ -60,7 +66,9 @@ export function DownloadButton({ job, onDone, compact = false, className }: { jo
   }
   const dl = useMutation({
     mutationFn: () => api.post<{ name: string; url: string }>(`/api/jobs/${job.id}/download`),
-    onSuccess: afterPost,
+    onSuccess: (r) => {
+      void afterPost(r) // not returned: the mutation must leave 'pending' so the fetch/share labels show
+    },
     onError: (e) => toast.error((e as Error).message),
   })
 
@@ -70,7 +78,7 @@ export function DownloadButton({ job, onDone, compact = false, className }: { jo
     else dl.mutate()
   }
   const busy = dl.isPending || phase.kind === 'fetching'
-  const label = dl.isPending ? tt.preparing : phase.kind === 'fetching' ? tt.fetching(phase.pct) : phase.kind === 'tap' ? tt.tapToSave : phase.kind === 'again' ? tt.saveAgain : tt.save
+  const label = phase.kind === 'fetching' ? tt.fetching(phase.pct) : dl.isPending ? tt.preparing : phase.kind === 'tap' ? tt.tapToSave : phase.kind === 'again' ? tt.saveAgain : tt.save
   const help = job.status !== 'done' ? tt.waitFinish : job.n_thumbs ? (job.download_name ? tt.withCoverAs(job.download_name) : tt.withCover) : tt.noCover
   const button = (
     <Button ref={ref} size={compact ? 'sm' : 'default'} className={className} title={compact ? help : undefined} disabled={busy || !job.n_thumbs || job.status !== 'done'} onClick={onClick}>
