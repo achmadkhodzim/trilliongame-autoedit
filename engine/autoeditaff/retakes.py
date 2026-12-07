@@ -271,7 +271,8 @@ def plan_retakes(transcript: dict[str, Any], product: str, llm_cfg: dict[str, An
 
 
 def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any],
-               cfg: dict[str, Any]) -> dict[str, Any]:
+               cfg: dict[str, Any],
+               llm_answer: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     words = all_words(transcript)
     cl = clauses(words, cfg.get("pause", 0.35), cfg.get("max_words", 14))
     st = stutters(words) if cfg.get("stutters", True) else []
@@ -282,7 +283,9 @@ def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any]
         result["drops"], result["stutters"] = [], []
         return result
     llm_drops: list[dict[str, Any]] = []
-    if cfg.get("use_llm", True):
+    if llm_answer is not None:
+        llm_drops, result["llm"] = llm_answer, "replay"
+    elif cfg.get("use_llm", True):
         schema = {"type": "object", "properties": {"drop": {"type": "array", "items": {
             "type": "object", "properties": {
                 "id": {"type": "integer"},

@@ -204,3 +204,14 @@ def test_a_long_pause_mid_video_is_not_an_ending():
     spec = (_spec("ini wanginya enak banget", 10.0)
             + _spec("terus tahan lama juga", 20.0))
     assert _kept(spec) == "ini wanginya enak banget terus tahan lama juga"
+
+
+def test_plan_rules_uses_a_saved_llm_answer_without_asking(monkeypatch):
+    from autoeditaff import retakes
+
+    monkeypatch.setattr(retakes, "_chat", lambda *a, **k: (_ for _ in ()).throw(AssertionError))
+    words = _w(_spec("eh salah ulang ya.", 1.0) + _spec("ini serum yang bagus banget.", 3.0))
+    plan = retakes.plan_rules(_tr(words), "X", {}, {"use_llm": True},
+                              llm_answer=[{"id": 0, "kind": "blooper", "reason": "r"}])
+    assert [d["text"] for d in plan["drops"]] == ["eh salah ulang ya."]
+    assert plan["llm"] == "replay"
