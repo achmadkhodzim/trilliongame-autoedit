@@ -111,6 +111,8 @@ export interface Product {
   has_photo: boolean
   incomplete?: boolean
   n_done?: number
+  created?: number // unix seconds
+  updated?: number
   links?: ProductLink[]
 }
 
