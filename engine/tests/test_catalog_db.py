@@ -38,7 +38,8 @@ def test_second_link_of_the_same_item_refreshes_not_duplicates(fx):
     a = catalog.add_from_link("https://s.shopee.co.id/a", {})
     b = catalog.add_from_link("https://s.shopee.co.id/a", {})
     assert a["id"] == b["id"] == "P0001" and len(b["links"]) == 1
-    assert b["url"] == "https://s.shopee.co.id/a"  # the affiliate link is kept
+    # the link is kept in the one standard form (shop and item ids), not the short link
+    assert b["url"] == "https://shopee.co.id/product/9/111"
 
 
 def test_link_added_to_a_chosen_product(fx):
