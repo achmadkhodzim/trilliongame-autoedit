@@ -77,3 +77,4 @@ The Chrome helper needs an extension key: owner/admin create it on the dashboard
 - Every pipeline step writes JSON to the job work dir and is re-runnable on its own.
 - Takes live in `MEDIA_ROOT/input/<account folder>/`; each account has its own folder, created on the dashboard's Accounts page. The CLI `batch ..\media\input` reads only files straight in `input/`, not account folders (pass `..\media\input\<folder>` instead).
 - Transcripts and captions are Indonesian; code and docs are English.
+- Accounts per member: the owner ticks which accounts each member holds on the Members page, and members see only those accounts' videos, takes, counts and notifications. The sidebar account picker (top of the page on phones) is the active account that Jobs, Upload, Dashboard and Products follow.
