@@ -281,8 +281,17 @@ def list_jobs(limit: int = 200, product_id: str | None = None) -> list[dict[str,
     return [_row(r) for r in rows]  # type: ignore[misc]
 
 
-def done_counts() -> dict[str, int]:
-    """Finished edits per product id."""
+def done_counts(job_ids: set[str] | None = None) -> dict[str, int]:
+    """Finished edits per product id. With `job_ids`, only those jobs count."""
+    if job_ids is not None:
+        with conn() as c:
+            rows = c.execute("SELECT id, product_id FROM jobs WHERE status='done' AND "
+                             "product_id IS NOT NULL").fetchall()
+        out: dict[str, int] = {}
+        for jid, pid in rows:
+            if jid in job_ids:
+                out[pid] = out.get(pid, 0) + 1
+        return out
     with conn() as c:
         rows = c.execute("SELECT product_id, COUNT(*) FROM jobs WHERE status='done' AND "
                          "product_id IS NOT NULL GROUP BY product_id").fetchall()

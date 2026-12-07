@@ -4,7 +4,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app import accounts, db, users
+from app import accounts, db, scope, users
 from app.main import app
 
 
@@ -74,6 +74,7 @@ def test_path_tricks_are_refused(client, media, name):
 def test_talent_upload_needs_an_account_and_sees_only_their_takes(media):
     a = accounts.create_account("Akun 1", "akun1")
     users.create_user("t1", "rahasia123", "talent")
+    scope.set_accounts(users.find_username("t1")["id"], [a["id"]])
     c = TestClient(app)
     assert c.post("/api/login", json={"username": "t1", "password": "rahasia123"}).status_code == 200
     f = [("files", ("t.mp4", b"x", "video/mp4"))]

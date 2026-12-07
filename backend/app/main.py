@@ -498,7 +498,8 @@ def _job_stats(jid: str) -> dict[str, Any] | None:
 
 @app.get("/api/jobs")
 def list_jobs(request: Request, product: str | None = None, since: float | None = None,
-              until: float | None = None, q: str | None = None) -> list[dict[str, Any]]:
+              until: float | None = None, q: str | None = None,
+              account: str | None = None) -> list[dict[str, Any]]:
     """The newest 200 edits, or every edit of one product (?product=<id>). With ?since=
     and ?until= (unix seconds) and/or ?q= (words), every matching edit, uncapped."""
     own = _own_takes(request)
@@ -509,7 +510,9 @@ def list_jobs(request: Request, product: str | None = None, since: float | None 
         found = jobsearch.filter_jobs(db.list_jobs(100000, product), since, until, q, names, covers)
     else:
         found = db.list_jobs(5000, product) if product else db.list_jobs()
-    rows = [j for j in found if own is None or takes.rel(j["video"]) in own]
+    s = request.state.scope
+    rows = [j for j in found if scope.matches(s, j, account)
+            and (own is None or takes.rel(j["video"]) in own)]
     states = posts.upload_states([j["id"] for j in rows])
     for j in rows:
         p = _job_public(j, names, states)
@@ -522,17 +525,20 @@ UploadState = Literal["ready", "shopee", "tiktok", "both"]
 
 
 @app.get("/api/upload")
-def upload_list(account: str | None = None,
+def upload_list(request: Request, account: str | None = None,
                 state: UploadState | None = None) -> dict[str, Any]:
     """Every ready or reported video, newest first, for the Upload page; each row also
     carries the cover text and the list view's numbers (length, size)."""
-    videos = posts.upload_videos(db.list_jobs(100000), account, state)
+    s = request.state.scope
+    videos = posts.upload_videos([j for j in db.list_jobs(100000) if scope.matches(s, j, account)],
+                                 None, state)
     for v in videos:
         v["stats"] = _job_stats(v["id"])
         cov = _read_cover(v["id"])
         v["cover"] = {"title": cov.get("title"), "tagline": cov.get("tagline")} if cov else None
         v["social"] = social.view(v["id"])
-    return {"limits": posts.limits(), "accounts": accounts.list_accounts(), "videos": videos}
+    return {"limits": posts.limits(), "videos": videos,
+            "accounts": [a for a in accounts.list_accounts() if scope.sees_account(s, a["id"])]}
 
 
 @app.post("/api/jobs")
@@ -610,8 +616,9 @@ class JobAccount(BaseModel):
 
 
 @app.get("/api/accounts")
-def accounts_list() -> list[dict[str, Any]]:
-    return accounts.list_accounts()
+def accounts_list(request: Request) -> list[dict[str, Any]]:
+    s = request.state.scope
+    return [a for a in accounts.list_accounts() if scope.sees_account(s, a["id"])]
 
 
 @app.post("/api/accounts")
@@ -1275,18 +1282,23 @@ def _own_takes(request: Request) -> set[str] | None:
 @app.get("/api/inputs")
 def list_inputs(request: Request) -> list[dict[str, Any]]:
     own = _own_takes(request)
-    return [t for t in takes.list_takes() if own is None or t["name"] in own]
+    s = request.state.scope
+    return [t for t in takes.list_takes() if scope.sees_account(s, t["account_id"])
+            and (own is None or t["name"] in own)]
 
 
 @app.post("/api/inputs")
 def upload_inputs(request: Request, files: list[UploadFile] = File(...),
                   account_id: str | None = Form(None)) -> list[str]:
     acc = None
+    s = request.state.scope
     if account_id:
+        if not s.all and account_id not in s.accounts:
+            raise errors.http(400, "That account is not yours", "account_not_yours")
         acc = accounts.get_account(account_id)
         if acc is None or not acc["active"]:
             raise errors.http(400, "Unknown or inactive account", "account_inactive")
-    elif request.state.user["role"] == "talent":
+    elif request.state.user["role"] in ("talent", "uploader"):
         raise errors.http(400, "Pick an account", "pick_account")
     folder = input_dir()
     if acc:
@@ -1387,10 +1399,11 @@ def recent_products(limit: int = 5) -> list[dict[str, Any]]:
 
 
 @app.get("/api/products")
-def list_products() -> list[dict[str, Any]]:
+def list_products(request: Request, account: str | None = None) -> list[dict[str, Any]]:
+    s = request.state.scope
     out = []
-    done = db.done_counts()
-    stats = posts.link_stats()
+    done = db.done_counts({j["id"] for j in db.list_jobs(100000) if scope.matches(s, j, account)})
+    stats = posts.link_stats(s, account)
     for p in prod.list_products():
         p = posts.with_link_stats(p, stats)
         p["has_photo"] = _has_photo(p)
@@ -1443,18 +1456,21 @@ class ShopeeStatus(BaseModel):
 
 
 @app.get("/api/events")
-def get_events(after: int | None = None) -> dict[str, Any]:
+def get_events(request: Request, after: int | None = None) -> dict[str, Any]:
     """Finished background tasks for the pop-ups. Call without `after` to get where to
     start, then with the last id seen."""
-    return events.since(after)
+    return events.since(after, request.state.scope)
 
 
 @app.get("/api/activity")
-def activity() -> dict[str, Any]:
+def activity(request: Request) -> dict[str, Any]:
     """What is going on right now, for the top bar: the edit being made, the queue, redo
     notes being read, product links being added, cover titles being written."""
     running, queued = [], 0
+    s = request.state.scope
     for j in db.list_jobs(1000):
+        if not scope.sees_job(s, j):
+            continue
         if j["status"] == "running":
             running.append({"id": j["id"], "video": Path(j["video"]).stem,
                             "product": j.get("product_name"), "step": j.get("step"),
@@ -1472,9 +1488,9 @@ def activity() -> dict[str, Any]:
 
 
 @app.get("/api/events/recent")
-def recent_events(limit: int = 30) -> list[dict[str, Any]]:
+def recent_events(request: Request, limit: int = 30) -> list[dict[str, Any]]:
     """The bell's list, newest first."""
-    return events.recent(limit)
+    return events.recent(limit, request.state.scope)
 
 
 @app.post("/api/events/test")
@@ -2051,10 +2067,10 @@ def health() -> dict[str, Any]:
 
 
 @app.get("/api/files")
-def files_list(path: str = "") -> dict[str, Any]:
+def files_list(request: Request, path: str = "") -> dict[str, Any]:
     from . import files
     try:
-        return files.listing(path)
+        return files.listing(path, request.state.scope)
     except ValueError as e:
         raise errors.http(400, e) from e
     except FileNotFoundError as e:
@@ -2062,13 +2078,13 @@ def files_list(path: str = "") -> dict[str, Any]:
 
 
 @app.get("/api/files/thumb")
-def files_thumb(path: str) -> FileResponse:
+def files_thumb(request: Request, path: str) -> FileResponse:
     from . import files
     try:
         p = files.safe_path(path)
     except ValueError as e:
         raise errors.http(400, e) from e
-    if not p.is_file():
+    if not p.is_file() or not files.visible(request.state.scope, path):
         raise HTTPException(404, "file not found")
     t = files.video_thumb(p)
     if not t:
@@ -2077,13 +2093,13 @@ def files_thumb(path: str) -> FileResponse:
 
 
 @app.get("/api/files/raw")
-def files_raw(path: str, download: bool = False) -> FileResponse:
+def files_raw(request: Request, path: str, download: bool = False) -> FileResponse:
     from . import files
     try:
         p = files.safe_path(path)
     except ValueError as e:
         raise errors.http(400, e) from e
-    if not p.is_file():
+    if not p.is_file() or not files.visible(request.state.scope, path):
         raise HTTPException(404, "file not found")
     return FileResponse(p, filename=p.name if download else None)
 

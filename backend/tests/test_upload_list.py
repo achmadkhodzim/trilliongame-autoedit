@@ -32,6 +32,7 @@ def test_counts_only_posted_videos(uploader, ready_job, ready_job2, L):
 
 
 def test_upload_list_states_and_filters(uploader, ready_job, ready_job2, account2, L):
+    grant_all()  # account2 was made after the login
     _put(uploader, ready_job, "tiktok", "https://vt.tiktok.com/ZS1/", [], L)
     rows = {v["id"]: v["state"] for v in uploader.get("/api/upload").json()["videos"]}
     assert rows == {ready_job: "tiktok", ready_job2: "ready"}
@@ -63,10 +64,10 @@ def test_posted_video_stays_after_rerun_clears_ready(uploader, ready_job, L):
     assert v["ready"] is False and v["status"] == "queued"  # so Download waits for the edit
 
 
-def test_unready_unposted_job_not_listed_and_no_account_listed(uploader, ready_job, media):
+def test_unready_unposted_job_not_listed_and_no_account_listed(owner, ready_job, media):  # videos without an account are the owner's
     db.insert_job(id="q1", video="q.mp4", status="queued")
     db.insert_job(id="n1", video="n.mp4", status="done", ready=3.0, thumbnails=["z.jpg"])
-    rows = {v["id"]: v for v in uploader.get("/api/upload").json()["videos"]}
+    rows = {v["id"]: v for v in owner.get("/api/upload").json()["videos"]}
     assert "q1" not in rows and rows["n1"]["account_id"] is None and rows["n1"]["account_name"] is None
 
 

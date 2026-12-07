@@ -12,6 +12,7 @@ from afstore.products import platform_of
 from . import accounts, db, filenames
 from . import products as prod
 from .errors import coded
+from .scope import Scope, sees_account
 
 PLATFORMS = ("shopee", "tiktok")
 DEFAULT_LIMITS: dict[str, int | None] = {"shopee": 6, "tiktok": None}
@@ -189,9 +190,11 @@ def has_posts(job_id: str) -> bool:
         return c.execute("SELECT 1 FROM posts WHERE job_id=?", (job_id,)).fetchone() is not None
 
 
-def link_stats() -> dict[str, dict[str, Any]]:
+def link_stats(s: Scope | None = None,
+               account: str | None = None) -> dict[str, dict[str, Any]]:
     """Posted videos per seller link: {link_id: {"posts": n, "last_post": newest reported_at,
-    "by_account": [{"account_id", "name", "n"}, most first]}}."""
+    "by_account": [{"account_id", "name", "n"}, most first]}}. With a scope, only reports of
+    accounts it sees count; `account` narrows to one account id, "none" (no account)."""
     with db.conn() as c:
         rows = c.execute(
             "SELECT pl.link_id, p.account_id, a.name, COUNT(*) AS n, MAX(p.reported_at) AS last "
@@ -200,13 +203,17 @@ def link_stats() -> dict[str, dict[str, Any]]:
             "GROUP BY pl.link_id, p.account_id").fetchall()
     out: dict[str, dict[str, Any]] = {}
     for r in rows:
-        s = out.setdefault(r["link_id"], {"posts": 0, "last_post": None, "by_account": []})
-        s["posts"] += r["n"]
-        s["last_post"] = max(s["last_post"] or 0, r["last"] or 0) or None
-        s["by_account"].append({"account_id": r["account_id"],
-                                "name": r["name"] or r["account_id"] or "", "n": r["n"]})
-    for s in out.values():
-        s["by_account"].sort(key=lambda a: (-a["n"], a["name"]))
+        aid = r["account_id"]
+        if s is not None and not sees_account(s, aid):
+            continue
+        if account not in (None, "", "all") and (aid or "none") != account:
+            continue
+        st = out.setdefault(r["link_id"], {"posts": 0, "last_post": None, "by_account": []})
+        st["posts"] += r["n"]
+        st["last_post"] = max(st["last_post"] or 0, r["last"] or 0) or None
+        st["by_account"].append({"account_id": aid, "name": r["name"] or aid or "", "n": r["n"]})
+    for st in out.values():
+        st["by_account"].sort(key=lambda a: (-a["n"], a["name"]))
     return out
 
 

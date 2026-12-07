@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from app import access, accounts, auth, db, main, users
 from app.main import app
+from tests.test_posts import grant_all
 
 pytestmark = pytest.mark.real_auth
 
@@ -62,13 +63,15 @@ def test_roles_are_refused_what_they_cant_do(clients, role, method, url, code):
 
 def test_talent_see_only_their_own_takes_and_edits(clients, media):
     aid = accounts.create_account("Akun 1", "akun1")["id"]
+    grant_all()  # members see only the accounts they hold
     clients["talent"].post("/api/inputs", data={"account_id": aid},
                            files=[("files", ("mine.mp4", b"x", "video/mp4"))])
     (media / "input" / "other.mp4").write_bytes(b"x")  # copied on the PC: no uploader
     assert [i["name"] for i in clients["talent"].get("/api/inputs").json()] == ["akun1/mine.mp4"]
     assert {i["name"] for i in clients["owner"].get("/api/inputs").json()} == {
         "akun1/mine.mp4", "other.mp4"}
-    db.insert_job(id="a", video=str(media / "input" / "akun1" / "mine.mp4"), status="queued")
+    db.insert_job(id="a", video=str(media / "input" / "akun1" / "mine.mp4"), status="queued",
+                  account_id=aid)
     db.insert_job(id="b", video=str(media / "input" / "other.mp4"), status="queued")
     assert [j["id"] for j in clients["talent"].get("/api/jobs").json()] == ["a"]
 
@@ -79,11 +82,15 @@ def test_uploader_cannot_upload_takes(clients):
 
 
 def test_admin_and_uploader_see_every_take_and_job(clients, media):
-    (media / "input" / "other.mp4").write_bytes(b"x")
-    db.insert_job(id="z", video=str(media / "input" / "other.mp4"), status="queued")
+    aid = accounts.create_account("Akun 1", "akun1")["id"]
+    grant_all()  # members see only the accounts they hold
+    (media / "input" / "akun1").mkdir(exist_ok=True)
+    (media / "input" / "akun1" / "other.mp4").write_bytes(b"x")
+    db.insert_job(id="z", video=str(media / "input" / "akun1" / "other.mp4"), status="queued",
+                  account_id=aid)
     for role in ("admin", "uploader"):
         r = clients[role].get("/api/inputs")
-        assert r.status_code == 200 and [i["name"] for i in r.json()] == ["other.mp4"]
+        assert r.status_code == 200 and [i["name"] for i in r.json()] == ["akun1/other.mp4"]
         r = clients[role].get("/api/jobs")
         assert r.status_code == 200 and [j["id"] for j in r.json()] == ["z"]
 
@@ -95,6 +102,7 @@ def test_rows_that_must_allow_do_allow(clients):
 
 def test_failed_upload_keeps_the_earlier_takes_visible(clients):
     aid = accounts.create_account("Akun 1", "akun1")["id"]
+    grant_all()
     r = clients["talent"].post("/api/inputs", data={"account_id": aid}, files=[
         ("files", ("good.mp4", b"x", "video/mp4")), ("files", ("bad.txt", b"x", "text/plain"))])
     assert r.status_code == 400

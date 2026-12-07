@@ -96,18 +96,20 @@ def scan(now: float | None = None) -> list[dict[str, Any]]:
     if not added:
         return []
     used = _job_counts()
-    new = [{"name": n, "account_name": a["name"] if a else None}
+    new = [{"name": n, "account_name": a["name"] if a else None,
+            "account_id": a["id"] if a else None}
            for n in added if n not in uploaded and not used.get(n)
            for _, a in [on_disk[n]]]
-    by: dict[str | None, list[str]] = {}
+    by: dict[tuple[str | None, str | None], list[str]] = {}
     for t in new:
-        by.setdefault(t["account_name"], []).append(Path(t["name"]).stem)
-    for acc, stems in by.items():
+        by.setdefault((t["account_name"], t["account_id"]), []).append(Path(t["name"]).stem)
+    for (acc, acc_id), stems in by.items():
         where = f" in {acc}" if acc else " in input/"
         title = (f"New take{where}" if len(stems) == 1 else f"{len(stems)} new takes{where}")
         body = ", ".join(stems[:5]) + (f" +{len(stems) - 5}" if len(stems) > 5 else "")
         events.emit("info", title, body, "/", "new_takes",
-                    {"account": acc, "n": len(stems), "names": body})
+                    {"account": acc, "account_id": acc_id, "n": len(stems),
+                     "names": body})
     return new
 
 

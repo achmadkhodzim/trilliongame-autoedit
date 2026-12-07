@@ -15,7 +15,8 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import db
+from . import accounts, db
+from .scope import Scope, sees_account
 
 KEEP = 500
 
@@ -31,7 +32,7 @@ KINDS: dict[str, tuple[str, ...]] = {
     "product_read": ("name", "incomplete"),
     "title_ready": ("name",),
     "title_failed": ("name", "error"),
-    "new_takes": ("account", "n", "names"),  # account: None = straight in input/
+    "new_takes": ("account", "account_id", "n", "names"),  # account: None = straight in input/
     "research_saved": ("name", "warning"),
     "research_failed": ("item_id", "error"),
     "test": (),
@@ -67,20 +68,58 @@ def _rows(sql: str, args: tuple[Any, ...]) -> list[dict[str, Any]]:
         return [_row(r) for r in c.execute(sql, args).fetchall()]
 
 
-def since(after: int | None) -> dict[str, Any]:
+def _job_id(link: str | None) -> str | None:
+    """The job a `/jobs/<id>` link opens (the id ends at `?`, `/` or the end)."""
+    if not link or not link.startswith("/jobs/"):
+        return None
+    return link[len("/jobs/"):].split("?")[0].split("/")[0] or None
+
+
+def visible(s: Scope, ev: dict[str, Any], jobs: dict[str, Any] | None = None) -> bool:
+    """Whether the scope may see the event: events about a video follow the video's account
+    (a video that is gone: owner only), new-take events follow the take's account."""
+    if s.all:
+        return True
+    jid = _job_id(ev.get("link"))
+    if jid:
+        cache = jobs if jobs is not None else {}
+        if jid not in cache:
+            cache[jid] = db.get_job(jid)
+        job = cache[jid]
+        return bool(job) and sees_account(s, job.get("account_id"))
+    if ev.get("kind") == "new_takes":
+        p = ev.get("params") or {}
+        if p.get("account_id"):
+            return sees_account(s, p["account_id"])
+        if p.get("account"):  # an old event: only the account's name was stored
+            a = next((x for x in accounts.list_accounts() if x["name"] == p["account"]), None)
+            return bool(a) and sees_account(s, a["id"])
+        return s.no_account
+    return True
+
+
+def since(after: int | None, s: Scope | None = None) -> dict[str, Any]:
     """Events after `after`, oldest first. Without an id (a tab just opened): none, only
-    where to start."""
+    where to start. With a scope, only the events it may see."""
     with db.conn() as c:
         last = c.execute("SELECT COALESCE(MAX(id), 0) FROM events").fetchone()[0]
     if after is None or after > last:  # also a database that was reset
         return {"last": last, "events": []}
-    return {"last": last, "events": _rows(
-        "SELECT * FROM events WHERE id > ? ORDER BY id LIMIT 50", (after,))}
+    rows = _rows("SELECT * FROM events WHERE id > ? ORDER BY id", (after,))
+    if s is not None:
+        jobs: dict[str, Any] = {}
+        rows = [e for e in rows if visible(s, e, jobs)]
+    return {"last": last, "events": rows[:50]}
 
 
-def recent(limit: int = 30) -> list[dict[str, Any]]:
+def recent(limit: int = 30, s: Scope | None = None) -> list[dict[str, Any]]:
     """Newest first, for the bell."""
-    return _rows("SELECT * FROM events ORDER BY id DESC LIMIT ?", (max(1, min(limit, 100)),))
+    n = max(1, min(limit, 100))
+    if s is None:
+        return _rows("SELECT * FROM events ORDER BY id DESC LIMIT ?", (n,))
+    jobs: dict[str, Any] = {}
+    rows = _rows("SELECT * FROM events ORDER BY id DESC", ())
+    return [e for e in rows if visible(s, e, jobs)][:n]
 
 
 def job_label(job: dict[str, Any]) -> str:

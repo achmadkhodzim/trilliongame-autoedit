@@ -5,8 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from . import db
+from . import accounts, db
 from .config import VIDEO_EXT, media_root
+from .scope import Scope, sees_account
 
 ROOTS = ("input", "output", "inbox", "reference")
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp"}
@@ -36,7 +37,7 @@ def _job_index() -> dict[str, list[dict[str, Any]]]:
     for j in db.list_jobs(1000):
         brief = {"id": j["id"], "status": j["status"], "step": j["step"],
                  "progress": j["progress"], "created": j["created"],
-                 "role": "source"}
+                 "role": "source", "account_id": j.get("account_id")}
         idx.setdefault(Path(j["video"]).name.lower(), []).append(brief)
         for p, role in [(j.get("output"), "output"),
                         *((t, "thumbnail") for t in (j.get("thumbnails") or []))]:
@@ -45,7 +46,27 @@ def _job_index() -> dict[str, list[dict[str, Any]]]:
     return idx
 
 
-def listing(rel: str) -> dict[str, Any]:
+def visible(s: Scope, rel: str, idx: dict[str, list[dict[str, Any]]] | None = None) -> bool:
+    """Whether the scope may see the file or folder `rel` (relative to MEDIA_ROOT): takes follow
+    their account folder (loose ones: videos without an account), renders follow the jobs that
+    use them (a file no job uses: owner only), the other roots are open."""
+    if s.all:
+        return True
+    parts = [x for x in rel.replace("\\", "/").split("/") if x]
+    if len(parts) < 2:
+        return True
+    if parts[0] == "input":
+        for a in accounts.list_accounts():
+            if a["folder"].lower() == parts[1].lower():
+                return sees_account(s, a["id"])
+        return s.no_account
+    if parts[0] == "output":
+        jobs = (idx if idx is not None else _job_index()).get(parts[-1].lower(), [])
+        return bool(jobs) and all(sees_account(s, j.get("account_id")) for j in jobs)
+    return True
+
+
+def listing(rel: str, s: Scope | None = None) -> dict[str, Any]:
     if not rel.strip("/\\"):
         entries = []
         for r in ROOTS:
@@ -62,6 +83,8 @@ def listing(rel: str) -> dict[str, Any]:
     for p in d.iterdir():
         st = p.stat()
         relp = p.relative_to(media_root()).as_posix()
+        if s is not None and not visible(s, relp, idx):
+            continue
         if p.is_dir():
             entries.append({"name": p.name, "path": relp, "dir": True,
                             "files": sum(1 for x in p.iterdir() if x.is_file()),
@@ -69,7 +92,8 @@ def listing(rel: str) -> dict[str, Any]:
             continue
         entries.append({"name": p.name, "path": relp, "dir": False, "kind": _kind(p),
                         "size_mb": round(st.st_size / 1e6, 2), "modified": st.st_mtime,
-                        "jobs": idx.get(p.name.lower(), [])})
+                        "jobs": [{k: v for k, v in j.items() if k != "account_id"}
+                                 for j in idx.get(p.name.lower(), [])]})
     entries.sort(key=lambda e: (not e["dir"], -(e.get("modified") or 0)))
     return {"path": Path(rel.strip("/\\")).as_posix(), "entries": entries}
 
