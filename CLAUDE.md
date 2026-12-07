@@ -45,9 +45,21 @@ $env:PLAYWRIGHT_BROWSERS_PATH="C:\AIModels\playwright"; uv run playwright instal
 uv run pytest -q; uv run ruff check autoeditaff tests
 uv run autoeditaff cut-check [--save-baseline]   # replay cut rules vs your hand fixes -> MEDIA_ROOT/cut_check.json
 uv run autoeditaff step social --job <id>   # post captions -> social.json
-# dashboard (API + PWA on :8000, LAN too)
-powershell -ExecutionPolicy Bypass -File scripts\dashboard.ps1 [-Rebuild]
-# backend
+# dashboard (API + PWA: http :8000 for this PC and the LAN, https :8443 for phones once mkcert is set up)
+powershell -ExecutionPolicy Bypass -File scripts\dashboard.ps1 [-Rebuild] [-HttpsPort 0 = http only]
+# phone https, why: iPhone browsers (Safari, Chrome, Orion and the installed PWA all run WebKit) only offer
+#   Save to Photos, the Clipboard API and a real PWA on https. One-time setup:
+#   PC, once:    winget install FiloSottile.mkcert   (no `mkcert -install` needed: the PC itself uses http://localhost)
+#                dashboard.ps1 then issues a cert from the local CA (%LOCALAPPDATA%\mkcert) for every LAN IP and
+#                <pc>.local into %LOCALAPPDATA%\autoeditaff\tls, and reissues it when the Wi-Fi IP changes.
+#                Give the PC a fixed IP (router DHCP reservation) so the phones' address never changes.
+#   each iPhone: open http://<pc-ip>:8000/ca.cer in SAFARI (only Safari installs profiles) -> Allow;
+#                Settings > Profile Downloaded > Install; Settings > General > About > Certificate Trust
+#                Settings > turn on "mkcert ..."; then delete the old home-screen app and add it again
+#                from https://<pc-ip>:8443 (Chrome/Orion/PWA trust it from then on). Separate login per port.
+#   Android:     download the same /ca.cer, Settings > Security > Encryption & credentials > Install a certificate > CA.
+#   Never share %LOCALAPPDATA%\mkcert\rootCA-key.pem: anyone with it can impersonate any site to those phones.
+# backend (http only; dashboard.ps1 runs `python -m app.serve` for http + https)
 cd backend; uv sync; uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
 cd backend; uv run python -m app.users create-owner <username>   # once: first owner login (password typed twice)
 # web

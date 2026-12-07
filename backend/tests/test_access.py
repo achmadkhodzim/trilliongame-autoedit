@@ -118,7 +118,8 @@ def test_only_known_non_api_routes_exist():
     mounts = sorted(r.path for r in main.app.routes if not hasattr(r, "methods")
                     and not r.path.startswith("/api/"))
     docs = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
-    assert set(others) - docs <= {"/{path:path}"}
+    # /ca.cer: the local CA's public certificate, which a phone installs before it can log in
+    assert set(others) - docs <= {"/{path:path}", "/ca.cer"}
     assert set(mounts) <= {"/assets"}
     assert not [r for r in main.app.routes if type(r).__name__ == "APIWebSocketRoute"
                 or "websocket" in type(r).__name__.lower()]
