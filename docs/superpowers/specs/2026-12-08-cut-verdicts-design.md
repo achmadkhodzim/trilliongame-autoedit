@@ -108,3 +108,46 @@ Footer: "3 dari 7 dinilai", a "Sisanya benar" button that marks every unjudged A
 
 Exact styling, the Indonesian wording of rule reasons, test cases, and how the "Sisanya benar"
 undo works.
+
+## Revision 2 (2026-12-08): paragraph review on the Edit review tab, Redo note removed
+
+Approved by the user from an interactive mockup of job 20261204-215501-img-6303 ("nice gas fix").
+
+**Paragraph review** replaces the per-cut card list above the tabs and the old ReviewCard report
+on the Edit review tab.
+- The whole take's caption text (wording and caption fixes applied, with punctuation) as one
+  flowing paragraph. The hook is not part of it.
+- Each AI cut is one inline span per part (consecutive cut words with the same source, as
+  `cut_parts` returns them; trim cuts are parts of kind `other`, so they show too). Colours:
+  amber struck = not judged, grey struck = judged right, green not struck = put back, red struck =
+  cut by a person (saved hand cuts and unsaved "Potong ini" cuts).
+- Filler-only cuts show as faint struck words and cannot be tapped (builder's call).
+- AI-unsure clauses stay in the video: kept words with an amber dotted underline; tapping one
+  offers "Potong" / "Biarin" (builder's call, keeps the AI ragu verdicts of revision 1).
+- A removed pause longer than 3 s shows as a small dashed chip, e.g. "jeda 9,7 dtk".
+- Tapping an AI cut opens a panel under the paragraph (in the flow, not a popover): time in the
+  take ("detik 0:52,4"), kind chip, the cut words, the reason in plain Indonesian (the LLM's
+  reason, else a rule or kind explanation), "Putar (2 dtk sebelum–sesudah)", "Benar, potong",
+  "Salah, balikin". After a verdict the panel moves to the next unjudged cut.
+- Tapping a kept word shows its time in the take, seeks the finished video there and offers
+  "Putar dari sini". Tapping a second kept word selects the range between them: "detik a – b ·
+  N kata" and "Potong ini". Tapping a range the reviewer cut offers "Batal potong"; a saved hand
+  cut offers "Balikin". Tap-first-then-last, not drag-selection (unreliable on phones).
+- Header: "N potongan AI · M belum dinilai · K kata kamu potong".
+- Nothing re-renders until "Simpan dan render ulang": verdicts go to `/verdicts`, put-backs and
+  cuts to `/timeline` (timeline hand edits via handedit.merge), then the next video in the review
+  queue opens and this job returns to the queue after its render. With only verdicts the button
+  reads "Simpan penilaian" and stays.
+- For a finished job the page opens on this tab when no tab is asked for (builder's call).
+- The cut-this chips under the finished video go: tap-a-range replaces them.
+
+**Redo note removed.** `RedoNote.tsx`, its strings, `note_reader.py`, `fixmerge.py` (used only by
+note apply) and the endpoints GET `/fixes`, POST `/fixes/propose`, POST `/fixes/apply`, DELETE
+`/fixes/proposal` go, with the activity pill's "reading a note" entries. DELETE `/fixes/{fid}`
+stays (the timeline editor uses it), the "Redo with template / Redo everything" card stays, and
+note cuts already in fixes.json keep applying (`engine/notefix.py` and the engine CLI
+`note-fixes` stay; nothing in Telegram uses the note path). Old note events keep their wording.
+
+**Finding behind a test case.** On img-6303 "aku" at 39.2 s opens the kept retry ("~~aku~~ tuh
+suka banget pakai ini…") but is cut: the restart rule's range i0..i1 = 57..65 runs one word into
+the retry. The paragraph shows it as part of that restart span, so it can be put back.
