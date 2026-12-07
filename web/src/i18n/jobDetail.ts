@@ -109,28 +109,7 @@ const en = {
   reportWhere: "Report where it's posted",
   skipHint: 'Leave it for later and open the next one',
   skip: 'Skip',
-  // Redo tab note (RedoNote)
-  redo: {
-    wrongAsk: 'Something wrong in the video?',
-    fixOnTimeline: 'Fix on the timeline',
-    queuedWithFixes: 'Queued again with your fixes',
-    cantRead: "Couldn't read the note",
-    changeNote: 'Change the note',
-    placeholder: (examples: string) => `Describe it with the time or the words, e.g. ${examples}`,
-    findFixes: 'Find fixes',
-    waitFinish: 'Wait until this edit finishes.',
-    checkFirst: 'You check the fixes before anything is re-rendered. It can cut, put back cut words, fix caption words and remove the hook.',
-    yourNote: 'Your note: ',
-    noFix: 'No fix found in that note. Try naming the words or the time.',
-    cantDo: (list: string) => `Can't do from a note yet: ${list}`,
-    apply: (n: number) => `Apply ${n} fix${n === 1 ? '' : 'es'} & re-render`,
-    yourFixes: 'Your fixes in this edit',
-    takeOutHint: 'Take this fix out (re-renders)',
-    takeOut: (label: string) => `Take out: ${label}`,
-    reading: 'Reading your note…',
-    readingHelp:
-      'The local AI is matching your note to the words and times of this video, then the fixes are checked against the cut. It usually takes 20–60 seconds; longer while other edits in the queue use the AI. You can leave this page — the fixes wait here.',
-  },
+
   // quick cut fixes (CutFixes)
   cuts: {
     title: 'Cut by the AI',
@@ -314,27 +293,6 @@ const id: typeof en = {
   reportWhere: 'Laporkan di mana diposting',
   skipHint: 'Lewati dulu dan buka yang berikutnya',
   skip: 'Lewati',
-  redo: {
-    wrongAsk: 'Ada yang salah di video?',
-    fixOnTimeline: 'Perbaiki di timeline',
-    queuedWithFixes: 'Masuk antrean lagi dengan perbaikan kamu',
-    cantRead: 'Catatan tidak bisa dibaca',
-    changeNote: 'Ubah catatan',
-    placeholder: (examples: string) => `Jelaskan dengan waktu atau kata-katanya, misalnya ${examples}`,
-    findFixes: 'Cari perbaikan',
-    waitFinish: 'Tunggu sampai edit ini selesai.',
-    checkFirst: 'Kamu cek dulu perbaikannya sebelum dirender ulang. Bisa memotong, mengembalikan kata yang terpotong, membetulkan kata di caption, dan membuang hook.',
-    yourNote: 'Catatan kamu: ',
-    noFix: 'Tidak ada perbaikan dari catatan itu. Coba sebut kata atau waktunya.',
-    cantDo: (list: string) => `Belum bisa lewat catatan: ${list}`,
-    apply: (n: number) => `Terapkan ${n} perbaikan & render ulang`,
-    yourFixes: 'Perbaikan kamu di edit ini',
-    takeOutHint: 'Buang perbaikan ini (render ulang)',
-    takeOut: (label: string) => `Buang: ${label}`,
-    reading: 'Membaca catatan kamu…',
-    readingHelp:
-      'AI lokal sedang mencocokkan catatan kamu dengan kata dan waktu di video ini, lalu perbaikannya dicek terhadap potongan. Biasanya 20–60 detik; lebih lama kalau edit lain di antrean sedang memakai AI. Kamu boleh tinggalkan halaman ini, perbaikannya tetap menunggu di sini.',
-  },
   cuts: {
     title: 'Bagian yang dibuang AI',
     help: 'Semua ucapan yang dibuang AI. Putar, lalu nilai potongannya: yang salah dibalikin.',

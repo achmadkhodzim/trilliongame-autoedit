@@ -51,7 +51,6 @@ const en = {
     askBody: 'A system notification when an edit, redo note or import is done while this tab is in the background.',
   },
   activity: {
-    readingNote: 'Reading redo note',
     productLinks: (n: number) => `${n} product link${n === 1 ? '' : 's'}`,
     coverTitles: (n: number) => `${n} cover title${n === 1 ? '' : 's'}`,
     editsQueued: (n: number) => `${n} edit${n === 1 ? '' : 's'} queued`,
@@ -61,7 +60,6 @@ const en = {
     runningAria: "What's running now",
     runningNow: 'Running now',
     nothingRunning: 'Nothing running. The queue is empty.',
-    readingYourNote: 'Reading your redo note',
     addingLinks: (n: number) => `Adding ${n} product link${n === 1 ? '' : 's'}`,
     writingTitles: (n: number) => `Writing ${n} cover title${n === 1 ? '' : 's'}`,
     waiting: (n: number) => `${n} edit${n === 1 ? '' : 's'} waiting in the queue`,
@@ -162,7 +160,6 @@ const id: typeof en = {
     askBody: 'Notifikasi sistem saat edit, catatan redo, atau impor selesai ketika tab ini sedang di belakang.',
   },
   activity: {
-    readingNote: 'Membaca catatan redo',
     productLinks: (n: number) => `${n} link produk`,
     coverTitles: (n: number) => `${n} judul cover`,
     editsQueued: (n: number) => `${n} edit antre`,
@@ -172,7 +169,6 @@ const id: typeof en = {
     runningAria: 'Yang sedang berjalan',
     runningNow: 'Sedang berjalan',
     nothingRunning: 'Tidak ada yang berjalan. Antrean kosong.',
-    readingYourNote: 'Membaca catatan redo kamu',
     addingLinks: (n: number) => `Menambahkan ${n} link produk`,
     writingTitles: (n: number) => `Menulis ${n} judul cover`,
     waiting: (n: number) => `${n} edit menunggu di antrean`,
