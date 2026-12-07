@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Product, ProductLink } from './api.ts'
-import { matchProduct, nextSort, parseSort, rp, shortUrl, sortProducts, summarize, DEFAULT_SORT } from './productTable.ts'
+import { matchProduct, nextSort, overall, parseSort, rangeText, rp, shortUrl, sortProducts, summarize, DEFAULT_SORT } from './productTable.ts'
 
 const link = (o: Partial<ProductLink>): ProductLink =>
   ({ id: 'L1', product_id: 'P1', platform: 'shopee', url: 'https://s.shopee.co.id/a', seller: null, item_id: '1', shop_id: '1', active: true, created: 0, ...o }) as ProductLink
@@ -75,4 +75,35 @@ test('matchProduct needs every word, accents and case ignored, shops included', 
 test('rp and shortUrl', () => {
   assert.equal(rp(47464), 'Rp47.464')
   assert.equal(shortUrl('https://www.shopee.co.id/item/1/'), 'shopee.co.id/item/1')
+})
+
+test('overall: ranges for price and commission, sums for sales and creators, rating by sales', () => {
+  const o = overall(prod({
+    links: [
+      link({ stats: { price: 120000, commission: 9000, commission_pct: 9, sold_month: 50, sold_total: 100, creators: 400, rating: 4.0 } }),
+      link({ stats: { price: 99000, commission: 15000, commission_pct: 17, sold_month: 900, sold_total: 300, rating: 5.0 } }),
+      link({ stats: { no_offer: true, commission: 99999, price: 50000 } }), // no offer: its commission does not count
+      link({ active: false, stats: { price: 1, sold_month: 5000 } }),
+      link({ platform: 'tiktok', url: 'https://vt.tiktok.com/x' }),
+    ],
+  }))
+  assert.deepEqual(o.price, { lo: 50000, hi: 120000 })
+  assert.deepEqual(o.commission, { lo: 9000, hi: 15000 })
+  assert.deepEqual(o.commissionPct, { lo: 9, hi: 17 })
+  assert.equal(o.soldMonth, 950)
+  assert.equal(o.soldTotal, 400)
+  assert.equal(o.creators, 400)
+  assert.equal(o.creatorLinks, 1)
+  assert.equal(o.rating, 4.75)
+  assert.equal(o.shopee, 3)
+  assert.equal(o.noOffer, false)
+  const empty = overall(prod({ links: [link({})] }))
+  assert.equal(empty.price, null)
+  assert.equal(empty.soldMonth, null)
+  assert.equal(empty.rating, null)
+})
+
+test('rangeText shows one number when both ends match', () => {
+  assert.equal(rangeText({ lo: 35000, hi: 38950 }, rp), 'Rp35.000 – Rp38.950')
+  assert.equal(rangeText({ lo: 5, hi: 5 }, String), '5')
 })

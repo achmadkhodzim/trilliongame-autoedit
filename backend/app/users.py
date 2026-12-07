@@ -14,6 +14,7 @@ from collections.abc import Callable
 from typing import Any
 
 from . import db
+from .errors import coded
 
 ROLES = ("owner", "admin", "uploader", "talent")
 LANGUAGES = ("en", "id")  # dashboard UI languages: English, Bahasa Indonesia
@@ -71,15 +72,16 @@ def create_user(username: str, password: str, role: str,
 
     username = (username or "").strip()
     if not username:
-        raise ValueError("Username is required")
+        raise coded(ValueError("Username is required"), "username_required")
     if role not in ROLES:
-        raise ValueError(f"Unknown role: {role}")
+        raise coded(ValueError(f"Unknown role: {role}"), "unknown_role", role=role)
     if len(password or "") < MIN_PASSWORD:
-        raise ValueError(f"Password needs at least {MIN_PASSWORD} characters")
+        raise coded(ValueError(f"Password needs at least {MIN_PASSWORD} characters"),
+                    "password_short", min=MIN_PASSWORD)
     pw = hash_password(password)
     with db.conn() as c:
         if c.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone():
-            raise ValueError("That username is taken")
+            raise coded(ValueError("That username is taken"), "username_taken")
         uid = next_id(c, "U")
         c.execute("INSERT INTO users (id, username, display_name, password_hash, role, active, "
                   "created) VALUES (?,?,?,?,?,1,?)",
@@ -117,23 +119,24 @@ def update_user(uid: str, *, display_name: Any = _UNSET, role: Any = _UNSET,
         sets["display_name"] = (display_name or "").strip() or None
     if role is not _UNSET:
         if role not in ROLES:
-            raise ValueError(f"Unknown role: {role}")
+            raise coded(ValueError(f"Unknown role: {role}"), "unknown_role", role=role)
         sets["role"] = role
     if active is not _UNSET:
         sets["active"] = 1 if active else 0
     if password is not _UNSET:
         if len(password or "") < MIN_PASSWORD:
-            raise ValueError(f"Password needs at least {MIN_PASSWORD} characters")
+            raise coded(ValueError(f"Password needs at least {MIN_PASSWORD} characters"),
+                        "password_short", min=MIN_PASSWORD)
         sets["password_hash"] = hash_password(password)
     with db.conn() as c:
         if not c.execute("SELECT 1 FROM users WHERE id=?", (uid,)).fetchone():
-            raise ValueError("Unknown member")
+            raise coded(ValueError("Unknown member"), "unknown_member")
         leaves = sets.get("role", "owner") != "owner" or sets.get("active", 1) == 0
         if leaves and c.execute("SELECT 1 FROM users WHERE id=? AND role='owner' AND active=1",
                                 (uid,)).fetchone() and not c.execute(
                 "SELECT 1 FROM users WHERE id<>? AND role='owner' AND active=1",
                 (uid,)).fetchone():
-            raise ValueError("Keep at least one active owner")
+            raise coded(ValueError("Keep at least one active owner"), "keep_owner")
         if sets:
             c.execute(f"UPDATE users SET {','.join(f'{k}=?' for k in sets)} WHERE id=?",
                       [*sets.values(), uid])
@@ -148,10 +151,10 @@ def update_user(uid: str, *, display_name: Any = _UNSET, role: Any = _UNSET,
 def set_language(uid: str, language: str) -> dict[str, Any]:
     """The dashboard language this member picked (en or id)."""
     if language not in LANGUAGES:
-        raise ValueError(f"Unknown language: {language}")
+        raise coded(ValueError(f"Unknown language: {language}"), "unknown_language")
     with db.conn() as c:
         if not c.execute("SELECT 1 FROM users WHERE id=?", (uid,)).fetchone():
-            raise ValueError("Unknown member")
+            raise coded(ValueError("Unknown member"), "unknown_member")
         c.execute("UPDATE users SET language=? WHERE id=?", (language, uid))
         return _user(c.execute(f"SELECT {_COLS} FROM users WHERE id=?", (uid,)).fetchone())  # type: ignore[return-value]
 

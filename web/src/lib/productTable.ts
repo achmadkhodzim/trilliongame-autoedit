@@ -44,6 +44,55 @@ export function summarize(p: Product): ProductSummary {
   }
 }
 
+/** Lowest and highest of some numbers (the same when there is one). */
+export interface Range { lo: number; hi: number }
+const range = (a: number[]): Range | null => (a.length ? { lo: Math.min(...a), hi: Math.max(...a) } : null)
+const sum = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) : null)
+
+/** A product over all its active Shopee links together, for the top of its detail page: prices
+ *  and commissions as ranges, sales and creators added up (a creator on two shops counts twice),
+ *  the rating weighted by each shop's total sales. */
+export interface ProductOverall {
+  price: Range | null
+  commission: Range | null // Rp per sale, links with an offer
+  commissionPct: Range | null
+  soldMonth: number | null
+  soldTotal: number | null
+  creators: number | null
+  creatorLinks: number // links the creator count adds up
+  rating: number | null
+  noOffer: boolean
+  shopee: number
+}
+
+export function overall(p: Product): ProductOverall {
+  const shopee = (p.links ?? []).filter((l) => l.active && l.platform === 'shopee')
+  const offered = shopee.filter((l) => !l.stats?.no_offer)
+  const read = shopee.filter((l) => l.stats && (l.stats.no_offer || l.stats.commission != null || l.stats.commission_pct != null))
+  const rated = shopee
+    .map((l) => ({ r: l.stats?.rating, w: l.stats?.sold_total }))
+    .filter((x): x is { r: number; w: number | undefined } => typeof x.r === 'number' && Number.isFinite(x.r) && x.r > 0)
+  const weight = (w: number | undefined) => (typeof w === 'number' && w > 0 ? w : 1)
+  const wsum = rated.reduce((n, x) => n + weight(x.w), 0)
+  return {
+    price: range(nums(shopee, 'price')),
+    commission: range(nums(offered, 'commission')),
+    commissionPct: range(nums(offered, 'commission_pct')),
+    soldMonth: sum(nums(shopee, 'sold_month')),
+    soldTotal: sum(nums(shopee, 'sold_total')),
+    creators: sum(nums(shopee, 'creators')),
+    creatorLinks: nums(shopee, 'creators').length,
+    rating: wsum ? rated.reduce((n, x) => n + x.r * weight(x.w), 0) / wsum : null,
+    noOffer: read.length > 0 && read.every((l) => l.stats?.no_offer),
+    shopee: shopee.length,
+  }
+}
+
+/** "x" or "x – y" for a range, each end formatted by `f`. */
+export function rangeText(r: Range, f: (n: number) => string): string {
+  return r.lo === r.hi ? f(r.lo) : `${f(r.lo)} – ${f(r.hi)}`
+}
+
 export type ProductSort = 'name' | 'price' | 'commission' | 'sold_month' | 'creators' | 'links' | 'videos' | 'added'
 export type SortDir = 'asc' | 'desc'
 export interface SortState { key: ProductSort; dir: SortDir }

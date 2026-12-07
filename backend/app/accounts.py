@@ -9,6 +9,7 @@ from typing import Any
 
 from . import db
 from .config import input_dir
+from .errors import coded
 
 _FOLDER = re.compile(r"[a-z0-9_-]{1,40}")
 _COLS = "id, name, folder, studio, shopee_username, tiktok_username, active, created"
@@ -26,13 +27,15 @@ def create_account(name: str, folder: str, studio: str = "", shopee_username: st
 
     name = (name or "").strip()
     if not name:
-        raise ValueError("Name is required")
+        raise coded(ValueError("Name is required"), "name_required")
     folder = folder or ""
     if not _FOLDER.fullmatch(folder):
-        raise ValueError("Folder must be 1-40 characters: lowercase letters, digits, - or _")
+        raise coded(ValueError("Folder must be 1-40 characters: lowercase letters, digits, "
+                               "- or _"), "bad_folder")
     with db.conn() as c:
         if c.execute("SELECT 1 FROM accounts WHERE lower(folder)=?", (folder.lower(),)).fetchone():
-            raise ValueError("That folder is already used by another account")
+            raise coded(ValueError("That folder is already used by another account"),
+                        "folder_taken")
         root = input_dir()
         if not any(p.is_dir() and p.name.lower() == folder for p in root.iterdir()):
             (root / folder).mkdir(parents=True, exist_ok=True)
@@ -66,7 +69,7 @@ def update_account(aid: str, *, name: str | None = None, studio: str | None = No
     f: dict[str, Any] = {}
     if name is not None:
         if not name.strip():
-            raise ValueError("Name is required")
+            raise coded(ValueError("Name is required"), "name_required")
         f["name"] = name.strip()
     for k, v in (("studio", studio), ("shopee_username", shopee_username),
                  ("tiktok_username", tiktok_username)):

@@ -11,6 +11,7 @@ from afstore.products import platform_of
 
 from . import accounts, db, filenames
 from . import products as prod
+from .errors import coded
 
 PLATFORMS = ("shopee", "tiktok")
 DEFAULT_LIMITS: dict[str, int | None] = {"shopee": 6, "tiktok": None}
@@ -61,7 +62,8 @@ def _may_change(row: Any, user: dict[str, Any]) -> bool:
 
 
 def _denied() -> PermissionError:
-    return PermissionError("Only the reporter or the owner can change this report")
+    return coded(PermissionError("Only the reporter or the owner can change this report"),
+                 "report_not_yours")
 
 
 def _is_ready(job: dict[str, Any]) -> bool:
@@ -82,7 +84,8 @@ def _check_new_links(link_ids: list[str], ok: set[str], carried: set[str],
     report already carries stay, even once turned off, moved to another product or gone."""
     bad = [x for x in link_ids if x not in ok and x not in carried]
     if bad:
-        raise ValueError(f"not an active {platform} link of this product: {bad[0]}")
+        raise coded(ValueError(f"not an active {platform} link of this product: {bad[0]}"),
+                    "link_not_active", platform=platform)
 
 
 def reports_carrying(c: Any, link_ids: list[str]) -> int:
@@ -100,7 +103,7 @@ def save_post(job: dict[str, Any], platform: str, video_url: str, link_ids: list
     if platform not in PLATFORMS:
         raise ValueError("unknown platform")
     if not job.get("account_id"):
-        raise LookupError("Set an account first")
+        raise coded(LookupError("Set an account first"), "set_account_first")
     url = (video_url or "").strip()
     with db.conn() as c:
         row = c.execute("SELECT id, reported_by FROM posts WHERE job_id=? AND platform=?",
@@ -109,14 +112,16 @@ def save_post(job: dict[str, Any], platform: str, video_url: str, link_ids: list
     if row is not None and not _may_change(row, user):
         raise _denied()
     if row is None and not _is_ready(job):
-        raise LookupError("Mark the edit ready first")
+        raise coded(LookupError("Mark the edit ready first"), "mark_ready_first")
     if platform_of(url) != platform:
-        raise ValueError(f"the video link must be a {platform} link")
+        raise coded(ValueError(f"the video link must be a {platform} link"),
+                    "video_link_platform", platform=platform)
     if len(set(link_ids)) != len(link_ids):
-        raise ValueError("a seller link is listed twice")
+        raise coded(ValueError("a seller link is listed twice"), "seller_link_twice")
     limit = limits()[platform]
     if limit is not None and len(link_ids) > limit:
-        raise ValueError(f"at most {limit} {platform} seller links")
+        raise coded(ValueError(f"at most {limit} {platform} seller links"),
+                    "too_many_seller_links", n=limit, platform=platform)
     p = prod.get(job.get("product_id") or "") or {}
     ok = {lk["id"] for lk in p.get("links", []) if lk["active"] and lk["platform"] == platform}
     _check_new_links(link_ids, ok, carried, platform)

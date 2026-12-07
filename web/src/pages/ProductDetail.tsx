@@ -10,9 +10,9 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { api, jobTitle, type Product } from '@/lib/api'
-import { fmtDate, useT } from '@/lib/i18n'
+import { fmtDate, fmtNumber, useT } from '@/lib/i18n'
 import { useCanEditProducts } from '@/lib/me'
-import { count, pct, rp, summarize } from '@/lib/productTable'
+import { count, overall, pct, rangeText, rp, summarize } from '@/lib/productTable'
 import { cn } from '@/lib/utils'
 import { useJobs } from '@/pages/Jobs'
 
@@ -57,6 +57,7 @@ function Detail({ p }: { p: Product }) {
   const d = t.products.detail
   const canEdit = useCanEditProducts()
   const s = summarize(p)
+  const o = overall(p)
   const name = productLabel(p, t)
   const photo = usePhotoUpload(p)
   const [showPhoto, setShowPhoto] = useState(false)
@@ -64,7 +65,7 @@ function Detail({ p }: { p: Product }) {
     window.scrollTo(0, 0) // opened from a scrolled list: start at the top
   }, [p.id])
   const sub = [p.id, p.created ? d.added(fmtDate(p.created)) : ''].filter(Boolean).join(' · ')
-  const hasNumbers = [s.price, s.commission, s.commissionPct, s.soldMonth, s.soldTotal, s.creators, s.rating].some((v) => v != null) || s.noOffer
+  const hasNumbers = [o.price, o.commission, o.commissionPct, o.soldMonth, o.soldTotal, o.creators, o.rating].some((v) => v != null) || o.noOffer
   return (
     <>
       <PageHeader className="max-w-6xl" title={name} sub={sub} />
@@ -115,19 +116,23 @@ function Detail({ p }: { p: Product }) {
               {hasNumbers ? (
                 <div className="grid gap-1.5">
                   <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    <Kpi label={t.products.col.price} value={s.price != null ? rp(s.price) : null} />
+                    <Kpi label={t.products.col.price} value={o.price ? rangeText(o.price, rp) : null} />
                     <Kpi
                       label={t.products.col.commission}
-                      value={s.commission != null ? rp(s.commission) : s.commissionPct != null ? pct(s.commissionPct) : s.noOffer ? t.products.noOfferShort : null}
-                      extra={s.commission != null && s.commissionPct != null ? pct(s.commissionPct) : undefined}
-                      tone={s.commission != null || s.commissionPct != null ? 'ok' : undefined}
+                      value={o.commission ? rangeText(o.commission, rp) : o.commissionPct ? rangeText(o.commissionPct, pct) : o.noOffer ? t.products.noOfferShort : null}
+                      extra={o.commission && o.commissionPct ? rangeText(o.commissionPct, pct) : undefined}
+                      tone={o.commission || o.commissionPct ? 'ok' : undefined}
                     />
-                    <Kpi label={t.products.col.sold_month} value={s.soldMonth != null ? count(s.soldMonth) : null} />
-                    <Kpi label={d.soldTotal} value={s.soldTotal != null ? count(s.soldTotal) : null} />
-                    <Kpi label={t.products.col.creators} value={s.creators != null ? count(s.creators) : null} />
-                    <Kpi label={d.rating} value={s.rating != null ? `★ ${s.rating.toFixed(1)}` : null} />
+                    <Kpi label={t.products.col.sold_month} value={o.soldMonth != null ? count(o.soldMonth) : null} />
+                    <Kpi label={d.soldTotal} value={o.soldTotal != null ? count(o.soldTotal) : null} />
+                    <Kpi
+                      label={t.products.col.creators}
+                      value={o.creators != null ? `${o.creatorLinks > 1 ? '≈ ' : ''}${count(o.creators)}` : null}
+                      tip={o.creatorLinks > 1 ? d.creatorsSumTip : undefined}
+                    />
+                    <Kpi label={d.rating} value={o.rating != null ? `★ ${fmtNumber(o.rating, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}` : null} />
                   </dl>
-                  <p className="text-xs text-muted-foreground">{d.bestOf(s.shopee)}</p>
+                  <p className="text-xs text-muted-foreground">{d.overallOf(o.shopee)}</p>
                 </div>
               ) : (
                 <p className="rounded-lg bg-surface-high px-3 py-2.5 text-xs text-muted-foreground">{d.noNumbers}</p>
@@ -191,12 +196,12 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-function Kpi({ label, value, extra, tone }: { label: string; value: string | null; extra?: string; tone?: 'ok' }) {
+function Kpi({ label, value, extra, tone, tip }: { label: string; value: string | null; extra?: string; tone?: 'ok'; tip?: string }) {
   return (
-    <div className="grid gap-0.5 rounded-lg bg-surface-high px-3 py-2.5">
+    <div className="grid content-start gap-0.5 rounded-lg bg-surface-high px-3 py-2.5" title={tip}>
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="grid min-w-0">
-        <span className={cn('truncate text-base leading-6 font-medium tabular-nums @4xl/main:text-lg', value == null && 'text-muted-foreground/60', tone === 'ok' && 'text-ok')}>{value ?? '–'}</span>
+        <span className={cn('text-base leading-6 font-medium text-pretty tabular-nums @4xl/main:text-lg', value == null && 'text-muted-foreground/60', tone === 'ok' && 'text-ok')}>{value ?? '–'}</span>
         {extra && <span className="text-xs text-muted-foreground">{extra}</span>}
       </dd>
     </div>

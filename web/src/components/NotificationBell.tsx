@@ -6,7 +6,8 @@ import { Popover } from 'radix-ui'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, timeAgo } from '@/lib/api'
-import { useT } from '@/lib/i18n'
+import { useLang, useT } from '@/lib/i18n'
+import { eventText } from '@/lib/serverText'
 import type { TaskEvent } from '@/lib/taskAlerts'
 import { cn } from '@/lib/utils'
 
@@ -23,6 +24,7 @@ const ICON = {
 
 export function NotificationBell() {
   const t = useT().shell.bell
+  const lang = useLang()
   const nav = useNavigate()
   const [open, setOpen] = useState(false)
   const [read, setRead] = useState(readId)
@@ -78,7 +80,7 @@ export function NotificationBell() {
           </div>
           <div className="max-h-[70vh] overflow-y-auto py-1">
             {data.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted-foreground">{t.empty}</p>}
-            {data.map((e) => (
+            {data.map((ev) => ({ ...ev, ...eventText(ev, lang) })).map((e) => (
               <button
                 key={e.id}
                 disabled={!e.link}

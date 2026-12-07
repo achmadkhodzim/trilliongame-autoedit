@@ -64,9 +64,10 @@ def _run(jid: str, note: str) -> None:
 def _done(jid: str, error: str | None) -> None:
     job = db.get_job(jid) or {"id": jid}
     link = f"/jobs/{jid}?tab=redo"
+    label = events.job_label(job)
     if error:
-        events.emit("error", "Couldn't read your redo note", f"{events.job_label(job)} — {error}",
-                    link)
+        events.emit("error", "Couldn't read your redo note", f"{label} — {error}", link,
+                    "note_failed", {"label": label, "error": error})
         return
     try:
         p = worker.work_dir() / jid / "note_fixes.json"
@@ -76,5 +77,5 @@ def _done(jid: str, error: str | None) -> None:
     what = ("no fixes found — open it to see why" if n == 0
             else "fixes ready to check" if n < 0
             else f"{n} fix{'es' if n != 1 else ''} ready to check")
-    events.emit("success" if n else "warning", "Redo note read",
-                f"{events.job_label(job)} — {what}", link)
+    events.emit("success" if n else "warning", "Redo note read", f"{label} — {what}", link,
+                "note_read", {"label": label, "fixes": n})

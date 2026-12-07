@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { AccountSelect } from '@/components/AccountSelect'
 import { DownloadButton, NeedsAccount } from '@/components/DownloadButton'
+import { CoverTitleEditor } from '@/components/products/ProductParts'
 import { ScrollRow } from '@/components/ScrollRow'
 import { Page, PageHeader, StatusBadge, Thumb } from '@/components/common'
 import { ProductSearch, type ProductHit } from '@/components/ProductSearch'
@@ -17,7 +18,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { api, fmtSec, jobTitle, stepLabel, STEPS, timeAgo, type CutReview, type Job, type Template } from '@/lib/api'
+import { api, fmtSec, jobTitle, stepLabel, STEPS, timeAgo, type CutReview, type Job, type Product, type Template } from '@/lib/api'
 import { fmtNumber, useT } from '@/lib/i18n'
 import { TAG_COMFORT_PX, taglineFitPx } from '@/lib/coverFit'
 import { useMe } from '@/lib/me'
@@ -286,15 +287,14 @@ export default function JobDetail() {
                 </div>
               </CardHeader>
               <CardContent className="grid gap-3">
-                <div className="flex items-baseline justify-between gap-2 text-sm">
-                  <p>
+                {job.product_id ? (
+                  <JobCoverTitle job={job} pid={job.product_id} busy={!!active} onQueued={refresh} />
+                ) : (
+                  <p className="text-sm">
                     <span className="text-xs text-muted-foreground">{t.jobDetail.coverTitle}</span>
                     <span className="font-medium">{job.cover.title || '–'}</span>
                   </p>
-                  {job.product_id && (
-                    <Link to="/products" className="shrink-0 text-xs underline">{t.jobDetail.editInProducts}</Link>
-                  )}
-                </div>
+                )}
                 <div className="flex flex-wrap gap-2">
                   <Input
                     value={tagline}
@@ -684,6 +684,41 @@ function ReviewBar({ job }: { job: Job }) {
           {t.jobDetail.skip} <ArrowRight />
         </Button>
       </div>
+    </div>
+  )
+}
+
+/** The cover title on a video's page. It is the product's (every video of the product uses it),
+ *  so the page says so; saving here re-renders only this video's cover. */
+function JobCoverTitle({ job, pid, busy, onQueued }: { job: Job; pid: string; busy: boolean; onQueued: () => void }) {
+  const t = useT()
+  const { data: products } = useQuery({ queryKey: ['products'], queryFn: () => api.get<Product[]>('/api/products') })
+  const { data: videos = [] } = useJobs(pid)
+  const p = products?.find((x) => x.id === pid)
+  const shown = job.cover?.title
+  return (
+    <div className="grid gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+        <p className="min-w-0 flex-1 basis-60 text-xs text-muted-foreground">{t.jobDetail.sharedTitle(videos.length)}</p>
+        <Button asChild size="sm" variant="outline" className="shrink-0">
+          <Link to={`/products/${pid}`}>
+            <PackageSearch /> {t.jobDetail.openProduct}
+          </Link>
+        </Button>
+      </div>
+      {p ? (
+        <CoverTitleEditor p={p} job={{ id: job.id, busy, onQueued }} />
+      ) : products ? (
+        <p className="text-sm">
+          <span className="text-xs text-muted-foreground">{t.jobDetail.coverTitle}</span>
+          <span className="font-medium">{shown || '–'}</span>
+        </p>
+      ) : (
+        <Loader2 className="size-4 animate-spin text-muted-foreground" />
+      )}
+      {p && shown && shown !== (p.cover_title || p.name) && (
+        <p className="text-xs text-muted-foreground">{t.jobDetail.onCoverNow(shown)}</p>
+      )}
     </div>
   )
 }

@@ -24,7 +24,11 @@ const en = {
   generated: 'generated',
   needsReview: 'Needs review',
   coverTitle: 'Title: ',
-  editInProducts: 'Edit in Products',
+  openProduct: 'Product page',
+  sharedTitle: (n: number) => n > 1
+    ? `The cover title belongs to the product: all ${n} videos of it use it. Saving re-renders the covers of the ones not posted yet; posted videos keep theirs.`
+    : "The cover title belongs to the product. Saving re-renders this video's cover, unless it's posted already.",
+  onCoverNow: (title: string) => `On this cover now: ${title}`,
   tagline: 'Tagline',
   regenerate: 'Regenerate',
   taglineTooLong: 'Too long for one line on the cover: shorten it.',
@@ -160,7 +164,11 @@ const id: typeof en = {
   generated: 'otomatis',
   needsReview: 'Perlu dicek',
   coverTitle: 'Judul: ',
-  editInProducts: 'Ubah di Produk',
+  openProduct: 'Halaman produk',
+  sharedTitle: (n: number) => n > 1
+    ? `Judul cover milik produk: semua ${n} videonya memakai judul ini. Simpan akan merender ulang cover video yang belum diposting; yang sudah diposting tidak diubah.`
+    : 'Judul cover milik produk. Simpan akan merender ulang cover video ini, kecuali sudah diposting.',
+  onCoverNow: (title: string) => `Di cover ini sekarang: ${title}`,
   tagline: 'Tagline',
   regenerate: 'Buat ulang',
   taglineTooLong: 'Terlalu panjang untuk satu baris di cover: pendekkan.',

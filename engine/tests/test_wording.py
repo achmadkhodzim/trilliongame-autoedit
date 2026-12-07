@@ -61,3 +61,72 @@ def test_llm_unavailable_leaves_the_words_alone():
     plan = wording.propose(TR, PRODUCT, {}, ask=boom)
     assert plan["fixes"] == [] and "Not logged in" in plan["note"]
     assert wording.apply(TR, plan) == TR
+
+
+def _vet(text, fixes, product=""):
+    """Vet {word: to} fixes against `text` (the word is found by its position)."""
+    words = all_words(_tr(text))
+    toks = [w["w"] for w in words]
+    raw = [{"i": toks.index(frm), "to": to, "why": ""} for frm, to in fixes]
+    return wording.vet(raw, words, product)
+
+
+def _pairs(fixes):
+    return [(f["from"], f["to"]) for f in fixes]
+
+
+def test_numbers_are_never_changed_added_or_removed():
+    text = "sudah mengandung 70 kali prebiotik diskon sepuluh persen dan tujuh puluh ribu"
+    for frm, to in [("70", "10"),               # IMG_6337: a different number
+                    ("70", "tujuh puluh"),      # same value, still rewrites the claim
+                    ("sepuluh", "sepuluh ribu"),  # adds a number word
+                    ("sepuluh", "sebelum"),     # removes one
+                    ("kali", "tujuh kali"),     # adds one to a plain word
+                    ("ribu", "ratus")]:          # changes a number word
+        fixes, rejected = _vet(text, [(frm, to)])
+        assert fixes == [] and rejected[0]["reason"] == "changes a number", (frm, to)
+
+
+def test_a_fix_that_keeps_the_digits_passes():
+    fixes, _ = _vet("serum RK2, buat kulit", [("RK2,", "K2,")])
+    assert _pairs(fixes) == [("RK2,", "K2,")]
+
+
+def test_common_words_are_not_turned_into_brands_or_other_words():
+    cases = [("parfum dari Arcala yang Traventus", "dari", "Arkala",
+              "Arkala Eau de Parfum"),                              # IMG_6264
+             ("harga promo dari kalian yang aku mending", "yang", "kuning", ""),  # IMG_6265
+             ("kalian harus coba parfum ini", "kalian", "keranjang", ""),  # no basket cue
+             ("habis makan siang langsung pakai", "makan", "amankan", ""),  # no "dari sekarang"
+             ("ini wangi banget sih", "banget", "bening", "")]
+    for text, frm, to, product in cases:
+        fixes, rejected = _vet(text, [(frm, to)], product)
+        assert fixes == [] and rejected[0]["reason"] == "rewrites a common word", (frm, to)
+
+
+def test_misheard_basket_is_kept():
+    text = ("promo dari kerenya aku di bawah dari kalian yang aku mending dari klien yang aku "
+            "dibawa dari kerajaan aku di bawah")
+    pairs = [("kerenya", "keranjang"), ("kalian", "keranjang"), ("klien", "keranjang"),
+             ("kerajaan", "keranjang")]
+    fixes, rejected = _vet(text, pairs)
+    assert rejected == [] and _pairs(fixes) == pairs
+
+
+def test_misheard_amankan_before_dari_sekarang_is_kept():
+    text = "harga promo makan dari sekarang lagi ada promo manggang dari sekarang"
+    pairs = [("makan", "amankan"), ("manggang", "amankan")]
+    fixes, rejected = _vet(text, pairs)
+    assert rejected == [] and _pairs(fixes) == pairs
+
+
+def test_brand_repairs_from_ordinary_words_are_kept():
+    # not stop words, so only the sound/brand rule applies (Empower Stay -> Powerstay,
+    # "cooling langsat" -> kuning langsat, "langsung belajar" -> belanja)
+    text = ("pakai Melisil dari Ocarin cushion Makeover Empower Stay kulitnya cooling langsat "
+            "langsung belajar dari sekarang")
+    fixes, rejected = _vet(text, [("Melisil", "Melasyl"), ("Ocarin", "Octarine"),
+                                  ("Empower", "Power"), ("cooling", "kuning"),
+                                  ("belajar", "belanja")], PRODUCT)
+    assert rejected == []
+    assert len(fixes) == 5

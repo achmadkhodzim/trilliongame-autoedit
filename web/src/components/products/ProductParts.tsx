@@ -178,20 +178,40 @@ export function TitleReview({ products, scoped }: { products: Product[]; scoped?
   )
 }
 
+/** Opened from one video's page: the title stays the product's (every video of it uses it),
+ *  and saving re-renders the covers of its videos that are not posted yet. */
+/** POST /api/products/:id/rerender-covers: covers queued, and posted videos left as they are. */
+interface Rerendered { queued: number; posted?: number }
+
+export interface CoverTitleJob {
+  id: string
+  busy: boolean
+  onQueued: () => void
+}
+
 /** The cover title: type it (with a fit check for the 2-line cover frame), ask for
- *  suggestions, save, and re-render the covers of this product's videos. */
-export function CoverTitleEditor({ p }: { p: Product }) {
+ *  suggestions, save, and re-render the covers of this product's videos not posted yet (with
+ *  `job`, saving does both at once). */
+export function CoverTitleEditor({ p, job }: { p: Product; job?: CoverTitleJob }) {
   const t = useT()
   const qc = useQueryClient()
   const [coverTitle, setCoverTitle] = useState(p.cover_title ?? '')
   useEffect(() => setCoverTitle(p.cover_title ?? ''), [p.cover_title])
   const saveCover = useMutation({
-    mutationFn: () => api.patch(`/api/products/${p.id}`, { cover_title: coverTitle.trim() }),
-    onSuccess: () => {
-      toast.success(t.products.coverTitleSaved)
-      qc.invalidateQueries({ queryKey: ['products'] })
+    mutationFn: async () => {
+      await api.patch(`/api/products/${p.id}`, { cover_title: coverTitle.trim() })
+      return job ? api.post<Rerendered>(`/api/products/${p.id}/rerender-covers`) : null
     },
-    onError: (e) => toast.error((e as Error).message),
+    onSuccess: (r) => {
+      toast.success(r ? `${t.products.coverTitleSaved}. ${t.products.coversQueued(r.queued, r.posted ?? 0)}` : t.products.coverTitleSaved)
+      qc.invalidateQueries({ queryKey: ['products'] })
+      if (r) qc.invalidateQueries({ queryKey: ['jobs'] })
+      job?.onQueued()
+    },
+    onError: (e) => {
+      toast.error((e as Error).message)
+      qc.invalidateQueries({ queryKey: ['products'] })  // the title may be saved even if the queue failed
+    },
   })
   const { data: tq = [] } = useQuery({ queryKey: ['title-suggestions'], queryFn: () => api.get<TitleSuggestion[]>('/api/title-suggestions') })
   const mine = tq.find((x) => x.id === p.id)
@@ -202,8 +222,11 @@ export function CoverTitleEditor({ p }: { p: Product }) {
     onError: (e) => toast.error((e as Error).message),
   })
   const rerender = useMutation({
-    mutationFn: () => api.post<{ queued: number }>(`/api/products/${p.id}/rerender-covers`),
-    onSuccess: (r) => toast.success(t.products.videosQueued(r.queued)),
+    mutationFn: () => api.post<Rerendered>(`/api/products/${p.id}/rerender-covers`),
+    onSuccess: (r) => {
+      toast.success(t.products.coversQueued(r.queued, r.posted ?? 0))
+      qc.invalidateQueries({ queryKey: ['jobs'] })
+    },
     onError: (e) => toast.error((e as Error).message),
   })
   const fitPx = coverFitPx(coverTitle.trim() || p.name || '')
@@ -229,12 +252,20 @@ export function CoverTitleEditor({ p }: { p: Product }) {
         <Button size="sm" variant="ghost" title={t.products.suggestTitle} disabled={suggesting || suggest.isPending} onClick={() => suggest.mutate()}>
           {suggesting ? <Loader2 className="animate-spin" /> : <Sparkles />} {t.products.suggest}
         </Button>
-        <Button size="sm" variant="secondary" disabled={!coverTitle.trim() || coverTitle.trim() === (p.cover_title ?? '') || saveCover.isPending} onClick={() => saveCover.mutate()}>
-          {t.common.save}
+        <Button
+          size="sm"
+          variant="secondary"
+          title={job ? t.products.saveForVideoTip : undefined}
+          disabled={!coverTitle.trim() || coverTitle.trim() === (p.cover_title ?? '') || saveCover.isPending || !!job?.busy}
+          onClick={() => saveCover.mutate()}
+        >
+          {saveCover.isPending && <Loader2 className="animate-spin" />} {job ? t.products.saveAndRerender : t.common.save}
         </Button>
-        <Button size="sm" variant="outline" className="ml-auto" title={t.products.rerenderTitle} disabled={rerender.isPending} onClick={() => rerender.mutate()}>
-          <RotateCcw /> {t.products.rerenderCovers}
-        </Button>
+        {!job && (
+          <Button size="sm" variant="outline" className="ml-auto" title={t.products.rerenderTitle} disabled={rerender.isPending} onClick={() => rerender.mutate()}>
+            <RotateCcw /> {t.products.rerenderCovers}
+          </Button>
+        )}
       </div>
     </div>
   )
