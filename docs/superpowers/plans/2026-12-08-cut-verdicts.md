@@ -95,3 +95,22 @@ an AI ragu section and a two-mode save button.
 - [ ] Browser check on the scratch MEDIA_ROOT at 375px and desktop: judge, save verdicts only,
   Salah + save re-renders, AI ragu Potong cuts. Full engine/backend/web tests.
 - [ ] Merge into `dashboard`, rebuild web, restart the dashboard.
+
+---
+
+## Revision 2: paragraph review, Redo note removed (spec "Revision 2")
+
+### Task R1: drop the Redo note path (backend + web)
+- Delete `backend/app/note_reader.py`, `backend/app/fixmerge.py`, `tests/test_fixmerge.py`, `web/src/components/RedoNote.tsx`.
+- `backend/app/main.py`: remove GET `/fixes`, POST `/fixes/propose`, POST `/fixes/apply`, DELETE `/fixes/proposal` and the activity `notes`; DELETE `/fixes/{fid}` returns `{"applied", "notes"}` from fixes.json.
+- `access.py` / `events.py`: drop the note routes and the `note_failed` / `note_read` kinds.
+- Verify: `cd backend; uv run pytest -q`.
+
+### Task R2: paragraph helpers
+- `web/src/lib/paragraph.ts`: `paragraph(d, minPause=3): Tok[]`, `partLook(p, verdict, restored)`, `keptBetween(words, a, b)`, `nextUnjudged(parts, verdictOf, from)`, `counts(parts, unsure, verdictOf, pending, restored)`, `takeClock(s, lang)`.
+- Tests in `paragraph.test.ts` use the img-6303 case: the cut "aku" of the kept retry, a 9.7 s pause chip, a filler, an unsure clause.
+
+### Task R3: `ParagraphReview` on the Edit review tab
+- `web/src/components/ParagraphReview.tsx` replaces `CutFixes.tsx` (deleted) and JobDetail's `ReviewCard`; the review tab shows for done jobs with output and is the default tab for them.
+- Panel kinds: AI part (play 2 s around, Benar / Salah, then the next unjudged cut scrolled into view), saved hand cut (Balikin), unsure clause (Potong / Biarin), kept word (seek, Putar dari sini, Potong ini; a second word makes a range), the reviewer's unsaved cut (Batal potong). The panel sticks above the phone's bottom nav.
+- Verify: `cd web; npx tsc -b; npm test`; on a scratch server judge, put back, cut a range and save verdicts at 375 px.

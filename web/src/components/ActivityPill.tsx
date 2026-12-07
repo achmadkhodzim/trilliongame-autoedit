@@ -2,7 +2,7 @@
 // notes being read, product links being added, cover titles being written), and the last few
 // finished tasks. Shows "Idle" when nothing runs.
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, CheckCircle2, CircleDot, FileText, Info, Link2, ListOrdered, Loader2, Type, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, CircleDot, Info, Link2, ListOrdered, Loader2, Type, XCircle } from 'lucide-react'
 import { Popover } from 'radix-ui'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -15,7 +15,6 @@ import type { TaskEvent } from '@/lib/taskAlerts'
 interface Activity {
   running: { id: string; video: string; product: string | null; step: string | null; progress: number; started: number | null }[]
   queued: number
-  notes: { id: string; video: string }[]
   imports: number
   titles: number
   parallel?: number
@@ -37,12 +36,10 @@ export function ActivityPill() {
   if (!data) return null
   const on = busy(data)
   const job = data.running[0]
-  const others = data.queued + data.notes.length + (data.imports ? 1 : 0) + (data.titles ? 1 : 0) + Math.max(0, data.running.length - 1)
+  const others = data.queued + (data.imports ? 1 : 0) + (data.titles ? 1 : 0) + Math.max(0, data.running.length - 1)
   const label = job
     ? job.video
-    : data.notes.length
-      ? t.readingNote
-      : data.imports
+    : data.imports
         ? t.productLinks(data.imports)
         : data.titles
           ? t.coverTitles(data.titles)
@@ -81,9 +78,6 @@ export function ActivityPill() {
           {data.running.map((j) => (
             <RunningRow key={j.id} job={j} onPick={() => setOpen(false)} />
           ))}
-          {data.notes.map((n) => (
-            <Row key={n.id} to={`/jobs/${n.id}?tab=redo`} icon={<FileText className="size-4" />} onPick={() => setOpen(false)} title={t.readingYourNote} sub={n.video} spin />
-          ))}
           {data.imports > 0 && <Row to="/products" icon={<Link2 className="size-4" />} onPick={() => setOpen(false)} title={t.addingLinks(data.imports)} sub={T.shell.nav.products} spin />}
           {data.titles > 0 && <Row to="/products" icon={<Type className="size-4" />} onPick={() => setOpen(false)} title={t.writingTitles(data.titles)} sub={T.shell.nav.products} spin />}
           {data.queued > 0 && <Row to="/jobs?filter=active" icon={<ListOrdered className="size-4" />} onPick={() => setOpen(false)} title={t.waiting(data.queued)} sub={t.atOnce(data.parallel ?? 1)} />}
@@ -109,7 +103,7 @@ export function ActivityPill() {
 }
 
 function busy(a?: Activity) {
-  return !!a && (a.running.length > 0 || a.queued > 0 || a.notes.length > 0 || a.imports > 0 || a.titles > 0)
+  return !!a && (a.running.length > 0 || a.queued > 0 || a.imports > 0 || a.titles > 0)
 }
 
 function RunningRow({ job, onPick }: { job: Activity['running'][number]; onPick: () => void }) {

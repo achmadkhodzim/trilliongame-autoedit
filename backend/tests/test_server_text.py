@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app import db, errors, events, note_reader, posts, users
+from app import db, errors, events, posts, users
 from app.main import app
 
 APP = Path(__file__).resolve().parents[1] / "app"
@@ -59,16 +59,6 @@ def test_job_events(media, status, error, kind, params):
     (e,) = events.recent()
     assert e["kind"] == kind and e["params"] == params
     assert e["link"] == "/jobs/j1" and e["body"].startswith("IMG_1 · Rider Vest")
-
-
-def test_redo_note_events(media, monkeypatch):
-    monkeypatch.setattr(note_reader.worker, "work_dir", lambda: media / "work")
-    db.insert_job(id="j1", video="IMG_1.mp4", status="done")
-    note_reader._done("j1", "model timed out")
-    note_reader._done("j1", None)  # no note_fixes.json: count unknown
-    (ok, failed) = events.recent()
-    assert failed["kind"] == "note_failed" and failed["params"] == {"label": "IMG_1", "error": "model timed out"}
-    assert ok["kind"] == "note_read" and ok["params"] == {"label": "IMG_1", "fixes": -1}
 
 
 def test_test_notification_has_a_kind(media):
@@ -172,7 +162,7 @@ def test_job_errors_have_codes(media):
     r = c.get("/api/jobs/nope")
     assert r.status_code == 404 and r.json()["code"] == "job_not_found"
     db.insert_job(id="j1", video="IMG_1.mp4", status="running")
-    r = c.post("/api/jobs/j1/fixes/propose", json={"note": "potong bagian awal"})
+    r = c.delete("/api/jobs/j1/fixes/f1")
     assert r.status_code == 409 and r.json()["code"] == "job_running"
 
 

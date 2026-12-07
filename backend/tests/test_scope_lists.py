@@ -117,7 +117,7 @@ def test_events_hidden_for_other_accounts(login, world):
     scope.set_accounts(_uid("rina"), [a1["id"]])
     events.emit("success", "Edit done", "x", "/jobs/j2", "edit_done", {"label": "x"})
     events.emit("success", "Edit done", "y", "/jobs/j1", "edit_done", {"label": "y"})
-    events.emit("info", "Redo", "z", "/jobs/j2?tab=redo", "note_read", {"label": "z", "fixes": 1})
+    events.emit("error", "Edit failed", "z", "/jobs/j2", "edit_failed", {"label": "z", "error": "e"})
     events.emit("info", "gone", "g", "/jobs/nope", "edit_done", {"label": "g"})
     events.emit("info", "n", "a2", "/", "new_takes", {"account": "Akun 2", "account_id": a2["id"], "n": 1, "names": "a"})
     events.emit("info", "n", "a1", "/", "new_takes", {"account": "Akun 1", "account_id": a1["id"], "n": 1, "names": "a"})
@@ -202,16 +202,6 @@ def test_files_listing_jobs_only_visible(login, world, media):
     assert [j["id"] for j in e[0]["jobs"]] == ["m1"]
     e = owner.get("/api/files", params={"path": "input/akun1"}).json()["entries"]
     assert sorted(j["id"] for j in e[0]["jobs"]) == ["m1", "m2"]
-
-
-def test_activity_notes_only_visible(login, world, monkeypatch):
-    a1, _ = world
-    from app import note_reader
-    monkeypatch.setattr(note_reader, "reading", lambda: ["j1", "j2", "gone"])
-    rina, owner = login("rina"), login("akhoz")
-    scope.set_accounts(_uid("rina"), [a1["id"]])
-    assert [n["id"] for n in rina.get("/api/activity").json()["notes"]] == ["j1"]
-    assert [n["id"] for n in owner.get("/api/activity").json()["notes"]] == ["j1", "j2", "gone"]
 
 
 def test_take_routes_refuse_other_account(login, world, media):
