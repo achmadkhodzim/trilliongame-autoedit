@@ -9,8 +9,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
-import { api, type Member, type Role } from '@/lib/api'
+import { api, type Account, type Member, type Role } from '@/lib/api'
 import { useT } from '@/lib/i18n'
+import { useAccounts } from '@/lib/accounts'
 import { useMe } from '@/lib/me'
 
 const ROLES: Role[] = ['owner', 'admin', 'uploader', 'talent']
@@ -20,6 +21,7 @@ export default function Members() {
   const qc = useQueryClient()
   const meId = useMe().data?.id
   const { data: members = [], isLoading } = useQuery({ queryKey: ['members'], queryFn: () => api.get<Member[]>('/api/users') })
+  const { data: accounts = [] } = useAccounts()
   const done = () => qc.invalidateQueries({ queryKey: ['members'] })
   const patch = useMutation({
     mutationFn: (v: { id: number; body: Record<string, unknown> }) => api.patch<Member>(`/api/users/${v.id}`, v.body),
@@ -76,6 +78,9 @@ export default function Members() {
                   <Button size="sm" variant="outline" onClick={() => reset(m)}>
                     {t.members.resetPassword}
                   </Button>
+                  <div className="col-span-2 md:col-span-full">
+                    <AccountTicks member={m} accounts={accounts} onSave={(account_ids) => patch.mutate({ id: m.id, body: { account_ids } })} />
+                  </div>
                 </li>
               ))}
             </ul>
@@ -85,6 +90,27 @@ export default function Members() {
         <ExtensionKey />
       </Page>
     </>
+  )
+}
+
+/** Which accounts a member may see; the owner always sees all. */
+function AccountTicks({ member, accounts, onSave }: { member: Member; accounts: Account[]; onSave: (ids: string[]) => void }) {
+  const t = useT().members
+  if (member.role === 'owner') return <p className="text-xs text-muted-foreground">{t.accounts}: {t.allAccounts}</p>
+  if (!accounts.length) return <p className="text-xs text-muted-foreground">{t.noAccountsExist}</p>
+  const held = member.account_ids ?? []
+  const toggle = (id: string, on: boolean) => onSave(on ? [...held, id] : held.filter((x) => x !== id))
+  return (
+    <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      <legend className="sr-only">{t.accounts}</legend>
+      <span className="text-xs text-muted-foreground" aria-hidden>{t.accounts}</span>
+      {accounts.map((a) => (
+        <label key={a.id} className="flex min-h-11 items-center gap-2 text-sm md:min-h-8">
+          <input type="checkbox" className="size-4 accent-[var(--brand)]" checked={held.includes(a.id)} onChange={(e) => toggle(a.id, e.target.checked)} />
+          {a.name}
+        </label>
+      ))}
+    </fieldset>
   )
 }
 

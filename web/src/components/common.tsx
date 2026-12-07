@@ -1,5 +1,6 @@
 import { CircleDashed, Eye, Clapperboard, Loader2, XCircle, Ban, ImageOff, PackageSearch, Upload } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { AccountPicker } from '@/components/AccountPicker'
 import { ActivityPill } from '@/components/ActivityPill'
 import { NotificationBell } from '@/components/NotificationBell'
 import { ThemeToggle } from '@/components/ThemeToggle'
@@ -24,6 +25,11 @@ export function PageHeader({ title, sub, children, className }: { title: string;
         {feed && <ActivityPill />}
         {feed && <NotificationBell />}
       </div>
+      {role !== 'talent' && (
+        <div className="mx-auto max-w-5xl px-4 pb-2 md:hidden">
+          <AccountPicker />
+        </div>
+      )}
     </header>
   )
 }

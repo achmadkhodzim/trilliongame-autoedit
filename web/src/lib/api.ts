@@ -201,8 +201,15 @@ export interface Member {
   active: boolean
   created: number
   language?: 'en' | 'id' | null // the dashboard language they picked; null: not picked yet
+  account_ids?: string[] // accounts they hold (GET /api/users)
 }
-export interface Me extends Member { has_api_key: boolean }
+export type AccountBrief = Pick<Account, 'id' | 'name' | 'folder' | 'active'>
+export interface Me extends Member {
+  has_api_key: boolean
+  accounts: AccountBrief[] // accounts they hold (owner: all)
+  active_account: string | null // the account the pages are narrowed to; null: all of theirs
+  sees_no_account: boolean // holds no account, so lists are empty
+}
 
 /** A 401 means the session ended: go to the login page and come back here afterwards. */
 function toLogin() {

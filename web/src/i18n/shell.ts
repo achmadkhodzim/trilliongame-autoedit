@@ -1,6 +1,10 @@
 // The app shell: navigation, login, Your account, alerts, the activity pill and bell, the step
 // list, the machine monitor and the date range picker.
 const en = {
+  accountPicker: 'Account',
+  allAccounts: 'All accounts',
+  allMyAccounts: 'All my accounts',
+  noAccountsYet: 'No accounts yet. Ask the owner to give you one.',
   nav: {
     dashboard: 'Dashboard',
     home: 'Home',
@@ -106,6 +110,10 @@ const en = {
 }
 
 const id: typeof en = {
+  accountPicker: 'Akun',
+  allAccounts: 'Semua akun',
+  allMyAccounts: 'Semua akunku',
+  noAccountsYet: 'Belum punya akun. Minta owner menambahkan akun untukmu.',
   nav: {
     dashboard: 'Dashboard',
     home: 'Beranda',

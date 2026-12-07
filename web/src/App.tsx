@@ -1,6 +1,7 @@
 import { Clapperboard, FolderOpen, IdCard, Film, LayoutDashboard, LogOut, Package, Palette, PanelLeftClose, PanelLeftOpen, Plus, Settings as SettingsIcon, UploadCloud, User, Users } from 'lucide-react'
 import { useState } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { AccountPicker } from '@/components/AccountPicker'
 import { Logo } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { ApiError, type Me } from '@/lib/api'
@@ -90,6 +91,7 @@ function Shell({ me }: { me: Me }) {
           <Logo />
           {!collapsed && <span className="text-lg font-medium">AutoEdit</span>}
         </div>
+        {!collapsed && role !== 'talent' && <AccountPicker className="mb-3" />}
         {canNew && (
           <button
             type="button"

@@ -16,6 +16,9 @@ const en = {
   added: (user: string) => `Added ${user}`,
   password: 'Password',
   passwordHint: 'Password (at least 8 characters)',
+  accounts: 'Accounts',
+  allAccounts: 'All accounts',
+  noAccountsExist: 'No accounts yet. Add one on the Accounts page.',
 }
 
 const id: typeof en = {
@@ -35,6 +38,9 @@ const id: typeof en = {
   added: (user: string) => `${user} ditambahkan`,
   password: 'Password',
   passwordHint: 'Password (minimal 8 karakter)',
+  accounts: 'Akun',
+  allAccounts: 'Semua akun',
+  noAccountsExist: 'Belum ada akun. Tambahkan di halaman Akun.',
 }
 
 export default { en, id }
