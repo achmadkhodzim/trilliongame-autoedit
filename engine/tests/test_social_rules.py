@@ -1,0 +1,52 @@
+from autoeditaff import social_rules as r
+
+
+def test_links_rejected():
+    for t in ["cek https://shope.ee/abc", "www.tokoku.com", "shope.ee/x", "vt.tiktok.com/ZS1",
+              "beli di tokoku.co.id ya"]:
+        assert r.has_link(t), t
+    assert not r.has_link("Parfum 35ml wanginya awet. Mantap!")
+
+
+def test_other_platform_named():
+    assert r.names_other_platform("Racun shopee nih", "tiktok")
+    assert r.names_other_platform("viral di TikTok", "shopee")
+    assert not r.names_other_platform("Racun shopee nih", "shopee")
+
+
+def test_ctas_stripped_and_cta_composed():
+    body = r.strip_ctas("Wangi awet seharian. Klik produk di video ini! Cek keranjang kuning ya")
+    assert "klik" not in body.lower() and "keranjang" not in body.lower()
+    assert "Wangi awet seharian" in body
+    text = r.compose("Wangi awet seharian.", ["#parfum", "#racuntiktok"])
+    assert text.splitlines()[1] == r.CTA and text.splitlines()[2].startswith("#")
+
+
+def test_hashtags_cleaned():
+    tags = r.clean_hashtags(["#FYP", "#Parfum", "parfum wanita", "#viral", "#racunshopee"],
+                            "tiktok", extra=["#parfumlokal", "#rekomendasiparfum", "#wangi"])
+    assert "#fyp" not in tags and "#viral" not in tags and "#racunshopee" not in tags
+    assert "#parfumwanita" in tags and ("#racuntiktok" in tags or "#tiktokshop" in tags)
+    assert 4 <= len(tags) <= 5 and all(t == t.lower() for t in tags)
+    s = r.clean_hashtags(["#a", "#b", "#c", "#d", "#e", "#f"], "shopee", extra=[])
+    assert len(s) <= 5 and "#racunshopee" in s
+
+
+def test_check_length_counts_body_only():
+    assert r.check("x" * 150, ["#a"], "tiktok") is None
+    assert r.check("x" * 151, ["#a"], "tiktok") == "too_long"
+    assert r.check("x" * 200, ["#a"], "shopee") is None
+    assert r.check("", ["#a"], "shopee") == "empty"
+
+
+def test_check_link_and_other_platform():
+    assert r.check("beli di www.toko.com", ["#a"], "tiktok") == "link"
+    assert r.check("racun shopee", ["#a"], "tiktok") == "other_platform"
+
+
+def test_said_is_loose_but_numbers_exact():
+    spoken = "jadi wanginya tuh awet banget sampe sore, botolnya 35 ml"
+    assert r.said("wangi awet", spoken)
+    assert r.said("wanginya awet sampai sore", spoken)  # most content words present
+    assert not r.said("tahan 12 jam", spoken)
+    assert not r.said("bikin kulit glowing", spoken)
