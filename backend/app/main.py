@@ -38,10 +38,8 @@ from . import (
     events,
     filenames,
     files,
-    fixmerge,
     imports,
     jobsearch,
-    note_reader,
     notify,
     offers,
     posts,
@@ -345,14 +343,6 @@ class JobCreate(BaseModel):
 class JobRerun(BaseModel):
     from_step: str | None = "edl"
     template: str | None = None
-
-
-class NoteBody(BaseModel):
-    note: str
-
-
-class FixPick(BaseModel):
-    ids: list[str]
 
 
 class CaptionEdit(BaseModel):
@@ -788,71 +778,6 @@ def _write_json(path: Path, data: Any) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def _fixes_state(jid: str) -> dict[str, Any]:
-    d = work_dir() / jid
-    fx = _read_json(d / "fixes.json") or {}
-    return {"applied": fx.get("items", []), "notes": fx.get("notes", []),
-            "proposal": _read_json(d / "note_fixes.json"), "reading": note_reader.status(jid)}
-
-
-@app.get("/api/jobs/{jid}/fixes")
-def job_fixes(jid: str) -> dict[str, Any]:
-    """Redo-note fixes: the ones in the edit, and a proposal waiting for the user."""
-    _job_or_404(jid)
-    return _fixes_state(jid)
-
-
-@app.post("/api/jobs/{jid}/fixes/propose")
-def propose_fixes(jid: str, body: NoteBody) -> dict[str, Any]:
-    """The LLM reads the note next to the finished cut and proposes fixes to confirm. Runs
-    in the background: the Redo tab polls GET fixes ("reading", then "proposal")."""
-    j = _job_or_404(jid)
-    note = body.note.strip()
-    if not note:
-        raise errors.http(400, "write what is wrong first", "note_empty")
-    if j["status"] == "running":
-        raise errors.http(409, "job is running", "job_running")
-    d = work_dir() / jid
-    if not ((d / "edl.json").exists() and (d / "transcript.json").exists()):
-        raise errors.http(409, "this job has no finished cut yet", "no_cut_yet")
-    (d / "note_fixes.json").unlink(missing_ok=True)
-    if not note_reader.start(jid, note[:2000]):
-        raise errors.http(409, "already reading a note for this edit", "note_reading")
-    return _fixes_state(jid)
-
-
-@app.post("/api/jobs/{jid}/fixes/apply")
-def apply_fixes(jid: str, body: FixPick) -> dict[str, Any]:
-    """Add the picked fixes to the edit and re-run it from the cut (detection is kept)."""
-    j = _job_or_404(jid)
-    if j["status"] == "running":
-        raise errors.http(409, "job is running", "job_running")
-    d = work_dir() / jid
-    prop = _read_json(d / "note_fixes.json")
-    if not prop:
-        raise errors.http(409, "no proposed fixes", "no_fixes")
-    picked = [f for f in prop.get("fixes", []) if f["id"] in set(body.ids)]
-    if not picked:
-        raise errors.http(400, "pick at least one fix", "pick_fix")
-    cur = _read_json(d / "fixes.json") or {"notes": [], "items": []}
-    # the newest instruction wins over older fixes on the same words
-    cur["items"], _dropped = fixmerge.merge(cur.get("items", []), picked)
-    cur.setdefault("notes", []).append({"note": prop.get("note", ""), "at": time.time()})
-    _write_json(d / "fixes.json", cur)
-    (d / "note_fixes.json").unlink(missing_ok=True)
-    _queue_job(jid, "trim")
-    worker.wake()
-    return _job_public(db.get_job(jid))  # type: ignore[arg-type]
-
-
-@app.delete("/api/jobs/{jid}/fixes/proposal")
-def discard_fix_proposal(jid: str) -> dict[str, Any]:
-    _job_or_404(jid)
-    (work_dir() / jid / "note_fixes.json").unlink(missing_ok=True)
-    note_reader.clear(jid)
-    return _fixes_state(jid)
-
-
 @app.delete("/api/jobs/{jid}/fixes/{fid}")
 def remove_fix(jid: str, fid: str) -> dict[str, Any]:
     """Take one fix out of the edit and re-run it from the cut."""
@@ -873,7 +798,7 @@ def remove_fix(jid: str, fid: str) -> dict[str, Any]:
     else:
         _queue_job(jid, "trim")
     worker.wake()
-    return _fixes_state(jid)
+    return {"applied": items, "notes": cur.get("notes", [])}
 
 
 # ---------- timeline editor ----------
@@ -1508,7 +1433,7 @@ def get_events(request: Request, after: int | None = None) -> dict[str, Any]:
 @app.get("/api/activity")
 def activity(request: Request) -> dict[str, Any]:
     """What is going on right now, for the top bar: the edit being made, the queue, redo
-    notes being read, product links being added, cover titles being written."""
+    product links being added, cover titles being written."""
     running, queued = [], 0
     s = request.state.scope
     for j in db.list_jobs(1000):
@@ -1520,15 +1445,9 @@ def activity(request: Request) -> dict[str, Any]:
                             "progress": j.get("progress") or 0, "started": j.get("started")})
         elif j["status"] == "queued":
             queued += 1
-    notes = []
-    for jid in note_reader.reading():
-        j = db.get_job(jid)
-        if not (scope.sees_job(s, j) if j else s.all):
-            continue
-        notes.append({"id": jid, "video": Path(j["video"]).stem if j else jid})
     imp = [i for i in imports.items() if i["state"] in ("waiting", "adding")]
     tit = [i for i in title_queue.items() if i["state"] in ("waiting", "working")]
-    return {"running": running, "queued": queued, "notes": notes,
+    return {"running": running, "queued": queued,
             "imports": len(imp), "titles": len(tit), "parallel": worker.parallel_jobs()}
 
 

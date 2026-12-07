@@ -25,8 +25,6 @@ KINDS: dict[str, tuple[str, ...]] = {
     "edit_done": ("label",),
     "edit_failed": ("label", "error"),
     "needs_product": ("label",),
-    "note_failed": ("label", "error"),
-    "note_read": ("label", "fixes"),  # fixes: count, -1 when unknown
     "product_added": ("name", "incomplete"),
     "product_add_failed": ("url", "error"),
     "product_read": ("name", "incomplete"),
