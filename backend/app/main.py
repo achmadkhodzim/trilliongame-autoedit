@@ -47,6 +47,7 @@ from . import (
     preview_maker,
     research,
     shopee_ext,
+    social,
     takes,
     title_queue,
     users,
@@ -79,6 +80,7 @@ async def lifespan(_: FastAPI):
     db.forget_old_file_names()
     worker.import_existing()
     worker.start()
+    social.start()
     takes.start_watch()
     if not users.has_active_owner():
         print("No owner yet: run `cd backend; uv run python -m app.users create-owner <username>`",
@@ -495,6 +497,7 @@ def upload_list(account: str | None = None,
         v["stats"] = _job_stats(v["id"])
         cov = _read_cover(v["id"])
         v["cover"] = {"title": cov.get("title"), "tagline": cov.get("tagline")} if cov else None
+        v["social"] = social.view(v["id"])
     return {"limits": posts.limits(), "accounts": accounts.list_accounts(), "videos": videos}
 
 
@@ -1018,6 +1021,29 @@ def job_post_delete(jid: str, platform: str, request: Request) -> dict[str, str]
     except PermissionError as e:
         raise _post_errors(e) from e
     return {"deleted": platform}
+
+
+@app.post("/api/jobs/{jid}/social")
+def regenerate_social(jid: str) -> dict[str, bool]:
+    """"Buat ulang": new AI captions for both platforms."""
+    j = _job_or_404(jid)
+    if j["status"] != "done":
+        raise errors.http(409, "The edit isn't finished yet", "social_not_done")
+    social.request(jid, "ai", list(social.PLATFORMS))
+    return {"pending": True}
+
+
+class SocialCopied(BaseModel):
+    platform: Literal["tiktok", "shopee"]
+    text: str = Field(max_length=5000)
+
+
+@app.post("/api/jobs/{jid}/social/copied")
+def social_copied(jid: str, body: SocialCopied, request: Request) -> dict[str, bool]:
+    """Log what a person copied (and whether they edited the caption first)."""
+    j = _job_or_404(jid)
+    line = social.log_copy(j, request.state.user, body.platform, body.text)
+    return {"edited": line["edited"]}
 
 
 @app.get("/api/jobs/{jid}/downloads")
