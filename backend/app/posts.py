@@ -43,15 +43,17 @@ def limits() -> dict[str, int | None]:
 def get_posts(job_id: str) -> dict[str, dict[str, Any]]:
     with db.conn() as c:
         rows = c.execute(
-            "SELECT p.*, COALESCE(NULLIF(ru.display_name, ''), ru.username) AS rname FROM posts p "
-            "LEFT JOIN users ru ON ru.id = p.reported_by WHERE p.job_id=? ORDER BY p.id",
+            "SELECT p.*, COALESCE(NULLIF(ru.display_name, ''), ru.username) AS rname, "
+            "a.name AS aname FROM posts p LEFT JOIN users ru ON ru.id = p.reported_by "
+            "LEFT JOIN accounts a ON a.id = p.account_id WHERE p.job_id=? ORDER BY p.id",
             (job_id,)).fetchall()
         out: dict[str, dict[str, Any]] = {}
         for r in rows:
             ids = [x["link_id"] for x in c.execute(
                 "SELECT link_id FROM post_links WHERE post_id=? ORDER BY rowid", (r["id"],))]
             out[r["platform"]] = {
-                "video_url": r["video_url"], "link_ids": ids, "reported_by": r["reported_by"],
+                "video_url": r["video_url"], "link_ids": ids, "account_id": r["account_id"],
+                "account_name": r["aname"], "reported_by": r["reported_by"],
                 "reported_by_name": r["rname"] or r["reported_by"], "reported_at": r["reported_at"],
                 "updated_by": r["updated_by"], "updated_at": r["updated_at"]}
     return out
@@ -134,8 +136,9 @@ def save_post(job: dict[str, Any], platform: str, video_url: str, link_ids: list
         _check_new_links(link_ids, ok, _link_ids(c, row), platform)
         if row is None:
             pid = c.execute(
-                "INSERT INTO posts (job_id, platform, video_url, reported_by, reported_at) "
-                "VALUES (?,?,?,?,?)", (job["id"], platform, url, user["id"], now)).lastrowid
+                "INSERT INTO posts (job_id, platform, video_url, reported_by, reported_at, "
+                "account_id) VALUES (?,?,?,?,?,?)",
+                (job["id"], platform, url, user["id"], now, job["account_id"])).lastrowid
         else:
             pid = row["id"]
             c.execute("UPDATE posts SET video_url=?, updated_by=?, updated_at=? WHERE id=?",
@@ -187,19 +190,36 @@ def has_posts(job_id: str) -> bool:
 
 
 def link_stats() -> dict[str, dict[str, Any]]:
-    """Posted videos per seller link: {link_id: {"posts": n, "last_post": newest reported_at}}."""
+    """Posted videos per seller link: {link_id: {"posts": n, "last_post": newest reported_at,
+    "by_account": [{"account_id", "name", "n"}, most first]}}."""
     with db.conn() as c:
         rows = c.execute(
-            "SELECT pl.link_id, COUNT(*) AS n, MAX(p.reported_at) AS last "
-            "FROM post_links pl JOIN posts p ON p.id = pl.post_id GROUP BY pl.link_id").fetchall()
-    return {r["link_id"]: {"posts": r["n"], "last_post": r["last"]} for r in rows}
+            "SELECT pl.link_id, p.account_id, a.name, COUNT(*) AS n, MAX(p.reported_at) AS last "
+            "FROM post_links pl JOIN posts p ON p.id = pl.post_id "
+            "LEFT JOIN accounts a ON a.id = p.account_id "
+            "GROUP BY pl.link_id, p.account_id").fetchall()
+    out: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        s = out.setdefault(r["link_id"], {"posts": 0, "last_post": None, "by_account": []})
+        s["posts"] += r["n"]
+        s["last_post"] = max(s["last_post"] or 0, r["last"] or 0) or None
+        s["by_account"].append({"account_id": r["account_id"],
+                                "name": r["name"] or r["account_id"] or "", "n": r["n"]})
+    for s in out.values():
+        s["by_account"].sort(key=lambda a: (-a["n"], a["name"]))
+    return out
+
+
+def stats_fields(st: dict[str, Any]) -> dict[str, Any]:
+    """A link's post fields (0 / None / [] when unused)."""
+    return {"posts": st.get("posts", 0), "last_post": st.get("last_post"),
+            "by_account": st.get("by_account", [])}
 
 
 def with_link_stats(product: dict[str, Any], stats: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    """A copy of the product whose links carry `posts` and `last_post` (0 / None when unused)."""
+    """A copy of the product whose links carry `posts`, `last_post` and `by_account`."""
     out = dict(product)
-    out["links"] = [{**lk, "posts": stats.get(lk["id"], {}).get("posts", 0),
-                     "last_post": stats.get(lk["id"], {}).get("last_post")}
+    out["links"] = [{**lk, **stats_fields(stats.get(lk["id"], {}))}
                     for lk in product.get("links") or []]
     return out
 

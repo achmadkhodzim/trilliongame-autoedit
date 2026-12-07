@@ -146,6 +146,7 @@ export interface ProductLink {
   created: number
   posts?: number // posted videos (GET /api/products only)
   last_post?: number | null // when it was last reported
+  by_account?: AccountUse[] // posted videos per account, most first (GET /api/products only)
   stats?: LinkStats | null // Shopee research numbers (GET /api/products only)
   stats_at?: number | null // when they were read, unix seconds
   image?: string | null // the Shopee item's own photo (Chrome helper), when known
@@ -295,9 +296,17 @@ export function fmtSec(s?: number | null): string {
   return m ? `${m}:${String(r).padStart(2, '0')}` : `${r}s`
 }
 
+/** How many posted videos of one account carry a seller link. */
+export interface AccountUse {
+  account_id: string | null
+  name: string
+  n: number
+}
 export interface PostReport {
   video_url: string
   link_ids: string[]
+  account_id: string | null // the account it was posted from, kept if the video's account changes
+  account_name: string | null
   reported_by: string
   reported_by_name: string
   reported_at: number

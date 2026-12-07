@@ -109,6 +109,7 @@ CREATE TABLE IF NOT EXISTS posts (  -- upload reports: where a video was posted
   video_url TEXT NOT NULL,
   reported_by TEXT NOT NULL,
   reported_at REAL NOT NULL,
+  account_id TEXT,  -- the account it was posted from, kept even if the video's account changes
   updated_by TEXT,
   updated_at REAL,
   UNIQUE(job_id, platform)
@@ -162,6 +163,11 @@ def init() -> None:
         for col in ("kind", "params"):  # events worded per language by the dashboard
             if col not in have_ev:
                 c.execute(f"ALTER TABLE events ADD COLUMN {col} TEXT")
+        if "account_id" not in {r[1] for r in c.execute("PRAGMA table_info(posts)")}:
+            c.execute("ALTER TABLE posts ADD COLUMN account_id TEXT")
+        # reports made before the column existed: the video's account at the time of this update
+        c.execute("UPDATE posts SET account_id = (SELECT account_id FROM jobs "
+                  "WHERE jobs.id = posts.job_id) WHERE account_id IS NULL")
         if "language" not in {r[1] for r in c.execute("PRAGMA table_info(users)")}:
             c.execute("ALTER TABLE users ADD COLUMN language TEXT")
         c.execute("CREATE UNIQUE INDEX IF NOT EXISTS jobs_video_id ON jobs(video_id) "

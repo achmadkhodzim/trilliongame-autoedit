@@ -1822,8 +1822,7 @@ def patch_link(lid: str, body: LinkPatch) -> dict[str, Any]:
         if body.active is not None:
             f["active"] = body.active
         lk = afstore.update_link(c, lid, **f)
-    st = posts.link_stats().get(lid, {})
-    return {**lk, "posts": st.get("posts", 0), "last_post": st.get("last_post")}
+    return {**lk, **posts.stats_fields(posts.link_stats().get(lid, {}))}
 
 
 @app.post("/api/links/{lid}/move")

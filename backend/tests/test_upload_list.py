@@ -116,3 +116,31 @@ def test_upload_rows_carry_cover_and_details(uploader, ready_job):
     assert v["ready_at"] == 1.0 and v["updated"] and "created" in v
     assert v["cover"] == {"title": "RIDER VEST", "tagline": "anti angin"}
     assert "stats" in v
+
+
+def test_reports_keep_their_account_and_links_count_per_account(uploader, ready_job, ready_job2, account2, L):
+    _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/a", ["L1"], L)
+    db.update_job(ready_job2, account_id=account2)
+    _put(uploader, ready_job2, "shopee", "https://shopee.co.id/video/b", ["L1", "L2"], L)
+    first = accounts.list_accounts()[0]
+    p = next(p for p in uploader.get("/api/products").json() if p["id"] == L["P"])
+    links = {lk["id"]: lk for lk in p["links"]}
+    assert links[L["L1"]]["posts"] == 2
+    assert sorted((a["name"], a["n"]) for a in links[L["L1"]]["by_account"]) == [("Akun 1", 1), ("Akun 2", 1)]
+    assert [(a["account_id"], a["n"]) for a in links[L["L2"]]["by_account"]] == [(account2, 1)]
+    assert links[L["L2"]]["by_account"][0]["name"] == "Akun 2"
+    # the report keeps the account it was posted from, even after the video's account changes
+    with db.conn() as c:
+        c.execute("UPDATE jobs SET account_id=? WHERE id=?", (account2, ready_job))
+    from app import posts
+    rep = posts.get_posts(ready_job)["shopee"]
+    assert rep["account_id"] == first["id"] and rep["account_name"] == first["name"]
+
+
+def test_old_reports_get_the_video_account(uploader, ready_job, L):
+    _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/a", ["L1"], L)
+    with db.conn() as c:
+        c.execute("UPDATE posts SET account_id=NULL")
+    db.init()
+    from app import posts
+    assert posts.get_posts(ready_job)["shopee"]["account_id"] == accounts.list_accounts()[0]["id"]

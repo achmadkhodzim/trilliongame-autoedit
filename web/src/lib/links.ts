@@ -64,3 +64,16 @@ export function missingPicked(picked: string[], shown: string[], all: Pick<Produ
 export function videoCount(n: number | undefined, t: Messages = msgs()): string {
   return !n ? t.products.noVideos : t.products.videoCount(n)
 }
+
+/** "Akun UTAMA 2 · Akun B 1": which accounts posted with the link, most first. */
+export function accountUseText(link: Pick<ProductLink, 'by_account'>): string {
+  return (link.by_account ?? []).map((a) => `${a.name || '?'} ${a.n}`).join(' · ')
+}
+
+/** Other videos of this account already posted with the link: this video's own report
+ *  (when it carries the link) does not count. */
+export function sameAccountUses(link: Pick<ProductLink, 'by_account'>, accountId: string | null, carriedHere: boolean): number {
+  if (!accountId) return 0
+  const n = link.by_account?.find((a) => a.account_id === accountId)?.n ?? 0
+  return Math.max(0, n - (carriedHere ? 1 : 0))
+}
