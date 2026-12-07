@@ -322,6 +322,24 @@ export interface PostReport {
   updated_at: number | null
 }
 export type Platform = 'shopee' | 'tiktok'
+export const PLATFORM_NAMES: Record<Platform, string> = { shopee: 'Shopee', tiktok: 'TikTok' }
+/** A posted video that carries a seller link (GET /api/links/{id}/videos), newest report first. */
+export interface LinkVideo {
+  job_id: string
+  platform: Platform
+  video_url: string
+  account_id: string | null
+  account_name: string | null
+  reported_at: number
+  reported_by_name: string
+  product_id: string | null // the video's own product: another product's when it borrowed the link
+  product_name: string | null
+  video_name: string | null
+  video_id: string | null
+  n_thumbs: number
+  chosen_thumb: number | null
+  updated: number
+}
 export interface UploadVideo {
   id: string // the job id
   video_id: string | null

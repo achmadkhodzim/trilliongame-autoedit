@@ -57,6 +57,10 @@ const en = {
   copyFailed: 'Could not copy. Open each link and copy it by hand.',
   noNumbers: 'No Shopee numbers yet',
   shopeeLinksOf: (n: number) => `${n} Shopee link${n === 1 ? '' : 's'}`,
+  addFromProduct: 'Links from another product',
+  findProduct: 'Product name or ID',
+  noProductFound: (platform: string) => `No other product with ${platform} links matches`,
+  hideProduct: 'Hide this product',
   caption: {
     show: 'Show caption',
     hide: 'Hide caption',
@@ -132,6 +136,10 @@ const id: typeof en = {
   copyFailed: 'Gagal menyalin. Buka tiap link dan salin manual.',
   noNumbers: 'Belum ada angka Shopee',
   shopeeLinksOf: (n: number) => `${n} link Shopee`,
+  addFromProduct: 'Link dari produk lain',
+  findProduct: 'Nama atau ID produk',
+  noProductFound: (platform: string) => `Tidak ada produk lain dengan link ${platform} yang cocok`,
+  hideProduct: 'Sembunyikan produk ini',
   caption: {
     show: 'Lihat caption',
     hide: 'Tutup caption',

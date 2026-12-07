@@ -1,8 +1,7 @@
 import { Check, CheckCheck, ExternalLink } from 'lucide-react'
-import { PLATFORM_NAMES } from '@/components/upload/ReportPanel'
 import { PLATFORMS } from '@/components/upload/ReportButtons'
 import { Badge } from '@/components/ui/badge'
-import { fmtSec, type Platform, type UploadVideo } from '@/lib/api'
+import { fmtSec, PLATFORM_NAMES, type Platform, type UploadVideo } from '@/lib/api'
 import { fmtDate, fmtTime, useT, type Messages } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 

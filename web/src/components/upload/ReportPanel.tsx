@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Copy, ExternalLink, Loader2 } from 'lucide-react'
+import { Check, Copy, ExternalLink, Loader2, Plus, Search, X } from 'lucide-react'
 import { useState, type MouseEvent } from 'react'
 import { toast } from 'sonner'
 import { Thumb } from '@/components/common'
@@ -7,18 +7,17 @@ import { CaptionPanel } from '@/components/upload/CaptionPanel'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { api, type LinkStats, type Platform, type PostReport, type Product, type ProductLink, type UploadVideo } from '@/lib/api'
+import { api, PLATFORM_NAMES, type LinkStats, type Platform, type PostReport, type Product, type ProductLink, type UploadVideo } from '@/lib/api'
 import { copyText } from '@/lib/clipboard'
 import { useT } from '@/lib/i18n'
 import { dataFrom } from '@/lib/linkStats'
 import { count, pct, rp, shortUrl } from '@/lib/productTable'
 import { cn } from '@/lib/utils'
-import { accountUseText, linkPlatform, linkSorts, missingPicked, sortLinks, videoCount, type LinkSort } from '@/lib/links'
-
-export const PLATFORM_NAMES: Record<Platform, string> = { shopee: 'Shopee', tiktok: 'TikTok' }
+import { accountUseText, findProducts, linkPlatform, linkSorts, missingPicked, otherProductsOf, sortLinks, videoCount, type LinkSort } from '@/lib/links'
 
 /** Report (or edit, or remove) where a video was posted on one platform: the video's link and
- *  which of the product's seller links went into it. Opens on mount; the parent unmounts it to close. */
+ *  which seller links went into it: the video's product's first, and any other product's (one
+ *  video can carry OMG Lipcream and OMG Lipcream Ombre). Opens on mount; the parent unmounts it to close. */
 export function ReportPanel({ video, platform, limit, onClose, onSaved }: { video: UploadVideo; platform: Platform; limit: number | null; onClose: () => void; onSaved: (kind: 'saved' | 'removed') => void }) {
   const t = useT()
   const u = t.upload
@@ -31,12 +30,21 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
   const [error, setError] = useState('')
   // Search hits carry no links, so the product comes from the full list (cached, shared with Products).
   const products = useQuery({ queryKey: ['products'], queryFn: () => api.get<Product[]>('/api/products') })
-  const product = (products.data ?? []).find((p) => p.id === video.product_id)
-  const links = sortLinks((product?.links ?? []).filter((l) => l.platform === platform && (l.active || picked.includes(l.id))), sort)
-  // carried links since moved to another product or deleted: ticked, so they can be unticked
-  const missing = products.data ? missingPicked(picked, links.map((l) => l.id), products.data.flatMap((p) => p.links ?? [])) : []
+  const all = products.data ?? []
+  const product = all.find((p) => p.id === video.product_id)
+  // other products: those whose links the report carries, then the ones added by search
+  const [added, setAdded] = useState<string[]>([])
+  const [finding, setFinding] = useState(false)
+  const [query, setQuery] = useState('')
+  const otherIds = [...new Set([...otherProductsOf(picked, video.product_id, all), ...added])]
+  const blocks = [product, ...otherIds.map((id) => all.find((p) => p.id === id))].filter((p): p is Product => !!p)
+  const linksOf = (p: Product) => sortLinks((p.links ?? []).filter((l) => l.platform === platform && (l.active || picked.includes(l.id))), sort)
+  const shown = blocks.flatMap(linksOf)
+  // carried links since deleted: ticked, so they can be unticked
+  const missing = products.data ? missingPicked(picked, shown.map((l) => l.id), all.flatMap((p) => p.links ?? [])) : []
+  const found = findProducts(all, query, blocks.map((p) => p.id), platform)
   const full = limit !== null && picked.length >= limit
-  const allLinks = (products.data ?? []).flatMap((p) => p.links ?? [])
+  const allLinks = all.flatMap((p) => p.links ?? [])
   const pickedUrls = picked.map((id) => allLinks.find((l) => l.id === id)?.url).filter((u): u is string => !!u)
   const canCopy = pickedUrls.length > 0 // from the first picked link, not only at the limit
   const [copied, setCopied] = useState(false)
@@ -52,6 +60,8 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
   const done = (msg: string, kind: 'saved' | 'removed') => {
     toast.success(msg)
     qc.invalidateQueries({ queryKey: ['products'] }) // the link counts changed
+    qc.invalidateQueries({ queryKey: ['job-posts', video.id] }) // the video page's "posted with"
+    qc.invalidateQueries({ queryKey: ['link-videos'] })
     onSaved(kind)
     onClose()
   }
@@ -91,7 +101,7 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
         <div className="grid gap-1.5">
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm">{u.sellerLinks(name)}</p>
-            {links.length > 1 && (
+            {shown.length > 1 && (
               <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                 {u.sort}
                 <select className="h-7 rounded-md border bg-background px-1 text-[11px] text-foreground" value={sort} onChange={(e) => setSort(e.target.value as LinkSort)}>
@@ -102,15 +112,6 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
               </label>
             )}
           </div>
-          {product && (
-            <div className="flex items-center gap-2.5 rounded-lg bg-surface-high p-2">
-              <Thumb src={product.has_photo ? `/api/products/${product.id}/photo` : null} className="aspect-square size-10 shrink-0 rounded-md" />
-              <span className="grid min-w-0">
-                <span className="truncate text-sm font-medium">{product.name || product.id}</span>
-                <span className="truncate text-xs text-muted-foreground">{[product.id, platform === 'shopee' ? u.shopeeLinksOf(links.length) : u.nLinks(links.length)].join(' · ')}</span>
-              </span>
-            </div>
-          )}
           <div className={cn('flex min-h-9 flex-wrap items-center gap-2 rounded-lg text-xs', canCopy && 'bg-secondary py-1.5 pr-1.5 pl-3 text-secondary-foreground')}>
             <span className={cn(!canCopy && 'text-muted-foreground')}>
               {limit !== null ? `${u.pickedOf(picked.length, limit)} · ${u.allowsLinks(name, limit)}` : u.picked(picked.length)}
@@ -123,30 +124,19 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
           </div>
           {picked.length > 0 && <p className="text-[11px] text-muted-foreground">{u.orderHint(name)}</p>}
           {products.isLoading && <p className="text-xs text-muted-foreground">{t.common.loading}</p>}
-          {!products.isLoading && links.length === 0 && missing.length === 0 && <p className="text-xs text-muted-foreground">{u.noPlatformLinks(name)}</p>}
-          <ul className="grid max-h-[min(24rem,45dvh)] gap-1.5 overflow-y-auto">
-            {links.map((l) => {
-              const on = picked.includes(l.id)
-              const label = l.seller || (l.item_id ? u.item(l.item_id) : u.noSeller)
-              const byAccount = accountUseText(l)
+          <ul className="grid max-h-[min(28rem,50dvh)] gap-1.5 overflow-y-auto">
+            {blocks.map((p) => {
+              const own = linksOf(p)
+              const hide = p.id !== product?.id && !own.some((l) => picked.includes(l.id))
               return (
-                <li key={l.id}>
-                  <label className={cn('relative flex cursor-pointer items-start gap-2.5 rounded-lg border px-2.5 py-2 text-xs has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50', on && 'border-primary/60 bg-secondary/40')}>
-                    <input type="checkbox" className="peer sr-only" checked={on} disabled={busy || (!on && full)} onChange={(e) => toggle(l.id, e.target.checked)} />
-                    <OrderBox n={on ? picked.indexOf(l.id) + 1 : 0} />
-                    <span className="grid min-w-0 flex-1 gap-0.5">
-                      <span className="flex min-w-0 items-baseline gap-2">
-                        <span className="truncate text-sm font-medium">{label}</span>
-                        <span className="ml-auto shrink-0 text-muted-foreground">{videoCount(l.posts, t)}</span>
-                      </span>
-                      {byAccount && <span className="truncate text-muted-foreground">{u.postedBy(byAccount)}</span>}
-                      {platform === 'shopee' && <LinkFacts link={l} stats={l.stats ?? null} />}
-                      <span className="truncate font-mono text-[11px] text-muted-foreground" title={l.url}>{shortUrl(l.url)}</span>
-                    </span>
-                    <a href={l.url} target="_blank" rel="noreferrer" aria-label={u.openName(label)} title={u.openName(label)} className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/8 hover:text-primary" onClick={(e) => e.stopPropagation()}>
-                      <ExternalLink className="size-3.5" />
-                    </a>
-                  </label>
+                <li key={p.id} className="grid gap-1.5">
+                  <ProductHead p={p} n={own.length} platform={platform} onHide={hide ? () => setAdded((a) => a.filter((x) => x !== p.id)) : undefined} />
+                  {own.length === 0 && <p className="px-1 text-xs text-muted-foreground">{u.noPlatformLinks(name)}</p>}
+                  <ul className="grid gap-1.5">
+                    {own.map((l) => (
+                      <LinkRow key={l.id} l={l} platform={platform} n={picked.includes(l.id) ? picked.indexOf(l.id) + 1 : 0} disabled={busy || (!picked.includes(l.id) && full)} onToggle={(on) => toggle(l.id, on)} />
+                    ))}
+                  </ul>
                 </li>
               )
             })}
@@ -162,6 +152,27 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
               </li>
             ))}
           </ul>
+          {!products.isLoading && (finding ? (
+            <div className="grid gap-1.5 rounded-lg border border-dashed p-2">
+              <div className="flex items-center gap-1.5">
+                <Search className="size-4 shrink-0 text-muted-foreground" />
+                <Input className="h-8" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={u.findProduct} aria-label={u.findProduct} autoFocus />
+                <Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label={t.common.cancel} onClick={() => (setFinding(false), setQuery(''))}>
+                  <X />
+                </Button>
+              </div>
+              {query.trim() !== '' && found.length === 0 && <p className="px-1 text-xs text-muted-foreground">{u.noProductFound(name)}</p>}
+              {found.map((p) => (
+                <button key={p.id} type="button" className="rounded-lg text-left hover:bg-foreground/5" onClick={() => (setAdded((a) => [...a, p.id]), setFinding(false), setQuery(''))}>
+                  <ProductHead p={p} n={(p.links ?? []).filter((l) => l.platform === platform && l.active).length} platform={platform} />
+                </button>
+              ))}
+            </div>
+          ) : (
+            <Button variant="outline" size="sm" className="justify-self-start" disabled={busy} onClick={() => setFinding(true)}>
+              <Plus /> {u.addFromProduct}
+            </Button>
+          ))}
         </div>
         {error && <p className="text-sm text-bad" role="alert">{error}</p>}
         <DialogFooter className="gap-2 sm:justify-between">
@@ -185,6 +196,54 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** A product's row above its links: photo, name, id and how many links it has on the platform;
+ *  `onHide` puts away a product added by search that has no picked link. */
+function ProductHead({ p, n, platform, onHide }: { p: Product; n: number; platform: Platform; onHide?: () => void }) {
+  const u = useT().upload
+  return (
+    <div className="flex items-center gap-2.5 rounded-lg bg-surface-high p-2">
+      <Thumb src={p.has_photo ? `/api/products/${p.id}/photo` : null} className="aspect-square size-10 shrink-0 rounded-md" />
+      <span className="grid min-w-0 flex-1">
+        <span className="truncate text-sm font-medium">{p.name || p.id}</span>
+        <span className="truncate text-xs text-muted-foreground">{[p.id, platform === 'shopee' ? u.shopeeLinksOf(n) : u.nLinks(n)].join(' · ')}</span>
+      </span>
+      {onHide && (
+        <Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label={u.hideProduct} title={u.hideProduct} onClick={onHide}>
+          <X />
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/** One seller link to tick; `n` is its place in the picked order, 0 when not picked. */
+function LinkRow({ l, platform, n, disabled, onToggle }: { l: ProductLink; platform: Platform; n: number; disabled: boolean; onToggle: (on: boolean) => void }) {
+  const t = useT()
+  const u = t.upload
+  const label = l.seller || (l.item_id ? u.item(l.item_id) : u.noSeller)
+  const byAccount = accountUseText(l)
+  return (
+    <li>
+      <label className={cn('relative flex cursor-pointer items-start gap-2.5 rounded-lg border px-2.5 py-2 text-xs has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50', n > 0 && 'border-primary/60 bg-secondary/40')}>
+        <input type="checkbox" className="peer sr-only" checked={n > 0} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />
+        <OrderBox n={n} />
+        <span className="grid min-w-0 flex-1 gap-0.5">
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span className="truncate text-sm font-medium">{label}</span>
+            <span className="ml-auto shrink-0 text-muted-foreground">{videoCount(l.posts, t)}</span>
+          </span>
+          {byAccount && <span className="truncate text-muted-foreground">{u.postedBy(byAccount)}</span>}
+          {platform === 'shopee' && <LinkFacts link={l} stats={l.stats ?? null} />}
+          <span className="truncate font-mono text-[11px] text-muted-foreground" title={l.url}>{shortUrl(l.url)}</span>
+        </span>
+        <a href={l.url} target="_blank" rel="noreferrer" aria-label={u.openName(label)} title={u.openName(label)} className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/8 hover:text-primary" onClick={(e) => e.stopPropagation()}>
+          <ExternalLink className="size-3.5" />
+        </a>
+      </label>
+    </li>
   )
 }
 

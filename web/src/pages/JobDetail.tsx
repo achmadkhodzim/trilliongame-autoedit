@@ -9,6 +9,7 @@ import { ParagraphReview } from '@/components/ParagraphReview'
 import { CoverTitleEditor } from '@/components/products/ProductParts'
 import { ScrollRow } from '@/components/ScrollRow'
 import { Page, PageHeader, StatusBadge, Thumb } from '@/components/common'
+import { JobPosts } from '@/components/upload/JobPosts'
 import { PostBox } from '@/components/upload/PostBox'
 import { ProductSearch, type ProductHit } from '@/components/ProductSearch'
 import { ResourceMonitor } from '@/components/ResourceMonitor'
@@ -258,6 +259,7 @@ export default function JobDetail() {
                   )}
                 </CardContent>
               </Card>
+              {job.status === 'done' && <JobPosts jobId={job.id} productId={job.product_id ?? null} />}
               {job.status !== 'done' && log.data && (
                 <details className="rounded-xl border p-3 text-xs" open={job.status === 'failed'}>
                   <summary className="cursor-pointer text-muted-foreground">{t.jobDetail.engineLog}</summary>

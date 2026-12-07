@@ -70,3 +70,27 @@ export function accountUseText(link: Pick<ProductLink, 'by_account'>): string {
   return (link.by_account ?? []).map((a) => `${a.name || '?'} ${a.n}`).join(' · ')
 }
 
+
+type WithLinks = { id: string; name?: string | null; links?: Pick<ProductLink, 'id' | 'platform' | 'active'>[] }
+
+/** Products other than `own` whose links a report carries, in the order their first link was
+ *  picked: one video can carry links of two products (OMG Lipcream and its Ombre). */
+export function otherProductsOf<P extends WithLinks>(picked: string[], own: string | null | undefined, products: P[]): string[] {
+  const out: string[] = []
+  for (const id of picked) {
+    const p = products.find((x) => (x.links ?? []).some((l) => l.id === id))
+    if (p && p.id !== own && !out.includes(p.id)) out.push(p.id)
+  }
+  return out
+}
+
+/** Products to add links from: name or id contains the query, not excluded, with an active link
+ *  on the platform; at most `max`. An empty query finds nothing. */
+export function findProducts<P extends WithLinks>(products: P[], query: string, exclude: string[], platform: ProductLink['platform'], max = 8): P[] {
+  const q = query.trim().toLowerCase()
+  if (!q) return []
+  return products
+    .filter((p) => !exclude.includes(p.id) && (p.links ?? []).some((l) => l.platform === platform && l.active))
+    .filter((p) => (p.name ?? '').toLowerCase().includes(q) || p.id.toLowerCase().includes(q))
+    .slice(0, max)
+}

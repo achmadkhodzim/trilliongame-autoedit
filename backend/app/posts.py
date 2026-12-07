@@ -3,6 +3,7 @@ video and platform, with the seller links they carried), link counts and the Upl
 
 from __future__ import annotations
 
+import json
 import time
 from pathlib import Path
 from typing import Any
@@ -83,11 +84,12 @@ def _link_ids(c: Any, row: Any) -> set[str]:
 
 def _check_new_links(link_ids: list[str], ok: set[str], carried: set[str],
                      platform: str) -> None:
-    """Only newly added links must be active links of the product on this platform. Links the
-    report already carries stay, even once turned off, moved to another product or gone."""
+    """Only newly added links must be active links on this platform, of any product (one video
+    can carry links of two products: OMG Lipcream and its Ombre). Links the report already
+    carries stay, even once turned off, moved to another product or gone."""
     bad = [x for x in link_ids if x not in ok and x not in carried]
     if bad:
-        raise coded(ValueError(f"not an active {platform} link of this product: {bad[0]}"),
+        raise coded(ValueError(f"not an active {platform} link: {bad[0]}"),
                     "link_not_active", platform=platform)
 
 
@@ -125,8 +127,8 @@ def save_post(job: dict[str, Any], platform: str, video_url: str, link_ids: list
     if limit is not None and len(link_ids) > limit:
         raise coded(ValueError(f"at most {limit} {platform} seller links"),
                     "too_many_seller_links", n=limit, platform=platform)
-    p = prod.get(job.get("product_id") or "") or {}
-    ok = {lk["id"] for lk in p.get("links", []) if lk["active"] and lk["platform"] == platform}
+    ok = {lk["id"] for p in prod.list_products() for lk in p.get("links", [])
+          if lk["active"] and lk["platform"] == platform}
     _check_new_links(link_ids, ok, carried, platform)
     now = time.time()
     with db.conn() as c:
@@ -269,3 +271,26 @@ def upload_videos(jobs: list[dict[str, Any]], account: str | None = None,
              "video_name": Path(j["video"]).name, "n_thumbs": len(j.get("thumbnails") or []),
              "chosen_thumb": j.get("chosen_thumb"), "updated": j.get("updated"),
              "created": j.get("created"), "ready_at": j.get("ready")} for j in keep]
+
+
+def videos_for_link(link_id: str, s: Scope | None = None) -> list[dict[str, Any]]:
+    """The posted videos that carry a seller link, newest report first: one row per video and
+    platform. With a scope, only reports of accounts it sees (as link_stats counts them)."""
+    with db.conn() as c:
+        rows = c.execute(
+            "SELECT p.job_id, p.platform, p.video_url, p.account_id, p.reported_at, "
+            "COALESCE(NULLIF(ru.display_name, ''), ru.username, p.reported_by) AS rname, "
+            "a.name AS aname, j.product_id, j.product_name, j.video, j.video_id, j.thumbnails, "
+            "j.chosen_thumb, j.updated "
+            "FROM post_links pl JOIN posts p ON p.id = pl.post_id "
+            "LEFT JOIN jobs j ON j.id = p.job_id LEFT JOIN users ru ON ru.id = p.reported_by "
+            "LEFT JOIN accounts a ON a.id = p.account_id WHERE pl.link_id=? "
+            "ORDER BY p.reported_at DESC, p.id DESC", (link_id,)).fetchall()
+    return [{"job_id": r["job_id"], "platform": r["platform"], "video_url": r["video_url"],
+             "account_id": r["account_id"], "account_name": r["aname"],
+             "reported_at": r["reported_at"], "reported_by_name": r["rname"],
+             "product_id": r["product_id"], "product_name": r["product_name"],
+             "video_name": Path(r["video"]).name if r["video"] else None,
+             "video_id": r["video_id"], "n_thumbs": len(json.loads(r["thumbnails"] or "[]")),
+             "chosen_thumb": r["chosen_thumb"], "updated": r["updated"]}
+            for r in rows if s is None or sees_account(s, r["account_id"])]

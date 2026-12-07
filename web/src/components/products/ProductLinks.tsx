@@ -15,6 +15,7 @@ import { canReadAgain, nextLinkSort, parseLinkSort, sortLinkRows, thumbUrl, type
 import { useCanEditProducts } from '@/lib/me'
 import { count, pct, rp, shortUrl } from '@/lib/productTable'
 import { cn } from '@/lib/utils'
+import { LinkVideosDialog } from './LinkVideosDialog'
 import { photoUrl } from './ProductParts'
 
 const NAMES = { shopee: 'Shopee', tiktok: 'TikTok' } as const
@@ -168,6 +169,7 @@ function LinkRow({ link, product, cols, canEdit, targets, onPreview }: { link: P
   const shopee = link.platform === 'shopee'
   const update = useUpdateData(product)
   const canOpen = canReadAgain(link)
+  const [videosOpen, setVideosOpen] = useState(false)
   const dash = <span className="text-muted-foreground/60">–</span>
   const cell = (k: LinkCol) => {
     if (!shopee && STAT_COLS.includes(k)) return dash
@@ -186,7 +188,14 @@ function LinkRow({ link, product, cols, canEdit, targets, onPreview }: { link: P
       case 'creators': return s.creators != null ? <span className="text-warn">{count(s.creators)}</span> : dash
       case 'sold_total': return s.sold_total != null ? count(s.sold_total) : dash
       case 'rating': return s.rating != null ? `★ ${s.rating.toFixed(1)}` : dash
-      case 'videos': return link.posts ? link.posts : <span className="text-muted-foreground">0</span>
+      case 'videos':
+        return link.posts ? (
+          <button type="button" className="font-medium text-primary hover:underline" onClick={() => setVideosOpen(true)} title={t.products.linkVideos(label)}>
+            {link.posts}
+          </button>
+        ) : (
+          <span className="text-muted-foreground">0</span>
+        )
       case 'last_used': return link.last_post ? fmtDate(link.last_post, { day: 'numeric', month: 'short' }) : <span className="text-muted-foreground">{t.products.neverUsed}</span>
       case 'added': return fmtDate(link.created, { day: 'numeric', month: 'short', year: '2-digit' })
       default: return dash
@@ -196,6 +205,7 @@ function LinkRow({ link, product, cols, canEdit, targets, onPreview }: { link: P
     <tr className={cn('group border-b last:border-b-0 hover:bg-foreground/[0.04]', !link.active && 'opacity-60')}>
       <td className="sticky left-0 z-10 w-[240px] min-w-[220px] max-w-[260px] bg-card py-2 pr-3 pl-3 group-hover:bg-[color-mix(in_oklab,var(--card),var(--foreground)_4%)]">
         <div className="flex items-center gap-2.5">
+          {videosOpen && <LinkVideosDialog linkId={link.id} label={label} productId={product.id} onClose={() => setVideosOpen(false)} />}
           <button type="button" onClick={onPreview} className="shrink-0 cursor-zoom-in overflow-hidden rounded-md" aria-label={t.products.linkPhotoOf(label)}>
             <LinkPhoto link={link} product={product} className="aspect-square size-11 rounded-md" />
           </button>

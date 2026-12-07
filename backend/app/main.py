@@ -1832,6 +1832,14 @@ def _link_or_404(c: Any, lid: str) -> dict[str, Any]:
     return lk
 
 
+@app.get("/api/links/{lid}/videos")
+def link_videos(lid: str, request: Request) -> list[dict[str, Any]]:
+    """The posted videos that carry this seller link (any product's video)."""
+    with prod.db() as c:
+        _link_or_404(c, lid)
+    return posts.videos_for_link(lid, request.state.scope)
+
+
 @app.patch("/api/links/{lid}")
 def patch_link(lid: str, body: LinkPatch, request: Request) -> dict[str, Any]:
     with prod.db() as c:

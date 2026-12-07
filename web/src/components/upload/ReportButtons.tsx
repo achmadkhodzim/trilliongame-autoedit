@@ -1,7 +1,6 @@
 import { Check } from 'lucide-react'
-import { PLATFORM_NAMES } from '@/components/upload/ReportPanel'
 import { Button } from '@/components/ui/button'
-import type { Platform, UploadVideo } from '@/lib/api'
+import { PLATFORM_NAMES, type Platform, type UploadVideo } from '@/lib/api'
 import { useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 

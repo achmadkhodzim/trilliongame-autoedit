@@ -160,7 +160,6 @@ def test_reporter_without_display_name_shows_the_username(uploader, ready_job, L
 @pytest.mark.parametrize("url,labels", [
     ("https://vt.tiktok.com/ZS1/", ["L1"]),
     ("https://shopee.co.id/video/a", ["L3"]),
-    ("https://shopee.co.id/video/a", ["L9"]),
     ("https://shopee.co.id/video/a", ["L4"]),
     ("https://shopee.co.id/video/a", ["L1", "L1"]),
     ("https://shopee.co.id/video/a", ["L1", "nope"]),
@@ -171,6 +170,13 @@ def test_bad_reports_change_nothing(uploader, ready_job, L, url, labels):
     got = uploader.get(f"/api/jobs/{ready_job}/posts").json()["shopee"]
     assert got["link_ids"] == [L["L1"]] and got["video_url"].endswith("/ok")
     assert _put(uploader, ready_job, "youtube", url, [], L).status_code == 400
+
+
+def test_a_report_carries_links_of_another_product(uploader, ready_job, L):
+    # one video can need links of two products (OMG Lipcream and OMG Lipcream Ombre)
+    r = _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/a", ["L1", "L9"], L)
+    assert r.status_code == 200, r.text
+    assert uploader.get(f"/api/jobs/{ready_job}/posts").json()["shopee"]["link_ids"] == [L["L1"], L["L9"]]
 
 
 def test_limit_from_settings(owner, uploader, ready_job, L):
@@ -240,13 +246,13 @@ def test_set_product_is_locked_by_reports(owner, uploader, ready_job, L):
 
 def _race(monkeypatch, action):
     from app import posts as posts_mod
-    real = posts_mod.prod.get
+    real = posts_mod.prod.list_products
 
-    def get(pid):
-        monkeypatch.setattr(posts_mod.prod, "get", real)
+    def list_products():
+        monkeypatch.setattr(posts_mod.prod, "list_products", real)
         action()
-        return real(pid)
-    monkeypatch.setattr(posts_mod.prod, "get", get)
+        return real()
+    monkeypatch.setattr(posts_mod.prod, "list_products", list_products)
 
 
 def test_first_report_racing_another_does_not_500(uploader, uploader2, ready_job, L, monkeypatch):
@@ -297,7 +303,11 @@ def test_report_keeps_a_carried_link_moved_to_another_product(uploader, ready_jo
     r = _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/b", ["L1"], L)
     assert r.status_code == 200, r.text
     assert r.json()["link_ids"] == [L["L1"]]
-    # a carried link can be unticked, and once dropped it is checked like any new one
+    # a carried link can be unticked, and once dropped it is checked like any new one: an
+    # active link of another product may be ticked again, a turned-off one may not
+    assert _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/b", [], L).status_code == 200
+    assert _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/b", ["L1"], L).status_code == 200
+    _store(lambda s, c: (c.execute("UPDATE product_links SET active=0 WHERE id=?", (L["L1"],)), c.commit()))
     assert _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/b", [], L).status_code == 200
     assert _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/b", ["L1"], L).status_code == 400
 
@@ -349,3 +359,23 @@ def test_only_whole_file_gets_are_recorded(owner_client, done_job):
     assert len(owner_client.get(f"/api/jobs/{done_job}/downloads").json()) == 1
     assert owner_client.get(f"/api/jobs/{done_job}/download-file", headers={"Range": "bytes=0-"}).status_code == 206
     assert len(owner_client.get(f"/api/jobs/{done_job}/downloads").json()) == 2
+
+
+def test_a_link_lists_the_videos_that_carry_it(uploader, login, ready_job, L):
+    _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/a", ["L1", "L9"], L)
+    got = uploader.get(f"/api/links/{L['L9']}/videos").json()
+    assert [(v["job_id"], v["platform"], v["video_url"]) for v in got] == [
+        (ready_job, "shopee", "https://shopee.co.id/video/a")]
+    v = got[0]
+    assert v["product_id"] == L["P"] and v["product_name"] == "Vest"  # the video's own product
+    assert v["account_name"] == "Akun 1" and v["reported_by_name"] == "rina" and v["reported_at"]
+    assert v["n_thumbs"] == 1 and "video_id" in v and "chosen_thumb" in v and v["updated"]
+    assert uploader.get(f"/api/links/{L['L2']}/videos").json() == []
+    assert uploader.get("/api/links/L9999/videos").status_code == 404
+
+
+def test_link_videos_follow_the_accounts_a_member_sees(uploader, owner, ready_job, L):
+    _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/a", ["L1"], L)
+    uid = [u for u in users.list_users() if u["username"] == "rina"][0]["id"]
+    scope.set_accounts(uid, [])  # the owner takes the account away
+    assert uploader.get(f"/api/links/{L['L1']}/videos").json() == []

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ProductLink } from './api.ts'
 import { msgs } from './i18n.ts'
-import { accountUseText, linkPlatform, linkSorts, missingPicked, sortLinks, splitLinks, videoCount } from './links.ts'
+import { accountUseText, findProducts, linkPlatform, linkSorts, missingPicked, otherProductsOf, sortLinks, splitLinks, videoCount } from './links.ts'
 
 test('linkPlatform tells Shopee and TikTok links apart, like the server', () => {
   assert.equal(linkPlatform('https://s.shopee.co.id/abc'), 'shopee')
@@ -54,4 +54,29 @@ test('per-account use text, most first as the server sends it', () => {
   const link = { by_account: [{ account_id: 'A1', name: 'Akun UTAMA', n: 2 }, { account_id: 'A2', name: 'Akun B', n: 1 }] }
   assert.equal(accountUseText(link), 'Akun UTAMA 2 · Akun B 1')
   assert.equal(accountUseText({}), '')
+})
+
+// OMG Lipcream (P1) and OMG Lipcream Ombre (P2): one video can carry links of both
+const lk = (id: string, platform: 'shopee' | 'tiktok' = 'shopee', active = true) => ({ id, platform, active }) as ProductLink
+const PRODUCTS = [
+  { id: 'P1', name: 'OMG Lipcream', links: [lk('L1'), lk('L2')] },
+  { id: 'P2', name: 'OMG Lipcream Ombre', links: [lk('L3'), lk('L4', 'shopee', false)] },
+  { id: 'P3', name: 'Wardah Glasting', links: [lk('L5'), lk('L6', 'tiktok')] },
+  { id: 'P4', name: 'OMG Matte', links: [lk('L7', 'tiktok')] },
+]
+
+test('otherProductsOf: the other products whose links a report carries, in picked order', () => {
+  assert.deepEqual(otherProductsOf(['L1', 'L5', 'L3', 'L2'], 'P1', PRODUCTS), ['P3', 'P2'])
+  assert.deepEqual(otherProductsOf(['L1', 'gone'], 'P1', PRODUCTS), [])
+  assert.deepEqual(otherProductsOf(['L1'], null, PRODUCTS), ['P1']) // a video with no product
+})
+
+test('findProducts: by name or id, only products with an active link on the platform', () => {
+  const ids = (q: string, ex: string[] = [], platform: 'shopee' | 'tiktok' = 'shopee') => findProducts(PRODUCTS, q, ex, platform).map((p) => p.id)
+  assert.deepEqual(ids('omg'), ['P1', 'P2']) // P4 has no Shopee link
+  assert.deepEqual(ids('omg', ['P1']), ['P2'])
+  assert.deepEqual(ids('  OMBRE '), ['P2'])
+  assert.deepEqual(ids('p3'), ['P3'])
+  assert.deepEqual(ids('omg', [], 'tiktok'), ['P4'])
+  assert.deepEqual(ids(''), [])
 })
