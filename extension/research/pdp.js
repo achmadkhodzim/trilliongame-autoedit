@@ -45,7 +45,7 @@
   let current = null
 
   function resetFor(ids) {
-    page = { ...ids, pdp: null, item: null, refused: null, known: undefined, saving: false, note: null, picking: false }
+    page = { ...ids, pdp: null, item: null, refused: null, known: undefined, saving: false, note: null, picking: false, at: Date.now(), slow: false }
     checkKnown()
   }
 
@@ -174,6 +174,27 @@ button[disabled] { opacity: .5; cursor: default; }
   let floating = false
   let slots = null // the panel's parts, kept so the picker's search box keeps its text and focus
 
+  // Where the panel goes: right after the buy-button block, inside the column that holds the
+  // product title (the info column next to the photos). Shopee's class names change, so this
+  // goes by the title (h1) and the buy button's text ("Beli Sekarang", "Beli Dengan Voucher").
+  function placeOnPage() {
+    const main = document.getElementById('sll2-normal-pdp-main') || document
+    const title = main.querySelector('h1')
+    if (!title) return null
+    const buy = [...main.querySelectorAll('button')].find((b) => {
+      const t = (b.textContent || '').trim()
+      return /^beli\b/i.test(t) && !/keranjang/i.test(t)
+    })
+    let node = buy && title.parentElement && !buy.contains(title) ? buy : null
+    while (node && node.parentElement && !node.parentElement.contains(title)) node = node.parentElement
+    if (node && node.parentElement) return node // the buy block, a child of the info column
+    // No buy button (sold out, not for sale): after the last block of the title's column.
+    let col = title
+    while (col.parentElement && col.parentElement !== main && col.parentElement.children.length < 3) col = col.parentElement
+    const last = col.parentElement && col.parentElement.lastElementChild
+    return last && last !== host ? last : null
+  }
+
   function ensureHost() {
     if (!host) {
       slots = null
@@ -185,11 +206,11 @@ button[disabled] { opacity: .5; cursor: default; }
       }
     }
     if (host.isConnected && !floating) return true
-    // Under Shopee's buy buttons when they can be found; otherwise floating at the bottom right.
-    const buy = [...document.querySelectorAll('button')].find((b) => /beli sekarang/i.test(b.textContent || ''))
-    const box = buy && (buy.closest('section') || buy.parentElement && buy.parentElement.parentElement)
-    if (box && box.parentElement) {
-      box.after(host)
+    // In the product info column, under Shopee's buy buttons when they can be found; otherwise
+    // floating at the bottom right.
+    const spot = placeOnPage()
+    if (spot) {
+      spot.after(host)
       floating = false
       host.style.cssText = ''
       return true
@@ -232,7 +253,7 @@ button[disabled] { opacity: .5; cursor: default; }
     const ids = pageIds()
     if (!ids || !page || page.item_id !== ids.item_id) { if (host) host.remove(); return }
     const row = { ...(R.mergeProduct(page.pdp, page.item) || {}), ...pickOffer(rows[ids.item_id]) }
-    if (!page.pdp && !page.item) { if (host) host.remove(); return }
+    const ready = !!(page.pdp || page.item)
     if (!ensureHost()) return
     if (!slots) {
       slots = { p: el('div', 'p'), hd: el('div', 'hd'), acts: el('div'), pick: el('div'), body: el('div') }
@@ -250,12 +271,16 @@ button[disabled] { opacity: .5; cursor: default; }
     })
     hd.append(tg)
     const show = !hidden()
-    slots.acts.replaceChildren(...(show ? [actions(row)] : []))
+    slots.acts.replaceChildren(...(show && ready ? [actions(row)] : []))
     if (!show || !page.picking) slots.pick.replaceChildren()
     else if (!slots.pick.firstChild) slots.pick.append(picker())
     const p = slots.body
     p.replaceChildren()
-    if (show) {
+    if (show && !ready) {
+      p.append(el('div', page.slow ? 'note warn' : 'note', page.slow
+        ? 'Data produk dari halaman belum tertangkap. Muat ulang halaman ini (F5); kalau helper baru di-reload, tab lama perlu dimuat ulang.'
+        : 'Menunggu data produk dari halaman…'))
+    } else if (show) {
       if (page.note) p.append(el('div', page.note.warn ? 'note warn' : 'note', page.note.text))
       if (page.refused) p.append(el('div', 'note warn', `Shopee menolak data penjualan (${page.refused}). Tidak dicoba lagi selama 30 menit di tab ini.`))
       else if (!page.item) p.append(el('div', 'note', 'Mengambil data penjualan…'))
@@ -384,7 +409,8 @@ button[disabled] { opacity: .5; cursor: default; }
         window.postMessage({ source: 'autoeditaff-cs', kind: 'replay-product' }, location.origin)
       }
     }
-    if (page && (page.pdp || page.item) && host && !host.isConnected) render()
+    if (page && !page.pdp && !page.item && !page.slow && Date.now() - page.at > 10000) { page.slow = true; render() }
+    if (page && host && !host.isConnected) render()
     else if (host && floating) ensureHost() // the buy buttons showed up later: move under them
   }), 1000)
 })()

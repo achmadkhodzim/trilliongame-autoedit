@@ -54,6 +54,9 @@ total, revenue per month, stock, discount), **Affiliate** (commission and creato
 page was read) and **Toko** (followers, products, since when, official shop). **Sembunyikan**
 folds it to its header line (on every product page) until you press **Tampilkan**.
 
+- It sits in the info column next to the photos, right after the buy buttons (*Beli Sekarang*,
+  *Beli Dengan Voucher*); with no buy button, at the end of that column. It shows as soon as the
+  page opens; if the page's product data was not caught after 10 s it says to reload the page.
 - The page's own answer (`/api/v4/pdp/get_pc`) has only rounded sold text (*10RB+*). For the
   exact monthly and total sold the helper asks `/api/v4/item/get` once for that item, about
   1.5 s after the page's answer, through the page's own fetch. Not when another extension's
