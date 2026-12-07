@@ -44,7 +44,7 @@ _ADMIN = [
     ("POST", "/api/shopee/fail"), ("POST", "/api/shopee/status"), ("POST", "/api/shopee/retry"),
     ("POST", "/api/shopee/known"), ("POST", "/api/shopee/save"), ("GET", "/api/shopee/saves"),
     ("POST", "/api/shopee/offers"), ("POST", "/api/shopee/offer"),
-    ("POST", "/api/shopee/offers/stop"),
+    ("POST", "/api/shopee/offers/stop"), ("PUT", "/api/jobs/{jid}/account"),
 ]
 _OWNER_ONLY = [
     ("DELETE", "/api/jobs/{jid}"), ("DELETE", "/api/inputs/{name:path}"),
@@ -54,12 +54,11 @@ _OWNER_ONLY = [
     ("POST", "/api/events/test"),
     ("GET", "/api/users"), ("POST", "/api/users"), ("PATCH", "/api/users/{uid}"),
     ("POST", "/api/accounts"), ("PATCH", "/api/accounts/{aid}"),
-    ("PUT", "/api/jobs/{jid}/account"),
 ]
 
 RULES: list[tuple[str, str, frozenset[str]]] = (
     [("GET", "/api/me", _r("AUT")), ("POST", "/api/logout", _r("AUT")),
-     ("PUT", "/api/me/language", _r("AUT"))]
+     ("PUT", "/api/me/language", _r("AUT")), ("PUT", "/api/me/active-account", _r("AUT"))]
     + [("POST", "/api/me/api-key", _r("A")), ("DELETE", "/api/me/api-key", _r("A"))]
     + [(m, p, _r("AUT")) for m, p in [("GET", "/api/inputs"), ("GET", "/api/jobs"),
                                      ("GET", "/api/accounts")]]

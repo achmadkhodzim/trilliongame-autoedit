@@ -4,7 +4,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app import accounts, db, downloads, users
+from app import accounts, db, downloads, scope, users
 from app.main import app
 
 pytestmark = pytest.mark.real_auth
@@ -36,6 +36,7 @@ def done_job(media, monkeypatch):
     (media / "work" / "j1").mkdir(parents=True)
     db.insert_job(id="j1", video="take.mp4", status="done", output=str(out / "j1.mp4"),
                   thumbnails=[str(out / "j1_thumb1.jpg")], file_name="vest_1", account_id=a["id"])
+    grant_all()
 
     def fake_prepare(job, output, cover):
         p = downloads.file_path(job["id"])
@@ -67,6 +68,14 @@ def test_no_account_no_download(owner_client, done_job):
 
 # ---------- upload reports ----------
 
+def grant_all():
+    """Members see only the accounts they hold: hand every non-owner member every account."""
+    ids = [a["id"] for a in accounts.list_accounts()]
+    for u in users.list_users():
+        if u["role"] != "owner":
+            scope.set_accounts(u["id"], ids)
+
+
 @pytest.fixture
 def login(media):
     users.create_user("akhoz", "rahasia123", "owner")
@@ -74,6 +83,7 @@ def login(media):
     users.create_user("sari", "rahasia123", "uploader")
 
     def _login(u):
+        grant_all()
         c = TestClient(app)
         assert c.post("/api/login", json={"username": u, "password": "rahasia123"}).status_code == 200
         return c
@@ -121,6 +131,7 @@ def ready_job(media, L):
     a = accounts.create_account("Akun 1", "akun1")
     db.insert_job(id="r1", video="take.mp4", status="done", ready=1.0, thumbnails=["x.jpg"],
                   account_id=a["id"], product_id=L["P"], product_name="Vest")
+    grant_all()
     return "r1"
 
 
@@ -190,11 +201,12 @@ def test_reported_video_is_locked(owner, uploader, ready_job, L):
     assert db.get_job(ready_job)["account_id"]
 
 
-def test_not_ready_or_no_account(uploader, ready_job, L):
+def test_not_ready_or_no_account(uploader, owner, ready_job, L):
     db.update_job(ready_job, ready=None)
     assert _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/a", [], L).status_code == 409
     db.update_job(ready_job, ready=1.0, account_id=None)
-    r = _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/a", [], L)
+    # a video with no account is invisible to uploaders now, so the owner meets the rule
+    r = _put(owner, ready_job, "shopee", "https://shopee.co.id/video/a", [], L)
     assert r.status_code == 409 and r.json()["detail"] == "Set an account first"
 
 

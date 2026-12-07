@@ -4,7 +4,7 @@
 import pytest
 
 from app import accounts, db, users
-from tests.test_posts import L, _put, login, media, owner, ready_job, uploader  # noqa: F401
+from tests.test_posts import L, _put, grant_all, login, media, owner, ready_job, uploader  # noqa: F401
 
 pytestmark = pytest.mark.real_auth
 
@@ -121,6 +121,7 @@ def test_upload_rows_carry_cover_and_details(uploader, ready_job):
 def test_reports_keep_their_account_and_links_count_per_account(uploader, ready_job, ready_job2, account2, L):
     _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/a", ["L1"], L)
     db.update_job(ready_job2, account_id=account2)
+    grant_all()
     _put(uploader, ready_job2, "shopee", "https://shopee.co.id/video/b", ["L1", "L2"], L)
     first = accounts.list_accounts()[0]
     p = next(p for p in uploader.get("/api/products").json() if p["id"] == L["P"])

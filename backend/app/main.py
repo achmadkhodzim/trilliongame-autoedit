@@ -46,6 +46,7 @@ from . import (
     posts,
     preview_maker,
     research,
+    scope,
     shopee_ext,
     social,
     takes,
@@ -120,6 +121,12 @@ async def require_login(request: Request, call_next):
         if template is not None and not access.allowed(request.method, template, user["role"]):
             return JSONResponse(errors.body("Your role can't do this", "role_forbidden"),
                                 status_code=403)
+        request.state.scope = scope.scope_of(user)
+        if template is not None and "{jid}" in template:  # /api/jobs/<jid>/...
+            job = await run_in_threadpool(db.get_job, path.split("/")[3])
+            if job and not scope.sees_job(request.state.scope, job):
+                return JSONResponse(errors.body("job not found", "job_not_found"),
+                                    status_code=404)
     response = await call_next(request)
     token = getattr(request.state, "renew_cookie", None)
     if token:  # the server slid the session: keep the browser cookie as long-lived
@@ -155,8 +162,30 @@ def logout(request: Request, response: Response) -> dict[str, bool]:
 
 @app.get("/api/me")
 def me(request: Request) -> dict[str, Any]:
+    return _me(request.state.user)
+
+
+def _me(user: dict[str, Any]) -> dict[str, Any]:
+    s = scope.scope_of(user)
+    held = [a for a in accounts.list_accounts() if s.all or a["id"] in s.accounts]
+    return {"language": None, **user, "has_api_key": users.has_api_key(user["id"]),
+            "accounts": [{"id": a["id"], "name": a["name"], "folder": a["folder"],
+                          "active": a["active"]} for a in held],
+            "active_account": scope.active_account(user), "sees_no_account": s.no_account}
+
+
+class ActiveAccountIn(BaseModel):
+    account_id: str | None = None
+
+
+@app.put("/api/me/active-account")
+def set_my_active_account(body: ActiveAccountIn, request: Request) -> dict[str, Any]:
     user = request.state.user
-    return {"language": None, **user, "has_api_key": users.has_api_key(user["id"])}
+    try:
+        scope.set_active(user, body.account_id)
+    except ValueError as e:
+        raise errors.http(400, e) from e
+    return _me(user)
 
 
 class LanguageIn(BaseModel):
@@ -195,11 +224,12 @@ class MemberPatch(BaseModel):
     role: str | None = None
     active: bool | None = None
     password: str | None = None
+    account_ids: list[str] | None = None
 
 
 @app.get("/api/users")
 def members() -> list[dict[str, Any]]:
-    return users.list_users()
+    return [{**u, "account_ids": scope.accounts_of(u["id"])} for u in users.list_users()]
 
 
 @app.post("/api/users")
@@ -215,12 +245,16 @@ def change_member(uid: str, body: MemberPatch) -> dict[str, Any]:
     if users.get_user(uid) is None:
         raise errors.http(404, "Unknown member", "unknown_member")
     changes = {k: getattr(body, k) for k in body.model_fields_set}
-    if any(changes.get(k, "x") is None for k in ("active", "role", "password")):
+    if any(changes.get(k, "x") is None for k in ("active", "role", "password", "account_ids")):
         raise errors.http(400, "Active, role and password cannot be empty", "member_fields_empty")
+    account_ids = changes.pop("account_ids", None)
     try:
-        return users.update_user(uid, **changes)
+        if account_ids is not None:
+            scope.set_accounts(uid, account_ids)
+        user = users.update_user(uid, **changes)
     except ValueError as e:
         raise errors.http(400, e) from e
+    return {**user, "account_ids": scope.accounts_of(uid)}
 
 
 # ---------- helpers ----------
@@ -600,11 +634,16 @@ def accounts_edit(aid: str, body: AccountPatch) -> dict[str, Any]:
 
 
 @app.put("/api/jobs/{jid}/account")
-def job_set_account(jid: str, body: JobAccount) -> dict[str, Any]:
+def job_set_account(jid: str, body: JobAccount, request: Request) -> dict[str, Any]:
     _job_or_404(jid)
     _no_posts(jid)
+    s = request.state.scope
+    if body.account_id is None and not s.all:
+        raise errors.http(400, "That account is not yours", "account_not_yours")
     if body.account_id is not None and accounts.get_account(body.account_id) is None:
         raise errors.http(400, "unknown account", "account_not_found")
+    if body.account_id is not None and not s.all and body.account_id not in s.accounts:
+        raise errors.http(400, "That account is not yours", "account_not_yours")
     db.update_job(jid, account_id=body.account_id)
     return _job_public(_job_or_404(jid))
 
