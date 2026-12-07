@@ -1,0 +1,47 @@
+/** Jobs page tabs and the jobs query (key + URL). */
+import type { Job } from './api.ts'
+import type { Range } from './dateRange.ts'
+
+export const JOB_FILTERS = ['all', 'active', 'review', 'ready', 'done', 'failed'] as const
+export type JobFilter = (typeof JOB_FILTERS)[number]
+
+export function jobMatches(j: Job, f: JobFilter): boolean {
+  switch (f) {
+    case 'all': return true
+    case 'active': return j.status === 'running' || j.status === 'queued'
+    case 'done': return j.status === 'done'
+    case 'review': return j.status === 'done' && !j.ready
+    case 'ready': return j.status === 'done' && !!j.ready
+    case 'failed': return j.status === 'failed' || j.status === 'canceled' || j.status === 'needs_product'
+  }
+}
+
+export function tabCounts(jobs: Job[]): Record<JobFilter, number> {
+  const out = {} as Record<JobFilter, number>
+  for (const f of JOB_FILTERS) out[f] = jobs.filter((j) => jobMatches(j, f)).length
+  return out
+}
+
+export function jobsQuery(
+  product: string | null | undefined,
+  range: Range | null,
+  q: string,
+): { key: unknown[]; url: string } {
+  const text = q.trim()
+  if (!range && !text) {
+    return product
+      ? { key: ['jobs', { product }], url: `/api/jobs?product=${encodeURIComponent(product)}` }
+      : { key: ['jobs'], url: '/api/jobs' }
+  }
+  const p = new URLSearchParams()
+  if (product) p.set('product', product)
+  if (range) {
+    p.set('since', String(range.from))
+    p.set('until', String(range.to))
+  }
+  if (text) p.set('q', text)
+  return {
+    key: ['jobs', { product: product ?? null, since: range?.from, until: range?.to, q: text }],
+    url: `/api/jobs?${p}`,
+  }
+}
