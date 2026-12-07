@@ -18,12 +18,12 @@ test('matchesSearch: every word must hit some field, case-insensitive', () => {
 })
 
 const V = (id: string, ready_at: number | null): UploadVideo =>
-  ({ id, video_id: id.toUpperCase(), video_name: `${id}.mp4`, product_name: 'Vest', account_name: 'Akun 1', cover: null, ready_at }) as UploadVideo
+  ({ id, video_id: `V-${id}`, video_name: `${id}.mp4`, product_name: 'Vest', account_name: 'Akun 1', cover: null, ready_at }) as UploadVideo
 
 test('filterUploads: range keeps only videos ready inside it', () => {
   const vs = [V('a', at(5)), V('b', at(6)), V('c', null)]
   const today = rangeFor({ preset: 'today' }, NOW)
   assert.deepEqual(filterUploads(vs, '', today).map((v) => v.id), ['b'])
   assert.equal(filterUploads(vs, '', null).length, 3)
-  assert.deepEqual(filterUploads(vs, 'a.mp4', null).map((v) => v.id), ['a'])
+  assert.deepEqual(filterUploads(vs, 'v-a', null).map((v) => v.id), ['a'])
 })
