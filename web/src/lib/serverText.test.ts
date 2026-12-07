@@ -49,3 +49,11 @@ test('every error string that takes params has its param names listed', () => {
     assert.notEqual(out, 'fallback', code)
   }
 })
+
+test('new takes and products saved from Shopee research', () => {
+  assert.deepEqual(eventText(ev('new_takes', { account: 'riztyautama', n: 1, names: 'IMG_6351' }), 'id'), { title: 'Take baru di riztyautama', body: 'IMG_6351' })
+  assert.equal(eventText(ev('new_takes', { account: null, n: 3, names: 'A, B, C' }), 'en').title, '3 new takes in input/')
+  assert.equal(eventText(ev('research_saved', { name: 'Rider Vest', warning: '' }), 'id').title, 'Produk tersimpan dari Shopee')
+  assert.equal(eventText(ev('research_saved', { name: 'Rider Vest', warning: 'no photo' }), 'en').body, 'no photo')
+  assert.deepEqual(eventText(ev('research_failed', { item_id: '123', error: 'timeout' }), 'id'), { title: 'Gagal menyimpan produk', body: '123 — timeout' })
+})

@@ -147,12 +147,15 @@ def _run() -> None:
                 _jobs.pop(row["item_id"], None)
             try:
                 if upd["state"] == "added":
-                    events.emit("warning" if upd.get("error") else "success",
-                                "Product saved from Shopee",
-                                (upd.get("error") or row["name"] or "")[:120], "/products")
+                    warn = (upd.get("error") or "")[:120]
+                    events.emit("warning" if warn else "success", "Product saved from Shopee",
+                                (warn or row["name"] or "")[:120], "/products", "research_saved",
+                                {"name": (row["name"] or "")[:120], "warning": warn})
                 else:
                     events.emit("error", "Couldn't save product",
-                                f"{row['item_id']} — {upd['error']}", "/products")
+                                f"{row['item_id']} — {upd['error']}", "/products",
+                                "research_failed", {"item_id": row["item_id"],
+                                                    "error": upd["error"]})
             except Exception:  # noqa: BLE001, S110 - a notification must not stop the queue
                 pass
     finally:

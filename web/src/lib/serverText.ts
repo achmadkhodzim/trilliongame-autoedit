@@ -48,6 +48,12 @@ export function eventText(e: ServerEvent, lang?: Lang): { title: string; body: s
       return { title: t.titleFailed, body: join(name, error) }
     case 'test':
       return { title: t.test, body: t.testBody }
+    case 'new_takes':
+      return { title: t.newTakes(num(p.n), str(p.account) || 'input/'), body: str(p.names) }
+    case 'research_saved':
+      return { title: t.researchSaved, body: str(p.warning) || name }
+    case 'research_failed':
+      return { title: t.researchFailed, body: join(str(p.item_id), error) }
     default:
       return { title: e.title, body: e.body }
   }

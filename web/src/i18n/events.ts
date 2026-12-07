@@ -19,6 +19,9 @@ const en = {
   titleFailed: 'Cover title failed',
   test: 'Test notification',
   testBody: 'Pop-ups are working.',
+  newTakes: (n: number, where: string) => (n === 1 ? `New take in ${where}` : `${n} new takes in ${where}`),
+  researchSaved: 'Product saved from Shopee',
+  researchFailed: "Couldn't save product",
 }
 
 const id: typeof en = {
@@ -40,6 +43,9 @@ const id: typeof en = {
   titleFailed: 'Judul cover gagal',
   test: 'Notifikasi tes',
   testBody: 'Pop-up sudah jalan.',
+  newTakes: (n: number, where: string) => (n === 1 ? `Take baru di ${where}` : `${n} take baru di ${where}`),
+  researchSaved: 'Produk tersimpan dari Shopee',
+  researchFailed: 'Gagal menyimpan produk',
 }
 
 export default { en, id }
