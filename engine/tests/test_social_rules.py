@@ -25,9 +25,8 @@ def test_ctas_stripped_and_cta_composed():
 def test_strip_ctas_keeps_numbers_and_lines():
     assert r.strip_ctas("Cuma Rp35.000 aja. Klik link!") == "Cuma Rp35.000 aja."
     assert r.strip_ctas("Isi 3.5 ml doang") == "Isi 3.5 ml doang"
-    assert r.strip_ctas("Wangi awet.
-Cocok buat kerja.") == "Wangi awet.
-Cocok buat kerja."
+    two = "Wangi awet.\nCocok buat kerja."
+    assert r.strip_ctas(two) == two
 
 
 def test_hashtags_cleaned():

@@ -21,7 +21,7 @@ _LINK_RE = re.compile(
 _CTA_RE = re.compile(
     r"keranjang|\blink\b|\bbio\b|check ?out|\b(?:klik|click)\b", re.IGNORECASE
 )
-_SENTENCE_RE = re.compile(r"[^.!?\n]+[.!?]*")
+_SENTENCE_RE = re.compile(r".+?(?:[.!?]+(?=\s|$)|$)\s*")
 _STOPWORDS = {"yang", "dan", "di", "ke", "ini", "itu", "buat", "sama", "jadi", "banget",
               "sampai", "sampe", "tuh", "nih"}
 _SUFFIXES = ("nya", "kan", "lah", "kah", "an")
@@ -44,8 +44,7 @@ def strip_ctas(body: str) -> str:
                        if not _CTA_RE.search(m.group())).strip()
         if kept:
             lines.append(kept)
-    return "
-".join(lines)
+    return "\n".join(lines)
 
 
 def _norm_tag(tag: str) -> str:
