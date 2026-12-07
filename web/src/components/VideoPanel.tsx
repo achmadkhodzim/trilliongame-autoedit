@@ -44,7 +44,7 @@ export function VideoPanel({ job, onBack }: { job: Job; onBack?: () => void }) {
       {canAct ? (
         <>
           {job.status === 'done' && job.has_output ? (
-              <video controls playsInline src={`/api/jobs/${job.id}/video`} className="mx-auto aspect-[9/16] max-h-[60dvh] rounded-xl bg-black" />
+              <video controls playsInline preload="metadata" poster={jobThumbUrl(job) ?? undefined} src={`/api/jobs/${job.id}/video`} className="mx-auto aspect-[9/16] max-h-[60dvh] rounded-xl bg-black" />
           ) : (
             <Thumb src={jobThumbUrl(job)} className="mx-auto aspect-[9/16] max-h-[60dvh] rounded-xl" />
           )}

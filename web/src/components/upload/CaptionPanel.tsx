@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, Loader2, RefreshCw } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -13,12 +13,14 @@ import { cn } from '@/lib/utils'
 const COPIED_MS = 2000
 const TAB = 'h-11 rounded-full px-4 text-sm font-semibold md:h-10'
 
-/** The caption of one video: a tab per platform, an editable box, a source chip, a counter, copy and rewrite. */
-export function CaptionPanel({ v }: { v: UploadVideo }) {
+/** The caption of one video: a tab per platform, an editable box, a source chip, a counter, copy and rewrite.
+ *  With `only` (the report dialog): that platform's caption and copy, no tabs and no rewrite. */
+export function CaptionPanel({ v, only }: { v: UploadVideo; only?: SocialPlatform }) {
   const t = useT()
   const c = t.upload.caption
   const qc = useQueryClient()
-  const [platform, setPlatform] = useState<SocialPlatform>('tiktok')
+  const [picked, setPlatform] = useState<SocialPlatform>('tiktok')
+  const platform = only ?? picked
   // Edits live per platform; a new server text for a platform replaces that platform's edits.
   const [edits, setEdits] = useState<Partial<Record<SocialPlatform, { base: string | undefined; text: string }>>>({})
   const [copied, setCopied] = useState<SocialPlatform | null>(null)
@@ -34,8 +36,8 @@ export function CaptionPanel({ v }: { v: UploadVideo }) {
   const making = source.kind === 'making'
   const name = PLATFORM_NAME[platform]
 
-  const copy = async () => {
-    if (!(await copyText(text))) {
+  const copy = async (e: MouseEvent<HTMLButtonElement>) => {
+    if (!(await copyText(text, { within: e.currentTarget.closest<HTMLElement>('[role=dialog]') }))) {
       toast.error(c.copyFailed)
       return
     }
@@ -58,6 +60,7 @@ export function CaptionPanel({ v }: { v: UploadVideo }) {
 
   return (
     <div className="grid gap-3">
+      {!only && (
       <div role="tablist" className="flex flex-wrap gap-2">
         {CAPTION_PLATFORMS.map((p) => (
           <Button key={p} role="tab" aria-selected={p === platform} variant={p === platform ? 'default' : 'outline'} className={TAB} onClick={() => setPlatform(p)}>
@@ -68,6 +71,7 @@ export function CaptionPanel({ v }: { v: UploadVideo }) {
           {c.metaSoon}
         </Button>
       </div>
+      )}
 
       {source.kind === 'none' ? (
         <p className="text-sm text-muted-foreground">{c.none}</p>
@@ -76,7 +80,7 @@ export function CaptionPanel({ v }: { v: UploadVideo }) {
           <Textarea
             aria-label={c.box}
             value={text}
-            rows={7}
+            rows={only ? 5 : 7}
             className="text-base md:text-sm"
             onChange={(e) => setEdits((s) => ({ ...s, [platform]: { base: server, text: e.target.value } }))}
           />
@@ -90,17 +94,19 @@ export function CaptionPanel({ v }: { v: UploadVideo }) {
         </>
       )}
 
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className={cn('grid gap-2', !only && 'sm:grid-cols-2')}>
         {source.kind !== 'none' && (
           <Button className="h-11 md:h-10" onClick={copy} disabled={!text}>
             {copied === platform ? <Check /> : <Copy />}
             {copied === platform ? c.copied : c.copy(name)}
           </Button>
         )}
-        <Button variant="outline" className="h-11 md:h-10" onClick={rewrite} disabled={making || rewriting}>
-          <RefreshCw className={cn(rewriting && 'animate-spin')} />
-          {c.regenerate}
-        </Button>
+        {!only && (
+          <Button variant="outline" className="h-11 md:h-10" onClick={rewrite} disabled={making || rewriting}>
+            <RefreshCw className={cn(rewriting && 'animate-spin')} />
+            {c.regenerate}
+          </Button>
+        )}
       </div>
       <p aria-live="polite" className="min-h-4 text-xs text-ok">
         {copied === platform ? c.copiedLine(name) : ''}

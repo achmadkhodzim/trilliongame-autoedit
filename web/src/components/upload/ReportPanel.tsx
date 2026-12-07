@@ -3,6 +3,7 @@ import { Check, Copy, ExternalLink, Loader2 } from 'lucide-react'
 import { useState, type MouseEvent } from 'react'
 import { toast } from 'sonner'
 import { Thumb } from '@/components/common'
+import { CaptionPanel } from '@/components/upload/CaptionPanel'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -76,6 +77,12 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
             {video.video_id ?? video.id} · {video.product_name ?? u.noProduct}
           </DialogDescription>
         </DialogHeader>
+        {video.social && (
+          <section className="grid gap-1.5" aria-label={u.caption.of(name)}>
+            <p className="text-sm">{u.caption.of(name)}</p>
+            <CaptionPanel v={video} only={platform} />
+          </section>
+        )}
         <label className="grid gap-1 text-sm">
           {u.videoLink}
           <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder={u.pasteVideoLink(name)} inputMode="url" autoFocus />

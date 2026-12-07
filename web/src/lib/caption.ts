@@ -25,10 +25,11 @@ export function captionLength(text: string, platform: SocialPlatform): number {
   return CAPTION_COUNTS_WHOLE[platform] ? [...text.trimEnd()].length : bodyLength(text)
 }
 
-/** Copy to the clipboard; falls back to a hidden textarea on plain http. Never throws. */
+/** Copy to the clipboard; falls back to a hidden textarea on plain http. Never throws.
+ *  Pass `within` when a dialog is open: its focus trap would pull focus from a textarea outside it. */
 export async function copyText(
   text: string,
-  deps: { clipboard?: Pick<Clipboard, 'writeText'>; doc?: Document } = {},
+  deps: { clipboard?: Pick<Clipboard, 'writeText'>; doc?: Document; within?: HTMLElement | null } = {},
 ): Promise<boolean> {
   const clipboard = 'clipboard' in deps ? deps.clipboard : globalThis.navigator?.clipboard
   if (clipboard) {
@@ -47,7 +48,7 @@ export async function copyText(
     ta.readOnly = true
     ta.style.position = 'fixed'
     ta.style.opacity = '0'
-    doc.body.appendChild(ta)
+    ;(deps.within ?? doc.body).appendChild(ta)
     ta.select()
     ta.setSelectionRange(0, text.length)
     return doc.execCommand('copy')

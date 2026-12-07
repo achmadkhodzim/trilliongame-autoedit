@@ -63,6 +63,7 @@ const en = {
     none: 'No caption yet',
     copyFailed: "Couldn't copy. Select the text and copy it.",
     box: 'Caption text',
+    of: (p: string) => `${p} caption`,
   },
 }
 
@@ -129,6 +130,7 @@ const id: typeof en = {
     none: 'Belum ada caption',
     copyFailed: 'Gagal menyalin. Pilih teksnya lalu salin.',
     box: 'Teks caption',
+    of: (p: string) => `Caption ${p}`,
   },
 }
 

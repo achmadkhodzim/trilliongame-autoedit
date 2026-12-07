@@ -64,3 +64,12 @@ test('copyText returns false when both paths fail', async () => {
   assert.equal(ok, false)
   assert.equal(calls.removed, 1)
 })
+
+test('copyText puts the fallback textarea inside an open dialog', async () => {
+  const { doc, calls } = fakeDoc(true)
+  let inDialog = 0
+  const dialog = { appendChild: () => void inDialog++ } as unknown as HTMLElement
+  assert.equal(await copyText('x', { clipboard: undefined, doc, within: dialog }), true)
+  assert.equal(inDialog, 1)
+  assert.equal(calls.appended, 0)
+})
