@@ -889,6 +889,36 @@ def cut_parts(jid: str) -> dict[str, Any]:
     return data
 
 
+class Verdict(BaseModel):
+    src: list[float]
+    text: str = ""
+    kind: str = ""
+    by: str = ""
+    origin: Literal["cut", "unsure"]
+    verdict: Literal["right", "wrong"]
+
+
+class VerdictSave(BaseModel):
+    items: list[Verdict]
+
+
+@app.post("/api/jobs/{jid}/verdicts")
+def save_verdicts(jid: str, body: VerdictSave, request: Request) -> dict[str, Any]:
+    """The reviewer's right / wrong on AI cuts (verdicts.json); nothing is re-rendered."""
+    _job_or_404(jid)
+    if not 1 <= len(body.items) <= 300:
+        raise errors.http(422, "send 1 to 300 verdicts", "bad_verdicts")
+    for v in body.items:
+        ok = len(v.src) == 2 and all(math.isfinite(x) for x in v.src)
+        if not ok or not 0 <= v.src[0] < v.src[1]:
+            raise errors.http(422, "each verdict needs a time range", "bad_verdicts")
+    f = work_dir() / jid / "verdicts_new.json"
+    _write_json(f, {"items": [v.model_dump() for v in body.items]})
+    user = getattr(request.state, "user", None) or {}
+    return _engine(["verdict-save", "--job", jid, "--json", str(f),
+                    "--user", str(user.get("username") or "")])
+
+
 @app.get("/api/jobs/{jid}/preview/status")
 def preview_status(jid: str) -> dict[str, Any]:
     _job_or_404(jid)
