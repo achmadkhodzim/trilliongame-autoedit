@@ -26,6 +26,7 @@ _recent: list[dict[str, Any]] = []
 # Links whose product page the dashboard asked to read again (Update data): item id ->
 # {"shop_id", "product_id"}. Served after the products that still miss a name or photo.
 _refresh: dict[str, dict[str, Any]] = {}
+_refresh_total = 0  # pages asked in the current Update data run (left: len(_refresh))
 
 
 def _incomplete() -> list[dict[str, Any]]:
@@ -87,8 +88,11 @@ def pending() -> dict[str, Any]:
 
 def refresh(links: list[dict[str, Any]]) -> int:
     """Queue these Shopee links' product pages to be read again; returns how many joined."""
+    global _refresh_total
     n = 0
     with _lock:
+        if not _refresh:
+            _refresh_total = 0  # a new run
         for lk in links:
             iid, shop = str(lk.get("item_id") or ""), str(lk.get("shop_id") or "")
             if not iid or not shop or iid in _refresh:
@@ -96,6 +100,7 @@ def refresh(links: list[dict[str, Any]]) -> int:
             _refresh[iid] = {"shop_id": shop, "product_id": lk.get("product_id")}
             _fails.pop(iid, None)
             n += 1
+        _refresh_total += n
     return n
 
 
@@ -130,5 +135,6 @@ def status() -> dict[str, Any]:
     with _lock:
         s = dict(_status)
         recent = [dict(r) for r in _recent]
+        pages = {"total": _refresh_total, "left": len(_refresh)}
     s["connected"] = bool(s["seen"] and time.time() - s["seen"] < ONLINE)
-    return {**s, **_counts(inc), "recent": recent}
+    return {**s, **_counts(inc), "recent": recent, "pages": pages}

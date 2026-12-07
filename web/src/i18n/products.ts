@@ -52,11 +52,11 @@ const en = {
   helper: {
     check: 'Shopee wants a login or a check in Chrome',
     paused: 'Chrome helper is paused',
-    filling: (n: number) => `Chrome helper is filling ${n} product${n === 1 ? '' : 's'}`,
+    filling: (n: number) => `Chrome helper has ${n} product page${n === 1 ? '' : 's'} to read`,
     connected: 'Chrome helper is connected',
     needData: (n: number) => `${n} product${n === 1 ? ' needs' : 's need'} a name and a photo`,
     checkHow: 'Click the autoeditaff icon in Chrome, press **Show waiting tab**, finish the login or check there, then press **Resume**.',
-    installIntro: 'The Chrome helper reads them from the Shopee page in your own logged-in Chrome, one product about every 30 seconds. To install it once:',
+    installIntro: 'The Chrome helper reads them from the Shopee page in your own logged-in Chrome, one product page about every 10 seconds. To install it once:',
     step1: 'Open `chrome://extensions` and turn on **Developer mode**.',
     step2: (dir: string) => `Click **Load unpacked** and pick \`${dir}\`.`,
     step3: 'Keep Chrome open and logged in to Shopee.',
@@ -64,15 +64,19 @@ const en = {
     missingShop: (n: number) => `${n} product${n === 1 ? ' was' : 's were'} added before the helper existed: paste their links again so it can find their pages.`,
     gaveUp: (n: number) => `${n} product${n === 1 ? '' : 's'} gave no data after 3 tries.`,
   },
-  // "Baca komisi": the helper reads the affiliate offer pages of saved links
+  // "Update data": the helper reads the product pages and affiliate offer pages of saved links
   offers: {
-    read: (n: number) => `Read commission (${n})`,
-    readPicked: (n: number) => `Read commission (${n} selected)`,
-    tipAll: 'Read the affiliate offer page (commission, creators) of every Shopee link that has none yet, in your Chrome',
-    tipPicked: 'Read the affiliate offer page of the selected products again, in your Chrome',
+    read: (n: number) => `Update data (${n})`,
+    readPicked: (n: number) => `Update data (${n} selected)`,
+    tipAll: 'Read the Shopee product page (sales, price, rating) and the affiliate offer page (commission, creators) of every Shopee link still missing them, in your Chrome',
+    tipPicked: 'Read the Shopee product and offer pages of the selected products again, in your Chrome',
     needsHelper: 'Needs the Chrome helper, connected',
-    none: 'Every Shopee link already has its commission',
-    asked: (n: number) => (n ? `${n} offer page${n === 1 ? '' : 's'} queued for the Chrome helper` : 'Already queued'),
+    none: 'Every Shopee link already has its sales numbers and commission',
+    asked: (offers: number, pages: number, noIds: number) =>
+      (offers || pages ? `Queued for the Chrome helper: ${pages} product page${pages === 1 ? '' : 's'}, ${offers} offer page${offers === 1 ? '' : 's'}` : 'Already queued')
+      + (noIds ? ` · ${noIds} without a Shopee id skipped` : ''),
+    pagesReading: (done: number, total: number) => `Reading product pages ${done}/${total}`,
+    pagesDone: (n: number) => `Product pages read: ${n}`,
     reading: (done: number, total: number) => `Reading commission ${done}/${total}`,
     waiting: 'Waiting for the Chrome helper (up to 30 s)',
     finished: (done: number, none: number, failed: number, stopped: number) =>
@@ -263,11 +267,11 @@ const id: typeof en = {
   helper: {
     check: 'Shopee minta login atau verifikasi di Chrome',
     paused: 'Chrome helper dijeda',
-    filling: (n: number) => `Chrome helper sedang mengisi ${n} produk`,
+    filling: (n: number) => `Chrome helper punya ${n} halaman produk untuk dibaca`,
     connected: 'Chrome helper terhubung',
     needData: (n: number) => `${n} produk perlu nama dan foto`,
     checkHow: 'Klik ikon autoeditaff di Chrome, tekan **Show waiting tab**, selesaikan login atau verifikasinya di sana, lalu tekan **Resume**.',
-    installIntro: 'Chrome helper membacanya dari halaman Shopee di Chrome kamu yang sudah login, kira-kira satu produk tiap 30 detik. Cara pasang (cukup sekali):',
+    installIntro: 'Chrome helper membacanya dari halaman Shopee di Chrome kamu yang sudah login, kira-kira satu halaman produk tiap 10 detik. Cara pasang (cukup sekali):',
     step1: 'Buka `chrome://extensions` dan aktifkan **Developer mode**.',
     step2: (dir: string) => `Klik **Load unpacked** lalu pilih \`${dir}\`.`,
     step3: 'Biarkan Chrome terbuka dan tetap login ke Shopee.',
@@ -276,13 +280,17 @@ const id: typeof en = {
     gaveUp: (n: number) => `${n} produk tidak memberi data setelah 3 kali coba.`,
   },
   offers: {
-    read: (n: number) => `Baca komisi (${n})`,
-    readPicked: (n: number) => `Baca komisi (${n} dipilih)`,
-    tipAll: 'Baca halaman offer afiliasi (komisi, creator) tiap link Shopee yang belum punya, di Chrome kamu',
-    tipPicked: 'Baca ulang halaman offer afiliasi produk yang dipilih, di Chrome kamu',
+    read: (n: number) => `Perbarui data (${n})`,
+    readPicked: (n: number) => `Perbarui data (${n} dipilih)`,
+    tipAll: 'Baca halaman produk Shopee (penjualan, harga, rating) dan halaman offer afiliasi (komisi, creator) tiap link Shopee yang belum lengkap, di Chrome kamu',
+    tipPicked: 'Baca ulang halaman produk dan halaman offer produk yang dipilih, di Chrome kamu',
     needsHelper: 'Perlu Chrome helper yang terhubung',
-    none: 'Semua link Shopee sudah punya komisi',
-    asked: (n: number) => (n ? `${n} halaman offer masuk antrean Chrome helper` : 'Sudah ada di antrean'),
+    none: 'Semua link Shopee sudah punya data penjualan dan komisi',
+    asked: (offers: number, pages: number, noIds: number) =>
+      (offers || pages ? `Masuk antrean Chrome helper: ${pages} halaman produk, ${offers} halaman offer` : 'Sudah ada di antrean')
+      + (noIds ? ` · ${noIds} tanpa id Shopee dilewati` : ''),
+    pagesReading: (done: number, total: number) => `Membaca halaman produk ${done}/${total}`,
+    pagesDone: (n: number) => `Halaman produk terbaca: ${n}`,
     reading: (done: number, total: number) => `Membaca komisi ${done}/${total}`,
     waiting: 'Menunggu Chrome helper (paling lama 30 detik)',
     finished: (done: number, none: number, failed: number, stopped: number) =>

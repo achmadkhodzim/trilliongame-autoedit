@@ -46,11 +46,17 @@ export function needsOffer(l: ProductLink): boolean {
   return readable(l) && s.commission == null && s.commission_pct == null && !s.no_offer
 }
 
-/** How many offer pages "Baca komisi" would read: the picked products' links (read again), or
- *  every link never read when none are picked. */
+/** No sales numbers yet (they come from the product page), as the app counts. */
+export function needsSales(l: ProductLink): boolean {
+  const s = l.stats || {}
+  return l.platform === 'shopee' && l.active && s.sold_month == null && s.sold_total == null
+}
+
+/** How many links "Update data" would read: the picked products' links (read again), or every
+ *  link still missing its sales numbers or its commission when none are picked. */
 export function offerCount(products: Product[], picked: Set<string>): number {
   const links = products.filter((p) => !picked.size || picked.has(p.id)).flatMap((p) => p.links || [])
-  return links.filter(picked.size ? readable : needsOffer).length
+  return links.filter(picked.size ? readable : (l) => needsOffer(l) || needsSales(l)).length
 }
 
 /** Pages still to read in the run (waiting for the helper or handed to it). */

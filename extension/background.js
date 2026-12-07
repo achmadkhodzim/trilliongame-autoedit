@@ -1,12 +1,13 @@
-// Every 30 s: ask the app for one product that still needs a name or photo, open its normal
-// Shopee page (never the affiliate link) in a background tab, take the data the page loads,
-// post it to the app, close the tab. At most one page at a time, about 2 a minute.
+// Every 30 s: ask the app for one product that still needs a name or photo, or whose data the
+// dashboard asked to update, open its normal Shopee page (never the affiliate link) in a
+// background tab, take the data the page loads, post it to the app, close the tab. At most one
+// page at a time; while more are waiting, the next opens 10 s after the last one did.
 // A login or check page pauses everything until the user deals with it and presses Resume.
 //
 // Product research shares that one slot: ticked items queue their affiliate offer page
 // (offerQueue), served first, one at a time in one visible reused tab (offerTab), 3 s apart.
 // The offer queue never needs the app. Rows live only in chrome.storage.local (researchRows).
-// The dashboard's "Baca komisi" (Products) adds saved links to that same queue: they come with
+// The dashboard's "Update data" (Products) adds saved links to that same queue: they come with
 // /api/shopee/pending (`offers`), are remembered in appOffers, and each result is posted back
 // to /api/shopee/offer. Stop tells the app (/api/shopee/offers/stop) so they don't come back.
 
@@ -19,6 +20,9 @@ const PAGE_TIMEOUT = 45_000
 // A product page we opened: research/pdp.js sends its full row (with item/get's sold numbers)
 // soon after the page answer; without it, the name and photo alone go to the app after this.
 const PDP_WAIT = 12_000
+// While the app has more product pages waiting: one every 10 s (start to start), never sooner
+// than 2 s after the last one finished.
+const PAGE_EVERY = 10_000
 
 const store = {
   async get() {
@@ -74,7 +78,7 @@ async function closeTab(id) {
 }
 
 // "Open all now": go through the list in one visible tab, a few seconds apart, so the user
-// can watch. Otherwise one background tab every 30 s.
+// can watch. Otherwise one background tab every 30 s, or every PAGE_EVERY while more wait.
 const WATCH_GAP = 3000
 
 async function after() {
@@ -297,9 +301,10 @@ async function finish(cur, data) {
   } catch (e) {
     await setState('idle', `App refused ${data.item_id}: ${e.message}`)
   }
-  const { watchTab } = await store.get()
+  const { watchTab, watch } = await store.get()
   if (cur?.tabId && cur.tabId !== watchTab) closeTab(cur.tabId)
   after()
+  if (cur?.more && !watch) setTimeout(tick, Math.max(2000, PAGE_EVERY - (Date.now() - (cur.started || 0))))
 }
 
 async function stopWatch(message) {
@@ -366,7 +371,7 @@ async function step() {
     if (s.watch) return stopWatch('Done: went through the whole list')
     return setState('idle', next.left ? null : 'Nothing to fill')
   }
-  await openPage(next.item, s.watch)
+  await openPage({ ...next.item, more: (Number(next.left) || 0) > 1 }, s.watch)
   await setState('working', `Reading product ${next.item.item_id}` + (s.watch ? ` (${next.left} left)` : ''))
 }
 

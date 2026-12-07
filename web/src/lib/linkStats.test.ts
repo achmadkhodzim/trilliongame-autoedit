@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Product, ProductLink } from './api.ts'
 import { msgs } from './i18n.ts'
-import { dataFrom, extraLine, needsOffer, offerCount, statLine } from './linkStats.ts'
+import { dataFrom, extraLine, needsOffer, needsSales, offerCount, statLine } from './linkStats.ts'
 import { sortLinks } from './links.ts'
 
 test('statLine shows commission, sales and creators in order', () => {
@@ -56,13 +56,20 @@ test('needsOffer: a Shopee link never read; known commission or no offer is read
   assert.equal(needsOffer(link('1', null, { active: false })), false)
   assert.equal(needsOffer(link('1', null, { platform: 'tiktok' })), false)
 })
-test('offerCount: never-read links, or every readable link of the picked products', () => {
+test('offerCount: links missing sales or commission, or every readable link of the picked products', () => {
   const products = [
-    { id: 'A', links: [link('1'), link('2', { commission: 900 })] },
-    { id: 'B', links: [link('3', { no_offer: true })] },
+    { id: 'A', links: [link('1'), link('2', { commission: 900, sold_month: 5 }), link('4', { commission: 900 })] },
+    { id: 'B', links: [link('3', { no_offer: true, sold_total: 40 })] },
     { id: 'C' },
   ] as unknown as Product[]
-  assert.equal(offerCount(products, new Set()), 1)
-  assert.equal(offerCount(products, new Set(['A', 'B'])), 3)
+  assert.equal(offerCount(products, new Set()), 2) // 1: nothing read; 4: no sales numbers yet
+  assert.equal(offerCount(products, new Set(['A', 'B'])), 4)
   assert.equal(offerCount(products, new Set(['C'])), 0)
+})
+
+test('needsSales: an active Shopee link without sold numbers', () => {
+  assert.equal(needsSales(link('1')), true)
+  assert.equal(needsSales(link('1', { sold_total: 3 })), false)
+  assert.equal(needsSales(link('1', null, { active: false })), false)
+  assert.equal(needsSales(link('1', null, { platform: 'tiktok' })), false)
 })
