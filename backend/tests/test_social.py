@@ -102,3 +102,32 @@ def test_upload_list_carries_social(uploader, ready_job, media):
            platforms={"tiktok": {"text": "Halo", "source": "ai"}})
     v = next(v for v in uploader.get("/api/upload").json()["videos"] if v["id"] == ready_job)
     assert v["social"]["platforms"]["tiktok"]["text"] == "Halo" and v["social"]["pending"] is False
+
+
+def test_request_while_running_runs_again_with_the_ai_request(media):
+    db.insert_job(id="d2", video="t.mp4", status="done")
+    social._pending.clear()
+    seen = []
+
+    def run(args):
+        seen.append(json.loads((media / "work" / "d2" / "social_request.json").read_text(encoding="utf-8")))
+        if len(seen) == 1:  # a click arrives while the engine runs
+            social.request("d2", "ai", ["tiktok", "shopee"])
+    social.request("d2", None, ["tiktok"])
+    social.run_one("d2", run)
+    assert social._pending == {"d2": "queued"}
+    assert social._next() == "d2"
+    social.run_one("d2", run)
+    assert seen[1] == {"mode": "ai", "platforms": ["tiktok", "shopee"]}
+    assert social._pending == {}
+
+
+def test_sweep_keeps_a_waiting_request(media, monkeypatch):
+    db.insert_job(id="d3", video="t.mp4", status="done", finished=__import__("time").time())
+    social._pending.clear()
+    social.request("d3", "ai", ["tiktok", "shopee"])
+    social._pending.clear()  # e.g. the job was busy and skipped
+    social._sweep()
+    req = json.loads((media / "work" / "d3" / "social_request.json").read_text(encoding="utf-8"))
+    assert req["mode"] == "ai" and social._pending == {"d3": "queued"}
+    social._pending.clear()

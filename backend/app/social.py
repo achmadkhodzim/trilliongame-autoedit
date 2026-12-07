@@ -58,8 +58,17 @@ def request(jid: str, mode: str | None, platforms: list[str] | None) -> None:
     d.mkdir(parents=True, exist_ok=True)
     (d / "social_request.json").write_text(
         json.dumps({"mode": mode, "platforms": platforms}), encoding="utf-8")
+    _enqueue(jid)
+
+
+def _enqueue(jid: str) -> None:
+    """Queue a job; a job that is running now gets one more run when it finishes (its
+    engine run may already have read the older request)."""
     with _lock:
-        _pending.setdefault(jid, "queued")
+        if _pending.get(jid) == "running":
+            _pending[jid] = "rerun"
+        else:
+            _pending.setdefault(jid, "queued")
     _wake.set()
 
 
@@ -107,7 +116,10 @@ def run_one(jid: str, run: Callable[[list[str]], Any] = _engine) -> None:
             print(f"[social] {jid}: {e}", flush=True)
     finally:
         with _lock:
-            _pending.pop(jid, None)
+            if _pending.get(jid) == "rerun":
+                _pending[jid] = "queued"
+            else:
+                _pending.pop(jid, None)
 
 
 def log_copy(job: dict[str, Any], user: dict[str, Any], platform: str,
@@ -131,7 +143,11 @@ def _sweep() -> None:
     cur = prompt_version()
     for jid, plats in due(db.list_jobs(500), posts.get_posts,
                           lambda i: read(i).get("prompt_version"), cur, time.time()):
-        if jid not in _pending:
+        if jid in _pending:
+            continue
+        if (work_dir() / jid / "social_request.json").exists():
+            _enqueue(jid)  # keep the waiting request (it may ask for AI)
+        else:
             request(jid, None, plats)
 
 
