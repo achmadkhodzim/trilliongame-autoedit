@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Clapperboard, LayoutGrid, List, Loader2, MoreVertical, Package, Plus, RotateCcw, Square, Trash2, X } from 'lucide-react'
+import { CheckSquare, Clapperboard, LayoutGrid, List, Loader2, MoreVertical, Package, Plus, RotateCcw, Square, Trash2, X } from 'lucide-react'
 import { DropdownMenu, Popover } from 'radix-ui'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams, type LinkProps } from 'react-router-dom'
@@ -10,9 +10,13 @@ import { AccountSelect } from '@/components/AccountSelect'
 import { DateRangePicker, useRangeChoice } from '@/components/DateRangePicker'
 import { ProductSearch } from '@/components/ProductSearch'
 import { SearchBox } from '@/components/SearchBox'
+import { SelectAll } from '@/components/SelectAll'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { AccountFilter } from '@/components/AccountFilter'
 import { accountParam, useActiveAccount, usePageAccount, type AccountChoice } from '@/lib/activeAccount'
+import { pickIds, REDO_FROM, redoPlan, type RedoFrom } from '@/lib/bulkRedo'
 import { api, fmtSec, jobTitle, timeAgo, type Job, type Template } from '@/lib/api'
 import { listRange, LIST_PRESETS, type Range } from '@/lib/dateRange'
 import { useT, type Messages } from '@/lib/i18n'
@@ -21,9 +25,28 @@ import { JOB_FILTERS, jobMatches, jobsQuery, tabCounts, type JobFilter } from '@
 import { useMe } from '@/lib/me'
 import { cn } from '@/lib/utils'
 
-/** A link to the job; the admin's read-only list shows plain rows instead. */
-function JobLink({ readOnly, ...p }: LinkProps & { readOnly?: boolean }) {
+/** What a row or card needs in "Select" mode: whether it is picked, and how to flip it. */
+type Pick = { on: boolean; toggle: () => void }
+
+/** A link to the job; the admin's read-only list shows plain rows instead, and "Select" mode a
+ *  label, so a tap anywhere on the row flips its checkbox. */
+function JobLink({ readOnly, pick, ...p }: LinkProps & { readOnly?: boolean; pick?: Pick }) {
+  if (pick) return <label className={cn(p.className, 'cursor-pointer', pick.on && 'bg-primary/10')}>{p.children as React.ReactNode}</label>
   return readOnly ? <div className={p.className}>{p.children as React.ReactNode}</div> : <Link {...p} />
+}
+
+/** The checkbox of a row or card in "Select" mode. */
+function PickBox({ job, pick, className }: { job: Job; pick: Pick; className?: string }) {
+  const t = useT()
+  return (
+    <input
+      type="checkbox"
+      checked={pick.on}
+      onChange={pick.toggle}
+      aria-label={t.jobs.pickEdit(jobTitle(job))}
+      className={cn('cursor-pointer accent-primary', className)}
+    />
+  )
 }
 
 /** The newest 200 edits, or every edit of one product; optionally within a date range and matching a search. */
@@ -94,6 +117,16 @@ export default function Jobs() {
   const active = jobs.filter((j) => j.status === 'running' || j.status === 'queued')
   const shown = jobs.filter((j) => jobMatches(j, f))
   const counts = tabCounts(jobs)
+  // "Select" mode: pick edits to redo together; only the ones shown count
+  const [selecting, setSelecting] = useState(false)
+  const [picked, setPicked] = useState<Set<string>>(() => new Set())
+  const nPicked = shown.filter((j) => picked.has(j.id)).length
+  const endSelect = () => {
+    setSelecting(false)
+    setPicked(new Set())
+  }
+  const pickOf = (j: Job): Pick | undefined =>
+    selecting ? { on: picked.has(j.id), toggle: () => setPicked((cur) => pickIds(cur, [j.id], !cur.has(j.id))) } : undefined
 
   return (
     <>
@@ -108,6 +141,11 @@ export default function Jobs() {
         }
       >
         {role === 'owner' && <SetAccount jobs={shown} />}
+        {!readOnly && (
+          <Button size="sm" variant={selecting ? 'default' : 'outline'} aria-pressed={selecting} onClick={() => (selecting ? endSelect() : setSelecting(true))}>
+            {selecting ? <X /> : <CheckSquare />} {selecting ? t.jobs.selectDone : t.jobs.select}
+          </Button>
+        )}
         {!readOnly && (
           <Button size="sm" className="md:hidden" onClick={() => nav('/new')}>
             <Plus /> {t.jobs.newShort}
@@ -152,6 +190,26 @@ export default function Jobs() {
           </div>
         </div>
 
+        {selecting && (
+          <div className="sticky top-0 z-10 mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-card px-3 py-2 text-sm shadow-m1">
+            <SelectAll
+              names={shown.map((j) => j.id)}
+              picked={picked}
+              onChange={(ids, on) => setPicked((cur) => pickIds(cur, ids, on))}
+              label={nPicked ? t.jobs.nPicked(nPicked) : t.jobs.selectAll}
+              aria={t.jobs.selectAll}
+            />
+            {nPicked > 0 ? (
+              <button type="button" onClick={() => setPicked(new Set())} className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+                {t.jobs.clearPicks}
+              </button>
+            ) : (
+              <span className="text-xs text-muted-foreground">{t.jobs.selectHint}</span>
+            )}
+            <BulkRedo jobs={shown} picked={picked} n={nPicked} onDone={endSelect} />
+          </div>
+        )}
+
         {!isLoading && shown.length === 0 && (
           <Empty icon={<Clapperboard className="size-8" />} title={jobs.length ? t.jobs.nothingHere : filtering ? t.jobs.noMatch : t.jobs.noEdits}>
             {jobs.length === 0 && filtering && <p className="text-sm text-muted-foreground">{t.jobs.noMatchBody}</p>}
@@ -166,7 +224,7 @@ export default function Jobs() {
         {view === 'grid' ? (
           <div className="grid grid-cols-2 gap-3 @2xl/main:grid-cols-3 @5xl/main:grid-cols-4">
             {shown.map((j) => (
-              <JobCard key={j.id} job={j} readOnly={readOnly} />
+              <JobCard key={j.id} job={j} readOnly={readOnly} pick={pickOf(j)} />
             ))}
           </div>
         ) : (
@@ -183,7 +241,7 @@ export default function Jobs() {
               </div>
               <ul className="divide-y">
                 {shown.map((j) => (
-                  <JobRow key={j.id} job={j} readOnly={readOnly} />
+                  <JobRow key={j.id} job={j} readOnly={readOnly} pick={pickOf(j)} />
                 ))}
               </ul>
             </div>
@@ -194,14 +252,15 @@ export default function Jobs() {
   )
 }
 
-function JobCard({ job, readOnly }: { job: Job; readOnly?: boolean }) {
+function JobCard({ job, readOnly, pick }: { job: Job; readOnly?: boolean; pick?: Pick }) {
   const t = useT()
   const running = job.status === 'running'
   return (
     <JobLink
       readOnly={readOnly}
+      pick={pick}
       to={`/jobs/${job.id}`}
-      className="group overflow-hidden rounded-xl border bg-card transition hover:border-primary/60"
+      className={cn('group block overflow-hidden rounded-xl border bg-card transition hover:border-primary/60', pick?.on && 'border-primary')}
     >
       <div className="relative aspect-[9/16] w-full">
         <Thumb src={jobThumbUrl(job)} className="size-full" />
@@ -209,7 +268,13 @@ function JobCard({ job, readOnly }: { job: Job; readOnly?: boolean }) {
           <StatusBadge job={job} />
         </div>
         <div className="absolute right-1.5 top-1.5">
-          {!readOnly && <JobActions job={job} overlay />}
+          {pick ? (
+            <span className="flex size-7 items-center justify-center rounded-md bg-black/55 backdrop-blur">
+              <PickBox job={job} pick={pick} className="size-4" />
+            </span>
+          ) : (
+            !readOnly && <JobActions job={job} overlay />
+          )}
         </div>
         {(running || job.status === 'queued') && (
           // The edit "fills up" the frame as it progresses.
@@ -301,12 +366,125 @@ function SetAccount({ jobs }: { jobs: Job[] }) {
   )
 }
 
+const KEEP_STYLE = '__keep'
+
+/** "Redo N" in Select mode: queue the picked edits again from the step chosen (the same choices
+ *  as one edit's menu), keeping each edit's style or switching all to one. Edits that are already
+ *  running or queued, whose take was deleted, or that still need a product link are skipped and
+ *  listed with the reason before anything is queued. */
+function BulkRedo({ jobs, picked, n, onDone }: { jobs: Job[]; picked: ReadonlySet<string>; n: number; onDone: () => void }) {
+  const t = useT()
+  const qc = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const [from, setFrom] = useState<RedoFrom>('rerender')
+  const [style, setStyle] = useState(KEEP_STYLE)
+  const [busy, setBusy] = useState(false)
+  const templates = useQuery({ queryKey: ['templates'], queryFn: () => api.get<Template[]>('/api/templates'), enabled: open })
+  const { todo, skipped } = redoPlan(jobs, picked)
+  const name = (s: string) => (s === 'default' ? t.jobs.defaultStyle : s)
+  const run = async () => {
+    if (!todo.length) return
+    setBusy(true)
+    let ok = 0
+    const other: string[] = []
+    const queue = [...todo]
+    const worker = async () => {
+      for (let j = queue.shift(); j; j = queue.shift()) {
+        try {
+          await api.post<Job>(`/api/jobs/${j.id}/rerun`, { from_step: REDO_FROM[from], template: style === KEEP_STYLE ? j.template : style })
+          ok++
+        } catch (e) {
+          other.push((e as Error).message)
+        }
+      }
+    }
+    await Promise.all([worker(), worker(), worker()])
+    setBusy(false)
+    setOpen(false)
+    await qc.invalidateQueries({ queryKey: ['jobs'] })
+    void qc.invalidateQueries({ queryKey: ['job'] })
+    const parts = [t.jobs.nQueued(ok)]
+    if (other.length) parts.push(t.jobs.nFailed(other.length, other[0]))
+    if (other.length) toast.warning(parts.join(', '))
+    else toast.success(parts.join(', '))
+    onDone()
+  }
+  const opt = 'flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2 has-[:checked]:border-primary has-[:checked]:bg-primary/10'
+  return (
+    <Dialog open={open} onOpenChange={(o) => !busy && setOpen(o)}>
+      <Button size="sm" className="ml-auto" disabled={!n} onClick={() => setOpen(true)}>
+        <RotateCcw /> {t.jobs.redoN(n)}
+      </Button>
+      <DialogContent className="gap-3">
+        <DialogTitle className="pr-8 text-lg font-semibold">{todo.length ? t.jobs.redoTitle(todo.length) : t.jobs.redoNone}</DialogTitle>
+        <DialogDescription className="sr-only">{t.jobs.redoQueueNote}</DialogDescription>
+        {todo.length > 0 && (
+          <>
+            <fieldset className="grid gap-2" disabled={busy}>
+              <legend className="mb-1.5 text-xs font-medium text-muted-foreground">{t.jobs.redoFrom}</legend>
+              {(['rerender', 'everything'] as const).map((k) => (
+                <label key={k} className={opt}>
+                  <input type="radio" name="redo-from" className="mt-1 accent-primary" checked={from === k} onChange={() => setFrom(k)} />
+                  <span className="grid text-sm">
+                    {k === 'rerender' ? t.jobs.rerender : t.jobs.redoAll}
+                    <span className="text-xs text-muted-foreground">{k === 'rerender' ? t.jobs.rerenderBulkHint : t.jobs.redoAllHint}</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+            <div className="grid gap-1.5">
+              <span className="text-xs font-medium text-muted-foreground">{t.jobs.redoStyle}</span>
+              <Select value={style} onValueChange={setStyle} disabled={busy}>
+                <SelectTrigger className="w-full" aria-label={t.jobs.redoStyle}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={KEEP_STYLE}>{t.jobs.keepStyle}</SelectItem>
+                  {(templates.data || []).map((x) => (
+                    <SelectItem key={x.name} value={x.name}>
+                      {name(x.name)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </>
+        )}
+        {skipped.length > 0 && (
+          <div className="rounded-lg bg-muted/60 px-3 py-2 text-xs">
+            <p className="font-medium">{t.jobs.redoSkipped(skipped.length)}</p>
+            <ul className="mt-1 max-h-32 space-y-0.5 overflow-y-auto text-muted-foreground">
+              {skipped.map(({ job, why }) => (
+                <li key={job.id} className="flex gap-1.5">
+                  <span className="min-w-0 truncate font-medium text-foreground">{jobTitle(job)}</span>
+                  <span className="shrink-0">· {t.jobs.skipWhy[why]}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {todo.length > 0 && <p className="text-xs text-muted-foreground">{t.jobs.redoQueueNote}</p>}
+        <div className="flex justify-end gap-2">
+          <DialogClose asChild>
+            <Button variant="outline" disabled={busy}>{t.common.cancel}</Button>
+          </DialogClose>
+          {todo.length > 0 && (
+            <Button disabled={busy} onClick={() => void run()}>
+              {busy ? <Loader2 className="animate-spin" /> : <RotateCcw />} {t.jobs.redoGo(todo.length)}
+            </Button>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function productLabel(job: Job, t: Messages) {
   if (job.status === 'needs_product') return job.match_info?.guess?.name ? t.jobs.needsLinkFor(job.match_info.guess.name) : t.jobs.productLinkNeeded
   return job.product_name || (job.candidates ? t.jobs.matchingProduct : t.jobs.unknownProduct)
 }
 
-function JobRow({ job, readOnly }: { job: Job; readOnly?: boolean }) {
+function JobRow({ job, readOnly, pick }: { job: Job; readOnly?: boolean; pick?: Pick }) {
   const t = useT()
   const st = job.stats
   const active = job.status === 'running' || job.status === 'queued'
@@ -321,10 +499,18 @@ function JobRow({ job, readOnly }: { job: Job; readOnly?: boolean }) {
     <li>
       <JobLink
         readOnly={readOnly}
+        pick={pick}
         to={`/jobs/${job.id}`}
         className="grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 hover:bg-accent/40 @5xl/main:grid-cols-[48px_minmax(0,1fr)_120px_110px_70px_70px_80px_36px]"
       >
-        <Thumb src={jobThumbUrl(job)} className="aspect-[9/16] w-12 rounded-md" />
+        <span className="relative">
+          <Thumb src={jobThumbUrl(job)} className="aspect-[9/16] w-12 rounded-md" />
+          {pick && (
+            <span className="absolute inset-0 flex items-center justify-center rounded-md bg-black/35">
+              <PickBox job={job} pick={pick} className="size-5" />
+            </span>
+          )}
+        </span>
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold">{jobTitle(job)}{job.video_id && <span className="ml-1.5 font-mono text-[10px] font-normal text-muted-foreground">{job.video_id}</span>}</p>
           <p className="truncate text-xs text-muted-foreground">{productLabel(job, t)}{job.account_name && ` · ${job.account_name}`}</p>
@@ -342,7 +528,7 @@ function JobRow({ job, readOnly }: { job: Job; readOnly?: boolean }) {
         </div>
         <div className="flex items-center gap-1 justify-self-end @5xl/main:justify-self-start">
           <StatusBadge job={job} />
-          {!readOnly && (
+          {!readOnly && !pick && (
             <span className="@5xl/main:hidden">
               <JobActions job={job} />
             </span>
@@ -352,7 +538,7 @@ function JobRow({ job, readOnly }: { job: Job; readOnly?: boolean }) {
         <span className="hidden font-mono text-xs tabular-nums text-muted-foreground @5xl/main:block">{st?.removed ? `-${fmtSec(st.removed)}` : '–'}</span>
         <span className="hidden font-mono text-xs tabular-nums text-muted-foreground @5xl/main:block">{st?.size_mb ? `${Math.round(st.size_mb)} MB` : '–'}</span>
         <span className="hidden text-right text-xs text-muted-foreground @5xl/main:block">{timeAgo(job.created)}</span>
-        <span className="hidden justify-self-end @5xl/main:block">{!readOnly && <JobActions job={job} />}</span>
+        <span className="hidden justify-self-end @5xl/main:block">{!readOnly && !pick && <JobActions job={job} />}</span>
       </JobLink>
     </li>
   )

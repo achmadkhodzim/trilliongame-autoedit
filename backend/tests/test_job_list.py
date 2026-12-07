@@ -62,3 +62,14 @@ def test_no_params_unchanged(owner, L):
     assert _ids(owner) == ["p3", "p2", "p1"]
     assert _ids(owner, f"?product={L['P']}") == ["p2", "p1"]
     assert _ids(owner, "?q=%20") == ["p3", "p2", "p1"]
+
+
+def test_has_video_says_whether_the_take_is_still_there(owner, media):
+    """The Jobs page's bulk redo skips edits whose take was deleted."""
+    take = media / "input" / "kept.mp4"
+    take.parent.mkdir(parents=True, exist_ok=True)
+    take.write_bytes(b"x")
+    db.insert_job(id="k1", video=str(take), status="done", created=1)
+    db.insert_job(id="g1", video=str(media / "input" / "gone.mp4"), status="done", created=2)
+    r = owner.get("/api/jobs")
+    assert {j["id"]: j["has_video"] for j in r.json()} == {"k1": True, "g1": False}
