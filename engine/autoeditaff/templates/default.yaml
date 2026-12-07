@@ -162,7 +162,12 @@ bgm:
 
 thumbnails:
   count: 3
-  min_gap: 2.0              # seconds between chosen frames
+  min_gap: 8.0              # seconds between chosen frames: each cover from its own moment
+  max_zoom: 1.2             # punch-in on the product, at most
+  keep_top: 0.08            # the punch-in never cuts the frame lower than this (the head)
+  face_check: true          # check the best candidates for the talent's face (Grounding DINO)
+  face_pool: 10             # how many candidates get the face check
+  face_min: 0.6             # face score that counts as clear (hidden behind product ~0.35, clear ~0.85)
   end_pose: true            # cover 1 = the talent's pose after the last spoken word
   pose_settle: 0.5          # seconds skipped at the start of the pose and at the very end
   quality: 2                # ffmpeg -q:v for JPEG

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -163,37 +164,103 @@ def edit_end(edl: dict[str, Any]) -> float | None:
     return max(ends) if ends else None
 
 
+def _iou(a: list[float], b: list[float]) -> float:
+    w = min(a[2], b[2]) - max(a[0], b[0])
+    h = min(a[3], b[3]) - max(a[1], b[1])
+    inter = max(0.0, w) * max(0.0, h)
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def set_prop_times(products: dict[str, Any], far: float = 20.0, iou: float = 0.6,
+                   share: float = 0.05, table: float = 0.5) -> set[float]:
+    """Frames whose product box is a prop standing on the table (a lineup of variants, a
+    bottle on the desk): the box sits in the lower part of the frame (its top below `table`)
+    and comes back at the same spot far apart in the take, in at least `share` of the frames.
+    A product the talent holds up is raised to the face, even when it is held at the same
+    spot all take long."""
+    boxed = [fr for fr in products["frames"] if fr.get("box")]
+    if not boxed:
+        return set()
+    props = set()
+    for fr in boxed:
+        if fr["box"][1] < table:
+            continue
+        same = sum(1 for g in boxed
+                   if abs(g["t"] - fr["t"]) >= far and _iou(fr["box"], g["box"]) >= iou)
+        if same >= share * len(boxed):
+            props.add(fr["t"])
+    return props
+
+
 def end_pose_frame(products: dict[str, Any], duration: float, speech_end: float,
-                   settle: float, thr: float) -> dict[str, Any] | None:
+                   settle: float, thr: float,
+                   skip: set[float] = frozenset()) -> dict[str, Any] | None:
     """The talent poses with the product after the last word: the frame there that shows
-    the product best, skipping the first moments of the pose and the last half second."""
+    the product best, skipping the first moments of the pose, the last half second and
+    frames in `skip` (only a prop on the table shows there, nothing held up)."""
     tail = [fr for fr in products["frames"]
-            if speech_end + settle <= fr["t"] < duration - settle and fr["vis"] >= thr]
+            if speech_end + settle <= fr["t"] < duration - settle and fr["vis"] >= thr
+            and fr["t"] not in skip]
     if not tail:
         return None
     return {**max(tail, key=lambda x: x["vis"]), "end_pose": True}
 
 
+FaceScores = Callable[[list[float]], dict[float, float]]
+
+
 def pick_thumbnail_times(products: dict[str, Any] | None, duration: float,
                          cfg: dict[str, Any], thr: float,
-                         speech_end: float | None = None) -> list[dict[str, Any]]:
+                         speech_end: float | None = None,
+                         faces: FaceScores | None = None) -> list[dict[str, Any]]:
     """Cover frames: the end pose first (when there is one), then the frames that show the
-    product best, in time order."""
+    product best, each from its own moment (`min_gap` apart), in time order.
+
+    Frames where the product is only a prop on the table come last: in a lineup take every
+    frame shows some product, but a cover needs the one the talent holds up. With `faces`
+    (time -> face score), the best `face_pool` candidates are checked: frames where the
+    talent's face is hidden (behind the product, turned away) come after the clear ones, and
+    the clear ones rank by visibility x face score (a bottle over a cheek costs a little)."""
     n = cfg["count"]
-    chosen: list[dict[str, Any]] = []
+    gap = cfg["min_gap"]
     pose = None
-    if products and speech_end is not None and cfg.get("end_pose", True):
-        pose = end_pose_frame(products, duration, speech_end, cfg.get("pose_settle", 0.5), thr)
-    if pose:
-        chosen.append(pose)
+    pool: list[dict[str, Any]] = []
+    props: set[float] = set()
     if products:
-        for fr in sorted(products["frames"], key=lambda x: -x["vis"]):
-            if fr["vis"] < thr:
+        props = set_prop_times(products)
+        if not any(fr["vis"] >= thr and fr["t"] not in props for fr in products["frames"]):
+            props = set()  # the product never leaves the table: nothing better to prefer
+    if products and speech_end is not None and cfg.get("end_pose", True):
+        pose = end_pose_frame(products, duration, speech_end, cfg.get("pose_settle", 0.5), thr,
+                              props)
+    if products:
+        size = cfg.get("face_pool", 10) if faces else n
+        ranked = sorted((fr for fr in products["frames"] if fr["vis"] >= thr),
+                        key=lambda x: (x["t"] in props, -x["vis"]))
+        for fr in ranked:
+            if len(pool) == size:
                 break
-            if all(abs(fr["t"] - c["t"]) >= cfg["min_gap"] for c in chosen):
-                chosen.append(fr)
-            if len(chosen) == n:
-                break
+            if all(abs(fr["t"] - c["t"]) >= gap for c in [*pool, *([pose] if pose else [])]):
+                pool.append(fr)
+    if faces and (pool or pose):
+        score = faces([c["t"] for c in ([pose] if pose else []) + pool])
+        face_min = cfg.get("face_min", 0.6)
+        clear = {t for t, f in score.items() if f >= face_min}
+        if clear:  # no clear face anywhere (hands-only video): the check says nothing
+            if pose and pose["t"] not in clear:
+                pose = None
+            # clear faces first; among them a clearer face can outweigh a bit of product
+            pool = sorted(pool, key=lambda c: (c["t"] not in clear,
+                                               -c["vis"] * score.get(c["t"], 0.0)))
+        pose = {**pose, "face": score.get(pose["t"])} if pose else None
+        pool = [{**c, "face": score.get(c["t"])} for c in pool]
+    chosen = [pose] if pose else []
+    for fr in pool:
+        if len(chosen) == n:
+            break
+        if all(abs(fr["t"] - c["t"]) >= gap for c in chosen):
+            chosen.append(fr)
     if len(chosen) < n:  # fallback: spread evenly, marked as product-not-confirmed
         for k in range(n - len(chosen)):
             t = duration * (k + 1) / (n - len(chosen) + 1)
@@ -202,30 +269,42 @@ def pick_thumbnail_times(products: dict[str, Any] | None, duration: float,
     return [pose, *rest] if pose else rest
 
 
+def thumb_crop(info: dict[str, Any], out_w: int, out_h: int, box: list[float] | None,
+               cfg: dict[str, Any]) -> dict[str, int]:
+    """Cover crop: punch in so the product reads clearly, centered on it across, but never
+    past `max_zoom` and never cutting the top of the frame below `keep_top`, where the
+    talent's head is (a product held at the chin must not crop the face)."""
+    cx = (box[0] + box[2]) / 2 if box else 0.5
+    base = base_crop(info, out_w, out_h, cx)
+    if not box:
+        return base
+    bw = (box[2] - box[0]) * info["width"]
+    z = min(cfg.get("max_zoom", 1.2), max(1.0, 0.55 * base["w"] / max(bw, 1)))
+    crop = zoom_crop(base, info, z, (cx, (box[1] + box[3]) / 2))
+    top = base["y"] + int(cfg.get("keep_top", 0.08) * base["h"]) // 2 * 2
+    return {**crop, "y": min(crop["y"], top)}
+
+
 def thumbnails(source: Path, info: dict[str, Any], products: dict[str, Any] | None,
                tpl: dict[str, Any], out_dir: Path, stem: str,
-               speech_end: float | None = None) -> list[dict[str, Any]]:
+               speech_end: float | None = None,
+               faces: FaceScores | None = None) -> list[dict[str, Any]]:
     cfg = tpl["thumbnails"]
     out = tpl["output"]
     thr = tpl["detect"]["min_visibility"]
     out_dir.mkdir(parents=True, exist_ok=True)
     res = []
-    picks = pick_thumbnail_times(products, info["duration"], cfg, thr, speech_end)
+    picks = pick_thumbnail_times(products, info["duration"], cfg, thr, speech_end, faces)
     for k, fr in enumerate(picks, 1):
         pose = fr.get("end_pose", False)
         box = None if pose else fr.get("box")  # the pose stays whole: face and product
-        cx = (box[0] + box[2]) / 2 if box else 0.5
-        base = base_crop(info, out["width"], out["height"], cx)
-        crop = base
-        if box:  # punch in so the product reads clearly, centered on it
-            bw = (box[2] - box[0]) * info["width"]
-            z = min(1.35, max(1.0, 0.55 * base["w"] / max(bw, 1)))
-            crop = zoom_crop(base, info, z, (cx, (box[1] + box[3]) / 2))
+        crop = thumb_crop(info, out["width"], out["height"], box, cfg)
         vf = (f"{sdr_prefix(info)}crop={crop['w']}:{crop['h']}:{crop['x']}:{crop['y']},"
               f"scale={out['width']}:{out['height']}:flags=lanczos")
         p = out_dir / f"{stem}_thumb{k}.jpg"
         run_ffmpeg(["-v", "error", "-ss", f"{fr['t']:.2f}", "-i", str(source), "-frames:v", "1",
                     "-vf", vf, "-q:v", str(cfg["quality"]), str(p)])
         res.append({"path": str(p), "t": fr["t"], "vis": fr["vis"],
-                    "product_confirmed": not fr.get("fallback", False), "end_pose": pose})
+                    "product_confirmed": not fr.get("fallback", False), "end_pose": pose,
+                    **({"face": fr["face"]} if fr.get("face") is not None else {})})
     return res
