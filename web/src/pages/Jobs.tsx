@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckSquare, Clapperboard, LayoutGrid, List, Loader2, MoreVertical, Package, Plus, RotateCcw, Square, Trash2, X } from 'lucide-react'
+import { CheckSquare, Clapperboard, LayoutGrid, List, Loader2, MoreVertical, Package, Plus, RotateCcw, Square, Trash2, UserCog, X } from 'lucide-react'
 import { DropdownMenu, Popover } from 'radix-ui'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams, type LinkProps } from 'react-router-dom'
@@ -12,7 +12,7 @@ import { ProductSearch } from '@/components/ProductSearch'
 import { SearchBox } from '@/components/SearchBox'
 import { SelectAll } from '@/components/SelectAll'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { AccountFilter } from '@/components/AccountFilter'
 import { accountParam, useActiveAccount, usePageAccount, type AccountChoice } from '@/lib/activeAccount'
@@ -142,11 +142,6 @@ export default function Jobs() {
       >
         {role === 'owner' && <SetAccount jobs={shown} />}
         {!readOnly && (
-          <Button size="sm" variant={selecting ? 'default' : 'outline'} aria-pressed={selecting} onClick={() => (selecting ? endSelect() : setSelecting(true))}>
-            {selecting ? <X /> : <CheckSquare />} {selecting ? t.jobs.selectDone : t.jobs.select}
-          </Button>
-        )}
-        {!readOnly && (
           <Button size="sm" className="md:hidden" onClick={() => nav('/new')}>
             <Plus /> {t.jobs.newShort}
           </Button>
@@ -156,6 +151,19 @@ export default function Jobs() {
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <SearchBox value={search} onChange={setSearch} placeholder={t.common.searchVideos} className="w-full md:w-72" />
           <DateRangePicker value={rangeChoice} onChange={setRangeChoice} presets={LIST_PRESETS} />
+          {!readOnly && (
+            // beside the date, not in the header: the owner's header is already full on phones
+            <Button
+              size="sm"
+              variant={selecting ? 'default' : 'outline'}
+              aria-pressed={selecting}
+              className="ml-auto shrink-0"
+              onClick={() => (selecting ? endSelect() : setSelecting(true))}
+            >
+              {selecting ? <X /> : <CheckSquare />}
+              {selecting ? t.jobs.selectDone : t.jobs.select}
+            </Button>
+          )}
         </div>
         <div className="mb-4 flex items-center gap-2">
         <ScrollRow active={f} className="flex-1" innerClassName="gap-2">
@@ -191,7 +199,7 @@ export default function Jobs() {
         </div>
 
         {selecting && (
-          <div className="sticky top-0 z-10 mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-card px-3 py-2 text-sm shadow-m1">
+          <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-card px-3 py-2 text-sm">
             <SelectAll
               names={shown.map((j) => j.id)}
               picked={picked}
@@ -343,8 +351,10 @@ function SetAccount({ jobs }: { jobs: Job[] }) {
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
-        <Button size="sm" variant="outline" disabled={!jobs.length}>
-          {t.jobs.setAccount}
+        {/* icon only on phones: the owner's header has no room for the words there */}
+        <Button size="sm" variant="outline" disabled={!jobs.length} aria-label={t.jobs.setAccount} title={t.jobs.setAccount}>
+          <UserCog className="sm:hidden" />
+          <span className="max-sm:hidden">{t.jobs.setAccount}</span>
         </Button>
       </Popover.Trigger>
       <Popover.Portal>
@@ -406,8 +416,10 @@ function BulkRedo({ jobs, picked, n, onDone }: { jobs: Job[]; picked: ReadonlySe
     const parts = [t.jobs.nQueued(ok)]
     if (other.length) parts.push(t.jobs.nFailed(other.length, other[0]))
     if (other.length) toast.warning(parts.join(', '))
-    else toast.success(parts.join(', '))
-    onDone()
+    else {
+      toast.success(parts.join(', '))
+      onDone() // on a failure the picks stay, to try again
+    }
   }
   const opt = 'flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2 has-[:checked]:border-primary has-[:checked]:bg-primary/10'
   return (
@@ -415,9 +427,8 @@ function BulkRedo({ jobs, picked, n, onDone }: { jobs: Job[]; picked: ReadonlySe
       <Button size="sm" className="ml-auto" disabled={!n} onClick={() => setOpen(true)}>
         <RotateCcw /> {t.jobs.redoN(n)}
       </Button>
-      <DialogContent className="gap-3">
+      <DialogContent className="gap-3" aria-describedby={undefined}>
         <DialogTitle className="pr-8 text-lg font-semibold">{todo.length ? t.jobs.redoTitle(todo.length) : t.jobs.redoNone}</DialogTitle>
-        <DialogDescription className="sr-only">{t.jobs.redoQueueNote}</DialogDescription>
         {todo.length > 0 && (
           <>
             <fieldset className="grid gap-2" disabled={busy}>
