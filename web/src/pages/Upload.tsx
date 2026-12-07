@@ -1,19 +1,23 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, CheckCheck, ExternalLink, UploadCloud } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, UploadCloud } from 'lucide-react'
+import { Fragment, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { DateRangePicker, useRangeChoice } from '@/components/DateRangePicker'
 import { SearchBox } from '@/components/SearchBox'
 import { Empty, jobThumbUrl, Page, PageHeader, Thumb } from '@/components/common'
 import { DownloadButton, NeedsAccount } from '@/components/DownloadButton'
-import { PLATFORM_NAMES, ReportPanel } from '@/components/upload/ReportPanel'
-import { PLATFORMS, ReportButtons, TAP } from '@/components/upload/ReportButtons'
-import { Badge } from '@/components/ui/badge'
+import { ReportPanel } from '@/components/upload/ReportPanel'
+import { CaptionPanel } from '@/components/upload/CaptionPanel'
+import { ReportButtons, TAP } from '@/components/upload/ReportButtons'
+import { UploadCard } from '@/components/upload/UploadCard'
+import { downloadsText, facts, ReportChips, StateBadge, when } from '@/components/upload/UploadParts'
+import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { api, fmtSec, jobTitle, type Platform, type PostReport, type UploadList, type UploadVideo } from '@/lib/api'
+import { api, jobTitle, type Platform, type UploadList, type UploadVideo } from '@/lib/api'
+import { anyPending } from '@/lib/captionPanel'
 import { listRange, LIST_PRESETS } from '@/lib/dateRange'
-import { fmtDate, fmtTime, useT, type Messages } from '@/lib/i18n'
+import { useT } from '@/lib/i18n'
 import { filterUploads } from '@/lib/listSearch'
 import { firstDir, isSortKey, postedAt, sortLabel, sortUploads, type SortDir, type SortKey } from '@/lib/uploadSort'
 import { afterReport } from '@/lib/uploadState'
@@ -21,28 +25,15 @@ import { cn } from '@/lib/utils'
 
 const STATES: UploadVideo['state'][] = ['ready', 'shopee', 'tiktok', 'both']
 /** Solid labels, dark text on each colour so they read at a glance. */
-const STATE_STYLE: Record<UploadVideo['state'], string> = {
-  ready: 'bg-bad text-on-bad',
-  shopee: 'bg-shopee font-bold text-on-shopee',
-  tiktok: 'bg-tiktok text-on-tiktok',
-  both: 'bg-ok text-on-ok',
-}
-const TINT: Record<Platform, string> = { shopee: 'border-shopee text-shopee', tiktok: 'border-tiktok text-tiktok' }
-/** The row lights up in the platform's colour for a moment after its report is saved. */
 const LIT_ROW: Record<Platform, string> = { shopee: 'bg-shopee/15', tiktok: 'bg-tiktok/15' }
 const LIT_CELL: Record<Platform, string> = {
   shopee: 'bg-linear-to-r from-shopee/15 to-shopee/15',
   tiktok: 'bg-linear-to-r from-tiktok/15 to-tiktok/15',
 }
+const POLL_MS = 5000
 const LIT_MS = 1400
 const SORT_KEY = 'upload-sort'
 type Lit = { id: string; platform: Platform }
-
-/** "10:12", or "6 Dec 10:12" when it was not today. */
-function when(ts: number): string {
-  const t = fmtTime(ts)
-  return new Date(ts * 1000).toDateString() === new Date().toDateString() ? t : `${fmtDate(ts, { day: 'numeric', month: 'short' })} ${t}`
-}
 
 type Sort = { key: SortKey; dir: SortDir }
 function savedSort(): Sort {
@@ -71,6 +62,8 @@ export default function Upload() {
       if (state !== 'all') q.set('state', state)
       return api.get<UploadList>(`/api/upload${q.size ? `?${q}` : ''}`)
     },
+    // captions are written in the background: look again while one is
+    refetchInterval: (q) => (anyPending(q.state.data?.videos) ? POLL_MS : false),
   })
   const refresh = () => qc.invalidateQueries({ queryKey: ['upload'] })
   // A saved report lights its row first; the list refreshes after (the row may then leave the filter).
@@ -133,7 +126,18 @@ export default function Upload() {
             {data.videos.length > 0 ? t.upload.noMatchBody : t.upload.emptyBody}
           </Empty>
         )}
-        {videos.length > 0 && <UploadTable videos={videos} sort={sort} lit={lit} onSort={sortBy} onDone={refresh} onReport={onReport} />}
+        {videos.length > 0 && (
+          <>
+            <div className="grid gap-3 md:hidden">
+              {videos.map((v) => (
+                <UploadCard key={v.id} v={v} lit={lit?.id === v.id ? lit.platform : null} onDone={refresh} onReport={onReport(v.id)} />
+              ))}
+            </div>
+            <div className="hidden md:block">
+              <UploadTable videos={videos} sort={sort} lit={lit} onSort={sortBy} onDone={refresh} onReport={onReport} />
+            </div>
+          </>
+        )}
       </Page>
       {open && report && (
         <ReportPanel
@@ -147,46 +151,6 @@ export default function Upload() {
       )}
     </>
   )
-}
-
-function reportsOf(v: UploadVideo): [Platform, PostReport][] {
-  return PLATFORMS.filter((p) => v.posts[p]).map((p) => [p, v.posts[p]] as [Platform, PostReport])
-}
-
-function facts(v: UploadVideo): string[] {
-  const st = v.stats
-  return [st?.duration_out ? fmtSec(st.duration_out) : null, st?.size_mb ? `${Math.round(st.size_mb)} MB` : null].filter((x): x is string => !!x)
-}
-
-function downloadsText(v: UploadVideo, t: Messages): string {
-  const dl = v.downloads
-  return dl.count > 0 && dl.last_at ? `${t.upload.downloadedBy(dl.last_by ?? t.upload.someone, when(dl.last_at))}${dl.count > 1 ? t.upload.downloadedTimes(dl.count) : ''}` : t.upload.notDownloaded
-}
-
-function StateBadge({ state, pop = false }: { state: UploadVideo['state']; pop?: boolean }) {
-  const t = useT()
-  return (
-    <Badge className={cn(STATE_STYLE[state], pop && 'animate-in fade-in zoom-in-50 duration-300 ease-out')}>
-      {state === 'both' ? <CheckCheck /> : state !== 'ready' && <Check />}
-      {t.upload.state[state]}
-    </Badge>
-  )
-}
-
-function ReportChips({ v }: { v: UploadVideo }) {
-  const t = useT()
-  return reportsOf(v).map(([p, r]) => (
-    <a
-      key={p}
-      href={r.video_url}
-      target="_blank"
-      rel="noreferrer"
-      className={cn('inline-flex w-fit items-center gap-1 rounded-full border px-2 py-0.5 text-xs whitespace-nowrap hover:border-primary hover:text-primary', TINT[p])}
-      title={t.upload.reportedBy(r.reported_by_name, when(r.reported_at))}
-    >
-      {PLATFORM_NAMES[p]} · {t.upload.nLinks(r.link_ids.length)} <ExternalLink className="size-3" />
-    </a>
-  ))
 }
 
 /** A sortable column header: shows which way the table is sorted when it is the sort column. */
@@ -208,6 +172,13 @@ function Head({ k, sort, onSort, children }: { k: SortKey; sort: Sort; onSort: (
 function UploadTable({ videos, sort, lit, onSort, onDone, onReport }: { videos: UploadVideo[]; sort: Sort; lit: Lit | null; onSort: (k: SortKey) => void; onDone: () => void; onReport: (id: string) => (p: Platform) => void }) {
   const t = useT()
   const h = { sort, onSort }
+  const [shown, setShown] = useState<Set<string>>(new Set())
+  const toggle = (id: string) =>
+    setShown((s) => {
+      const n = new Set(s)
+      if (!n.delete(id)) n.add(id)
+      return n
+    })
   return (
     <Card className="relative overflow-x-auto py-0">
       <table className="w-full min-w-[980px] text-sm">
@@ -233,7 +204,8 @@ function UploadTable({ videos, sort, lit, onSort, onDone, onReport }: { videos: 
             const glow = lit?.id === v.id ? lit.platform : null
             const state = glow ? afterReport(v.state, glow) : v.state
             return (
-              <tr key={v.id} className={cn('group border-b align-top transition-colors duration-500 ease-out last:border-0', glow ? LIT_ROW[glow] : 'hover:bg-muted/40')}>
+              <Fragment key={v.id}>
+              <tr className={cn('group border-b align-top transition-colors duration-500 ease-out last:border-0', glow ? LIT_ROW[glow] : 'hover:bg-muted/40')}>
                 <td className="px-2.5 py-2">
                   <Link to={`/jobs/${v.id}`} className="block w-12 overflow-hidden rounded-md ring-primary focus-visible:ring-2" aria-label={t.upload.openName(jobTitle(v))}>
                     <Thumb src={jobThumbUrl(v)} className="aspect-[9/16] w-full" />
@@ -278,6 +250,10 @@ function UploadTable({ videos, sort, lit, onSort, onDone, onReport }: { videos: 
                   {v.account_id ? (
                     <div className="ml-auto grid w-40 grid-cols-2 gap-2 md:w-44 [&>*:first-child]:col-span-2">
                       <DownloadButton compact className={TAP} job={{ id: v.id, status: v.status, n_thumbs: v.has_cover ? 1 : 0, download_name: v.download_name }} onDone={onDone} />
+                      <Button size="sm" variant="ghost" className={cn(TAP, 'col-span-2')} aria-expanded={shown.has(v.id)} onClick={() => toggle(v.id)}>
+                        {shown.has(v.id) ? t.upload.caption.hide : t.upload.caption.show}
+                        <ChevronDown className={cn('transition-transform', shown.has(v.id) && 'rotate-180')} />
+                      </Button>
                       <ReportButtons v={v} lit={glow} onReport={onReport(v.id)} />
                     </div>
                   ) : (
@@ -287,6 +263,16 @@ function UploadTable({ videos, sort, lit, onSort, onDone, onReport }: { videos: 
                   )}
                 </td>
               </tr>
+              {shown.has(v.id) && (
+                <tr className="border-b bg-muted/20 last:border-0">
+                  <td colSpan={8} className="px-4 py-3">
+                    <div className="max-w-2xl">
+                      <CaptionPanel v={v} />
+                    </div>
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             )
           })}
         </tbody>

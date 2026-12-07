@@ -49,6 +49,21 @@ const en = {
   copyFailed: 'Could not copy. Open each link and copy it by hand.',
   noNumbers: 'No Shopee numbers yet',
   shopeeLinksOf: (n: number) => `${n} Shopee link${n === 1 ? '' : 's'}`,
+  caption: {
+    show: 'Show caption',
+    hide: 'Hide caption',
+    metaSoon: 'Meta · soon',
+    making: 'Writing caption…',
+    template: 'Template',
+    ai: (m: string) => `AI · ${m}`,
+    copy: (p: string) => `Copy ${p} caption`,
+    copied: 'Copied',
+    copiedLine: (p: string) => `${p} caption copied, paste it in ${p}.`,
+    regenerate: 'Rewrite',
+    none: 'No caption yet',
+    copyFailed: "Couldn't copy. Select the text and copy it.",
+    box: 'Caption text',
+  },
 }
 
 const id: typeof en = {
@@ -100,6 +115,21 @@ const id: typeof en = {
   copyFailed: 'Gagal menyalin. Buka tiap link dan salin manual.',
   noNumbers: 'Belum ada angka Shopee',
   shopeeLinksOf: (n: number) => `${n} link Shopee`,
+  caption: {
+    show: 'Lihat caption',
+    hide: 'Tutup caption',
+    metaSoon: 'Meta · segera',
+    making: 'Caption sedang dibuat…',
+    template: 'Template',
+    ai: (m: string) => `AI · ${m}`,
+    copy: (p: string) => `Salin caption ${p}`,
+    copied: 'Tersalin',
+    copiedLine: (p: string) => `Caption ${p} tersalin, tinggal tempel di ${p}.`,
+    regenerate: 'Buat ulang',
+    none: 'Belum ada caption',
+    copyFailed: 'Gagal menyalin. Pilih teksnya lalu salin.',
+    box: 'Teks caption',
+  },
 }
 
 export default { en, id }
