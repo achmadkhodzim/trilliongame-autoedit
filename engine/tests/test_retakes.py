@@ -297,3 +297,19 @@ def test_emphasis_repeat_with_few_content_words_is_not_a_restart():
             ("dibilang", 72.74, 73.18, 1.0), ("HB", 73.22, 73.44, 1.0),
             ("bangsawan", 73.56, 74.28, 1.0)]
     assert restarts(_w(spec)) == []
+
+
+def test_salah_inside_a_sentence_is_not_a_blooper():
+    # IMG_6351: "tapi jangan salah pilih ya,"
+    spec = (_spec("ini ada dua varian.", 15.0) + _spec("tapi jangan salah pilih ya,", 18.0)
+            + _spec("yang oily pilih yang hijau.", 20.0))
+    assert "salah pilih" in _kept(spec)
+
+
+def test_salah_on_its_own_is_still_a_blooper():
+    spec = (_spec("ini serumnya bikin glowing.", 1.0) + _spec("eh salah.", 3.0)
+            + _spec("ini serumnya bikin cerah.", 4.0))
+    assert "salah" not in _kept(spec)
+    spec = (_spec("ini serumnya bikin glowing.", 1.0) + _spec("aduh lupa.", 3.0)
+            + _spec("ini serumnya bikin cerah.", 4.0))
+    assert "lupa" not in _kept(spec)

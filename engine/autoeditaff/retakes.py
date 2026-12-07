@@ -20,9 +20,15 @@ from .trim import all_words
 
 _PUNCT = re.compile(r"[.,!?]$")
 _SENT_END = re.compile(r"[.!?]$")
-_BLOOPER = re.compile(r"\b(eh|eeh|ehh|salah|bentar|sebentar|ulang|ulangi|maaf|sorry|"
-                      r"wkwk\w*|haha\w*|hehe\w*|astaga|aduh|lupa|mana sih|kok gak|"
+_BLOOPER = re.compile(r"\b(eh|eeh|ehh|bentar|sebentar|ulang|ulangi|sorry|"
+                      r"wkwk\w*|haha\w*|hehe\w*|astaga|aduh|mana sih|kok gak|"
                       r"gak keliatan|nggak keliatan|gimana ya|apa ya)\b", re.I)
+# Ordinary words in real sentences ("jangan salah pilih"); bloopers only in tiny clauses.
+_SOFT_BLOOPER = re.compile(r"\b(salah|maaf|lupa)\b", re.I)
+
+
+def _is_blooper(text: str) -> bool:
+    return bool(_BLOOPER.search(text) or (_SOFT_BLOOPER.search(text) and len(text.split()) <= 3))
 _STOP = {"yang", "ini", "itu", "aku", "kalian", "tuh", "nih", "dan", "di", "ke", "dari", "ya",
          "jadi", "terus", "tapi", "kan", "sih", "deh", "gitu", "juga", "banget", "untuk", "buat"}
 
@@ -335,7 +341,7 @@ def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any]
         prev = byid.get(c["id"] - 1)
         standalone = prev is None or bool(_PUNCT.search(prev["text"]))
         tiny = len(c["text"].split()) <= cfg.get("tiny_clause", 2) and standalone
-        if not (c["id"] in hinted or _BLOOPER.search(c["text"]) or tiny):
+        if not (c["id"] in hinted or _is_blooper(c["text"]) or tiny):
             rejected.append({"id": c["id"], "kind": d.get("kind"), "text": c["text"][:60]})
             continue
         drops.append({**{k: c[k] for k in ("id", "start", "end", "text")},
@@ -405,7 +411,7 @@ def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any]
         standalone = (prv is None or bool(_PUNCT.search(prv["text"]))
                       or c["start"] - prv["end"] > cfg.get("pause", 0.35))
         kind = None
-        if nwords <= 6 and _BLOOPER.search(c["text"]):
+        if nwords <= 6 and _is_blooper(c["text"]):
             kind, why = "blooper", "rule: blooper words"
         elif (nwords <= 2 and standalone and gap_after >= cfg.get("dangling_gap", 2.0)
               and not _SENT_END.search(c["text"]) and not c["text"].rstrip().endswith(",")
