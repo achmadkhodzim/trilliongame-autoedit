@@ -1470,7 +1470,8 @@ class SaveItem(BaseModel):
     image: str = ""
     seller: str = ""
     stats: dict[str, Any] = {}
-    target: Literal["existing", "new"] = "new"
+    target: Literal["existing", "new", "group"] = "new"
+    group: str | None = None  # target "group": the items with this key become one new product
     product_id: str | None = None
     captured_at: float | None = None  # unix seconds the numbers were read (extension clock)
 

@@ -108,6 +108,11 @@ set the dashboard uses), drawn inline from `research/icons.js`.
 - **Simpan** sends the ticked items to the app (needs the app and your extension key). Per item
   choose **Produk baru** (a new product is made from it) or **Produk yang ada** (search your
   products and pick one). Items already linked to a product just get their numbers updated.
+  To put several items into ONE product (a search for one product shows many sellers of it),
+  check them (or **Pilih semua** at the top) and choose where the checked ones go: **Produk yang
+  ada** (one search for all of them) or **1 produk baru** (the first checked item is made into
+  the product, with its name and photo; the app then links the others to it, or fails them with
+  it). Unchecked items keep their own choice.
   When nothing failed, the dialog closes by itself; new products are then followed in the panel's
   status line (and on the closed panel's button), *Membuat produk baru 2 / 7*, until all are made.
   A saved item gets a ✓ in the panel's **Saved** column and is unticked. A **Produk baru** item
