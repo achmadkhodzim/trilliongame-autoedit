@@ -178,20 +178,36 @@ export function TitleReview({ products, scoped }: { products: Product[]; scoped?
   )
 }
 
+/** Opened from one video's page: the title stays the product's (every video of it uses it),
+ *  but saving re-renders only this video's cover. */
+export interface CoverTitleJob {
+  id: string
+  busy: boolean
+  onQueued: () => void
+}
+
 /** The cover title: type it (with a fit check for the 2-line cover frame), ask for
- *  suggestions, save, and re-render the covers of this product's videos. */
-export function CoverTitleEditor({ p }: { p: Product }) {
+ *  suggestions, save, and re-render the covers of this product's videos (or, with `job`,
+ *  of that one video). */
+export function CoverTitleEditor({ p, job }: { p: Product; job?: CoverTitleJob }) {
   const t = useT()
   const qc = useQueryClient()
   const [coverTitle, setCoverTitle] = useState(p.cover_title ?? '')
   useEffect(() => setCoverTitle(p.cover_title ?? ''), [p.cover_title])
   const saveCover = useMutation({
-    mutationFn: () => api.patch(`/api/products/${p.id}`, { cover_title: coverTitle.trim() }),
-    onSuccess: () => {
-      toast.success(t.products.coverTitleSaved)
-      qc.invalidateQueries({ queryKey: ['products'] })
+    mutationFn: async () => {
+      await api.patch(`/api/products/${p.id}`, { cover_title: coverTitle.trim() })
+      if (job) await api.post(`/api/jobs/${job.id}/rerun`, { from_step: 'cover' })
     },
-    onError: (e) => toast.error((e as Error).message),
+    onSuccess: () => {
+      toast.success(job ? t.products.coverTitleSavedJob : t.products.coverTitleSaved)
+      qc.invalidateQueries({ queryKey: ['products'] })
+      job?.onQueued()
+    },
+    onError: (e) => {
+      toast.error((e as Error).message)
+      qc.invalidateQueries({ queryKey: ['products'] })  // the title may be saved even if the queue failed
+    },
   })
   const { data: tq = [] } = useQuery({ queryKey: ['title-suggestions'], queryFn: () => api.get<TitleSuggestion[]>('/api/title-suggestions') })
   const mine = tq.find((x) => x.id === p.id)
@@ -229,12 +245,20 @@ export function CoverTitleEditor({ p }: { p: Product }) {
         <Button size="sm" variant="ghost" title={t.products.suggestTitle} disabled={suggesting || suggest.isPending} onClick={() => suggest.mutate()}>
           {suggesting ? <Loader2 className="animate-spin" /> : <Sparkles />} {t.products.suggest}
         </Button>
-        <Button size="sm" variant="secondary" disabled={!coverTitle.trim() || coverTitle.trim() === (p.cover_title ?? '') || saveCover.isPending} onClick={() => saveCover.mutate()}>
-          {t.common.save}
+        <Button
+          size="sm"
+          variant="secondary"
+          title={job ? t.products.saveForVideoTip : undefined}
+          disabled={!coverTitle.trim() || coverTitle.trim() === (p.cover_title ?? '') || saveCover.isPending || !!job?.busy}
+          onClick={() => saveCover.mutate()}
+        >
+          {saveCover.isPending && <Loader2 className="animate-spin" />} {job ? t.products.saveAndRerender : t.common.save}
         </Button>
-        <Button size="sm" variant="outline" className="ml-auto" title={t.products.rerenderTitle} disabled={rerender.isPending} onClick={() => rerender.mutate()}>
-          <RotateCcw /> {t.products.rerenderCovers}
-        </Button>
+        {!job && (
+          <Button size="sm" variant="outline" className="ml-auto" title={t.products.rerenderTitle} disabled={rerender.isPending} onClick={() => rerender.mutate()}>
+            <RotateCcw /> {t.products.rerenderCovers}
+          </Button>
+        )}
       </div>
     </div>
   )
