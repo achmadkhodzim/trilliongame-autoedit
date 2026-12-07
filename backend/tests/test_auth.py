@@ -35,7 +35,7 @@ def test_login_sets_an_httponly_cookie_and_me_works(api):
     r = api.post("/api/login", json={"username": "rina", "password": "rahasia123"})
     assert r.status_code == 200 and r.json()["role"] == "uploader"
     c = r.headers["set-cookie"]
-    assert "aea_session=" in c and "HttpOnly" in c
+    assert "aea_session_80=" in c and "HttpOnly" in c
     assert "samesite=lax" in c.lower() and "Secure" not in c
     assert api.get("/api/me").json()["username"] == "rina"
 
@@ -105,11 +105,42 @@ def test_active_session_cookie_is_renewed_but_not_for_api_keys(api, monkeypatch)
     monkeypatch.setattr(u, "_SLIDE_EVERY", 0)
     r = api.get("/api/me")
     c = r.headers["set-cookie"]
-    assert "aea_session=" in c and "HttpOnly" in c and "Max-Age=2592000" in c
+    assert "aea_session_80=" in c and "HttpOnly" in c and "Max-Age=2592000" in c
     assert "samesite=lax" in c.lower() and "Secure" not in c
     key = u.new_api_key(u.create_user("ana", "rahasia123", "admin")["id"])
     fresh = TestClient(app)
     assert "set-cookie" not in fresh.get("/api/me", headers={"X-Api-Key": key}).headers
+
+
+def test_the_cookie_is_named_after_the_server_port(api):
+    """A test dashboard on another localhost port must not use (or overwrite) this one's login:
+    browsers share cookies across ports."""
+    token = users.new_session(users.find_username("rina")["id"])
+    other = TestClient(app, cookies={"aea_session_8010": token})
+    assert other.get("/api/me").status_code == 401
+    own = TestClient(app, cookies={"aea_session_80": token})
+    assert own.get("/api/me").json()["username"] == "rina"
+
+
+def test_a_login_in_the_old_shared_cookie_moves_to_the_port_name(api):
+    token = users.new_session(users.find_username("rina")["id"])
+    c = TestClient(app, cookies={"aea_session": token})
+    r = c.get("/api/me")
+    assert r.json()["username"] == "rina"
+    assert "aea_session_80=" in r.headers["set-cookie"]
+    assert c.cookies.get("aea_session_80") == token
+
+
+def test_logout_ends_the_session_and_clears_both_cookies(api):
+    api.post("/api/login", json={"username": "rina", "password": "rahasia123"})
+    token = api.cookies.get("aea_session_80")
+    api.cookies.set("aea_session", "stale")
+    r = api.post("/api/logout")
+    cleared = r.headers.get_list("set-cookie")
+    assert any(h.startswith("aea_session_80=") for h in cleared)
+    assert any(h.startswith("aea_session=") for h in cleared)
+    assert users.user_for_session(token) is None
+    assert api.get("/api/me").status_code == 401
 
 
 def test_identify_runs_off_the_event_loop(api, monkeypatch):

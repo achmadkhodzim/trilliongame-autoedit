@@ -133,10 +133,10 @@ def login(body: LoginIn, request: Request, response: Response) -> dict[str, Any]
 
 @app.post("/api/logout")
 def logout(request: Request, response: Response) -> dict[str, bool]:
-    token = request.cookies.get(auth.COOKIE)
+    token, _ = auth.session_token(request)
     if token:
         users.end_session(token)
-    auth.clear_cookie(response)
+    auth.clear_cookie(response, request)
     return {"ok": True}
 
 

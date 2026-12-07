@@ -10,7 +10,7 @@ from fastapi import Request, Response
 
 from . import users
 
-COOKIE = "aea_session"
+LEGACY_COOKIE = "aea_session"  # one name for every dashboard on a host, before per-port names
 MAX_AGE = 30 * 24 * 3600
 PUBLIC = {("POST", "/api/login"), ("GET", "/api/health")}
 
@@ -83,23 +83,46 @@ def is_https(request: Request) -> bool:
             or request.headers.get("x-forwarded-proto", "").lower() == "https")
 
 
+def cookie_name(request: Request) -> str:
+    """"aea_session_8000": the session cookie named after this server's own port. Browsers
+    share cookies across the ports of one host, so with a single name a second dashboard on
+    localhost (a test server, a dev preview) overwrote the real one's login. The port is the
+    socket's, so it stays the same behind a dev proxy."""
+    server = request.scope.get("server")
+    port = server[1] if server and server[1] else request.url.port
+    return f"{LEGACY_COOKIE}_{port}" if port else LEGACY_COOKIE
+
+
+def session_token(request: Request) -> tuple[str | None, bool]:
+    """The session token this request carries and whether it came in the old shared cookie."""
+    token = request.cookies.get(cookie_name(request))
+    if token:
+        return token, False
+    old = request.cookies.get(LEGACY_COOKIE)
+    return old, bool(old)
+
+
 def set_cookie(response: Response, request: Request, token: str) -> None:
-    response.set_cookie(COOKIE, token, max_age=MAX_AGE, path="/", httponly=True,
+    response.set_cookie(cookie_name(request), token, max_age=MAX_AGE, path="/", httponly=True,
                         samesite="lax", secure=is_https(request))
 
 
-def clear_cookie(response: Response) -> None:
-    response.delete_cookie(COOKIE, path="/")
+def clear_cookie(response: Response, request: Request) -> None:
+    response.delete_cookie(cookie_name(request), path="/")
+    response.delete_cookie(LEGACY_COOKIE, path="/")
 
 
 def identify(request: Request) -> dict[str, Any] | None:
-    """The signed-in user: session cookie first, then the X-Api-Key header."""
-    token = request.cookies.get(COOKIE)
+    """The signed-in user: session cookie first, then the X-Api-Key header. A login still in
+    the old shared cookie keeps working and moves to this server's own cookie name."""
+    token, legacy = session_token(request)
     if token:
         def slid() -> None:
             request.state.renew_cookie = token
         user = users.user_for_session(token, slid)
         if user:
+            if legacy:
+                request.state.renew_cookie = token
             return user
     key = request.headers.get("x-api-key")
     if key:
