@@ -1,77 +1,120 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, ExternalLink, Loader2, Plus, Trash2 } from 'lucide-react'
+import { ExternalLink, ImageOff, Loader2, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { Segmented } from '@/components/Segmented'
+import { SortHead } from '@/components/SortHead'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { api, type Product, type ProductLink } from '@/lib/api'
-import { useT } from '@/lib/i18n'
-import { extraLine, statLine } from '@/lib/linkStats'
-import { linkPlatform, linkSorts, sortLinks, splitLinks, videoCount, type LinkSort } from '@/lib/links'
+import { fmtDate, useT, type Messages } from '@/lib/i18n'
+import { dataFrom } from '@/lib/linkStats'
+import { linkPlatform } from '@/lib/links'
+import { nextLinkSort, parseLinkSort, sortLinkRows, thumbUrl, type LinkCol, type LinkSortState } from '@/lib/linkTable'
 import { useCanEditProducts } from '@/lib/me'
+import { count, pct, rp, shortUrl } from '@/lib/productTable'
 import { cn } from '@/lib/utils'
+import { photoUrl } from './ProductParts'
 
 const NAMES = { shopee: 'Shopee', tiktok: 'TikTok' } as const
+const SORT_KEY = 'product.links.sort'
+const STAT_COLS: LinkCol[] = ['price', 'commission', 'sold_month', 'creators', 'sold_total', 'rating']
+const USE_COLS: LinkCol[] = ['videos', 'last_used', 'added']
 
-/** A product's seller links in a Shopee list and a TikTok list: open, move to another
- *  product, remove; one field to add a link of either kind. `compact` (list view) starts
- *  folded to a one-line summary. */
-export function ProductLinks({ product, compact }: { product: Product; compact?: boolean }) {
+type Platform = 'all' | 'shopee' | 'tiktok'
+
+const shopLabel = (l: ProductLink, t: Messages) => l.seller || (l.item_id ? t.products.item(l.item_id) : t.products.noSeller)
+
+/** A product's seller links as a table: each link's own photo (or the product photo until the
+ *  Chrome helper brings one), its Shopee numbers and how often it was used; click a header to
+ *  sort. Owners and admins move, remove and add links here. */
+export function ProductLinks({ product }: { product: Product }) {
   const t = useT()
   const canEdit = useCanEditProducts()
-  const [open, setOpen] = useState(!compact)
-  const [sort, setSort] = useState<LinkSort>('fewest')
   const links = product.links ?? []
-  const { shopee, tiktok } = splitLinks(links)
-  if (!open) {
-    return (
-      <button className="flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-foreground" onClick={() => setOpen(true)} aria-expanded={false}>
-        {t.products.linkSummary(shopee.length, tiktok.length)}
-        <ChevronDown className="size-3" />
-      </button>
-    )
+  const nShopee = links.filter((l) => l.platform === 'shopee').length
+  const [platform, setPlatform] = useState<Platform>('all')
+  const [sort, setSortState] = useState<LinkSortState>(() => parseLinkSort(localStorage.getItem(SORT_KEY)))
+  const onSort = (k: LinkCol) => {
+    const n = nextLinkSort(sort, k)
+    localStorage.setItem(SORT_KEY, `${n.key}:${n.dir}`)
+    setSortState(n)
   }
+  const [preview, setPreview] = useState<ProductLink | null>(null)
+  const shown = sortLinkRows(platform === 'all' ? links : links.filter((l) => l.platform === platform), sort)
+  const stats = shown.some((l) => l.platform === 'shopee') // TikTok links carry no Shopee numbers
+  const cols = [...(stats ? STAT_COLS : []), ...USE_COLS]
   return (
-    <div className="grid gap-2">
-      {compact && (
-        <button className="flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-foreground" onClick={() => setOpen(false)} aria-expanded>
-          {t.products.links} <ChevronDown className="size-3 rotate-180" />
-        </button>
+    <div className="grid gap-3">
+      {links.length > 0 && (
+        <Segmented
+          value={platform}
+          onChange={setPlatform}
+          label={t.products.links}
+          className="max-w-xs"
+          options={[
+            { value: 'all', label: t.products.platformAll(links.length) },
+            { value: 'shopee', label: `Shopee (${nShopee})` },
+            { value: 'tiktok', label: `TikTok (${links.length - nShopee})` },
+          ]}
+        />
       )}
-      {links.length > 1 && (
-        <label className="flex w-fit items-center gap-1.5 text-[11px] text-muted-foreground">
-          {t.products.sortBy}
-          <select className="h-7 rounded-md border bg-background px-1 text-[11px] text-foreground" value={sort} onChange={(e) => setSort(e.target.value as LinkSort)}>
-            {linkSorts(t).map((s) => (
-              <option key={s.value} value={s.value}>{s.label}</option>
-            ))}
-          </select>
-        </label>
+      {shown.length === 0 ? (
+        <p className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">{t.products.noLinksHere}</p>
+      ) : (
+        <div className="-mx-4 overflow-x-auto overscroll-x-contain border-y md:mx-0 md:rounded-xl md:border">
+          <table className={cn('w-full border-collapse text-sm', stats ? 'min-w-[1040px]' : 'min-w-[560px]')}>
+            <thead>
+              <tr className="border-b bg-surface-high text-xs text-muted-foreground">
+                <SortHead k="shop" sort={sort} onSort={onSort} label={t.products.linkCol.shop} className="sticky left-0 z-10 w-[240px] min-w-[220px] bg-surface-high pl-3" />
+                {cols.map((k) => (
+                  <SortHead key={k} k={k} sort={sort} onSort={onSort} label={t.products.linkCol[k]} numeric={k !== 'last_used' && k !== 'added'} />
+                ))}
+                <th className="px-2 text-right font-medium">{canEdit ? t.products.actions : ''}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((l) => (
+                <LinkRow key={l.id} link={l} product={product} cols={cols} canEdit={canEdit} onPreview={() => setPreview(l)} />
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
-      <LinkList title={t.products.shopeeLinks} links={sortLinks(shopee, sort)} product={product} canEdit={canEdit} />
-      <LinkList title={t.products.tiktokLinks} links={sortLinks(tiktok, sort)} product={product} canEdit={canEdit} />
+      {preview && <PhotoDialog link={preview} product={product} onClose={() => setPreview(null)} />}
       {canEdit && <AddLink product={product} />}
     </div>
   )
 }
 
-function LinkList({ title, links, product, canEdit }: { title: string; links: ProductLink[]; product: Product; canEdit: boolean }) {
+/** The link's own photo, or the product photo (dashed) when it has none yet or Shopee's fails. */
+function LinkPhoto({ link, product, className }: { link: ProductLink; product: Product; className?: string }) {
   const t = useT()
+  const [broken, setBroken] = useState(false)
+  const own = link.image && !broken ? thumbUrl(link.image) : null
+  const src = own ?? photoUrl(product)
+  if (!src) {
+    return (
+      <span className={cn('flex items-center justify-center bg-muted text-muted-foreground', className)}>
+        <ImageOff className="size-4" />
+      </span>
+    )
+  }
   return (
-    <div className="grid gap-1">
-      <p className="text-[11px] text-muted-foreground">{title}{links.length ? ` (${links.length})` : ''}</p>
-      {links.length === 0 ? (
-        <p className="text-xs text-muted-foreground/70">{t.products.noneYet}</p>
-      ) : (
-        <ul className="grid gap-1">
-          {links.map((l) => <LinkRow key={l.id} link={l} product={product} canEdit={canEdit} />)}
-        </ul>
-      )}
-    </div>
+    <img
+      src={src}
+      alt=""
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      onError={() => own && setBroken(true)}
+      title={own ? undefined : t.products.noLinkPhoto}
+      className={cn('bg-muted object-cover', !own && 'opacity-60 outline-1 outline-offset-[-1px] outline-dashed outline-border', className)}
+    />
   )
 }
 
-function LinkRow({ link, product, canEdit }: { link: ProductLink; product: Product; canEdit: boolean }) {
+function LinkRow({ link, product, cols, canEdit, onPreview }: { link: ProductLink; product: Product; cols: LinkCol[]; canEdit: boolean; onPreview: () => void }) {
   const t = useT()
   const qc = useQueryClient()
   const others = (qc.getQueryData<Product[]>(['products']) ?? []).filter((p) => p.id !== product.id)
@@ -89,49 +132,117 @@ function LinkRow({ link, product, canEdit }: { link: ProductLink; product: Produ
     onSuccess: refresh,
     onError: (e) => toast.error((e as Error).message),
   })
-  const label = link.seller || (link.item_id ? t.products.item(link.item_id) : t.products.noSeller)
-  const stats = link.stats
-  const lines = stats ? [statLine(stats, t), extraLine(stats, t)].filter(Boolean) : []
+  const label = shopLabel(link, t)
+  const s = link.stats ?? {}
+  const shopee = link.platform === 'shopee'
+  const dash = <span className="text-muted-foreground/60">–</span>
+  const cell = (k: LinkCol) => {
+    if (!shopee && STAT_COLS.includes(k)) return dash
+    switch (k) {
+      case 'price': return s.price != null ? rp(s.price) : dash
+      case 'commission':
+        if (s.no_offer) return <span className="text-xs text-muted-foreground">{t.products.noOfferShort}</span>
+        if (s.commission == null && s.commission_pct == null) return dash
+        return (
+          <span className="grid">
+            <span className="font-medium text-ok">{s.commission != null ? rp(s.commission) : pct(s.commission_pct!)}</span>
+            {s.commission != null && s.commission_pct != null && <span className="text-xs text-muted-foreground">{pct(s.commission_pct)}</span>}
+          </span>
+        )
+      case 'sold_month': return s.sold_month != null ? count(s.sold_month) : dash
+      case 'creators': return s.creators != null ? <span className="text-warn">{count(s.creators)}</span> : dash
+      case 'sold_total': return s.sold_total != null ? count(s.sold_total) : dash
+      case 'rating': return s.rating != null ? `★ ${s.rating.toFixed(1)}` : dash
+      case 'videos': return link.posts ? link.posts : <span className="text-muted-foreground">0</span>
+      case 'last_used': return link.last_post ? fmtDate(link.last_post, { day: 'numeric', month: 'short' }) : <span className="text-muted-foreground">{t.products.neverUsed}</span>
+      case 'added': return fmtDate(link.created, { day: 'numeric', month: 'short', year: '2-digit' })
+      default: return dash
+    }
+  }
   return (
-    <li className={cn('grid gap-0.5 rounded-md border px-2 py-1 text-xs', !link.active && 'opacity-60')}>
-      <div className="flex items-center gap-1">
-      <a href={link.url} target="_blank" rel="noreferrer" className="flex min-w-0 flex-1 items-center gap-1 hover:text-primary" title={link.url}>
-        <span className="truncate">{label}</span>
-        <ExternalLink className="size-3 shrink-0" />
-      </a>
-      <span className="shrink-0 text-[10px] text-muted-foreground">{videoCount(link.posts, t)}</span>
-      <span className="shrink-0 font-mono text-[10px] text-muted-foreground">{link.id}</span>
-      {canEdit && (
-      <>
-      <select
-        className="h-7 w-24 shrink-0 rounded-md border bg-background px-1 text-[11px]"
-        value=""
-        disabled={move.isPending || others.length === 0}
-        onChange={(e) => e.target.value && move.mutate(e.target.value)}
-        aria-label={t.products.moveAria(label)}
-        title={t.products.moveTitle}
-      >
-        <option value="">{t.products.moveTo}</option>
-        {others.map((p) => (
-          <option key={p.id} value={p.id}>{p.name || p.id}</option>
-        ))}
-      </select>
-      <button
-        className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-bad"
-        title={t.products.removeLinkTitle}
-        aria-label={t.products.removeLinkAria(label)}
-        disabled={remove.isPending}
-        onClick={() => confirm(t.products.removeLinkAsk(NAMES[link.platform], label, product.name || product.id)) && remove.mutate()}
-      >
-        <Trash2 className="size-3.5" />
-      </button>
-      </>
-      )}
-      </div>
-      {lines.map((s) => (
-        <p key={s} className="text-[11px] text-muted-foreground">{s}</p>
+    <tr className={cn('group border-b last:border-b-0 hover:bg-foreground/[0.04]', !link.active && 'opacity-60')}>
+      <td className="sticky left-0 z-10 w-[240px] min-w-[220px] max-w-[260px] bg-card py-2 pr-3 pl-3 group-hover:bg-[color-mix(in_oklab,var(--card),var(--foreground)_4%)]">
+        <div className="flex items-center gap-2.5">
+          <button type="button" onClick={onPreview} className="shrink-0 cursor-zoom-in overflow-hidden rounded-md" aria-label={t.products.linkPhotoOf(label)}>
+            <LinkPhoto link={link} product={product} className="aspect-square size-11 rounded-md" />
+          </button>
+          <div className="grid min-w-0 gap-0.5">
+            <a href={link.url} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 font-medium hover:text-primary hover:underline" title={link.url}>
+              <span className="truncate">{label}</span>
+              <ExternalLink className="size-3 shrink-0 text-muted-foreground" />
+            </a>
+            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+              <span className={cn(shopee ? 'text-shopee' : 'text-tiktok')}>{NAMES[link.platform]}</span>
+              {s.location && <span className="truncate">· {s.location}</span>}
+              {!link.active && <span className="text-warn">· {t.products.inactive}</span>}
+            </span>
+            <span className="truncate font-mono text-[11px] text-muted-foreground" title={link.url}>
+              {shortUrl(link.url)}
+              {link.stats_at != null && <span className="font-sans"> · {dataFrom(link.stats_at, t)}</span>}
+            </span>
+          </div>
+        </div>
+      </td>
+      {cols.map((k) => (
+        <td key={k} className={cn('px-3 py-2 tabular-nums whitespace-nowrap', k === 'last_used' || k === 'added' ? 'text-xs text-muted-foreground' : 'text-right')}>
+          {cell(k)}
+        </td>
       ))}
-    </li>
+      <td className="px-2 py-2">
+        {canEdit && (
+          <div className="flex items-center justify-end gap-1">
+            <select
+              className="h-8 w-28 rounded-md border bg-background px-1 text-xs"
+              value=""
+              disabled={move.isPending || others.length === 0}
+              onChange={(e) => e.target.value && move.mutate(e.target.value)}
+              aria-label={t.products.moveAria(label)}
+              title={t.products.moveTitle}
+            >
+              <option value="">{t.products.moveTo}</option>
+              {others.map((p) => (
+                <option key={p.id} value={p.id}>{p.name || p.id}</option>
+              ))}
+            </select>
+            <button
+              className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-bad"
+              title={t.products.removeLinkTitle}
+              aria-label={t.products.removeLinkAria(label)}
+              disabled={remove.isPending}
+              onClick={() => confirm(t.products.removeLinkAsk(NAMES[link.platform], label, product.name || product.id)) && remove.mutate()}
+            >
+              <Trash2 className="size-4" />
+            </button>
+          </div>
+        )}
+      </td>
+    </tr>
+  )
+}
+
+/** The link's photo, large, with the shop and a way to open the link. */
+function PhotoDialog({ link, product, onClose }: { link: ProductLink; product: Product; onClose: () => void }) {
+  const t = useT()
+  const label = shopLabel(link, t)
+  const [broken, setBroken] = useState(false)
+  const src = link.image && !broken ? link.image : photoUrl(product)
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[92dvh] gap-3 overflow-y-auto p-4 sm:max-w-xl">
+        <DialogTitle className="truncate pr-8 text-base">{label}</DialogTitle>
+        {src ? (
+          <img src={src} alt={t.products.linkPhotoOf(label)} referrerPolicy="no-referrer" onError={() => setBroken(true)} className="max-h-[70dvh] w-full rounded-md bg-muted object-contain" />
+        ) : (
+          <div className="flex aspect-square items-center justify-center rounded-md bg-muted text-muted-foreground"><ImageOff className="size-8" /></div>
+        )}
+        {(!link.image || broken) && <p className="text-xs text-muted-foreground">{t.products.noLinkPhoto}</p>}
+        <Button asChild variant="secondary" className="w-fit">
+          <a href={link.url} target="_blank" rel="noreferrer">
+            <ExternalLink /> {t.products.openLink}
+          </a>
+        </Button>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -153,20 +264,20 @@ function AddLink({ product }: { product: Product }) {
   })
   const go = () => platform && !add.isPending && add.mutate()
   return (
-    <div className="grid gap-1">
+    <div className="flex flex-wrap gap-2">
       <Input
         value={url}
         onChange={(e) => setUrl(e.target.value)}
         onKeyDown={(e) => e.key === 'Enter' && go()}
         placeholder={t.products.pasteLink}
-        className="h-8 text-xs"
+        className="h-9 min-w-0 flex-1 basis-64 text-sm"
         aria-label={t.products.addLinkAria(product.name || product.id)}
       />
       {platform === 'tiktok' && (
-        <Input value={seller} onChange={(e) => setSeller(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && go()} placeholder={t.products.seller} maxLength={120} className="h-8 text-xs" aria-label={t.products.seller} />
+        <Input value={seller} onChange={(e) => setSeller(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && go()} placeholder={t.products.seller} maxLength={120} className="h-9 w-48 text-sm" aria-label={t.products.seller} />
       )}
       {url.trim() !== '' && (
-        <Button size="sm" variant="secondary" className="h-8" disabled={!platform || add.isPending} title={platform ? undefined : t.products.pasteLink} onClick={go}>
+        <Button size="sm" variant="secondary" className="h-9" disabled={!platform || add.isPending} title={platform ? undefined : t.products.pasteLink} onClick={go}>
           {add.isPending ? <Loader2 className="animate-spin" /> : <Plus />}
           {platform ? t.products.addPlatformLink(NAMES[platform]) : t.products.pasteLink}
         </Button>

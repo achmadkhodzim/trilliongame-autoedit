@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import time
 from pathlib import Path
@@ -68,6 +69,7 @@ def _link(r: sqlite3.Row | None) -> dict[str, Any] | None:
     raw = d.pop("stats_json", None)
     d["stats"] = json.loads(raw) if raw else None
     d.setdefault("stats_at", None)
+    d.setdefault("image", None)
     return d
 
 
@@ -81,8 +83,10 @@ def link_for_item(c: sqlite3.Connection, item_id: str) -> dict[str, Any] | None:
 
 
 def _links_of(c: sqlite3.Connection, pid: str) -> list[dict[str, Any]]:
-    rows = c.execute("SELECT l.*, s.data AS stats_json, s.at AS stats_at FROM product_links l "
+    rows = c.execute("SELECT l.*, s.data AS stats_json, s.at AS stats_at, i.url AS image "
+                     "FROM product_links l "
                      "LEFT JOIN link_stats s ON s.item_id = l.item_id "
+                     "LEFT JOIN item_images i ON i.item_id = l.item_id "
                      "WHERE l.product_id=? ORDER BY l.rowid", (pid,))
     return [_link(r) for r in rows]  # type: ignore[misc]
 
@@ -182,6 +186,39 @@ def save_item_stats(c: sqlite3.Connection, item_id: str, stats: dict[str, Any],
         raise
     c.commit()
     return merged
+
+
+# ---------- Shopee item photos ----------
+
+_IMAGE_ID = re.compile(r"[A-Za-z0-9_-]{8,120}")
+
+
+def shopee_image_url(image: str | None) -> str | None:
+    """The https URL of a Shopee item photo, from a CDN URL (susercontent.com, or
+    cf.shopee.co.id as older tools wrote it; `@resize…`/`.webp` suffixes ignored) or a bare
+    image id as Shopee's API gives it. A `_tn` thumbnail suffix is dropped: the page adds it
+    for small previews. None for anything else, so only Shopee's CDN is linked."""
+    v = (image or "").strip()
+    m = re.match(r"https?://(?:[a-z0-9.-]*\.susercontent\.com|cf\.shopee\.co\.id)/file/"
+                 r"([A-Za-z0-9_-]+)", v)
+    iid = m[1] if m else v
+    iid = re.sub(r"_tn$", "", iid)
+    if not _IMAGE_ID.fullmatch(iid):
+        return None
+    return f"https://down-id.img.susercontent.com/file/{iid}"
+
+
+def save_item_image(c: sqlite3.Connection, item_id: str, image: str | None) -> str | None:
+    """Remember a Shopee item's main photo; a missing or foreign image changes nothing.
+    Returns the stored URL."""
+    url = shopee_image_url(image)
+    if not url or not item_id:
+        return None
+    c.execute("INSERT INTO item_images(item_id, url, at) VALUES (?,?,?) "
+              "ON CONFLICT(item_id) DO UPDATE SET url=excluded.url, at=excluded.at",
+              (str(item_id), url, time.time()))
+    c.commit()
+    return url
 
 
 # ---------- products ----------
