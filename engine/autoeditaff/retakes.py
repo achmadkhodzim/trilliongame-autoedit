@@ -25,25 +25,21 @@ _BLOOPER = re.compile(r"\b(eh|eeh|ehh|bentar|sebentar|ulang|ulangi|sorry|sori|"
                       r"gak keliatan|nggak keliatan|gimana ya|apa ya)\b", re.I)
 # Ordinary words in real sentences ("jangan salah pilih"); bloopers only in tiny clauses.
 _SOFT_BLOOPER = re.compile(r"\b(salah|maaf|lupa)\b", re.I)
-
-
 # Thinking aloud ("apalagi ya", "apa sih" | 5 s |): a blooper only as all that was said; in
 # a line it is a question to the viewer ("apa sih bedanya?") or "especially" ("apalagi buat").
 _THINKING = re.compile(r"^\W*(apa sih|apa lagi ya|apalagi ya|apa namanya)\W*$", re.I)
+_STOP = {"yang", "ini", "itu", "aku", "kalian", "tuh", "nih", "dan", "di", "ke", "dari", "ya",
+         "jadi", "terus", "tapi", "kan", "sih", "deh", "gitu", "juga", "banget", "untuk", "buat"}
+# words that carry nothing when they open a line after a pause ("oke kalian bisa cium ...")
+_FILLER = {"oke", "okay", "ok", "nah", "hmm", "hm", "em", "emm", "ya"}
+_CLOSING = {"sekarang", "checkout"}
+_CTA = re.compile(r"\b(beli|keranjang|checkout|amankan|link\w*|promo\w*|diskon|cek|klik)\b",
+                  re.I)
 
 
 def _is_blooper(text: str) -> bool:
     return bool(_BLOOPER.search(text) or _THINKING.match(text)
                 or (_SOFT_BLOOPER.search(text) and len(text.split()) <= 3))
-_STOP = {"yang", "ini", "itu", "aku", "kalian", "tuh", "nih", "dan", "di", "ke", "dari", "ya",
-         "jadi", "terus", "tapi", "kan", "sih", "deh", "gitu", "juga", "banget", "untuk", "buat"}
-# words that carry nothing when they open a line after a pause ("oke kalian bisa cium ...")
-_FILLER = {"oke", "okay", "ok", "nah", "hmm", "hm", "em", "emm", "ya"}
-
-
-_CLOSING = {"sekarang", "checkout"}
-_CTA = re.compile(r"\b(beli|keranjang|checkout|amankan|link\w*|promo\w*|diskon|cek|klik)\b",
-                  re.I)
 
 
 def after_closing(words: list[dict[str, Any]], gap: float = 2.5,
@@ -119,16 +115,16 @@ def stutters(words: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return drops
 
 
-def restarts(words: list[dict[str, Any]], window: int = 10, min_p: float = 0.3,
-             pause: float = 0.7, mumble_p: float = 0.15,
-             late_pause: float = 1.5, min_content: int = 3) -> list[dict[str, Any]]:
+def restarts(words: list[dict[str, Any]], window: int = 10, pause: float = 0.7,
+             mumble_p: float = 0.15, late_pause: float = 1.5,
+             min_content: int = 3) -> list[dict[str, Any]]:
     """Mid-sentence restarts: "kalian bisa sniff aja dari part kalian bisa cium aja ..."
     The speaker repeats a 2-word opening within `window` words; drop the abandoned span.
     If the repeated opening is itself mumbled (word probability < mumble_p) or trails off
     into a long pause before the continuation, it belongs to the blooper too: drop it and
     everything up to where the good take resumes ("until"). A first try that went on past
     the opening and is picked up after a pause over `late_pause` s with a new content word
-    is a finished line. `min_p` is kept for callers but no longer decides anything."""
+    is a finished line."""
     out = []
     norm = [_n(w["w"]) for w in words]
     taken: set[int] = set()
@@ -291,7 +287,7 @@ def reopenings(cl: list[dict[str, Any]], min_words: int = 4,
                 said = [_n(x) for c in cl[i:j] for x in c["text"].split()][m:]
                 nxt = [_n(x) for c in cl[j:j + 3] for x in c["text"].split()][m:m + next_words]
                 if (j - i >= done_clauses and _SENT_END.search(cl[j - 1]["text"])
-                        and not set(said) & set(nxt) - _STOP - {""}):
+                        and not (set(said) & set(nxt)) - _STOP - {""}):
                     continue
                 out.append({"earlier": a["id"], "later": b["id"], "words": m})
                 break

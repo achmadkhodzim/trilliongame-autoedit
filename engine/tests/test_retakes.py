@@ -315,6 +315,22 @@ def test_salah_on_its_own_is_still_a_blooper():
     assert "lupa" not in _kept(spec)
 
 
+def test_maaf_on_its_own_is_a_blooper():
+    spec = (_spec("ini serumnya bikin glowing.", 1.0) + _spec("eh maaf.", 3.0)
+            + _spec("ini serumnya bikin cerah.", 4.0))
+    assert "maaf" not in _kept(spec)
+    spec = (_spec("ini serumnya bikin glowing.", 1.0) + _spec("maaf ya kalau agak berantakan.", 3.0)
+            + _spec("ini serumnya bikin cerah.", 5.0))
+    assert "maaf ya kalau agak berantakan." in _kept(spec)
+
+
+def test_soft_blooper_counts_up_to_three_words():
+    from autoeditaff.retakes import _is_blooper
+
+    assert _is_blooper("lupa tadi ya")                 # 3 words: still a blooper
+    assert not _is_blooper("jangan lupa beli ya")      # 4 words: an ordinary sentence
+
+
 def test_finished_line_with_a_new_continuation_is_not_a_retake():
     # IMG_6315 0:00: the intro sentence ends, then the next one opens the same way but goes on
     # about another product; the editor kept both
