@@ -7,7 +7,7 @@ import pytest
 from afstore import products as store
 from fastapi.testclient import TestClient
 
-from app import db, main, offers
+from app import db, main, offers, shopee_ext
 
 
 @pytest.fixture
@@ -15,6 +15,8 @@ def api(tmp_path, monkeypatch):
     monkeypatch.setenv("MEDIA_ROOT", str(tmp_path.resolve()))
     db.init()
     offers._rows.clear()
+    for d in (shopee_ext._refresh, shopee_ext._fails, shopee_ext._leased):
+        d.clear()
     with closing(store.connect(tmp_path / "dashboard.sqlite3")) as c:
         a = store.save_product(c, {"name": "Rider Vest"})
         store.add_link(c, a["id"], "https://s.shopee.co.id/a", item_id="111", shop_id="9")
@@ -112,3 +114,14 @@ def test_status_carries_the_progress(api):
 
 def test_bad_item_id(api):
     assert api.post("/api/shopee/offer", json={"item_id": "x"}).status_code == 400
+
+
+def test_update_data_also_queues_product_pages(api):
+    r = api.post("/api/shopee/offers", json={}).json()
+    # sales missing: 111 (nothing read) and 333 (only "no offer"); 222 has its sold numbers
+    assert (r["added"], r["pages"], r["no_ids"]) == (1, 2, 0)
+    assert sorted(shopee_ext._refresh) == ["111", "333"]
+    assert api.get("/api/shopee/status").json()["pages"] == {"total": 2, "left": 2}
+    r = api.post("/api/shopee/offers", json={"product_ids": [api.ids["b"]]}).json()
+    assert r["pages"] == 1  # picked: read again even with numbers
+    assert api.get("/api/shopee/status").json()["pages"] == {"total": 3, "left": 3}

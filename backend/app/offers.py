@@ -1,6 +1,6 @@
 """Commission for saved products: the dashboard asks, the Chrome helper reads.
 
-The dashboard's "Baca komisi" lists Shopee links whose affiliate offer was never read (or the
+The dashboard's "Update data" lists Shopee links whose affiliate offer was never read (or the
 links of the products picked). The helper takes them with its next `GET /api/shopee/pending`,
 reads each offer page in its own offer queue (one tab, one page at a time) and posts every
 result to `POST /api/shopee/offer`. A list handed out and not answered within LEASE is handed
@@ -31,6 +31,13 @@ def needs_offer(link: dict[str, Any]) -> bool:
     return (link.get("platform") == "shopee" and bool(link.get("active"))
             and bool(link.get("item_id")) and s.get("commission") is None
             and s.get("commission_pct") is None and not s.get("no_offer"))
+
+
+def needs_sales(link: dict[str, Any]) -> bool:
+    """An active Shopee link without sales numbers (read from its product page)."""
+    s = link.get("stats") or {}
+    return (link.get("platform") == "shopee" and bool(link.get("active"))
+            and s.get("sold_month") is None and s.get("sold_total") is None)
 
 
 def _links(product_ids: list[str] | None) -> list[dict[str, Any]]:

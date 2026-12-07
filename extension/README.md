@@ -27,7 +27,8 @@ After editing these files, press the reload icon on the extension's card. The po
   photo, opens `https://shopee.co.id/product/<shop>/<item>` in a background tab (never your
   affiliate link), reads the name and main photo from the product data the page loads anyway
   (`page-hook.js`; falls back to the page title and `og:image`), posts them to
-  `POST /api/shopee/product`, and closes the tab. One page at a time, about 2 a minute.
+  `POST /api/shopee/product`, and closes the tab. One page at a time; while more are waiting, the
+  next opens 10 s after the last one did (about 6 a minute).
 - A login or check page (`/verify/…`, `/buyer/login`) stops it: the tab stays open, the icon
   shows `!`. Finish it in that tab (the popup's **Show waiting tab**); if the product page then
   loads, it carries on by itself, otherwise press **Resume**.
@@ -110,12 +111,13 @@ set the dashboard uses), drawn inline from `research/icons.js`.
   read shows *Komisi belum dibaca* and is left out of that save (it stays ticked); save it again
   once it is read. Reading an item again after its save (a new search or offer) clears its ✓.
 - **Hapus semua** empties the table and stops the offer reading; the cards keep their numbers.
-- **Baca komisi** on the dashboard's Products page reads the offer page of every saved Shopee
-  link that has no commission yet (or, with products selected, of those products again). The
-  helper takes that list on its next check of the app (within 30 s), reads the pages in the same
-  offer tab and queue, and sends each result to the app; sales numbers already saved stay as
-  they are. The Products page shows the progress in the Chrome helper card. **Stop** in the
-  panel or the popup also stops this list.
+- **Update data** on the dashboard's Products page reads, for every saved Shopee link still
+  missing them (or, with products selected, for all their links again), the offer page
+  (commission, creators) and the product page (sales, price, rating, photo). The helper takes
+  that list on its next check of the app (within 30 s), reads the offer pages first in the same
+  offer tab and queue, then the product pages in background tabs, one every 10 s, and sends
+  each result to the app. The Products page shows both in the Chrome helper card. **Stop** in
+  the panel or the popup stops the offer pages.
 
 Each item stays in the list for 3 days after it was last seen or read, then drops out by
 itself. Until you press **Simpan**, everything stays in this browser (`chrome.storage.local`);

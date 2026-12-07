@@ -726,3 +726,21 @@ test('readOffer queues one item even when read before; a bad id is refused', asy
   assert.ok(e.data.offerQueue.includes('555') || e.data.current?.item_id === '555')
   assert.deepEqual(await e.send({ type: 'readOffer', item_id: 'x' }), { ok: false })
 })
+
+test('while more product pages wait, the next opens without waiting for the 30 s alarm', async () => {
+  const calls = []
+  const queue = [
+    { item: { item_id: '77', shop_id: '1', page: 'https://shopee.co.id/product/1/77', refresh: true }, left: 2 },
+    { item: { item_id: '78', shop_id: '1', page: 'https://shopee.co.id/product/1/78', refresh: true }, left: 1 },
+  ]
+  const e = makeEnv({ fetch: appFor({ '/api/shopee/pending': () => queue.shift() || { item: null, left: 0 }, '/api/shopee/product': { id: 'P1', name: 'X' } }, calls) })
+  e.data.key = 'k1'
+  await e.alarm()
+  assert.equal(e.data.current.item_id, '77')
+  assert.equal(e.data.current.more, true)
+  await e.send({ type: 'pdpRow', complete: true, row: { item_id: '77', shop_id: '1', name: 'X', sold_month: 5 } }, e.data.current.tabId)
+  assert.equal(e.data.current, null)
+  await e.runTimers() // the PAGE_EVERY timer: no alarm needed
+  assert.equal(e.data.current.item_id, '78')
+  assert.equal(e.data.current.more, false) // the last one: back to the alarm afterwards
+})

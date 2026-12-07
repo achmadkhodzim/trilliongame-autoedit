@@ -165,7 +165,8 @@ export interface ShopeeHelper {
   gave_up: number
   recent: { item_id: string; name: string | null; ok: boolean; error: string | null; at: number }[]
   ext_dir: string
-  offers?: OfferProgress // the dashboard's "Baca komisi" run
+  offers?: OfferProgress // the dashboard's "Update data" run: offer pages
+  pages?: { total: number; left: number } // and product pages
 }
 
 /** Offer pages asked from Products, by state: waiting for the helper, sent to it, then read. */

@@ -1516,7 +1516,7 @@ def shopee_status() -> dict[str, Any]:
 
 
 class OffersAsk(BaseModel):
-    product_ids: list[str] | None = None  # None: every link whose offer was never read
+    product_ids: list[str] | None = None  # None: every link missing sales numbers or commission
 
 
 class OfferResult(BaseModel):
@@ -1533,8 +1533,18 @@ class OffersStop(BaseModel):
 
 @app.post("/api/shopee/offers")
 def shopee_offers(body: OffersAsk) -> dict[str, Any]:
-    """Dashboard: have the Chrome helper read the affiliate offers (commission) of saved links."""
-    return offers.request(body.product_ids)
+    """Dashboard's Update data (Products): the Chrome helper reads the product pages (sales,
+    price, rating, photo) and the affiliate offer pages (commission, creators) of saved Shopee
+    links: every link of the picked products, or with none picked the links still missing
+    sales numbers (product page) or a commission (offer page)."""
+    want = set(body.product_ids) if body.product_ids is not None else None
+    links = [lk for p in prod.list_products() if want is None or p["id"] in want
+             for lk in p["links"] if lk["platform"] == "shopee" and lk["active"]]
+    if want is None:
+        links = [lk for lk in links if offers.needs_sales(lk)]
+    ready = _openable(links)
+    pages = shopee_ext.refresh(ready)
+    return {**offers.request(body.product_ids), "pages": pages, "no_ids": len(links) - len(ready)}
 
 
 @app.post("/api/shopee/offer")
@@ -1648,17 +1658,24 @@ def refresh_links(pid: str, body: LinkRefresh) -> dict[str, Any]:
     want = set(body.link_ids) if body.link_ids is not None else None
     links = [lk for lk in p.get("links", []) if lk["platform"] == "shopee" and lk["active"]
              and (want is None or lk["id"] in want)]
+    ready = _openable(links)
+    queued = shopee_ext.refresh(ready)
+    offers.request([pid])
+    return {"queued": queued, "no_ids": len(links) - len(ready)}
+
+
+def _openable(links: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The Shopee links whose product page can be opened: ids stored, or else read from a full
+    product address."""
     ready = []
-    for lk in links:  # ids stored, or else read from a full product address
+    for lk in links:
         ids = afstore.shopee_ids_in_url(lk.get("url"))
         shop = lk.get("shop_id") or (ids[0] if ids and ids[1] == (lk.get("item_id") or ids[1])
                                      else None)
         item = lk.get("item_id") or (ids[1] if ids else None)
         if shop and item:
             ready.append({**lk, "shop_id": shop, "item_id": item})
-    queued = shopee_ext.refresh(ready)
-    offers.request([pid])
-    return {"queued": queued, "no_ids": len(links) - len(ready)}
+    return ready
 
 
 @app.post("/api/products/{pid}/rerender-covers")

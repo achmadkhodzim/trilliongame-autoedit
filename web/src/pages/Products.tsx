@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, CircleAlert, CircleDashed, Loader2, Package, Percent, Plus, RotateCcw, Search, Sparkles, X, XCircle } from 'lucide-react'
+import { CheckCircle2, CircleAlert, CircleDashed, FileSearch, Loader2, Package, Percent, Plus, RefreshCw, RotateCcw, Search, Sparkles, X, XCircle } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Empty, Page, PageHeader } from '@/components/common'
@@ -214,7 +214,7 @@ export default function Products() {
                   />}
                   {selected.size ? t.products.selectedOf(selected.size, products.length) : q ? t.products.shownOf(table.length, products.length) : t.products.count(products.length)}
                 </label>
-                {canEdit && <ReadCommission products={products} picked={selected} />}
+                {canEdit && <UpdateData products={products} picked={selected} />}
                 {canEdit && selected.size > 0 && (
                   <>
                     <Button size="sm" variant="secondary" disabled={queueTitles.isPending} onClick={() => queueTitles.mutate([...selected])}>
@@ -239,18 +239,19 @@ export default function Products() {
   )
 }
 
-/** "Baca komisi": the Chrome helper reads the affiliate offer pages (commission, creators) of
- *  the picked products' Shopee links, or of every link never read when none are picked. */
-function ReadCommission({ products, picked }: { products: Product[]; picked: Set<string> }) {
+/** "Update data": the Chrome helper reads the product pages (sales, price, rating) and the
+ *  affiliate offer pages (commission, creators) of the picked products' Shopee links, or of
+ *  every link still missing them when none are picked. */
+function UpdateData({ products, picked }: { products: Product[]; picked: Set<string> }) {
   const t = useT()
   const qc = useQueryClient()
   const x = t.products.offers
   const { data: s } = useQuery({ queryKey: ['shopee-helper'], queryFn: () => api.get<ShopeeHelper>('/api/shopee/status') })
   const n = offerCount(products, picked)
   const ask = useMutation({
-    mutationFn: () => api.post<OfferProgress & { added: number }>('/api/shopee/offers', picked.size ? { product_ids: [...picked] } : {}),
+    mutationFn: () => api.post<OfferProgress & { added: number; pages: number; no_ids: number }>('/api/shopee/offers', picked.size ? { product_ids: [...picked] } : {}),
     onSuccess: (r) => {
-      toast.success(x.asked(r.added))
+      toast.success(x.asked(r.added, r.pages, r.no_ids))
       qc.invalidateQueries({ queryKey: ['shopee-helper'] })
     },
     onError: (e) => toast.error((e as Error).message),
@@ -260,7 +261,7 @@ function ReadCommission({ products, picked }: { products: Product[]; picked: Set
   return (
     <span title={tip}>
       <Button size="sm" variant="secondary" disabled={off || !n || ask.isPending} onClick={() => ask.mutate()}>
-        {offersOpen(s?.offers) ? <Loader2 className="animate-spin" /> : <Percent />} {picked.size ? x.readPicked(n) : x.read(n)}
+        {offersOpen(s?.offers) || s?.pages?.left ? <Loader2 className="animate-spin" /> : <RefreshCw />} {picked.size ? x.readPicked(n) : x.read(n)}
       </Button>
     </span>
   )
@@ -273,7 +274,7 @@ function ChromeHelper({ incomplete }: { incomplete: number }) {
   const { data: s } = useQuery({
     queryKey: ['shopee-helper'],
     queryFn: () => api.get<ShopeeHelper>('/api/shopee/status'),
-    refetchInterval: (q) => (incomplete || offersOpen(q.state.data?.offers) ? 5000 : 30000),
+    refetchInterval: (q) => (incomplete || offersOpen(q.state.data?.offers) || q.state.data?.pages?.left ? 5000 : 30000),
   })
   const last = s?.recent[0]?.at
   const o = s?.offers
@@ -302,6 +303,7 @@ function ChromeHelper({ incomplete }: { incomplete: number }) {
           </span>
         </div>
         {check && <p className="text-muted-foreground">{rich(h.checkHow)}</p>}
+        {s.connected && s.pages && s.pages.total > 0 && <PagesLine p={s.pages} />}
         {s.connected && o && o.total > 0 && <OfferLine o={o} />}
         {s.connected && !check && s.message && <p className="text-muted-foreground">{s.message}</p>}
         {!s.connected && (
@@ -327,7 +329,18 @@ function ChromeHelper({ incomplete }: { incomplete: number }) {
   )
 }
 
-/** The "Baca komisi" run: waiting, reading n/total, or what it found. */
+/** The "Update data" run's product pages: reading n/total, or how many were read. */
+function PagesLine({ p }: { p: { total: number; left: number } }) {
+  const x = useT().products.offers
+  return (
+    <p className="flex items-center gap-2 text-muted-foreground">
+      <FileSearch className="size-4 shrink-0" />
+      {p.left ? x.pagesReading(p.total - p.left, p.total) : x.pagesDone(p.total)}
+    </p>
+  )
+}
+
+/** The "Update data" run's offer pages: waiting, reading n/total, or what it found. */
 function OfferLine({ o }: { o: OfferProgress }) {
   const x = useT().products.offers
   const open = offersOpen(o)
