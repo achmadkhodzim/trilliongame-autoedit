@@ -38,9 +38,14 @@ def names_other_platform(text: str, platform: str) -> bool:
 
 
 def strip_ctas(body: str) -> str:
-    kept = [m.group().strip() for m in _SENTENCE_RE.finditer(body)
-            if m.group().strip() and not _CTA_RE.search(m.group())]
-    return " ".join(kept)
+    lines = []
+    for line in body.splitlines():
+        kept = "".join(m.group() for m in _SENTENCE_RE.finditer(line)
+                       if not _CTA_RE.search(m.group())).strip()
+        if kept:
+            lines.append(kept)
+    return "
+".join(lines)
 
 
 def _norm_tag(tag: str) -> str:
