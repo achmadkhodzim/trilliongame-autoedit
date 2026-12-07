@@ -37,7 +37,7 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
   const full = limit !== null && picked.length >= limit
   const allLinks = (products.data ?? []).flatMap((p) => p.links ?? [])
   const pickedUrls = picked.map((id) => allLinks.find((l) => l.id === id)?.url).filter((u): u is string => !!u)
-  const canCopy = pickedUrls.length > 0 && (full || limit === null)
+  const canCopy = pickedUrls.length > 0 // from the first picked link, not only at the limit
   const [copied, setCopied] = useState(false)
   const copy = async (e: MouseEvent<HTMLButtonElement>) => {
     const ok = await copyText(pickedUrls.join('\n'), e.currentTarget.closest<HTMLElement>('[role=dialog]'))
