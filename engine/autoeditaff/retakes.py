@@ -182,8 +182,13 @@ def restarts(words: list[dict[str, Any]], window: int = 10, min_p: float = 0.3,
                     continue  # a short span ("kalian bisa sniff") is a restart anyway
                 r: dict[str, Any] = {"i0": i - b, "i1": j - b - 1, "kind": "restart"}
                 if j + 2 < len(words):
-                    # whisper is unsure of the first word after a silence: not a mumble
-                    after_pause = words[j]["s"] - words[j - 1]["e"] > pause
+                    # whisper is unsure of the first word after a silence ("Ini adalah
+                    # cushion yang | 1.4 s | ini(p .05) adalah cushion yang ..."): not a
+                    # mumble when the whole first try is said again. A retry that goes on
+                    # differently ("kalian bisa sniff ... | 1.8 s | kalian(p .06) bisa cium")
+                    # opens on a real mumble
+                    after_pause = (words[j]["s"] - words[j - 1]["e"] > pause
+                                   and i + m >= j)
                     mumbled = min(words[k].get("p", 1.0)
                                   for k in (j, j + 1)[after_pause:]) < mumble_p
                     paused = words[j + 2]["s"] - words[j + 1]["e"] > pause

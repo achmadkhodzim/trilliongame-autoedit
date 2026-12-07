@@ -368,6 +368,20 @@ def test_unsure_first_word_after_a_pause_is_not_a_mumbled_retry():
     assert len(r) == 1 and (r[0]["i0"], r[0]["i1"]) == (0, 3) and "until" not in r[0]
 
 
+def test_mumbled_retry_opening_after_a_pause_goes_with_the_blooper():
+    # img-6176 0:35 (real timings, the reference CapCut edit cut through "kalian bisa"):
+    # "kalian bisa sniff aja dari part | 1.84 s | kalian(p .06) bisa cium aja dari testernya".
+    # Unlike IMG_6309 the first try is not said again whole, so the mumble is a real one.
+    spec = [("lainnya,", 31.18, 31.5, 1.0), ("kalian", 31.54, 31.74, .68),
+            ("bisa", 31.76, 31.92, 1.0), ("sniff", 32.04, 32.36, .83), ("aja", 32.52, 32.72, 1.0),
+            ("dari", 32.8, 32.98, 1.0), ("part", 33.06, 33.26, .79),
+            ("kalian", 35.1, 35.36, .06), ("bisa", 35.4, 35.54, 1.0), ("cium", 35.6, 35.8, .99),
+            ("aja", 35.9, 36.08, 1.0), ("dari", 36.22, 36.54, 1.0),
+            ("testernya", 36.6, 37.0, .96), ("ini", 37.08, 37.3, 1.0)]
+    r = restarts(_w(spec))
+    assert len(r) == 1 and (r[0]["i0"], r[0]["i1"]) == (1, 8) and r[0]["until"] == 35.6
+
+
 def test_list_items_with_the_same_opening_are_not_a_restart():
     # IMG_6311 0:20: "mau kulitnya kuning langsat, mau kulitnya sawo matang, cerah sekalipun."
     # (as transcribed): a list, the editor kept every item
