@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Check, ExternalLink, Loader2, Upload } from 'lucide-react'
+import { ArrowLeft, Check, ExternalLink, Loader2, PencilLine, Upload } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { DownloadButton, NeedsAccount } from '@/components/DownloadButton'
@@ -43,6 +43,16 @@ export function VideoPanel({ job, onBack }: { job: Job; onBack?: () => void }) {
       </div>
       {canAct ? (
         <>
+          <div className="grid gap-1.5 rounded-lg border border-warn/40 bg-warn/10 p-3">
+            <p className="flex items-start gap-2 text-sm">
+              <PencilLine className="mt-0.5 size-4 shrink-0 text-warn" /> {t.products.detail.reviseHint}
+            </p>
+            <Button asChild variant="outline" className="h-11 bg-background md:h-10">
+              <Link to={`/jobs/${job.id}`}>
+                <ExternalLink /> {t.products.detail.goToJob}
+              </Link>
+            </Button>
+          </div>
           {job.status === 'done' && job.has_output ? (
               <video controls playsInline preload="metadata" poster={jobThumbUrl(job) ?? undefined} src={`/api/jobs/${job.id}/video`} className="mx-auto aspect-[9/16] max-h-[60dvh] rounded-xl bg-black" />
           ) : (
@@ -68,9 +78,6 @@ export function VideoPanel({ job, onBack }: { job: Job; onBack?: () => void }) {
               )}
             </div>
           )}
-          <Link to={`/jobs/${job.id}`} className="flex h-11 w-fit items-center gap-1.5 text-sm text-primary hover:underline md:h-10">
-            <ExternalLink className="size-4" /> {t.products.detail.openFullPage}
-          </Link>
         </>
       ) : (
         <Thumb src={jobThumbUrl(job)} className="mx-auto aspect-[9/16] max-h-[60dvh] rounded-xl" />

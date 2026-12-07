@@ -5,18 +5,23 @@ import { Segmented } from '@/components/Segmented'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { VideoPanel } from '@/components/VideoPanel'
 import { jobTitle } from '@/lib/api'
+import { jobMatches } from '@/lib/jobFilters'
 import { fmtDate, useT } from '@/lib/i18n'
 import { useJobs } from '@/pages/Jobs'
 
-/** A product's videos in a pop-up: a Done / All list; picking one swaps the body to that video. */
+type Shown = 'review' | 'ready' | 'all'
+
+/** A product's videos in a pop-up: To review / Ready to upload / All; picking one swaps the body to that video.
+ *  `initial="done"` opens on To review, or on Ready when nothing waits for review. */
 export function ProductVideosDialog({ productId, initial, open, onOpenChange }: { productId: string; initial: 'done' | 'all'; open: boolean; onOpenChange: (o: boolean) => void }) {
   const t = useT()
   const d = t.products.detail
   const { data: jobs = [] } = useJobs(productId)
-  const [shown, setShown] = useState<'done' | 'all'>(initial)
+  const [chosen, setShown] = useState<Shown | null>(initial === 'all' ? 'all' : null)
   const [pickedId, setPickedId] = useState<string | null>(null)
   const picked = jobs.find((j) => j.id === pickedId)
-  const rows = shown === 'done' ? jobs.filter((j) => j.status === 'done') : jobs
+  const shown: Shown = chosen ?? (jobs.some((j) => jobMatches(j, 'review')) ? 'review' : 'ready')
+  const rows = shown === 'all' ? jobs : jobs.filter((j) => jobMatches(j, shown))
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[92dvh] gap-3 overflow-y-auto sm:max-w-lg">
@@ -33,7 +38,8 @@ export function ProductVideosDialog({ productId, initial, open, onOpenChange }: 
               value={shown}
               onChange={setShown}
               options={[
-                { value: 'done', label: d.videosDone },
+                { value: 'review', label: t.jobs.filters.review },
+                { value: 'ready', label: t.jobs.filters.ready },
                 { value: 'all', label: d.videosAll },
               ]}
             />

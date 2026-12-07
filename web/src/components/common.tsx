@@ -1,4 +1,4 @@
-import { CheckCircle2, CircleDashed, Clapperboard, Loader2, XCircle, Ban, ImageOff, PackageSearch, Upload } from 'lucide-react'
+import { CircleDashed, Eye, Clapperboard, Loader2, XCircle, Ban, ImageOff, PackageSearch, Upload } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { ActivityPill } from '@/components/ActivityPill'
 import { NotificationBell } from '@/components/NotificationBell'
@@ -56,8 +56,8 @@ export function StatusBadge({ job }: { job: Job }) {
     )
   if (s === 'done')
     return (
-      <Badge className="gap-1 bg-ok/15 text-ok border-ok/30">
-        <CheckCircle2 className="size-3" /> {t.statusDone}
+      <Badge className="gap-1 bg-warn/15 text-warn border-warn/30">
+        <Eye className="size-3" /> {t.statusDone}
       </Badge>
     )
   if (s === 'needs_product')

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { UploadVideo } from './api.ts'
 import { rangeFor } from './dateRange.ts'
-import { filterUploads, matchesSearch } from './listSearch.ts'
+import { filterUploads, matchesSearch, uploadProducts } from './listSearch.ts'
 
 const NOW = new Date(2026, 11, 6, 15, 30).getTime() / 1000
 const at = (d: number, h = 12) => new Date(2026, 11, d, h).getTime() / 1000
@@ -26,4 +26,12 @@ test('filterUploads: range keeps only videos ready inside it', () => {
   assert.deepEqual(filterUploads(vs, '', today).map((v) => v.id), ['b'])
   assert.equal(filterUploads(vs, '', null).length, 3)
   assert.deepEqual(filterUploads(vs, 'v-a', null).map((v) => v.id), ['a'])
+})
+
+test('product filter keeps that product only; the choices count videos, by name', () => {
+  const P = (id: string, product_id: string | null, product_name: string | null) => ({ ...V(id, at(6)), product_id, product_name }) as UploadVideo
+  const vs = [P('a', 'P2', 'Wardah'), P('b', 'P1', 'Azarine'), P('c', 'P2', 'Wardah'), P('d', null, null)]
+  assert.deepEqual(filterUploads(vs, '', null, 'P2').map((v) => v.id), ['a', 'c'])
+  assert.equal(filterUploads(vs, '', null, 'all').length, 4)
+  assert.deepEqual(uploadProducts(vs), [{ id: 'P1', name: 'Azarine', n: 1 }, { id: 'P2', name: 'Wardah', n: 2 }])
 })

@@ -18,7 +18,7 @@ import { api, jobTitle, type Platform, type UploadList, type UploadVideo } from 
 import { anyPending } from '@/lib/captionPanel'
 import { listRange, LIST_PRESETS } from '@/lib/dateRange'
 import { useT } from '@/lib/i18n'
-import { filterUploads } from '@/lib/listSearch'
+import { filterUploads, uploadProducts } from '@/lib/listSearch'
 import { firstDir, isSortKey, postedAt, sortLabel, sortUploads, type SortDir, type SortKey } from '@/lib/uploadSort'
 import { afterReport } from '@/lib/uploadState'
 import { cn } from '@/lib/utils'
@@ -48,6 +48,7 @@ export default function Upload() {
   const t = useT()
   const qc = useQueryClient()
   const [account, setAccount] = useState('all')
+  const [product, setProduct] = useState('all')
   const [state, setState] = useState('ready')
   const [search, setSearch] = useState('')
   const [rangeChoice, setRangeChoice] = useRangeChoice('upload-range', { fallback: { preset: 'all' }, presets: LIST_PRESETS })
@@ -81,7 +82,8 @@ export default function Upload() {
   }
   /** A column header: the first click sorts by it, the next one flips the direction. */
   const sortBy = (key: SortKey) => setSort(sort.key === key ? { key, dir: sort.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: firstDir(key) })
-  const videos = sortUploads(filterUploads(data?.videos ?? [], search, listRange(rangeChoice, dataUpdatedAt / 1000)), sort.key, sort.dir)
+  const videos = sortUploads(filterUploads(data?.videos ?? [], search, listRange(rangeChoice, dataUpdatedAt / 1000), product), sort.key, sort.dir)
+  const products = uploadProducts(data?.videos ?? [])
   const open = videos.find((v) => v.id === report?.id)
   const onReport = (id: string) => (platform: Platform) => setReport({ id, platform })
 
@@ -100,6 +102,22 @@ export default function Upload() {
               {(data?.accounts ?? []).map((a) => (
                 <SelectItem key={a.id} value={a.id}>
                   {a.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={product} onValueChange={setProduct}>
+            <SelectTrigger className="min-w-0 flex-1 sm:w-56 sm:flex-none" aria-label={t.upload.product}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{t.upload.allProducts}</SelectItem>
+              {product !== 'all' && !products.some((p) => p.id === product) && (
+                <SelectItem value={product}>{product}</SelectItem>
+              )}
+              {products.map((p) => (
+                <SelectItem key={p.id} value={p.id}>
+                  {p.name} ({p.n})
                 </SelectItem>
               ))}
             </SelectContent>
