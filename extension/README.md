@@ -72,6 +72,8 @@ set the dashboard uses), drawn inline from `research/icons.js`.
 - **Simpan** sends the ticked items to the app (needs the app and your extension key). Per item
   choose **Produk baru** (a new product is made from it) or **Produk yang ada** (search your
   products and pick one). Items already linked to a product just get their numbers updated.
+  When nothing failed, the dialog closes by itself; new products are then followed in the panel's
+  status line (and on the closed panel's button), *Membuat produk baru 2 / 7*, until all are made.
   A saved item gets a ✓ in the panel's **Saved** column and is unticked. A **Produk baru** item
   is first queued while the app makes the product; its ✓ appears once the product is made, even
   if you closed the dialog (the helper checks about once a minute while any are queued). An item

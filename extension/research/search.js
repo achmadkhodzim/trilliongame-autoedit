@@ -390,7 +390,53 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
       return b
     }
 
+    // New products the app is making after a Simpan (the dialog closed by itself): the panel
+    // asks the app every 3 s, which also marks the rows as saved, until none wait.
+    let saveRun = null // { ids, total, added, failed, timer }
+    const runText = () => saveRun ? `Membuat produk baru ${F.num(saveRun.added + saveRun.failed)} / ${F.num(saveRun.total)}` : ''
+
+    function startRun(ids) {
+      if (saveRun) { clearTimeout(saveRun.timer); ids = [...new Set([...saveRun.ids, ...ids])] }
+      saveRun = { ids, total: ids.length, added: 0, failed: 0, timer: 0 }
+      saveRun.timer = setTimeout(safe(pollRun), 3000)
+      render()
+    }
+
+    async function pollRun() {
+      const run = saveRun
+      if (!run) return
+      const r = await send({ type: 'saves' })
+      if (saveRun !== run) return
+      if (!r) { saveRun = null; return note(RELOADED) }
+      if (r.ok && Array.isArray(r.result)) {
+        const by = new Map(r.result.filter((x) => x && x.item_id != null).map((x) => [String(x.item_id), x.state]))
+        let open = 0
+        run.added = 0
+        run.failed = 0
+        for (const id of run.ids) {
+          const state = by.get(id) // none: the app forgot it (restarted)
+          if (state === 'waiting' || state === 'adding') open++
+          else if (state === 'added') run.added++
+          else run.failed++
+        }
+        if (!open) {
+          saveRun = null
+          refresh()
+          return note(`Produk baru selesai: ${F.num(run.added)} dibuat` +
+            (run.failed ? `, ${F.num(run.failed)} gagal (masih dicentang, tekan Simpan lagi)` : ''))
+        }
+        renderSoon()
+      }
+      run.timer = setTimeout(safe(pollRun), 3000) // app offline for a moment: keep asking
+    }
+
     function statusText() {
+      const base = offerStatus()
+      if (!saveRun || base.warn) return base
+      return running() ? { ...base, text: `${base.text} · ${runText()}` } : { text: runText(), warn: false, busy: true }
+    }
+
+    function offerStatus() {
       if (st.state === 'needs_check') return { text: 'Shopee minta login atau cek. Selesaikan di tab itu, lalu tekan Lanjutkan.', warn: true }
       if (st.state === 'paused' && running()) return { text: `Dijeda (${st.done} / ${st.total}). Tekan Lanjutkan.`, warn: true }
       if (running()) return { text: `Membaca komisi ${st.done} / ${st.total}`, warn: false, busy: true }
@@ -479,6 +525,7 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
         const pill = btn('pill', 'chart-column', `Riset · ${F.num(count())} di tabel`)
         const n = tickedIds().length
         if (n) pill.append(el('span', 'badge', `${F.num(n)} dipilih`))
+        if (saveRun) pill.append(el('span', 'badge', runText()))
         pill.title = 'Buka panel riset'
         pill.addEventListener('click', safe(() => { open = true; render(); refresh() }))
         wrap.replaceChildren(pill)
@@ -845,6 +892,17 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
       for (const it of todo) {
         if (!sent.has(it.item.item_id)) continue
         it.result = by.get(it.item.item_id) || { state: 'failed', error: 'tidak ada jawaban dari aplikasi' }
+      }
+      // Nothing failed: the dialog closes; new products are followed in the panel.
+      if (!todo.some((it) => it.result && it.result.state === 'failed')) {
+        const queued = todo.filter((it) => it.result && it.result.state === 'queued').map((it) => it.item.item_id)
+        const saved = todo.length - queued.length
+        const later = d.items.filter((it) => it.item && !it.result).length // offer still being read
+        closeSave()
+        if (queued.length) startRun(queued)
+        const parts = [saved && `${F.num(saved)} item tersimpan`, queued.length && `${F.num(queued.length)} sedang dibuat jadi produk baru`,
+          later && `${F.num(later)} menunggu komisi (Simpan lagi nanti)`].filter(Boolean)
+        return note(parts.join(' · '))
       }
       d.phase = 'done'
       lock(d, false)
