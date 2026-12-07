@@ -6,6 +6,8 @@ import { AccountSelect } from '@/components/AccountSelect'
 import { Empty, Page, PageHeader } from '@/components/common'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
+import { defaultUploadAccount } from '@/lib/activeAccount'
+import { useMe } from '@/lib/me'
 import { api, timeAgo, upload, type InputVideo, type Job } from '@/lib/api'
 import { useT } from '@/lib/i18n'
 import { groupTakes } from '@/lib/takes'
@@ -28,7 +30,9 @@ export default function MyTakes() {
   const inputs = useQuery({ queryKey: ['inputs'], queryFn: () => api.get<InputVideo[]>('/api/inputs'), refetchInterval: 15000 })
   const jobs = useQuery({ queryKey: ['jobs'], queryFn: () => api.get<Job[]>('/api/jobs'), refetchInterval: 8000 })
   const [up, setUp] = useState<number | null>(null)
-  const [account, setAccount] = useState('')
+  const me = useMe().data
+  const [pickedAccount, setAccount] = useState<string | null>(null) // null: not chosen here, the default applies
+  const account = pickedAccount ?? (me ? defaultUploadAccount(me) : '')
   const fileRef = useRef<HTMLInputElement>(null)
 
   const onFiles = async (files: FileList | null) => {

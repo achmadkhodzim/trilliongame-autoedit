@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Camera, ChevronRight, CircleAlert, Clapperboard, ExternalLink, Loader2, PackageSearch, Pencil, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -12,6 +12,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { VideoPanel } from '@/components/VideoPanel'
+import { useProducts } from '@/lib/activeAccount'
 import { api, jobTitle, type Product } from '@/lib/api'
 import { fmtDate, fmtNumber, useT } from '@/lib/i18n'
 import { useCanEditProducts } from '@/lib/me'
@@ -26,7 +27,7 @@ const JOBS_SHOWN = 8
 export default function ProductDetail() {
   const { id = '' } = useParams()
   const t = useT()
-  const { data: products, isLoading } = useQuery({ queryKey: ['products'], queryFn: () => api.get<Product[]>('/api/products') })
+  const { data: products, isLoading } = useProducts()
   const p = products?.find((x) => x.id === id)
   if (!p) {
     return (

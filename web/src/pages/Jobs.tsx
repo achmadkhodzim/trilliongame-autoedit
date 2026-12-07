@@ -11,12 +11,12 @@ import { DateRangePicker, useRangeChoice } from '@/components/DateRangePicker'
 import { ProductSearch } from '@/components/ProductSearch'
 import { SearchBox } from '@/components/SearchBox'
 import { Button } from '@/components/ui/button'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { useAccounts } from '@/lib/accounts'
+import { AccountFilter } from '@/components/AccountFilter'
+import { accountParam, useActiveAccount, usePageAccount, type AccountChoice } from '@/lib/activeAccount'
 import { api, fmtSec, jobTitle, timeAgo, type Job, type Template } from '@/lib/api'
 import { listRange, LIST_PRESETS, type Range } from '@/lib/dateRange'
 import { useT, type Messages } from '@/lib/i18n'
-import { accountTargets, byAccount } from '@/lib/jobAccounts'
+import { accountTargets } from '@/lib/jobAccounts'
 import { JOB_FILTERS, jobMatches, jobsQuery, tabCounts, type JobFilter } from '@/lib/jobFilters'
 import { useMe } from '@/lib/me'
 import { cn } from '@/lib/utils'
@@ -27,8 +27,9 @@ function JobLink({ readOnly, ...p }: LinkProps & { readOnly?: boolean }) {
 }
 
 /** The newest 200 edits, or every edit of one product; optionally within a date range and matching a search. */
-export function useJobs(product?: string | null, filter?: { range: Range | null; q: string }) {
-  const { key, url } = jobsQuery(product, filter?.range ?? null, filter?.q ?? '')
+export function useJobs(product?: string | null, filter?: { range: Range | null; q: string }, account?: AccountChoice) {
+  const [active] = useActiveAccount()
+  const { key, url } = jobsQuery(product, filter?.range ?? null, filter?.q ?? '', accountParam(account ?? active))
   return useQuery({
     queryKey: key,
     queryFn: () => api.get<Job[]>(url),
@@ -57,7 +58,8 @@ export default function Jobs() {
   const [search, setSearch] = useState('')
   const q = useDebounced(search, 300)
   const range = listRange(rangeChoice, Date.now() / 1000)
-  const { data: jobs = [], isLoading } = useJobs(product, { range, q })
+  const [acct, setAcct] = usePageAccount()
+  const { data: jobs = [], isLoading } = useJobs(product, { range, q }, acct)
   const [lastName, setLastName] = useState<{ id: string; name: string } | null>(null)
   const seenName = jobs[0]?.product_name
   if (product && seenName && (lastName?.id !== product || lastName.name !== seenName)) setLastName({ id: product, name: seenName })
@@ -89,12 +91,9 @@ export default function Jobs() {
     setViewState(v)
   }
   const nav = useNavigate()
-  const accounts = useAccounts().data ?? []
-  const [acct, setAcct] = useState('all') // 'all', 'none' or an account id
   const active = jobs.filter((j) => j.status === 'running' || j.status === 'queued')
-  const inAccount = byAccount(jobs, acct)
-  const shown = inAccount.filter((j) => jobMatches(j, f))
-  const counts = tabCounts(inAccount)
+  const shown = jobs.filter((j) => jobMatches(j, f))
+  const counts = tabCounts(jobs)
 
   return (
     <>
@@ -138,22 +137,7 @@ export default function Jobs() {
             </button>
           ))}
         </ScrollRow>
-          {accounts.length > 0 && (
-            <Select value={acct} onValueChange={setAcct}>
-              <SelectTrigger size="sm" className="w-36 shrink-0" aria-label={t.jobs.account}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{t.jobs.allAccounts}</SelectItem>
-                <SelectItem value="none">{t.jobs.noAccount}</SelectItem>
-                {accounts.map((a) => (
-                  <SelectItem key={a.id} value={a.id}>
-                    {a.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
+          <AccountFilter value={acct} onChange={setAcct} label={t.jobs.account} size="sm" className="w-36 shrink-0" />
           <div className="flex shrink-0 rounded-md border p-0.5">
             {(['list', 'grid'] as const).map((v) => (
               <button

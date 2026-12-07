@@ -1,14 +1,15 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ReportButtons } from '@/components/upload/ReportButtons'
 import { ReportPanel } from '@/components/upload/ReportPanel'
-import { api, type Job, type Platform, type UploadList, type UploadVideo } from '@/lib/api'
+import { useUploadList } from '@/lib/activeAccount'
+import { type Job, type Platform, type UploadVideo } from '@/lib/api'
 import { useT } from '@/lib/i18n'
 
 /** One video's row of the upload list. Shares the ['upload'] key prefix with the Upload page,
  *  so a saved report refreshes both. */
 function useUploadRow(jobId: string): { video: UploadVideo | undefined; limits: Record<Platform, number | null> | undefined; isLoading: boolean } {
-  const { data, isLoading } = useQuery({ queryKey: ['upload', 'all', 'all'], queryFn: () => api.get<UploadList>('/api/upload') })
+  const { data, isLoading } = useUploadList('all')
   return { video: data?.videos.find((v) => v.id === jobId), limits: data?.limits, isLoading }
 }
 

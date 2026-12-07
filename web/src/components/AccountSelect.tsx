@@ -1,12 +1,13 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { useAccounts } from '@/lib/accounts'
+import { pickerOptions } from '@/lib/activeAccount'
 import { useT } from '@/lib/i18n'
+import { useMe } from '@/lib/me'
 
-/** Picks one active account; an upload needs it. */
+/** Picks one of my active accounts; an upload needs it. */
 export function AccountSelect({ value, onChange, disabled }: { value: string; onChange: (id: string) => void; disabled?: boolean }) {
   const t = useT()
-  const { data = [] } = useAccounts()
-  const active = data.filter((a) => a.active)
+  const me = useMe().data
+  const active = me ? pickerOptions(me) : []
   return (
     <Select value={value} onValueChange={onChange} disabled={disabled}>
       <SelectTrigger className="w-full" aria-label={t.accounts.pick.label}>

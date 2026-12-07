@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ExternalLink, ImageOff, Loader2, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -146,7 +146,9 @@ function LinkPhoto({ link, product, className }: { link: ProductLink; product: P
 function LinkRow({ link, product, cols, canEdit, onPreview }: { link: ProductLink; product: Product; cols: LinkCol[]; canEdit: boolean; onPreview: () => void }) {
   const t = useT()
   const qc = useQueryClient()
-  const others = (qc.getQueryData<Product[]>(['products']) ?? []).filter((p) => p.id !== product.id)
+  // every product the user sees, whatever account the list is narrowed to
+  const all = useQuery({ queryKey: ['products'], queryFn: () => api.get<Product[]>('/api/products'), staleTime: 30000 })
+  const others = (all.data ?? []).filter((p) => p.id !== product.id)
   const refresh = () => qc.invalidateQueries({ queryKey: ['products'] })
   const move = useMutation({
     mutationFn: (to: string) => api.post<Product>(`/api/links/${link.id}/move`, { product_id: to }),

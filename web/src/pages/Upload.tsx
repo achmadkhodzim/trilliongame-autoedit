@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, UploadCloud } from 'lucide-react'
 import { Fragment, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -14,7 +14,9 @@ import { downloadsText, facts, ReportChips, StateBadge, when } from '@/component
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { api, jobTitle, type Platform, type UploadList, type UploadVideo } from '@/lib/api'
+import { AccountFilter } from '@/components/AccountFilter'
+import { usePageAccount, useUploadList } from '@/lib/activeAccount'
+import { jobTitle, type Platform, type UploadVideo } from '@/lib/api'
 import { anyPending } from '@/lib/captionPanel'
 import { listRange, LIST_PRESETS } from '@/lib/dateRange'
 import { useT } from '@/lib/i18n'
@@ -47,7 +49,7 @@ function savedSort(): Sort {
 export default function Upload() {
   const t = useT()
   const qc = useQueryClient()
-  const [account, setAccount] = useState('all')
+  const [account, setAccount] = usePageAccount()
   const [product, setProduct] = useState('all')
   const [state, setState] = useState('ready')
   const [search, setSearch] = useState('')
@@ -55,17 +57,8 @@ export default function Upload() {
   const [sort, setSortState] = useState<Sort>(savedSort)
   const [report, setReport] = useState<{ id: string; platform: Platform } | null>(null)
   const [lit, setLit] = useState<Lit | null>(null)
-  const { data, dataUpdatedAt, isLoading, error } = useQuery({
-    queryKey: ['upload', account, state],
-    queryFn: () => {
-      const q = new URLSearchParams()
-      if (account !== 'all') q.set('account', account)
-      if (state !== 'all') q.set('state', state)
-      return api.get<UploadList>(`/api/upload${q.size ? `?${q}` : ''}`)
-    },
-    // captions are written in the background: look again while one is
-    refetchInterval: (q) => (anyPending(q.state.data?.videos) ? POLL_MS : false),
-  })
+  // captions are written in the background: look again while one is
+  const { data, dataUpdatedAt, isLoading, error } = useUploadList(account, state, (d) => (anyPending(d?.videos) ? POLL_MS : false))
   const refresh = () => qc.invalidateQueries({ queryKey: ['upload'] })
   // A saved report lights its row first; the list refreshes after (the row may then leave the filter).
   useEffect(() => {
@@ -93,19 +86,7 @@ export default function Upload() {
       <Page className="grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-wrap gap-2">
           <SearchBox value={search} onChange={setSearch} placeholder={t.common.searchVideos} className="w-full md:min-w-60 md:flex-1" />
-          <Select value={account} onValueChange={setAccount}>
-            <SelectTrigger className="min-w-0 flex-1 sm:w-44 sm:flex-none" aria-label={t.upload.account}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t.upload.allAccounts}</SelectItem>
-              {(data?.accounts ?? []).map((a) => (
-                <SelectItem key={a.id} value={a.id}>
-                  {a.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <AccountFilter value={account} onChange={setAccount} label={t.upload.account} className="min-w-0 flex-1 sm:w-44 sm:flex-none" />
           <Select value={product} onValueChange={setProduct}>
             <SelectTrigger className="min-w-0 flex-1 sm:w-56 sm:flex-none" aria-label={t.upload.product}>
               <SelectValue />

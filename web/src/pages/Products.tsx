@@ -10,6 +10,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Progress } from '@/components/ui/progress'
+import { useProducts } from '@/lib/activeAccount'
 import { api, type OfferProgress, type Product, type ProductImport, type ShopeeHelper, type TitleSuggestion } from '@/lib/api'
 import { useT } from '@/lib/i18n'
 import { offerCount, offersOpen } from '@/lib/linkStats'
@@ -38,10 +39,7 @@ export default function Products() {
   const qc = useQueryClient()
   const t = useT()
   const canEdit = useCanEditProducts() // uploaders only look at products and links
-  const { data: products = [], isLoading } = useQuery({
-    queryKey: ['products'],
-    queryFn: () => api.get<Product[]>('/api/products'),
-  })
+  const { data: products = [], isLoading } = useProducts()
   // Links are added on the server one by one; this list survives leaving the page.
   const imp = useQuery({
     queryKey: ['product-imports'],

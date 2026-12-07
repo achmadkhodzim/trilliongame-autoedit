@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, CheckCircle2, Eye, Loader2, PackageSearch, Upload, UploadCloud } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -10,7 +9,8 @@ import { ResourceMonitor } from '@/components/ResourceMonitor'
 import { TakeQueue } from '@/components/TakeQueue'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { api, fmtSec, jobTitle, stepLabel, timeAgo, type UploadList } from '@/lib/api'
+import { useActiveAccount, useUploadList } from '@/lib/activeAccount'
+import { fmtSec, jobTitle, stepLabel, timeAgo } from '@/lib/api'
 import { newTakes, perDay, perProduct, periodStats } from '@/lib/dashboard'
 import { dayKey, rangeFor, rangeLabel } from '@/lib/dateRange'
 import { uploadStats, type PostCount } from '@/lib/uploadStats'
@@ -59,7 +59,8 @@ export default function Dashboard() {
   const range = rangeFor(choice, now)
   const label = rangeLabel(choice, now)
   // the same request as the Upload page with no filters, so the two share it
-  const upload = useQuery({ queryKey: ['upload', 'all', 'all'], queryFn: () => api.get<UploadList>('/api/upload') })
+  const [account] = useActiveAccount()
+  const upload = useUploadList(account)
   const up = uploadStats(upload.data?.videos ?? [], range, d.noAccount)
 
   const takes = newTakes(inputs.data || [], seen)

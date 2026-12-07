@@ -12,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { defaultUploadAccount } from '@/lib/activeAccount'
 import { api, timeAgo, upload, type InputVideo, type Job, type Template } from '@/lib/api'
 import { useT } from '@/lib/i18n'
 import { useMe } from '@/lib/me'
@@ -22,7 +23,8 @@ export default function NewJob() {
   const t = useT()
   const n = t.newJob
   const qc = useQueryClient()
-  const canUpload = useMe().data?.role === 'owner' // uploaders start edits from existing takes
+  const me = useMe().data
+  const canUpload = me?.role === 'owner' // uploaders start edits from existing takes
   const nav = useNavigate()
   const inputs = useQuery({ queryKey: ['inputs'], queryFn: () => api.get<InputVideo[]>('/api/inputs') })
   const templates = useQuery({ queryKey: ['templates'], queryFn: () => api.get<Template[]>('/api/templates') })
@@ -37,7 +39,8 @@ export default function NewJob() {
   const [template, setTemplate] = useState('default')
   const [up, setUp] = useState<number | null>(null)
   const [showUsed, setShowUsed] = useState(false)
-  const [account, setAccount] = useState('')
+  const [pickedAccount, setAccount] = useState<string | null>(null) // null: not chosen here, the default applies
+  const account = pickedAccount ?? (me ? defaultUploadAccount(me) : '')
   const fileRef = useRef<HTMLInputElement>(null)
 
   const onFiles = async (files: FileList | null) => {

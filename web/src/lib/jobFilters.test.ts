@@ -23,3 +23,14 @@ test('jobsQuery', () => {
   for (const s of ['product=P1', 'since=10', 'until=20', 'q=vest']) assert.ok(q.url.includes(s), s)
   assert.deepEqual(jobsQuery(null, { from: 10, to: 20 }, '').key, ['jobs', { product: null, since: 10, until: 20, q: '' }])
 })
+
+test('jobsQuery with an account', () => {
+  const plain = jobsQuery(null, null, '', 'A1')
+  assert.ok(plain.url.includes('account=A1'))
+  assert.ok(JSON.stringify(plain.key).includes('A1'))
+  const full = jobsQuery('P1', { from: 10, to: 20 }, 'vest', 'none')
+  assert.ok(full.url.includes('account=none') && full.url.includes('product=P1'))
+  assert.ok(JSON.stringify(full.key).includes('none'))
+  assert.ok(JSON.stringify(jobsQuery('P1', null, '', 'A1').key).includes('A1'))
+  assert.deepEqual(jobsQuery(null, null, '', null), { key: ['jobs'], url: '/api/jobs' })
+})

@@ -26,9 +26,10 @@ export function jobsQuery(
   product: string | null | undefined,
   range: Range | null,
   q: string,
+  account: string | null = null,
 ): { key: unknown[]; url: string } {
   const text = q.trim()
-  if (!range && !text) {
+  if (!range && !text && !account) {
     return product
       ? { key: ['jobs', { product }], url: `/api/jobs?product=${encodeURIComponent(product)}` }
       : { key: ['jobs'], url: '/api/jobs' }
@@ -40,8 +41,8 @@ export function jobsQuery(
     p.set('until', String(range.to))
   }
   if (text) p.set('q', text)
-  return {
-    key: ['jobs', { product: product ?? null, since: range?.from, until: range?.to, q: text }],
-    url: `/api/jobs?${p}`,
-  }
+  if (account) p.set('account', account)
+  const key: Record<string, unknown> = { product: product ?? null, since: range?.from, until: range?.to, q: text }
+  if (account) key.account = account
+  return { key: ['jobs', key], url: `/api/jobs?${p}` }
 }
