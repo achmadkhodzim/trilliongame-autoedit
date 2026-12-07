@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { api, type Job } from '@/lib/api'
-import { applyPending, clipRange, wordsNear, type CPWord, type CutPart, type CutParts, type Pending, type PreviewState } from '@/lib/cutParts'
+import { applyPending, clipRange, runs, wordsNear, type CPWord, type CutPart, type CutParts, type Pending, type PreviewState } from '@/lib/cutParts'
 import { useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -71,7 +71,7 @@ export function CutFixes({ job, videoRef, next, onSaved }: { job: Job; videoRef:
     if (picked.size) setPending((xs) => [...xs, { kind: 'cut', words: [...picked].sort((a, b) => a - b) }])
     setChips(null)
   }
-  const text = (idx: number[]) => idx.map((i) => d.words[i]?.w).join(' ')
+  const text = (idx: number[]) => runs(idx).map(([a, b]) => d.words.slice(a, b + 1).map((w) => w.w).join(' ')).join(' … ')
 
   return (
     <Card>

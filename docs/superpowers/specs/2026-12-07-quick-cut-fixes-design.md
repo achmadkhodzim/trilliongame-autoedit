@@ -55,8 +55,9 @@ EDL), adds `preview` status and `busy`. Allowed for the same roles as `timeline-
 **Web**: `CutFixes` component in `JobDetail.tsx` area, under `ReviewBar` for done jobs with output.
 - Starts making `preview.mp4` when mounted and the preview is not ready; polls until ready.
 - ▶ plays the preview in a small inline player from `s - 2` to `e + 2`, then pauses.
-- "Put back" toggles a part; put back = keep `[s - 0.1, e + 0.1]` clamped to the neighbouring
-  kept words, not the whole gap.
+- "Put back" toggles a part. Built (builder's call): put back and cut reuse the timeline
+  editor's `restoreWords` / `cutWords`, so the words come back with the same padding and short
+  pauses as on the Fix timeline page, never the whole long gap.
 - "Cut this" button under the finished video: pauses it, maps the playhead to source words via
   `out`, shows kept words within ±3 s as chips. Tapped words are cut `[w.s, w.e]` (adjacent tapped
   words merge, gaps between them are cut too). They show in the list as "You cut" with Undo.
