@@ -61,6 +61,26 @@ def test_changed_cuts_lists_a_cut_the_new_rules_keep():
     assert cutcheck.changed_cuts(before, now, fx) == []
 
 
+def test_new_cuts_lists_speech_the_baseline_kept():
+    before = {"job": "j1", "keep": [[0.0, 20.0]]}
+    now = {"job": "j1", "speech_cuts": [{"src": [2.3, 2.6], "text": "dan"}]}
+    assert cutcheck.new_cuts(before, now, {"items": []}) == [
+        {"job": "j1", "src": [2.3, 2.6], "text": "dan"}]
+    fx = {"items": [{"kind": "cut", "src": [2.2, 2.5]}]}
+    assert cutcheck.new_cuts(before, now, fx) == []                  # a hand fix touches it
+    assert cutcheck.new_cuts({"job": "j1", "keep": [[0.0, 2.4]]}, now, {"items": []}) == []
+    assert cutcheck.new_cuts({"job": "j1"}, now, {"items": []}) == []  # old baseline, no keep
+
+
+def test_run_reports_new_cut_against_baseline(tmp_path):
+    words = _spec("mau beli yang lain.", 1.0) + [("dan", 2.3, 2.6, 0.9)] + _spec("ini dia.", 8.6)
+    _job(tmp_path, "j1", words, {"drops": [], "rejected": []}, {"items": []})
+    base = {"jobs": [{"job": "j1", "speech_cuts": [], "keep": [[0.0, 20.0]]}]}
+    out = cutcheck.run(tmp_path, base)
+    assert out["totals"]["new_cuts"] == 1
+    assert out["jobs"][0]["new_cuts"][0]["text"] == "dan"
+
+
 def test_job_missing_from_baseline_has_no_changed_cuts(tmp_path):
     _job(tmp_path, "j1", _spec("mau beli.", 1.0), {"drops": [], "rejected": []}, {"items": []})
     assert cutcheck.run(tmp_path, {"jobs": []})["totals"]["changed"] == 0

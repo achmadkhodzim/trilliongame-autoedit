@@ -41,6 +41,11 @@ retakes:                    # remove retakes, false starts, stutters, bloopers
   stutters: true            # rule-based: 'aku aku', 'pa parfum'
   restarts: true            # rule-based: 'kalian bisa sniff.. kalian bisa cium' drops the first try
   mumble_p: 0.15            # GUESS: a repeated opening word below this whisper confidence counts as mumbling (real mumble 0.06; unsure brand names 0.25-0.27)
+  restart_late_pause: 1.5   # s; first try went past the opening, then this pause and a new content word ('... gentle | 2.4 s | Bahkan sudah bisa'): a finished line, not a restart
+  reopen_next_words: 4      # finished line (ends '.') opened the same way: a retake only if one of the retry's next N words after the opening was said in it
+  reopen_done_clauses: 2    # ...and only when the earlier take spans >= N clauses ('pakai Maybelline. | pakai L'Oreal' is a correction)
+  lead_in_pause: 2.0        # s; a clause after this long a pause that runs into a reopened retry is the retry's lead-in, kept
+  lead_in_gap: 1.0          # s; ...when it ends at most this long before the retry
   pause: 0.35               # clause split on pauses longer than this
   max_words: 14
   dangling_look: 3          # 1-2 words before a long pause are dropped only if a content word comes again in the next N clauses

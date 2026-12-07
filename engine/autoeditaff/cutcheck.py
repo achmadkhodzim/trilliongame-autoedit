@@ -120,6 +120,19 @@ def changed_cuts(before: dict[str, Any], now: dict[str, Any],
     return out
 
 
+def new_cuts(before: dict[str, Any], now: dict[str, Any],
+             fixes: dict[str, Any]) -> list[dict[str, Any]]:
+    """Speech the rules now cut that the baseline run kept (at least half of the range) and
+    no hand fix touches: new cuts nobody has listened to yet."""
+    if "keep" not in before:
+        return []
+    hand = [x["src"] for k in ("restore", "cut") for x in _items(fixes, k)]
+    return [{"job": now.get("job", before.get("job")), "src": c["src"], "text": c["text"]}
+            for c in now.get("speech_cuts", [])
+            if _kept(before["keep"], c["src"]) >= 0.5
+            and not any(_overlap(c["src"], h) > 0 for h in hand)]
+
+
 def run(work_root: Path, baseline: dict[str, Any] | None) -> dict[str, Any]:
     base = {j["job"]: j for j in (baseline or {}).get("jobs", [])}
     jobs: list[dict[str, Any]] = []
@@ -134,10 +147,12 @@ def run(work_root: Path, baseline: dict[str, Any] | None) -> dict[str, Any]:
             skipped.append({"job": d.name, "reason": str(e)})
             continue
         sc = score_job(d.name, rep, fixes)
+        sc["new_cuts"] = []
         if d.name in base:
             changed += changed_cuts(base[d.name], sc, fixes)
+            sc["new_cuts"] = new_cuts(base[d.name], sc, fixes)
         jobs.append(sc)
     tot = {k: sum(len(j[k]) if isinstance(j[k], list) else j[k] for j in jobs)
-           for k in ("restores", "restores_still_cut", "cuts", "cuts_still_kept")}
+           for k in ("restores", "restores_still_cut", "cuts", "cuts_still_kept", "new_cuts")}
     tot["changed"] = len(changed)
     return {"jobs": jobs, "skipped": skipped, "totals": tot, "changed": changed}

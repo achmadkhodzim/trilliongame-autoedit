@@ -248,6 +248,10 @@ def main(argv: list[str] | None = None) -> int:
             for r in j["restores_still_cut"]:
                 t = int(r["src"][0])
                 print(f"{j['job']}  {t // 60}:{t % 60:02d}  {r['why']}  | {r['text']}")
+        for j in res["jobs"]:
+            for r in j["new_cuts"]:
+                t = int(r["src"][0])
+                print(f"NEW CUT {j['job']}  {t // 60}:{t % 60:02d}  | {r['text']}")
         return 0
     if a.cmd == "compare":
         from . import refcompare

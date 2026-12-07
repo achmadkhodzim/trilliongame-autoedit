@@ -31,6 +31,8 @@ def _is_blooper(text: str) -> bool:
     return bool(_BLOOPER.search(text) or (_SOFT_BLOOPER.search(text) and len(text.split()) <= 3))
 _STOP = {"yang", "ini", "itu", "aku", "kalian", "tuh", "nih", "dan", "di", "ke", "dari", "ya",
          "jadi", "terus", "tapi", "kan", "sih", "deh", "gitu", "juga", "banget", "untuk", "buat"}
+# words that carry nothing when they open a line after a pause ("oke kalian bisa cium ...")
+_FILLER = {"oke", "okay", "ok", "nah", "hmm", "hm", "em", "emm", "ya"}
 
 
 _CLOSING = {"sekarang", "checkout"}
@@ -112,13 +114,15 @@ def stutters(words: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def restarts(words: list[dict[str, Any]], window: int = 10, min_p: float = 0.3,
-             pause: float = 0.7, mumble_p: float = 0.15) -> list[dict[str, Any]]:
+             pause: float = 0.7, mumble_p: float = 0.15,
+             late_pause: float = 1.5) -> list[dict[str, Any]]:
     """Mid-sentence restarts: "kalian bisa sniff aja dari part kalian bisa cium aja ..."
     The speaker repeats a 2-word opening within `window` words; drop the abandoned span.
     If the repeated opening is itself mumbled (word probability < mumble_p) or trails off
     into a long pause before the continuation, it belongs to the blooper too: drop it and
-    everything up to where the good take resumes ("until"). `min_p` is kept for callers
-    but no longer decides anything."""
+    everything up to where the good take resumes ("until"). A first try that went on past
+    the opening and is picked up after a pause over `late_pause` s with a new content word
+    is a finished line. `min_p` is kept for callers but no longer decides anything."""
     out = []
     norm = [_n(w["w"]) for w in words]
     taken: set[int] = set()
@@ -139,8 +143,12 @@ def restarts(words: list[dict[str, Any]], window: int = 10, min_p: float = 0.3,
                 span = list(range(i - b, j - b))
                 if any(_SENT_END.search(words[k]["w"]) for k in span):
                     break  # a finished sentence in between: new sentence, not a restart
-                if words[span[-1]]["w"].rstrip().endswith(","):
-                    break  # "mau kulitnya kuning langsat, mau kulitnya ...": list items
+                # "mau kulitnya kuning langsat, mau kulitnya yang sawo matang,": list items,
+                # when the retry's item also ends on a comma within about the same length
+                if words[span[-1]]["w"].rstrip().endswith(",") and any(
+                        words[k]["w"].rstrip().endswith(",")
+                        for k in range(j, min(len(words), j + len(span) + 1))):
+                    break
                 if taken.intersection(span):
                     break
                 # "kalian bisa sniff aja dari / kalian bisa cium aja dari": the second try goes
@@ -153,10 +161,13 @@ def restarts(words: list[dict[str, Any]], window: int = 10, min_p: float = 0.3,
                 # "Sudah bisa mengeksfoliasi ... gentle | 2.4 s | Bahkan sudah bisa ...": the
                 # first line went on past the opening, then after a long pause the speaker said
                 # something else before the opening again: the line was done, not abandoned
-                # ("ringan banget | 2.4 s | teksturnya ringan banget" is still a retry)
-                late = [k for k in span[1:] if words[k]["s"] - words[k - 1]["e"] > 1.5]
-                if late and late[-1] > i + m and not _is_blooper(
-                        " ".join(words[k]["w"] for k in range(late[-1], span[-1] + 1))):
+                # ("ringan banget | 2.4 s | teksturnya ringan banget", "... dari | 2 s | oke
+                # kalian bisa cium" are still retries: no new content word after the pause)
+                late = [k for k in span[1:] if words[k]["s"] - words[k - 1]["e"] > late_pause]
+                if late and late[-1] > i + m and any(
+                        norm[k] and norm[k] not in _STOP and norm[k] not in _FILLER
+                        and not _is_blooper(words[k]["w"])
+                        for k in range(late[-1], span[-1] + 1)):
                     break
                 # fillers ("tuh", "yang") follow anything: only content words count
                 after1 = set(norm[i + m:min(j, i + m + 3)]) - _STOP
@@ -175,8 +186,10 @@ def restarts(words: list[dict[str, Any]], window: int = 10, min_p: float = 0.3,
                                   for k in (j, j + 1)[after_pause:]) < mumble_p
                     paused = words[j + 2]["s"] - words[j + 1]["e"] > pause
                     if mumbled or paused:
-                        span = list(range(i - b, j + 2))
-                        r.update(i1=j + 1, until=words[j + 2]["s"])
+                        # both tries go; the first copy of a lead-in ("oke jadi | aku pakai
+                        # jadi aku pakai |") stays, as before the backward extension
+                        span = list(range(i, j + 2))
+                        r.update(i0=i, i1=j + 1, until=words[j + 2]["s"])
                 taken.update(span)
                 out.append({**r, "text": " ".join(words[k]["w"] for k in span)})
                 break
@@ -229,10 +242,13 @@ def _same(a: str, b: str) -> bool:
 
 
 def reopenings(cl: list[dict[str, Any]], min_words: int = 4,
-               window: float = 15.0) -> list[dict[str, Any]]:
+               window: float = 15.0, next_words: int = 4,
+               done_clauses: int = 2) -> list[dict[str, Any]]:
     """Whole-line retakes: a later clause starts with the same >= min_words opening (at least
     two content words) within `window` s, e.g. four tries at "way back home ini tipikal
-    wangi ...". The earlier try and everything up to the next one is the failed attempt."""
+    wangi ...". The earlier try and everything up to the next one is the failed attempt.
+    Not a retake: an earlier take of >= done_clauses clauses that ends a sentence, when the
+    `next_words` words after the retry's opening share no content word with it."""
     out = []
     for i, a in enumerate(cl):
         wa = [_n(x) for x in a["text"].split()]
@@ -249,10 +265,11 @@ def reopenings(cl: list[dict[str, Any]], min_words: int = 4,
             if m >= min_words and sum(t not in _STOP for t in wa[:m]) >= 2:
                 # the earlier line was finished and the new one goes on about something else
                 # ("Ini aku lagi mau pakai L'Oreal ... tahan lama. | Nih aku lagi mau pakai
-                # Dishes nomor 601"): a new sentence with the same opening, not a retake
+                # Dishes nomor 601"): a new sentence with the same opening, not a retake. A
+                # one-clause take ("... pakai Maybelline. | ... pakai L'Oreal") is a correction
                 said = [_n(x) for c in cl[i:j] for x in c["text"].split()][m:]
-                nxt = [_n(x) for c in cl[j:j + 3] for x in c["text"].split()][m:m + 4]
-                if (_SENT_END.search(cl[j - 1]["text"])
+                nxt = [_n(x) for c in cl[j:j + 3] for x in c["text"].split()][m:m + next_words]
+                if (j - i >= done_clauses and _SENT_END.search(cl[j - 1]["text"])
                         and not set(said) & set(nxt) - _STOP - {""}):
                     continue
                 out.append({"earlier": a["id"], "later": b["id"], "words": m})
@@ -390,7 +407,8 @@ def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any]
             drops.append({**{k: c[k] for k in ("id", "start", "end", "text")},
                           "kind": "retake", "reason": f"rule: restarted in clause {h['later']}"})
         have.add(h["earlier"])
-    reop = reopenings(cl, cfg.get("reopen_words", 4), cfg.get("reopen_window", 15.0)) \
+    reop = reopenings(cl, cfg.get("reopen_words", 4), cfg.get("reopen_window", 15.0),
+                      cfg.get("reopen_next_words", 4), cfg.get("reopen_done_clauses", 2)) \
         if cfg.get("reopenings", True) else []
     done = {d["id"] for d in drops}  # `have` also holds weak hints that were not dropped
     word_drops: set[int] = set()
@@ -428,7 +446,8 @@ def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any]
         if r["later"] - r["earlier"] >= 2:
             c, p = byid[r["later"] - 1], byid[r["later"] - 2]
             opening = {_n(w["w"]) for w in words[b["w0"]:b["w0"] + m]}
-            if (c["start"] - p["end"] >= 2.0 and b["start"] - c["end"] <= 1.0
+            if (c["start"] - p["end"] >= cfg.get("lead_in_pause", 2.0)
+                    and b["start"] - c["end"] <= cfg.get("lead_in_gap", 1.0)
                     and not _SENT_END.search(c["text"])
                     and not set(_content(c["text"])) & opening):
                 last = c["id"]
@@ -469,7 +488,8 @@ def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any]
     result["drops"] = sorted(drops, key=lambda d: d["start"])
     result["word_drops"] = sorted(word_drops | set(tail))
     result["rejected"] = rejected
-    result["restarts"] = (restarts(words, mumble_p=cfg.get("mumble_p", 0.15))
+    result["restarts"] = (restarts(words, mumble_p=cfg.get("mumble_p", 0.15),
+                                   late_pause=cfg.get("restart_late_pause", 1.5))
                           if cfg.get("restarts", True) else [])
     return result
 

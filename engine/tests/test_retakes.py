@@ -410,3 +410,29 @@ def test_lead_in_said_after_a_pause_goes_with_the_retry():
     kept = _kept(spec)
     assert "dan kalau sudah nge-set kayak gini enggak ada rasa" in kept
     assert "bahkan" not in kept and "drinkful" not in kept
+
+
+def test_paused_restart_keeps_the_first_copy_of_the_lead_in():
+    # the retry trails into a pause, so both tries go; the filler before them ("jadi") stays
+    spec = _spec("oke jadi aku pakai jadi aku pakai", 1.0) + _spec("serumnya bagus banget.", 4.1)
+    assert _kept(spec) == "oke jadi serumnya bagus banget."
+
+
+def test_filler_after_a_long_pause_still_leads_a_restart():
+    for lead in ("oke", "jadi"):
+        spec = (_spec("kalian bisa sniff aja dari", 1.0)
+                + _spec(f"{lead} kalian bisa cium aja dari part", 4.5))
+        r = restarts(_w(spec))
+        assert len(r) == 1 and r[0]["i0"] == 0, lead
+
+
+def test_restart_whose_first_try_ends_on_a_comma_is_still_a_restart():
+    words = _w(_spec("kalian bisa sniff aja, kalian bisa cium aja dari part", 1.0))
+    r = restarts(words)
+    assert len(r) == 1 and (r[0]["i0"], r[0]["i1"]) == (0, 3)
+
+
+def test_wrong_name_corrected_at_once_is_still_a_reopening():
+    spec = (_spec("Ini aku lagi mau pakai Maybelline.", 1.0)
+            + _spec("Ini aku lagi mau pakai L 'Oreal Paris Infallible.", 3.0))
+    assert "Maybelline" not in _kept(spec)
