@@ -182,3 +182,11 @@ def test_a_clearer_face_outweighs_a_little_more_product():
     picks = pick_thumbnail_times(take, 60.0, {**CFG, "count": 2, "end_pose": False}, THR,
                                  faces=faces)
     assert [p["t"] for p in picks] == [20.0, 40.0]  # 0.76*0.85 and 0.72*0.85 beat 0.80*0.75
+
+
+def test_fill_in_frames_are_spread_inside_the_video_never_at_its_very_end():
+    # IMG_6386: the product shows clearly at one moment only, so two frames are filled in.
+    # The last one landed at the video's last instant, where there is no frame to grab.
+    picks = pick_thumbnail_times(frames({146.5: 0.2}), 148.51, CFG, THR)
+    assert [p["t"] for p in picks] == [49.5, 99.01, 146.5]
+    assert [p.get("fallback", False) for p in picks] == [True, True, False]

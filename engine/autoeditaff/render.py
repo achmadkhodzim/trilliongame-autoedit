@@ -262,8 +262,9 @@ def pick_thumbnail_times(products: dict[str, Any] | None, duration: float,
         if all(abs(fr["t"] - c["t"]) >= gap for c in chosen):
             chosen.append(fr)
     if len(chosen) < n:  # fallback: spread evenly, marked as product-not-confirmed
-        for k in range(n - len(chosen)):
-            t = duration * (k + 1) / (n - len(chosen) + 1)
+        missing = n - len(chosen)
+        for k in range(missing):
+            t = duration * (k + 1) / (missing + 1)
             chosen.append({"t": round(t, 2), "vis": 0.0, "fallback": True})
     rest = sorted((c for c in chosen if c is not pose), key=lambda c: c["t"])
     return [pose, *rest] if pose else rest
