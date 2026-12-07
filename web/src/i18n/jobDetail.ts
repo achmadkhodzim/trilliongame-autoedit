@@ -177,6 +177,8 @@ const en = {
     byAi: 'AI',
     byRule: 'Rule',
     at: (t: string) => `at ${t}`,
+    take: (t: string) => `take ${t}`,
+    stretch: (n: number, a: string, b: string) => `${n} cuts in one stretch of the take (${a}–${b}); the video jumps over all of it here.`,
     seek: 'Show this spot in the video',
     rule: {
       restarted: 'Said again right after',
@@ -378,6 +380,8 @@ const id: typeof en = {
     byAi: 'AI',
     byRule: 'Aturan',
     at: (t: string) => `di ${t}`,
+    take: (t: string) => `take ${t}`,
+    stretch: (n: number, a: string, b: string) => `${n} potongan dalam satu bagian take (${a}–${b}); video melompati semuanya di sini.`,
     seek: 'Lihat bagian ini di video',
     rule: {
       restarted: 'Langsung diulang lagi',

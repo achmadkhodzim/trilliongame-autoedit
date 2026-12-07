@@ -60,3 +60,12 @@ test('verdictItems sends only what was judged now', () => {
   ])
   assert.deepEqual(C.verdictItems([part], [u], new Map()), [])
 })
+
+test('groupParts puts cuts that meet at one join together, people last', () => {
+  // kept "oke" | cut "jadi" (hand) "aku" (AI) | kept "jadi aku pakai" | cut "x" at the end
+  const ws = [w(0, 'oke', 0, true, 0), w(1, 'jadi', 1, false, null), w(2, 'aku', 2, false, null),
+    w(3, 'jadi', 3, true, 0.9), w(4, 'pakai', 4, true, 1.4), w(5, 'x', 5, false, null)]
+  const mk = (id: string, i: number, by: C.CutPart['by']): C.CutPart => ({ ...part, id, s: i, e: i + 0.5, words: [i], by })
+  const g = C.groupParts(ws, [mk('c', 5, 'rule'), mk('a', 1, 'human'), mk('b', 2, 'ai')])
+  assert.deepEqual(g.map((x) => [x.at, x.s, x.e, x.parts.map((p) => p.id)]), [[0.9, 1, 2.5, ['b', 'a']], [1.9, 5, 5.5, ['c']]])
+})
