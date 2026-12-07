@@ -40,6 +40,7 @@ retakes:                    # remove retakes, false starts, stutters, bloopers
   think: true               # let qwen3 reason before answering (slower, better)
   stutters: true            # rule-based: 'aku aku', 'pa parfum'
   restarts: true            # rule-based: 'kalian bisa sniff.. kalian bisa cium' drops the first try
+  mumble_p: 0.15            # GUESS: a repeated opening word below this whisper confidence counts as mumbling (real mumble 0.06; unsure brand names 0.25-0.27)
   pause: 0.35               # clause split on pauses longer than this
   max_words: 14
   dangling_look: 3          # 1-2 words before a long pause are dropped only if a content word comes again in the next N clauses

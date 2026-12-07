@@ -240,3 +240,35 @@ def test_dangling_check_near_the_end_of_the_take():
     # the last clause before the end has only one clause after it
     spec = _spec("terima kasih.", 10.0) + _spec("sampai jumpa", 11.5) + _spec("ya.", 14.5)
     assert "sampai jumpa" in _kept(spec)
+
+
+def test_definition_that_reuses_the_name_is_not_a_restart():
+    # IMG_6348: "serum spray dari WARDAH ini adalah serum spray yang amat banget dipake ..."
+    spec = [("serum", 1.5, 1.8, .85), ("spray", 1.8, 2.1, .99), ("dari", 2.1, 2.3, .95),
+            ("WARDAH", 2.3, 2.7, .25), ("ini", 2.7, 3.0, .96), ("adalah", 3.0, 3.3, .91),
+            ("serum", 3.3, 3.6, .95), ("spray", 3.6, 3.9, .93), ("yang", 3.9, 4.2, .98),
+            ("amat", 4.2, 4.5, .99), ("banget", 4.5, 4.9, .95)]
+    assert restarts(_w(spec)) == []
+
+
+def test_comparison_that_names_the_thing_twice_is_not_a_restart():
+    # IMG_6305: "bahan pencerah alami yang jauh lebih powerful dibandingkan dengan
+    # bahan pencerah alami lainnya."
+    words = _w(_spec("bahan pencerah alami yang jauh lebih powerful dibandingkan dengan "
+                     "bahan pencerah alami lainnya.", 28.3, step=0.4))
+    assert restarts(words) == []
+
+
+def test_unsure_ingredient_name_does_not_extend_a_restart_into_the_good_take():
+    # IMG_6336: "Silk protein dan juga | Silk(p .27) protein dan juga amino acid"
+    spec = [("Silk", 31.0, 31.4, .9), ("protein", 31.4, 31.9, .9), ("dan", 32.0, 32.2, .9),
+            ("juga", 32.2, 32.5, .9), ("Silk", 35.1, 35.3, .27), ("protein", 35.3, 35.75, .99),
+            ("dan", 35.8, 36.0, .89), ("juga", 36.0, 36.2, 1.0), ("amino", 36.2, 36.7, .48),
+            ("acid", 36.7, 37.0, .98)]
+    for r in restarts(_w(spec)):
+        assert r["i1"] < 4                              # the second "Silk protein" stays
+
+
+def test_shared_opening_running_to_the_last_word():
+    words = _w(_spec("kalian bisa cium kalian bisa", 1.0))
+    restarts(words)                                     # no IndexError

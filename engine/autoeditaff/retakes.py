@@ -106,12 +106,13 @@ def stutters(words: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def restarts(words: list[dict[str, Any]], window: int = 10, min_p: float = 0.3,
-             pause: float = 0.7) -> list[dict[str, Any]]:
+             pause: float = 0.7, mumble_p: float = 0.15) -> list[dict[str, Any]]:
     """Mid-sentence restarts: "kalian bisa sniff aja dari part kalian bisa cium aja ..."
     The speaker repeats a 2-word opening within `window` words; drop the abandoned span.
-    If the repeated opening is itself mumbled (word probability < min_p) or trails off
+    If the repeated opening is itself mumbled (word probability < mumble_p) or trails off
     into a long pause before the continuation, it belongs to the blooper too: drop it and
-    everything up to where the good take resumes ("until")."""
+    everything up to where the good take resumes ("until"). `min_p` is kept for callers
+    but no longer decides anything."""
     out = []
     norm = [_n(w["w"]) for w in words]
     taken: set[int] = set()
@@ -129,14 +130,18 @@ def restarts(words: list[dict[str, Any]], window: int = 10, min_p: float = 0.3,
                 # "kalian bisa sniff aja dari / kalian bisa cium aja dari": the second try goes
                 # on like the first. A phrase said again ("beli dari sekarang mumpung ... aku
                 # amankan dari sekarang") goes on differently: not a restart.
-                after1 = set(norm[i + 2:min(j, i + 5)])
-                after2 = set(norm[j + 2:j + 5])
-                mumbled_span = min(words[k].get("p", 1.0) for k in span) < min_p
+                # compare what follows the whole shared opening, not just its first 2 words
+                m = 2
+                while i + m < j and j + m < len(words) and norm[i + m] == norm[j + m]:
+                    m += 1
+                after1 = set(norm[i + m:min(j, i + m + 3)])
+                after2 = set(norm[j + m:j + m + 3])
+                mumbled_span = min(words[k].get("p", 1.0) for k in span) < mumble_p
                 if len(span) > 4 and not (after1 & after2) and not mumbled_span:
                     continue  # a short span ("kalian bisa sniff") is a restart anyway
                 r: dict[str, Any] = {"i0": i, "i1": j - 1, "kind": "restart"}
                 if j + 2 < len(words):
-                    mumbled = min(words[k].get("p", 1.0) for k in (j, j + 1)) < min_p
+                    mumbled = min(words[k].get("p", 1.0) for k in (j, j + 1)) < mumble_p
                     paused = words[j + 2]["s"] - words[j + 1]["e"] > pause
                     if mumbled or paused:
                         span = list(range(i, j + 2))
@@ -414,7 +419,8 @@ def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any]
     result["drops"] = sorted(drops, key=lambda d: d["start"])
     result["word_drops"] = sorted(word_drops | set(tail))
     result["rejected"] = rejected
-    result["restarts"] = restarts(words) if cfg.get("restarts", True) else []
+    result["restarts"] = (restarts(words, mumble_p=cfg.get("mumble_p", 0.15))
+                          if cfg.get("restarts", True) else [])
     return result
 
 
