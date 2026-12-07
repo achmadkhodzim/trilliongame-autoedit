@@ -122,7 +122,7 @@
     const path = String(pathname || '')
     const m = path.match(/^\/shop\/(\d{1,20})(\/search)?\/?$/) // the shop's home or its product list
     if (m) return m[1]
-    if (/^\/shop\//.test(path) || /^\/search\/?$/.test(path) || /-i\.\d+\.\d+/.test(path) || /^\/product\//.test(path)) return null
+    if (/^\/shop\//.test(path) || /^\/search\/?$/.test(path) || CATEGORY.test(path) || /-i\.\d+\.\d+/.test(path) || /^\/product\//.test(path)) return null
     const seg = path.split('/')[1]
     if (!seg || !shop || !shop.username) return null
     let name = seg
@@ -130,7 +130,31 @@
     return name.toLowerCase() === shop.username.toLowerCase() ? shop.shop_id : null
   }
 
-  const api = { parseSearch, parseOffer, offerFromTexts, rupiah, percent, itemIdFromHref, shopFromAnswer, mergeShop, shopForPage }
+  // A category page: /<name>-cat.<id>[.<id>...]. Shopee shows its products through the same
+  // search_items answer as /search only once a sort is picked (?sortBy=...), so a plain category
+  // page gets a button to its ?page=0&sortBy=sales form and that form gets the cards and panel.
+  const CATEGORY = /^\/[^/]*-cat\.\d{1,20}(?:\.\d{1,20})*\/?$/
+
+  function sortParam(search) {
+    try { return new URLSearchParams(String(search || '')).get('sortBy') } catch { return null }
+  }
+
+  // The research form of the category page at pathname?search, or null when it is not a plain
+  // category page (not a category, or already sorted).
+  function categoryResearchUrl(pathname, search) {
+    const path = String(pathname || '')
+    if (!CATEGORY.test(path) || sortParam(search)) return null
+    return `https://shopee.co.id${path.replace(/\/$/, '')}?page=0&sortBy=sales`
+  }
+
+  // Pages whose product cards come from search_items: /search, and sorted category pages.
+  function isResearchPage(pathname, search) {
+    const path = String(pathname || '')
+    if (/^\/search\/?$/.test(path)) return true
+    return CATEGORY.test(path) && !!sortParam(search)
+  }
+
+  const api = { parseSearch, parseOffer, offerFromTexts, rupiah, percent, itemIdFromHref, shopFromAnswer, mergeShop, shopForPage, categoryResearchUrl, isResearchPage }
   if (typeof module !== 'undefined') module.exports = api
   else root.AffResearch = Object.assign(root.AffResearch || {}, api)
 })(globalThis)

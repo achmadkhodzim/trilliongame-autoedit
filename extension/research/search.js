@@ -2,7 +2,7 @@
 // - Every page: takes the search_items answers page-hook.js passes on, turns them into rows
 //   and hands them to the background (searchRows). The latest answer's item ids are this
 //   tab's "page" for Get all.
-// - /search pages only: a stats block inside each product card (matched by the item id in the
+// - /search pages and sorted category pages (R.isResearchPage) only: a stats block inside each product card (matched by the item id in the
 //   card's own link, under the photo) and a collapsible research panel, both in shadow roots.
 // Never throws into Shopee's page and never asks Shopee for anything.
 ;(() => {
@@ -276,7 +276,7 @@ button:focus-visible { outline: 2px solid #ff7700; outline-offset: 1px; }
   const scan = safe(() => {
     scanTimer = 0
     if (!ui) return
-    for (const li of document.querySelectorAll('li[data-sqe="item"]')) decorate(li)
+    for (const li of document.querySelectorAll('[data-sqe="item"]')) decorate(li)
   })
 
   // ---- Panel ----
@@ -940,7 +940,7 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
 
   // ---- Start and stop with the page ----
 
-  const onSearchPage = () => /^\/search\/?$/.test(location.pathname)
+  const onSearchPage = () => R.isResearchPage(location.pathname, location.search)
 
   async function start() {
     useFont()
@@ -965,7 +965,7 @@ button.hit { text-align: left; font-weight: 400; border: 1px solid #e5e5e5; colo
     ui.panel.host.remove()
     ui = null
     for (const h of document.querySelectorAll('aff-stats')) h.remove()
-    for (const li of document.querySelectorAll('li[data-aff]')) li.removeAttribute('data-aff')
+    for (const li of document.querySelectorAll('[data-aff]')) li.removeAttribute('data-aff')
   }
 
   const sync = safe(() => {
