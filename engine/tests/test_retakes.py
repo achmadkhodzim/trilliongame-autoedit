@@ -342,3 +342,16 @@ def test_restart_keeps_the_retry_whole_when_its_opening_starts_on_a_filler():
             ("sebagai", 80.54, 81.12, 1.0), ("skin", 81.18, 81.42, .74)]
     r = restarts(_w(spec))
     assert len(r) == 1 and (r[0]["i0"], r[0]["i1"]) == (1, 9)
+
+
+def test_phrase_said_again_sharing_only_a_filler_is_not_a_restart():
+    # IMG_6265 0:33: "kayak gini" said while showing, then again; what follows shares only
+    # the filler "tuh". The editor kept both.
+    spec = [("tadi", 33.16, 33.32, .2), ("dia", 33.36, 33.44, .55), ("kayak", 33.48, 33.64, .99),
+            ("gini", 33.66, 33.9, .99), ("packagingnya", 33.94, 34.52, .64),
+            ("wanginya", 34.66, 35.02, .93), ("tuh", 35.08, 35.16, .6), ("enak", 35.2, 35.38, .99),
+            ("banget", 35.46, 35.78, 1.0), ("sprayernya", 35.8, 36.24, .76),
+            ("juga", 36.3, 36.48, .98), ("halus", 36.56, 36.94, .99), ("kayak", 37.0, 37.18, .97),
+            ("gini", 37.22, 37.5, 1.0), ("tuh", 38.24, 38.38, .94), ("enak", 38.5, 38.68, .96),
+            ("banget", 38.74, 39.04, 1.0), ("deh", 39.04, 39.14, .93)]
+    assert restarts(_w(spec)) == []

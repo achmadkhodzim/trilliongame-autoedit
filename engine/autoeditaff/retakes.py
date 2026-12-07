@@ -148,8 +148,9 @@ def restarts(words: list[dict[str, Any]], window: int = 10, min_p: float = 0.3,
                 m = 2
                 while i + m < j and j + m < len(words) and norm[i + m] == norm[j + m]:
                     m += 1
-                after1 = set(norm[i + m:min(j, i + m + 3)])
-                after2 = set(norm[j + m:j + m + 3])
+                # fillers ("tuh", "yang") follow anything: only content words count
+                after1 = set(norm[i + m:min(j, i + m + 3)]) - _STOP
+                after2 = set(norm[j + m:j + m + 3]) - _STOP
                 mumbled_span = min(words[k].get("p", 1.0) for k in span) < mumble_p
                 # a first try repeated for half its length is a restart whatever follows, when
                 # the shared opening has enough content words (not "jadi ini memang patut ...")
