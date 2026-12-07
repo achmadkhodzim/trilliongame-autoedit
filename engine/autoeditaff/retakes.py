@@ -20,15 +20,21 @@ from .trim import all_words
 
 _PUNCT = re.compile(r"[.,!?]$")
 _SENT_END = re.compile(r"[.!?]$")
-_BLOOPER = re.compile(r"\b(eh|eeh|ehh|bentar|sebentar|ulang|ulangi|sorry|"
+_BLOOPER = re.compile(r"\b(eh|eeh|ehh|bentar|sebentar|ulang|ulangi|sorry|sori|"
                       r"wkwk\w*|haha\w*|hehe\w*|astaga|aduh|mana sih|kok gak|"
                       r"gak keliatan|nggak keliatan|gimana ya|apa ya)\b", re.I)
 # Ordinary words in real sentences ("jangan salah pilih"); bloopers only in tiny clauses.
 _SOFT_BLOOPER = re.compile(r"\b(salah|maaf|lupa)\b", re.I)
 
 
+# Thinking aloud ("apalagi ya", "apa sih" | 5 s |): a blooper only as all that was said; in
+# a line it is a question to the viewer ("apa sih bedanya?") or "especially" ("apalagi buat").
+_THINKING = re.compile(r"^\W*(apa sih|apa lagi ya|apalagi ya|apa namanya)\W*$", re.I)
+
+
 def _is_blooper(text: str) -> bool:
-    return bool(_BLOOPER.search(text) or (_SOFT_BLOOPER.search(text) and len(text.split()) <= 3))
+    return bool(_BLOOPER.search(text) or _THINKING.match(text)
+                or (_SOFT_BLOOPER.search(text) and len(text.split()) <= 3))
 _STOP = {"yang", "ini", "itu", "aku", "kalian", "tuh", "nih", "dan", "di", "ke", "dari", "ya",
          "jadi", "terus", "tapi", "kan", "sih", "deh", "gitu", "juga", "banget", "untuk", "buat"}
 # words that carry nothing when they open a line after a pause ("oke kalian bisa cium ...")
@@ -143,14 +149,6 @@ def restarts(words: list[dict[str, Any]], window: int = 10, min_p: float = 0.3,
                 span = list(range(i - b, j - b))
                 if any(_SENT_END.search(words[k]["w"]) for k in span):
                     break  # a finished sentence in between: new sentence, not a restart
-                # "mau kulitnya kuning langsat, mau kulitnya yang sawo matang,": list items,
-                # when the retry's item also ends on a comma within about the same length
-                if words[span[-1]]["w"].rstrip().endswith(",") and any(
-                        words[k]["w"].rstrip().endswith(",")
-                        for k in range(j, min(len(words), j + len(span) + 1))):
-                    break
-                if taken.intersection(span):
-                    break
                 # "kalian bisa sniff aja dari / kalian bisa cium aja dari": the second try goes
                 # on like the first. A phrase said again ("beli dari sekarang mumpung ... aku
                 # amankan dari sekarang") goes on differently: not a restart.
@@ -158,6 +156,16 @@ def restarts(words: list[dict[str, Any]], window: int = 10, min_p: float = 0.3,
                 m = 2
                 while i + m < j and j + m < len(words) and norm[i + m] == norm[j + m]:
                     m += 1
+                # "mau kulitnya kuning langsat, mau kulitnya yang sawo matang,": list items,
+                # when the retry's item also ends on a comma within about the same length and
+                # differs after the opening ("teksturnya ringan, teksturnya ringan banget," is
+                # the first try said again whole: a restart)
+                if words[span[-1]]["w"].rstrip().endswith(",") and i + m < j and any(
+                        words[k]["w"].rstrip().endswith(",")
+                        for k in range(j, min(len(words), j + len(span) + 1))):
+                    break
+                if taken.intersection(span):
+                    break
                 # "Sudah bisa mengeksfoliasi ... gentle | 2.4 s | Bahkan sudah bisa ...": the
                 # first line went on past the opening, then after a long pause the speaker said
                 # something else before the opening again: the line was done, not abandoned

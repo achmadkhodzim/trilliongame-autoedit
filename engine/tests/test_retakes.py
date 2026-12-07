@@ -481,6 +481,38 @@ def test_min_content_of_a_half_length_repeat_comes_from_the_caller():
     assert len(restarts(_w(spec), min_content=2)) == 1
 
 
+def test_first_try_said_again_whole_on_a_comma_is_a_restart_not_a_list():
+    # list items differ after the shared opening (IMG_6311 "mau kulitnya kuning langsat, mau
+    # kulitnya sawo matang,"); a first try said again whole and then finished is a restart
+    words = _w(_spec("jadi teksturnya ringan, teksturnya ringan banget, enak dipakai.", 1.0))
+    r = restarts(words)
+    assert len(r) == 1 and (r[0]["i0"], r[0]["i1"]) == (1, 2)
+
+
+def test_thinking_aloud_after_a_long_pause_still_leads_a_restart():
+    spec = (_spec("kalian bisa sniff aja dari", 1.0) + _spec("apa namanya", 4.2)
+            + _spec("kalian bisa cium aja dari part", 5.0))
+    r = restarts(_w(spec))
+    assert len(r) == 1 and r[0]["i0"] == 0
+
+
+def test_thinking_aloud_on_its_own_is_a_blooper():
+    # img-6315 1:07 "... tahan lama | 7.9 s | apalagi ya | 5.5 s | kalau kalian mau beli ...",
+    # img-6354 2:14 "... ada varian apakah | 1.6 s | apa sih | 5 s | gila semua ..."
+    for said in ("apalagi ya", "apa sih", "apa namanya", "sori"):
+        spec = (_spec("karena tadi sudah tahan lama", 60.0) + _spec(said, 67.8)
+                + _spec("kalau kalian mau beli ini sekarang.", 73.7))
+        assert said not in _kept(spec), said
+
+
+def test_a_question_to_the_viewer_is_not_thinking_aloud():
+    spec = (_spec("ini serumnya.", 1.0) + _spec("apa sih bedanya?", 2.5)
+            + _spec("yang ini lebih ringan.", 4.0)
+            + _spec("apalagi buat kulit kering,", 6.0) + _spec("enak banget.", 9.0))
+    kept = _kept(spec)
+    assert "apa sih bedanya?" in kept and "apalagi buat kulit kering," in kept
+
+
 def test_wrong_name_corrected_at_once_is_still_a_reopening():
     spec = (_spec("Ini aku lagi mau pakai Maybelline.", 1.0)
             + _spec("Ini aku lagi mau pakai L 'Oreal Paris Infallible.", 3.0))
