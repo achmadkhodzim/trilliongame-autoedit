@@ -171,7 +171,10 @@ const en = {
     shopeeTitle: 'Shopee title',
     soldTotal: 'Sold total',
     rating: 'Rating',
-    bestOf: (n: number) => `Best of ${n} Shopee link${n === 1 ? '' : 's'}`,
+    overallOf: (n: number) => n === 1
+      ? 'From 1 Shopee link'
+      : `All ${n} Shopee links together: sales and creators added up, rating weighted by sales`,
+    creatorsSumTip: 'Added up over the links: a creator who promotes two shops counts twice',
     noNumbers: 'No Shopee numbers yet. Use Read commission on the Products page with the Chrome helper.',
     coverSection: 'Cover and downloads',
     linksSection: 'Seller links',
@@ -353,7 +356,10 @@ const id: typeof en = {
     shopeeTitle: 'Judul Shopee',
     soldTotal: 'Total terjual',
     rating: 'Rating',
-    bestOf: (n: number) => `Terbaik dari ${n} link Shopee`,
+    overallOf: (n: number) => n === 1
+      ? 'Dari 1 link Shopee'
+      : `Gabungan ${n} link Shopee: penjualan dan kreator dijumlah, rating dirata-rata menurut penjualan`,
+    creatorsSumTip: 'Dijumlah dari semua link: kreator yang mempromosikan dua toko terhitung dua kali',
     noNumbers: 'Belum ada angka Shopee. Pakai Baca komisi di halaman Produk dengan Chrome helper.',
     coverSection: 'Cover dan download',
     linksSection: 'Link seller',
