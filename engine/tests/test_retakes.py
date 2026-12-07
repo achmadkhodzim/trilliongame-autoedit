@@ -355,3 +355,14 @@ def test_phrase_said_again_sharing_only_a_filler_is_not_a_restart():
             ("gini", 37.22, 37.5, 1.0), ("tuh", 38.24, 38.38, .94), ("enak", 38.5, 38.68, .96),
             ("banget", 38.74, 39.04, 1.0), ("deh", 39.04, 39.14, .93)]
     assert restarts(_w(spec)) == []
+
+
+def test_unsure_first_word_after_a_pause_is_not_a_mumbled_retry():
+    # IMG_6309 0:03: "Ini adalah cushion yang | 1.4 s | ini(p .05) adalah cushion yang ...":
+    # whisper is unsure of the first word after the silence; the retry stays whole
+    spec = [("Ini", 0.82, 0.96, .61), ("adalah", 1.0, 1.24, .99), ("cushion", 1.28, 1.54, .9),
+            ("yang", 1.58, 1.68, .98), ("ini", 3.04, 3.14, .05), ("adalah", 3.18, 3.44, .99),
+            ("cushion", 3.46, 3.68, .98), ("yang", 3.72, 3.82, .94),
+            ("akhir-akhir", 3.84, 4.28, .99), ("ini", 4.3, 4.4, .99), ("suka", 4.46, 4.68, .99)]
+    r = restarts(_w(spec))
+    assert len(r) == 1 and (r[0]["i0"], r[0]["i1"]) == (0, 3) and "until" not in r[0]

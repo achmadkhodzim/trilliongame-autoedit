@@ -159,7 +159,10 @@ def restarts(words: list[dict[str, Any]], window: int = 10, min_p: float = 0.3,
                     continue  # a short span ("kalian bisa sniff") is a restart anyway
                 r: dict[str, Any] = {"i0": i - b, "i1": j - b - 1, "kind": "restart"}
                 if j + 2 < len(words):
-                    mumbled = min(words[k].get("p", 1.0) for k in (j, j + 1)) < mumble_p
+                    # whisper is unsure of the first word after a silence: not a mumble
+                    after_pause = words[j]["s"] - words[j - 1]["e"] > pause
+                    mumbled = min(words[k].get("p", 1.0)
+                                  for k in (j, j + 1)[after_pause:]) < mumble_p
                     paused = words[j + 2]["s"] - words[j + 1]["e"] > pause
                     if mumbled or paused:
                         span = list(range(i - b, j + 2))
