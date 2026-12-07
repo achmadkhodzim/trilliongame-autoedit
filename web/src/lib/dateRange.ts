@@ -1,4 +1,4 @@
-/** The Dashboard's date range: whole local days, `from` included, `to` (the next midnight) not. */
+/** The date range shared by the Dashboard and the list pages: whole local days, `from` included, `to` (the next midnight) not. */
 import { fmtDate, getLang, msgs, type Lang } from './i18n.ts'
 
 export type Preset = 'all' | 'today' | 'yesterday' | '7d' | '30d' | 'month' | 'custom'

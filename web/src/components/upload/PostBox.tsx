@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { NeedsAccount } from '@/components/DownloadButton'
 import { ReportButtons } from '@/components/upload/ReportButtons'
 import { ReportPanel } from '@/components/upload/ReportPanel'
 import { api, type Job, type Platform, type UploadList, type UploadVideo } from '@/lib/api'
@@ -19,8 +18,7 @@ export function PostBox({ job }: { job: Pick<Job, 'id' | 'account_id'> }) {
   const qc = useQueryClient()
   const { video, limits } = useUploadRow(job.id)
   const [platform, setPlatform] = useState<Platform | null>(null)
-  if (!job.account_id) return <NeedsAccount />
-  if (!video) return null
+  if (!job.account_id || !video) return null
   return (
     <div className="grid gap-2">
       <p className="text-xs text-muted-foreground">{t.jobDetail.reportWhere}</p>

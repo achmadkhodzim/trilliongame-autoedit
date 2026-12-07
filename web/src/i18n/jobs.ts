@@ -22,6 +22,8 @@ const en = {
   gridView: 'Grid view',
   nothingHere: 'Nothing here',
   noEdits: 'No edits yet',
+  noMatch: 'No edits match',
+  noMatchBody: 'Try another search or date range.',
   col: { video: 'Video', status: 'Status', length: 'Length', cut: 'Cut', size: 'Size', created: 'Created' },
   // owner: set account
   setAccount: 'Set account',
@@ -85,6 +87,8 @@ const id: typeof en = {
   gridView: 'Tampilan grid',
   nothingHere: 'Kosong',
   noEdits: 'Belum ada edit',
+  noMatch: 'Tidak ada edit yang cocok',
+  noMatchBody: 'Coba kata kunci atau tanggal lain.',
   col: { video: 'Video', status: 'Status', length: 'Durasi', cut: 'Potong', size: 'Ukuran', created: 'Dibuat' },
   setAccount: 'Atur akun',
   setAccountN: (n: number) => `Atur akun (${n})`,

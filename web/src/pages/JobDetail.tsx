@@ -663,6 +663,7 @@ function ReviewBar({ job }: { job: Job }) {
     onSuccess: (j, { ready, stay }) => {
       qc.setQueryData(['job', job.id], (old: Job | undefined) => (old ? { ...old, ready: j.ready } : old))
       qc.invalidateQueries({ queryKey: ['jobs'] })
+      qc.invalidateQueries({ queryKey: ['upload'] })
       if (!ready) return
       toast.success(t.jobDetail.readyToast(jobTitle(job)), {
         action: { label: t.common.undo, onClick: () => api.post(`/api/jobs/${job.id}/ready`, { ready: false }).then(() => qc.invalidateQueries()) },
@@ -692,16 +693,16 @@ function ReviewBar({ job }: { job: Job }) {
         {t.jobDetail.happyAsk} {left > 0 ? t.jobDetail.moreAfter(left) : t.jobDetail.lastOne}
       </p>
       <div className="grid grid-cols-[1fr_auto] gap-2">
-        <Button onClick={() => mark.mutate({ ready: true })} disabled={mark.isPending}>
+        <Button className="h-11 md:h-10" onClick={() => mark.mutate({ ready: true })} disabled={mark.isPending}>
           {mark.isPending ? <Loader2 className="animate-spin" /> : <Check />}
           {next ? t.jobDetail.readyNext : t.jobDetail.markReady}
         </Button>
-        <Button variant="outline" disabled={!next} onClick={goNext} title={t.jobDetail.skipHint}>
+        <Button variant="outline" className="h-11 md:h-10" disabled={!next} onClick={goNext} title={t.jobDetail.skipHint}>
           {t.jobDetail.skip} <ArrowRight />
         </Button>
       </div>
       {next && (
-        <Button variant="outline" onClick={() => mark.mutate({ ready: true, stay: true })} disabled={mark.isPending}>
+        <Button variant="outline" className="h-11 md:h-10" onClick={() => mark.mutate({ ready: true, stay: true })} disabled={mark.isPending}>
           {t.jobDetail.readyPostNow}
         </Button>
       )}

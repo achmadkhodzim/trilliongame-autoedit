@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Clapperboard, LayoutGrid, List, Loader2, MoreVertical, Package, Plus, RotateCcw, Square, Trash2, X } from 'lucide-react'
 import { DropdownMenu, Popover } from 'radix-ui'
 import { useEffect, useState } from 'react'
@@ -32,6 +32,8 @@ export function useJobs(product?: string | null, filter?: { range: Range | null;
   return useQuery({
     queryKey: key,
     queryFn: () => api.get<Job[]>(url),
+    // keep the old list on screen while the next search / range loads
+    placeholderData: filter && (filter.range || filter.q.trim()) ? keepPreviousData : undefined,
     refetchInterval: (q) =>
       (q.state.data || []).some((j) => j.status === 'running' || j.status === 'queued') ? 1500 : 8000,
   })
@@ -54,7 +56,13 @@ export default function Jobs() {
   const [rangeChoice, setRangeChoice] = useRangeChoice('jobs-range', { fallback: { preset: 'all' }, presets: LIST_PRESETS })
   const [search, setSearch] = useState('')
   const q = useDebounced(search, 300)
-  const { data: jobs = [], isLoading } = useJobs(product, { range: listRange(rangeChoice, Date.now() / 1000), q })
+  const range = listRange(rangeChoice, Date.now() / 1000)
+  const { data: jobs = [], isLoading } = useJobs(product, { range, q })
+  const [lastName, setLastName] = useState<{ id: string; name: string } | null>(null)
+  const seenName = jobs[0]?.product_name
+  if (product && seenName && (lastName?.id !== product || lastName.name !== seenName)) setLastName({ id: product, name: seenName })
+  const productName = jobs[0]?.product_name || (lastName?.id === product ? lastName.name : null)
+  const filtering = !!(q.trim() || range)
   const role = useMe().data?.role
   const readOnly = role === 'admin'
   const setProduct = (id: string | null) =>
@@ -94,7 +102,7 @@ export default function Jobs() {
         title={t.jobs.title}
         sub={
           product
-            ? t.jobs.subProduct(jobs.length, jobs[0]?.product_name || t.jobs.thisProduct)
+            ? t.jobs.subProduct(jobs.length, productName || t.jobs.thisProduct)
             : active.length
               ? t.jobs.subActive(active.length)
               : t.jobs.subAll(jobs.length)
@@ -114,7 +122,7 @@ export default function Jobs() {
         </div>
         <div className="mb-4 flex items-center gap-2">
         <ScrollRow active={f} className="flex-1" innerClassName="gap-2">
-          <ProductFilter product={product} name={jobs[0]?.product_name} onChange={setProduct} />
+          <ProductFilter product={product} name={productName} onChange={setProduct} />
           {JOB_FILTERS.map((k) => (
             <button
               key={k}
@@ -161,8 +169,9 @@ export default function Jobs() {
         </div>
 
         {!isLoading && shown.length === 0 && (
-          <Empty icon={<Clapperboard className="size-8" />} title={jobs.length ? t.jobs.nothingHere : t.jobs.noEdits}>
-            {!readOnly && (
+          <Empty icon={<Clapperboard className="size-8" />} title={jobs.length ? t.jobs.nothingHere : filtering ? t.jobs.noMatch : t.jobs.noEdits}>
+            {jobs.length === 0 && filtering && <p className="text-sm text-muted-foreground">{t.jobs.noMatchBody}</p>}
+            {!readOnly && !(jobs.length === 0 && filtering) && (
               <Button onClick={() => nav('/new')}>
                 <Plus /> {t.jobs.newEdit}
               </Button>
