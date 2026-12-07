@@ -117,8 +117,8 @@ The owner and the uploader employee post finished videos to Shopee and TikTok. T
 - **Search box** next to the existing Product chip (both can be used together). Typing sends
   `q` to the server (debounced); with `q` the server searches every edit, not only the newest
   200, so an old "V0012" is found under "All time" too (my call; otherwise search would hit
-  the same 200 cap as the anti-goal). `GET /api/jobs` also returns the cover title so search
-  can match it.
+  the same 200 cap as the anti-goal). The server matches the cover title through the product's
+  cover title (every video of a product shares it).
 - **Date picker** filters by the day the edit was **created**.
 - **Server:** `GET /api/jobs` gains optional `since` and `until` (unix seconds, the browser
   turns the chosen days into local-midnight bounds). With a range, it returns every edit
