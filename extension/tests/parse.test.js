@@ -106,3 +106,26 @@ test('mergeShop: an answer without a username keeps the one known for that shop'
   assert.deepEqual(R.mergeShop(null, tab), tab)
   assert.deepEqual(R.mergeShop(base, null), base)
 })
+
+test('categoryResearchUrl: a plain category page points at its sorted-by-sales form', () => {
+  const cat = R.categoryResearchUrl
+  assert.equal(cat('/Kipas-USB-cat.11044458.11044514.11044516', ''),
+    'https://shopee.co.id/Kipas-USB-cat.11044458.11044514.11044516?page=0&sortBy=sales')
+  assert.equal(cat('/Handphone-Tablet-Aksesoris-cat.11044458.11044514/', '?page=2'),
+    'https://shopee.co.id/Handphone-Tablet-Aksesoris-cat.11044458.11044514?page=0&sortBy=sales')
+  assert.equal(cat('/Handphone-Tablet-Aksesoris-cat.11044458.11044514', '?page=0&sortBy=sales'), null) // already there
+  assert.equal(cat('/Handphone-Tablet-Aksesoris-cat.11044458.11044514', '?sortBy=ctime'), null) // sorted another way
+  assert.equal(cat('/search', '?keyword=kipas'), null)
+  assert.equal(cat('/Kipas-Angin-i.1346168602.29911708676', ''), null) // a product page
+  assert.equal(cat('/cozme', ''), null)
+})
+
+test('isResearchPage: /search and sorted category pages', () => {
+  const on = R.isResearchPage
+  assert.equal(on('/search', '?keyword=kipas'), true)
+  assert.equal(on('/Kipas-USB-cat.11044458.11044514.11044516', '?page=0&sortBy=sales'), true)
+  assert.equal(on('/Kipas-USB-cat.11044458.11044514.11044516', ''), false)
+  assert.equal(on('/cozme', '?sortBy=sales'), false)
+  assert.equal(on('/Kipas-Angin-i.1.2', '?sortBy=sales'), false)
+  assert.equal(R.shopForPage('/Kipas-USB-cat.11044458.11044514.11044516', { shop_id: '1', username: 'Kipas-USB-cat.11044458.11044514.11044516' }), null)
+})
