@@ -137,8 +137,9 @@ def restarts(words: list[dict[str, Any]], window: int = 10, min_p: float = 0.3,
                 after1 = set(norm[i + m:min(j, i + m + 3)])
                 after2 = set(norm[j + m:j + m + 3])
                 mumbled_span = min(words[k].get("p", 1.0) for k in span) < mumble_p
-                if len(span) > 4 and not (after1 & after2) and not mumbled_span:
-                    continue  # a short span ("kalian bisa sniff") is a restart anyway
+                if (len(span) > 4 and 2 * m < len(span) and not (after1 & after2)
+                        and not mumbled_span):
+                    continue  # short spans and first tries repeated for half their length restart
                 r: dict[str, Any] = {"i0": i, "i1": j - 1, "kind": "restart"}
                 if j + 2 < len(words):
                     mumbled = min(words[k].get("p", 1.0) for k in (j, j + 1)) < mumble_p

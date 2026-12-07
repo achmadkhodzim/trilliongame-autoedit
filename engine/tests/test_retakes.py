@@ -265,10 +265,23 @@ def test_unsure_ingredient_name_does_not_extend_a_restart_into_the_good_take():
             ("juga", 32.2, 32.5, .9), ("Silk", 35.1, 35.3, .27), ("protein", 35.3, 35.75, .99),
             ("dan", 35.8, 36.0, .89), ("juga", 36.0, 36.2, 1.0), ("amino", 36.2, 36.7, .48),
             ("acid", 36.7, 37.0, .98)]
-    for r in restarts(_w(spec)):
-        assert r["i1"] < 4                              # the second "Silk protein" stays
+    r = restarts(_w(spec))
+    assert len(r) == 1
+    assert (r[0]["i0"], r[0]["i1"]) == (0, 3)           # the second "Silk protein" stays
 
 
 def test_shared_opening_running_to_the_last_word():
     words = _w(_spec("kalian bisa cium kalian bisa", 1.0))
     restarts(words)                                     # no IndexError
+
+
+def test_long_exact_repeat_is_a_restart():
+    words = _w(_spec("kalian bisa sniff aja dari kalian bisa sniff aja dari testernya.", 1.0))
+    r = restarts(words)
+    assert len(r) == 1 and (r[0]["i0"], r[0]["i1"]) == (0, 4)
+
+
+def test_long_repeat_with_a_different_ending_is_a_restart():
+    words = _w(_spec("kalian bisa sniff aja dari kalian bisa sniff aja banget.", 1.0))
+    r = restarts(words)
+    assert len(r) == 1 and (r[0]["i0"], r[0]["i1"]) == (0, 4)
