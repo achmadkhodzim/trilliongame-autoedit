@@ -8,6 +8,8 @@ template caption, so a caption always exists and nothing here raises.
 from __future__ import annotations
 
 import json
+import sqlite3
+import zlib
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -233,3 +235,44 @@ def make_social(product: dict[str, str], spoken: str, variety: int, siblings: li
             "model": cfg.get("model"), "prompt_version": SOCIAL_PROMPT_VERSION,
             "captions": out})
     return result
+
+
+def _fallback_key(job_id: str) -> int:
+    return zlib.crc32(job_id.encode()) % 997
+
+
+def product_job_ids(c: sqlite3.Connection, product_id: str) -> list[str]:
+    """Job ids of a product's videos, ordered by video id."""
+    rows = c.execute("SELECT id FROM jobs WHERE product_id=? AND video_id IS NOT NULL "
+                     "ORDER BY video_id", (product_id,)).fetchall()
+    return [r[0] for r in rows]
+
+
+def variety_key(c: sqlite3.Connection | None, job_id: str, product_id: str | None) -> int:
+    """The job's position among its product's videos (by video id); a stable number from the
+    job id when the dashboard database cannot say."""
+    if c is not None and product_id:
+        try:
+            ids = product_job_ids(c, product_id)
+            if job_id in ids:
+                return ids.index(job_id)
+        except sqlite3.Error:
+            pass
+    return _fallback_key(job_id)
+
+
+def sibling_captions(work_root: Path, job_ids: list[str], platform: str = "tiktok",
+                     limit: int = 3) -> list[str]:
+    """Captions already made for other videos of the same product (missing files skipped)."""
+    out: list[str] = []
+    for jid in job_ids:
+        try:
+            data = json.loads((work_root / jid / "social.json").read_text(encoding="utf-8"))
+            text = data["platforms"][platform]["text"]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if isinstance(text, str) and text.strip():
+            out.append(text)
+        if len(out) >= limit:
+            break
+    return out

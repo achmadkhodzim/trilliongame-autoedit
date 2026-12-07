@@ -276,7 +276,7 @@ def test_step_cover_llm_down_still_renders(tmp_path, monkeypatch):
 def test_cover_in_steps():
     from autoeditaff import pipeline
 
-    assert pipeline.STEPS[-1] == "cover" and "cover" in pipeline.OUTPUTS
+    assert pipeline.STEPS[-2:] == ["cover", "social"] and "cover" in pipeline.OUTPUTS
 
 
 def test_step_cover_pick_raises_still_renders(tmp_path, monkeypatch):
