@@ -298,11 +298,13 @@ def _needs_product(j: dict[str, Any], m: dict[str, Any] | None) -> None:
 
 
 def parallel_jobs() -> int:
-    """How many edits run at once (Settings page), 1..MAX_PARALLEL, default 2."""
+    """How many edits run at once (Settings page), 1..MAX_PARALLEL, default 1: on the
+    owner's PC two at once were slower (the local LLM in Ollama fights the other edit
+    for the GPU), so more is opt-in."""
     try:
-        n = int(db.get_setting("parallel_jobs", 2))
+        n = int(db.get_setting("parallel_jobs", 1))
     except (TypeError, ValueError):
-        n = 2
+        n = 1
     return max(1, min(MAX_PARALLEL, n))
 
 

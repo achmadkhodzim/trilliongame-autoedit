@@ -85,8 +85,8 @@ def test_a_running_edit_is_never_started_twice(media, fake_runs):
     assert _wait(lambda: not worker._active)
 
 
-def test_the_setting_defaults_to_two_and_stays_within_one_to_three(media):
-    assert worker.parallel_jobs() == 2
+def test_the_setting_defaults_to_one_and_stays_within_one_to_three(media):
+    assert worker.parallel_jobs() == 1
     db.set_setting("parallel_jobs", 9)
     assert worker.parallel_jobs() == 3
     db.set_setting("parallel_jobs", 0)
@@ -121,7 +121,7 @@ def test_settings_page_reads_and_saves_edits_at_once(media, monkeypatch):
 
     monkeypatch.setattr(main, "_gpu", lambda: None)
     c = TestClient(main.app)
-    assert c.get("/api/settings").json()["parallel_jobs"] == 2
+    assert c.get("/api/settings").json()["parallel_jobs"] == 1
     assert c.put("/api/settings", json={"parallel_jobs": 3}).json()["parallel_jobs"] == 3
     assert worker.parallel_jobs() == 3
     assert c.put("/api/settings", json={"parallel_jobs": 4}).status_code == 422
