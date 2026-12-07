@@ -105,6 +105,8 @@ const en = {
   lastOne: 'This is the last one to review.',
   readyNext: 'Ready to upload · next',
   markReady: 'Mark ready to upload',
+  readyPostNow: 'Ready, post now',
+  reportWhere: "Report where it's posted",
   skipHint: 'Leave it for later and open the next one',
   skip: 'Skip',
   // Redo tab note (RedoNote)
@@ -279,6 +281,8 @@ const id: typeof en = {
   lastOne: 'Ini yang terakhir untuk dicek.',
   readyNext: 'Siap diupload · lanjut',
   markReady: 'Tandai siap diupload',
+  readyPostNow: 'Siap, posting sekarang',
+  reportWhere: 'Laporkan di mana diposting',
   skipHint: 'Lewati dulu dan buka yang berikutnya',
   skip: 'Lewati',
   redo: {

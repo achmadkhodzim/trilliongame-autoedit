@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { Job } from './api.ts'
+import { jobMatches, jobsQuery, tabCounts } from './jobFilters.ts'
+
+const J = (status: string, ready = false) => ({ id: status + ready, status, ready }) as unknown as Job
+const jobs = [J('running'), J('queued'), J('done'), J('done', true), J('failed'), J('canceled'), J('needs_product')]
+
+test('tabCounts', () => {
+  assert.deepEqual(tabCounts(jobs), { all: 7, active: 2, review: 1, ready: 1, done: 2, failed: 3 })
+})
+
+test('jobMatches', () => {
+  assert.equal(jobMatches(J('queued'), 'active'), true)
+  assert.equal(jobMatches(J('done', true), 'review'), false)
+  assert.equal(jobMatches(J('canceled'), 'failed'), true)
+})
+
+test('jobsQuery', () => {
+  assert.deepEqual(jobsQuery(null, null, ' '), { key: ['jobs'], url: '/api/jobs' })
+  assert.deepEqual(jobsQuery('P1', null, '').key, ['jobs', { product: 'P1' }])
+  const q = jobsQuery('P1', { from: 10, to: 20 }, 'vest')
+  for (const s of ['product=P1', 'since=10', 'until=20', 'q=vest']) assert.ok(q.url.includes(s), s)
+  assert.deepEqual(jobsQuery(null, { from: 10, to: 20 }, '').key, ['jobs', { product: null, since: 10, until: 20, q: '' }])
+})

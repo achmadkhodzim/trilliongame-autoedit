@@ -9,6 +9,7 @@ import { DownloadButton, NeedsAccount } from '@/components/DownloadButton'
 import { CoverTitleEditor } from '@/components/products/ProductParts'
 import { ScrollRow } from '@/components/ScrollRow'
 import { Page, PageHeader, StatusBadge, Thumb } from '@/components/common'
+import { PostBox } from '@/components/upload/PostBox'
 import { ProductSearch, type ProductHit } from '@/components/ProductSearch'
 import { ResourceMonitor } from '@/components/ResourceMonitor'
 import { StepList, useTimeline } from '@/components/jobActivity'
@@ -658,15 +659,16 @@ function ReviewBar({ job }: { job: Job }) {
   const qc = useQueryClient()
   const { next, left, goNext } = useReviewQueue(job)
   const mark = useMutation({
-    mutationFn: (ready: boolean) => api.post<Job>(`/api/jobs/${job.id}/ready`, { ready }),
-    onSuccess: (j, ready) => {
+    mutationFn: ({ ready }: { ready: boolean; stay?: boolean }) => api.post<Job>(`/api/jobs/${job.id}/ready`, { ready }),
+    onSuccess: (j, { ready, stay }) => {
       qc.setQueryData(['job', job.id], (old: Job | undefined) => (old ? { ...old, ready: j.ready } : old))
       qc.invalidateQueries({ queryKey: ['jobs'] })
+      qc.invalidateQueries({ queryKey: ['upload'] })
       if (!ready) return
       toast.success(t.jobDetail.readyToast(jobTitle(job)), {
         action: { label: t.common.undo, onClick: () => api.post(`/api/jobs/${job.id}/ready`, { ready: false }).then(() => qc.invalidateQueries()) },
       })
-      goNext()
+      if (!stay) goNext()
     },
     onError: (e) => toast.error((e as Error).message),
   })
@@ -675,10 +677,11 @@ function ReviewBar({ job }: { job: Job }) {
       <div className="grid gap-2 rounded-lg border border-primary/30 bg-primary/10 p-3 text-sm">
         <p className="flex items-center gap-2 font-medium text-primary">
           <Upload className="size-4" /> {t.common.readyToUpload}
-          <button className="ml-auto text-xs font-normal text-muted-foreground underline" onClick={() => mark.mutate(false)} disabled={mark.isPending}>
+          <button className="ml-auto text-xs font-normal text-muted-foreground underline" onClick={() => mark.mutate({ ready: false })} disabled={mark.isPending}>
             {t.common.undo}
           </button>
         </p>
+        <PostBox job={job} />
         <Button variant="secondary" size="sm" disabled={!next} onClick={goNext}>
           {next ? <>{t.jobDetail.nextToReview(left)} <ArrowRight /></> : t.jobDetail.nothingLeft}
         </Button>
@@ -690,14 +693,19 @@ function ReviewBar({ job }: { job: Job }) {
         {t.jobDetail.happyAsk} {left > 0 ? t.jobDetail.moreAfter(left) : t.jobDetail.lastOne}
       </p>
       <div className="grid grid-cols-[1fr_auto] gap-2">
-        <Button onClick={() => mark.mutate(true)} disabled={mark.isPending}>
+        <Button className="h-11 md:h-10" onClick={() => mark.mutate({ ready: true })} disabled={mark.isPending}>
           {mark.isPending ? <Loader2 className="animate-spin" /> : <Check />}
           {next ? t.jobDetail.readyNext : t.jobDetail.markReady}
         </Button>
-        <Button variant="outline" disabled={!next} onClick={goNext} title={t.jobDetail.skipHint}>
+        <Button variant="outline" className="h-11 md:h-10" disabled={!next} onClick={goNext} title={t.jobDetail.skipHint}>
           {t.jobDetail.skip} <ArrowRight />
         </Button>
       </div>
+      {next && (
+        <Button variant="outline" className="h-11 md:h-10" onClick={() => mark.mutate({ ready: true, stay: true })} disabled={mark.isPending}>
+          {t.jobDetail.readyPostNow}
+        </Button>
+      )}
     </div>
   )
 }

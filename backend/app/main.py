@@ -39,6 +39,7 @@ from . import (
     filenames,
     fixmerge,
     imports,
+    jobsearch,
     note_reader,
     notify,
     offers,
@@ -460,13 +461,19 @@ def _job_stats(jid: str) -> dict[str, Any] | None:
 
 
 @app.get("/api/jobs")
-def list_jobs(request: Request, product: str | None = None) -> list[dict[str, Any]]:
-    """The newest 200 edits, or every edit of one product (?product=<id>)."""
+def list_jobs(request: Request, product: str | None = None, since: float | None = None,
+              until: float | None = None, q: str | None = None) -> list[dict[str, Any]]:
+    """The newest 200 edits, or every edit of one product (?product=<id>). With ?since=
+    and ?until= (unix seconds) and/or ?q= (words), every matching edit, uncapped."""
     own = _own_takes(request)
     out = []
     names = {a["id"]: a["name"] for a in accounts.list_accounts()}
-    rows = [j for j in (db.list_jobs(5000, product) if product else db.list_jobs())
-            if own is None or takes.rel(j["video"]) in own]
+    if since is not None or until is not None or (q or "").strip():
+        covers = {p["id"]: p.get("cover_title") or "" for p in prod.list_products()}
+        found = jobsearch.filter_jobs(db.list_jobs(100000, product), since, until, q, names, covers)
+    else:
+        found = db.list_jobs(5000, product) if product else db.list_jobs()
+    rows = [j for j in found if own is None or takes.rel(j["video"]) in own]
     states = posts.upload_states([j["id"] for j in rows])
     for j in rows:
         p = _job_public(j, names, states)

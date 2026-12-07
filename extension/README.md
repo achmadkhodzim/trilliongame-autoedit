@@ -88,6 +88,10 @@ set the dashboard uses), drawn inline from `research/icons.js`.
   `shopee.co.id/search?shop=<id>`, where the cards and the panel work. For a username address
   the shop id comes from the shop answers the page loads (`/api/v4/shop/get_shop_base_v2` carries
   the username; a later `get_shop_tab` for the same shop has none and keeps it).
+- On a category page (`shopee.co.id/<name>-cat.<id>[.<id>...]`) a **Riset kategori ini** button
+  (bottom left) opens the same category sorted by sales, `?page=0&sortBy=sales`. Shopee loads a
+  sorted category through the same `search_items` answer as a search, so there (and with any
+  other `sortBy`) the cards and the panel work as on `/search`.
 - The **Riset** button (bottom right) opens the research panel: the items you put in the table
   (with **Pilih** or **Ambil semua**; other items seen only feed the numbers on their cards), their numbers,
   and the offer progress. **Stop** ends the offer reading; a Shopee login or check page pauses
