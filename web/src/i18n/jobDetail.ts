@@ -38,6 +38,7 @@ const en = {
   rerenderWith: 'Re-render with style',
   rerenderHelp: 'Re-render keeps the transcript and product detection and only redoes cuts, captions and export (fast).',
   redoAll: 'Redo everything',
+  fixOnTimeline: 'Fix on the timeline',
   stop: 'Stop',
   deleteAsk: 'Delete this edit and its output files?',
   // edit review
@@ -222,6 +223,7 @@ const id: typeof en = {
   rerenderWith: 'Render ulang dengan gaya',
   rerenderHelp: 'Render ulang tetap memakai transkrip dan deteksi produk, hanya mengulang potongan, caption, dan export (cepat).',
   redoAll: 'Ulang semuanya',
+  fixOnTimeline: 'Perbaiki di timeline',
   stop: 'Hentikan',
   deleteAsk: 'Hapus edit ini beserta file hasilnya?',
   kind: {

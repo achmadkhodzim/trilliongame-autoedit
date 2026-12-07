@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, Circle, ExternalLink, Loader2, PackageSearch, RotateCcw, Square, Trash2, Upload, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, Circle, ExternalLink, Loader2, PackageSearch, RotateCcw, SlidersHorizontal, Square, Trash2, Upload, X } from 'lucide-react'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -349,8 +349,11 @@ export default function JobDetail() {
           )}
           {cur === 'redo' && (
             <Card>
-              <CardHeader>
+              <CardHeader className="flex flex-wrap items-center justify-between gap-3">
                 <CardTitle className="text-base">{t.jobDetail.tabs.redo}</CardTitle>
+                <Button size="sm" variant="outline" disabled={!!active} onClick={() => nav(`/jobs/${job.id}/timeline`, { state: { fromJob: true } })}>
+                  <SlidersHorizontal /> {t.jobDetail.fixOnTimeline}
+                </Button>
               </CardHeader>
               <CardContent className="grid gap-3">
                 <div className="flex flex-wrap items-center gap-2">
