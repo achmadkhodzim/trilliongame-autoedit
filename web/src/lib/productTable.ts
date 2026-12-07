@@ -110,7 +110,8 @@ export function matchProduct(p: Product, q: string): boolean {
 /** Rupiah and counts group with dots in both languages, as on Shopee. */
 export const rp = (n: number) => `Rp${fmtNumber(n, undefined, 'id')}`
 export const count = (n: number) => fmtNumber(n, undefined, 'id')
-export const pct = (n: number) => `${fmtNumber(n, { maximumFractionDigits: 2 }, 'id')}%`
+/** The percentage follows the language (1.5% / 1,5%). */
+export const pct = (n: number) => `${fmtNumber(n, { maximumFractionDigits: 2 })}%`
 
 /** "s.shopee.co.id/abc123": a link without its scheme and leading www, for small print. */
 export function shortUrl(url: string): string {

@@ -127,7 +127,6 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
                     <span className="grid min-w-0 flex-1 gap-0.5">
                       <span className="flex min-w-0 items-baseline gap-2">
                         <span className="truncate text-sm font-medium">{label}</span>
-                        {l.stats?.location && <span className="shrink-0 text-muted-foreground">{l.stats.location}</span>}
                         <span className="ml-auto shrink-0 text-muted-foreground">{videoCount(l.posts, t)}</span>
                       </span>
                       {platform === 'shopee' && <LinkFacts link={l} stats={l.stats ?? null} />}
@@ -189,6 +188,7 @@ function LinkFacts({ link, stats }: { link: ProductLink; stats: LinkStats | null
   return (
     <span className="flex flex-wrap gap-x-2.5 gap-y-0.5 text-muted-foreground">
       {stats.price != null && <span className="font-medium text-foreground">{rp(stats.price)}</span>}
+      {stats.location && <span>{stats.location}</span>}
       {commission && <span className={cn(!stats.no_offer && 'font-medium text-ok')}>{commission}</span>}
       {stats.sold_month != null && <span>{x.soldMonth(count(stats.sold_month))}</span>}
       {stats.creators != null && <span className="text-warn">{x.creators(stats.creators, count(stats.creators))}</span>}

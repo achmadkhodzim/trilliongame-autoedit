@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Camera, ChevronRight, CircleAlert, Clapperboard, ExternalLink, Loader2, PackageSearch, Pencil, Trash2 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Empty, jobThumbUrl, Page, PageHeader, StatusBadge, Thumb } from '@/components/common'
@@ -60,6 +60,9 @@ function Detail({ p }: { p: Product }) {
   const name = productLabel(p, t)
   const photo = usePhotoUpload(p)
   const [showPhoto, setShowPhoto] = useState(false)
+  useEffect(() => {
+    window.scrollTo(0, 0) // opened from a scrolled list: start at the top
+  }, [p.id])
   const sub = [p.id, p.created ? d.added(fmtDate(p.created)) : ''].filter(Boolean).join(' · ')
   const hasNumbers = [s.price, s.commission, s.commissionPct, s.soldMonth, s.soldTotal, s.creators, s.rating].some((v) => v != null) || s.noOffer
   return (
@@ -69,7 +72,7 @@ function Detail({ p }: { p: Product }) {
         <BackLink />
         <Card className="py-4 md:py-5">
           <CardContent className="grid gap-5 px-4 md:grid-cols-[minmax(0,260px)_minmax(0,1fr)] md:px-5">
-            <div className="relative mx-auto w-full max-w-[320px] md:max-w-none">
+            <div className="relative mx-auto w-full max-w-[320px] self-start md:max-w-none">
               <button
                 className="block w-full overflow-hidden rounded-xl cursor-zoom-in"
                 title={p.has_photo ? t.products.viewPhoto : canEdit ? t.products.addPhoto : t.products.noPhoto}
@@ -192,9 +195,9 @@ function Kpi({ label, value, extra, tone }: { label: string; value: string | nul
   return (
     <div className="grid gap-0.5 rounded-lg bg-surface-high px-3 py-2.5">
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className={cn('flex items-baseline gap-1.5 text-lg leading-6 font-medium tabular-nums', value == null && 'text-muted-foreground/60', tone === 'ok' && 'text-ok')}>
-        {value ?? '–'}
-        {extra && <span className="text-xs font-normal text-muted-foreground">{extra}</span>}
+      <dd className="grid min-w-0">
+        <span className={cn('truncate text-base leading-6 font-medium tabular-nums @4xl/main:text-lg', value == null && 'text-muted-foreground/60', tone === 'ok' && 'text-ok')}>{value ?? '–'}</span>
+        {extra && <span className="text-xs text-muted-foreground">{extra}</span>}
       </dd>
     </div>
   )
