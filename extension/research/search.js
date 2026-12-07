@@ -874,8 +874,8 @@ input[type=checkbox]:disabled { cursor: default; }
 
     // What a hit says under its name: id, how many links it has, its Shopee title.
     function hitSub(h) {
-      const n = Number(h.links) || 0
-      const parts = [String(h.id), n ? `${F.num(n)} link` : 'belum ada link']
+      const parts = [String(h.id)]
+      if (typeof h.links === 'number') parts.push(h.links ? `${F.num(h.links)} link` : 'belum ada link') // older app: no count
       const t = String(h.title || h.cover_title || '').trim()
       if (t && t !== h.name) parts.push(t)
       return parts.join(' · ')
@@ -1024,7 +1024,7 @@ input[type=checkbox]:disabled { cursor: default; }
           const found = (Array.isArray(r.result) ? r.result : []).filter((h) => h && h.id != null).slice(0, 8)
           if (!found.length) return void hits.replaceChildren(el('div', 'muted', 'Tidak ketemu'))
           hits.replaceChildren(...found.map((h) => {
-            const p = { id: String(h.id), name: hitName(h), image: h.image || null, links: Number(h.links) || 0,
+            const p = { id: String(h.id), name: hitName(h), image: h.image || null, links: typeof h.links === 'number' ? h.links : null,
               title: h.title || '', cover_title: h.cover_title || '' }
             const b = el('button', 'hit')
             b.type = 'button'
