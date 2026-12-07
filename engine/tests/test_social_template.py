@@ -47,3 +47,14 @@ def test_long_product_falls_back_and_stays_valid():
     none = {"category": "", "size": "", "target": ""}
     c = st.template_caption("tiktok", "Produk " * 40, none, [], 0)
     assert r.check(c["body"], c["hashtags"], "tiktok") is None
+
+
+def test_unsafe_product_text_never_reaches_the_body():
+    none = {"category": "", "size": "", "target": ""}
+    cases = [("shopee", "https://shopee.co.id/x-i.1.2"), ("shopee", "TikTok Edition"),
+             ("tiktok", "Serum Shopee Glow"), ("tiktok", ""), ("shopee", "   ")]
+    for p, product in cases:
+        for facts in (none, {"category": "serum", "size": "20ml", "target": "pria"}):
+            for v in range(4):
+                c = st.template_caption(p, product, facts, ["awet", "lembut"], v)
+                assert r.check(c["body"], c["hashtags"], p) is None

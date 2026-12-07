@@ -103,8 +103,11 @@ def _render(pattern: str, values: dict[str, str]) -> str | None:
 
 def template_caption(platform: str, product: str, facts: dict[str, str],
                      benefits: list[str], variety: int) -> dict[str, Any]:
+    product = product.strip()
+    if rules.has_link(product) or rules.names_other_platform(product, platform):
+        product = ""  # a link or the other platform's name must never reach the body
     values = {
-        "product": product.strip(),
+        "product": product or "produk ini",
         "category": facts.get("category", ""),
         "size": facts.get("size", ""),
         "target": facts.get("target", ""),
@@ -135,5 +138,8 @@ def template_caption(platform: str, product: str, facts: dict[str, str],
             values["product"] = values["product"][: max(room, 0)].strip() or "produk ini"
             body = _render(generic, values) or "Produk ini, dicoba langsung"
     hashtags = template_hashtags(platform, facts)
+    if rules.check(body, hashtags, platform):  # facts/benefits were unsafe: neutral body
+        body = _render(_GENERIC[platform], {"product": "produk ini"}) or ""
+        hashtags = rules.clean_hashtags([], platform, _FALLBACK_TAGS[platform])
     return {"body": body, "hashtags": hashtags,
             "text": rules.compose(body, hashtags), "source": "template"}
