@@ -2,6 +2,8 @@
 import accounts from './accounts.ts'
 import common from './common.ts'
 import dashboard from './dashboard.ts'
+import errors from './errors.ts'
+import events from './events.ts'
 import files from './files.ts'
 import jobDetail from './jobDetail.ts'
 import jobs from './jobs.ts'
@@ -16,7 +18,7 @@ import templates from './templates.ts'
 import timeline from './timeline.ts'
 import upload from './upload.ts'
 
-const NS = { accounts, common, dashboard, files, jobDetail, jobs, members, newJob, products, settings, shell, steps, takes, templates, timeline, upload }
+const NS = { accounts, common, dashboard, errors, events, files, jobDetail, jobs, members, newJob, products, settings, shell, steps, takes, templates, timeline, upload }
 
 type Ns = typeof NS
 export type Messages = { [K in keyof Ns]: Ns[K]['en'] }

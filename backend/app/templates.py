@@ -16,6 +16,7 @@ import yaml
 
 from . import db
 from .config import DEFAULT_TEMPLATE, bgm_dir, fonts_dir, templates_dir
+from .errors import coded
 
 NAME_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9 _-]{0,39}$")
 
@@ -36,7 +37,8 @@ def base() -> dict[str, Any]:
 
 def _file(name: str) -> Path:
     if not NAME_RE.match(name):
-        raise ValueError("template name: letters, digits, space, - or _ (max 40)")
+        raise coded(ValueError("template name: letters, digits, space, - or _ (max 40)"),
+                    "bad_template_name")
     return templates_dir() / f"{name}.yaml"
 
 
