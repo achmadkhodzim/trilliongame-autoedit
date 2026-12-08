@@ -38,6 +38,11 @@ panel then says *Helper dimuat ulang* with a **Muat ulang halaman** button). The
 - A page that gives no data in 45 s stops it the same way: Shopee sometimes draws its check
   (captcha) on the page itself without changing the address. The tab is never refreshed or sent
   to the next item while it waits. If there is no check, **Resume** skips that page.
+- Shopee can also show its check a moment after the page gave its data. So each product page's
+  tab is kept 5 s after its data before it is closed or sent to the next item, and before any tab
+  is closed, reused or another opened, the helper looks at all its tabs: one on a check page holds
+  the run. When you finish the check (the tab leaves the check page) it goes on by itself;
+  **Resume** goes on without waiting.
 - A product whose page gives no data 3 times is skipped (**Try again** on the Products page).
 - **Open all now** in the popup goes through the whole list right away in one tab, a few
   seconds apart; **Stop** (or closing that tab) ends it. Every page opens in the background: the

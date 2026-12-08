@@ -26,8 +26,8 @@ const PAGE_EVERY = 10_000
 
 const store = {
   async get() {
-    const s = await chrome.storage.local.get(['app', 'paused', 'state', 'message', 'current', 'watch', 'watchTab', 'key'])
-    return { app: s.app || 'http://localhost:8000', paused: !!s.paused, state: s.state || 'idle', message: s.message || null, current: s.current || null, watch: !!s.watch, watchTab: s.watchTab || null, key: s.key || '' }
+    const s = await chrome.storage.local.get(['app', 'paused', 'state', 'message', 'current', 'watch', 'watchTab', 'key', 'settling'])
+    return { app: s.app || 'http://localhost:8000', paused: !!s.paused, state: s.state || 'idle', message: s.message || null, current: s.current || null, watch: !!s.watch, watchTab: s.watchTab || null, key: s.key || '', settling: s.settling || null }
   },
   set: (o) => chrome.storage.local.set(o),
 }
@@ -116,6 +116,11 @@ const OFFER_PAGE = /^https:\/\/affiliate\.shopee\.co\.id\/offer\/product_offer\/
 const SHOPEE_TAB = /^https:\/\/([a-z0-9-]+\.)*shopee\.co\.id\//
 const ID = /^\d{1,20}$/
 const CHECK_MSG = 'Shopee wants a login or a check. Open the waiting tab, finish it, then press Resume.'
+// A Shopee login or check page (captcha), in any of our tabs.
+const CHECK_URL = /^https:\/\/(?:[a-z0-9-]+\.)*shopee\.co\.id\/(?:verify|buyer\/login)|^https:\/\/accounts\.shopee\.co\.id\//
+// A product page's tab is kept this long after its data, in case Shopee shows a check right
+// after (the data came first); only then is it closed or sent to the next item.
+const SETTLE = 5000
 const NO_DATA_MSG = 'The page gave no data in 45 s: maybe a Shopee check on the page. Open the waiting tab and finish it; if there is none, press Resume to skip that page.'
 const NO_RUN = { done: 0, total: 0 }
 
@@ -327,17 +332,51 @@ async function expireRows() {
 }
 
 async function finish(cur, data) {
-  await store.set({ current: null })
+  await store.set({ current: null, settling: { tabId: cur?.tabId ?? null, until: Date.now() + SETTLE } })
   try {
     const r = await api('/api/shopee/product', data)
     await setState('idle', r.incomplete ? `Read ${r.name || data.item_id}, still missing a name or photo` : `Added ${r.name}`)
   } catch (e) {
     await setState('idle', `App refused ${data.item_id}: ${e.message}`)
   }
-  const { watchTab, watch } = await store.get()
-  if (cur?.tabId && cur.tabId !== watchTab) closeTab(cur.tabId)
-  after()
-  if (cur?.more && !watch) setTimeout(tick, Math.max(2000, PAGE_EVERY - (Date.now() - (cur.started || 0))))
+  const { watch } = await store.get()
+  after() // the tab is closed (or reused) once it has settled: see heldByCheck
+  setTimeout(tick, SETTLE + 200)
+  if (cur?.more && !watch) setTimeout(tick, Math.max(SETTLE + 200, PAGE_EVERY - (Date.now() - (cur.started || 0))))
+}
+
+// Hold the run on a tab of ours that shows a Shopee check: nothing closes, refreshes or reuses
+// it, and nothing else opens, until the check is done (the tab leaves the check page) or Resume.
+async function holdTab(tabId) {
+  await store.set({ current: { kind: 'check', item_id: null, tabId, started: Date.now() }, settling: null })
+  await setState('needs_check', CHECK_MSG)
+}
+
+// Before anything opens or reuses a tab: any of our tabs on a check page holds the run (a check
+// can come after a page's data, or between pages); a product page still settling waits its few
+// seconds, then is closed (the watch tab stays for the next item). True: wait.
+async function heldByCheck(s) {
+  const { offerTab } = await research()
+  const { checkWaived } = await chrome.storage.local.get('checkWaived')
+  if (checkWaived) await chrome.storage.local.set({ checkWaived: false }) // Resume: the user says go on
+  const ids = checkWaived ? [] : [...new Set([s.settling?.tabId, s.watchTab, offerTab].filter((x) => x != null))]
+  for (const id of ids) {
+    let t = null
+    try { t = await chrome.tabs.get(id) } catch { continue }
+    if (CHECK_URL.test(t.pendingUrl || t.url || '')) {
+      await holdTab(id)
+      return true
+    }
+  }
+  if (!s.settling) return false
+  const left = s.settling.until - Date.now()
+  if (left > 0) {
+    setTimeout(tick, left + 100)
+    return true
+  }
+  await store.set({ settling: null })
+  if (s.settling.tabId != null && s.settling.tabId !== s.watchTab) closeTab(s.settling.tabId)
+  return false
 }
 
 async function stopWatch(message) {
@@ -404,6 +443,7 @@ async function step() {
     if (await holdForCheck(cur)) return setState('needs_check', NO_DATA_MSG)
     return // its data came first; that goes on with the run
   }
+  if (await heldByCheck(s)) return
   if (s.paused) return setState('paused', s.state === 'paused' && s.message ? s.message : 'Paused from the extension')
   if (await serveOffers()) return // offers first; the app path below runs only when none are queued
   let next
@@ -568,10 +608,23 @@ chrome.alarms.onAlarm.addListener((a) => {
 // (portal home, accounts.shopee.co.id login, anything else).
 chrome.tabs.onUpdated.addListener(async (tabId, info) => {
   if (!info.url) return
-  const { current } = await store.get()
-  if (!current || current.tabId !== tabId) return
+  const { current, watchTab, settling } = await store.get()
+  if (!current) { // between pages: a check in one of our tabs holds the run
+    const { offerTab } = await research()
+    if ([watchTab, offerTab, settling?.tabId].includes(tabId) && CHECK_URL.test(info.url)) await holdTab(tabId)
+    return
+  }
+  if (current.tabId !== tabId) return
+  if (current.kind === 'check') { // held on a check: leaving it for a Shopee page means it is done
+    if (!CHECK_URL.test(info.url) && SHOPEE_TAB.test(info.url)) {
+      await store.set({ current: null })
+      await setState('idle', 'Shopee check done: going on')
+      tick()
+    }
+    return
+  }
   const leftOffer = current.kind === 'offer' && /^https?:/.test(info.url) && !OFFER_PAGE.test(info.url)
-  if (leftOffer || /shopee\.co\.id\/(verify|buyer\/login)/.test(info.url)) {
+  if (leftOffer || CHECK_URL.test(info.url)) {
     await setState('needs_check', CHECK_MSG)
   }
 })
@@ -651,6 +704,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         }
       })
       await store.set({ paused: false })
+      await chrome.storage.local.set({ checkWaived: true }) // the next step does not hold on a check page again
       await setState('idle', 'Resumed')
       tick()
       return reply({ ok: true })

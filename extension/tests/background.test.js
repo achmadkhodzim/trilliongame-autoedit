@@ -93,6 +93,7 @@ function makeEnv(opts = {}) {
     addTab: (url) => { const t = { id: nextTab++, url }; tabs.set(t.id, t); return t.id },
     moves: () => log.filter((l) => l.startsWith('create') || l.startsWith('update')).length,
     expire: () => { data.current.started = Date.now() - 46_000 },
+    settled: () => { if (data.settling) data.settling.until = 0 }, // the few seconds after a page's data are over
     seed: (ids) => env.send({ type: 'searchRows', rows: ids.map((item_id) => ({ item_id })) }), // rows from a search answer
   }
   return env
@@ -756,6 +757,7 @@ test('while more product pages wait, the next opens without waiting for the 30 s
   assert.equal(e.data.current.more, true)
   await e.send({ type: 'pdpRow', complete: true, row: { item_id: '77', shop_id: '1', name: 'X', sold_month: 5 } }, e.data.current.tabId)
   assert.equal(e.data.current, null)
+  e.settled()
   await e.runTimers() // the PAGE_EVERY timer: no alarm needed
   assert.equal(e.data.current.item_id, '78')
   assert.equal(e.data.current.more, false) // the last one: back to the alarm afterwards
@@ -814,6 +816,7 @@ test('a product page with no data in 45 s waits for the user; its data then goes
   await e.send({ type: 'pdpRow', complete: true, row: { item_id: '77', shop_id: '1', name: 'X', sold_month: 5 } }, tab)
   assert.equal(e.data.current, null)
   assert.equal(calls.filter((c) => c.path === '/api/shopee/product').length, 1)
+  e.settled()
   await e.runTimers()
   assert.equal(e.data.current.item_id, '78')
   assert.equal(e.data.current.tabId, tab)
@@ -905,6 +908,7 @@ test('watch run: an offer the app hands out between two pages is read, then the 
   const e = makeEnv({ fetch: appFor({ '/api/shopee/pending': () => answers.shift() || { item: null, left: 0, offers: [] } }, []) })
   await e.send({ type: 'watch' })
   await e.send({ type: 'pdpRow', complete: true, row: { item_id: '77', shop_id: '1', name: 'X' } }, e.data.current.tabId)
+  e.settled()
   await e.runTimers()
   assert.equal(e.data.current.kind, 'offer')
   assert.equal(e.data.current.item_id, '77')
@@ -912,4 +916,69 @@ test('watch run: an offer the app hands out between two pages is read, then the 
   await e.send({ type: 'offer', item_id: '77', data: answer(3) }, e.data.current.tabId)
   for (let i = 0; i < 3 && e.data.current?.item_id !== '78'; i++) await e.runTimers()
   assert.equal(e.data.current.item_id, '78')
+})
+
+
+// Shopee can show its check a moment AFTER the page gave its data: the data is fine, but the
+// tab must not be closed or sent to the next item while the check waits.
+const row77 = { item_id: '77', shop_id: '1', name: 'X', sold_month: 5 }
+
+test('a check that comes after the data holds the watch run; done, the run goes on by itself', async () => {
+  const calls = []
+  const e = makeEnv({ fetch: appFor({ '/api/shopee/pending': pageQueue(), '/api/shopee/product': { id: 'P1', name: 'X' } }, calls) })
+  await e.send({ type: 'watch' })
+  const tab = e.data.current.tabId
+  await e.send({ type: 'pdpRow', complete: true, row: row77 }, tab)
+  assert.equal(calls.filter((c) => c.path === '/api/shopee/product').length, 1) // the data is kept
+  await e.nav(tab, 'https://shopee.co.id/verify/captcha?anti_bot=1')
+  const moves = e.moves()
+  e.settled()
+  for (let i = 0; i < 3; i++) { await e.alarm(); await e.runTimers() }
+  assert.equal(e.moves(), moves) // not sent to 78
+  assert.equal(e.tabs.get(tab).url, 'https://shopee.co.id/verify/captcha?anti_bot=1')
+  assert.equal(e.data.state, 'needs_check')
+  assert.equal(e.notes.length, 1)
+  await e.nav(tab, 'https://shopee.co.id/product/1/77') // the user finished the check
+  for (let i = 0; i < 3 && e.data.current?.item_id !== '78'; i++) await e.runTimers()
+  assert.equal(e.data.current.item_id, '78')
+})
+
+test('a background page is kept a few seconds after its data; a check then keeps it open', async () => {
+  const e = makeEnv({ fetch: appFor({ '/api/shopee/pending': pageQueue(), '/api/shopee/product': { id: 'P1', name: 'X' } }, []) })
+  await e.alarm()
+  const tab = e.data.current.tabId
+  await e.send({ type: 'pdpRow', complete: true, row: row77 }, tab)
+  await e.runTimers()
+  assert.equal(e.tabs.has(tab), true) // still settling: not closed yet
+  assert.equal(e.data.current, null)
+  e.tabs.get(tab).url = 'https://shopee.co.id/verify/traffic' // reached without an update event
+  e.settled()
+  for (let i = 0; i < 3; i++) { await e.alarm(); await e.runTimers() }
+  assert.equal(e.tabs.has(tab), true)
+  assert.equal(e.tabs.get(tab).url, 'https://shopee.co.id/verify/traffic')
+  assert.equal(e.data.state, 'needs_check')
+  assert.ok(!e.log.some((l) => l.includes('/product/1/78')))
+})
+
+test('with no check, the settled background page closes and the next one opens', async () => {
+  const e = makeEnv({ fetch: appFor({ '/api/shopee/pending': pageQueue(), '/api/shopee/product': { id: 'P1', name: 'X' } }, []) })
+  await e.alarm()
+  const tab = e.data.current.tabId
+  await e.send({ type: 'pdpRow', complete: true, row: row77 }, tab)
+  e.settled()
+  for (let i = 0; i < 3 && e.data.current?.item_id !== '78'; i++) { await e.alarm(); await e.runTimers() }
+  assert.equal(e.tabs.has(tab), false)
+  assert.equal(e.data.current.item_id, '78')
+})
+
+test('the idle watch tab is not closed for an offer page while it shows a check', async () => {
+  const e = makeEnv()
+  const watchTab = e.addTab('https://shopee.co.id/verify/captcha?x=1')
+  Object.assign(e.data, { watch: true, watchTab })
+  await e.seed(['5'])
+  await e.send({ type: 'tick', item_id: '5', on: true })
+  await e.send({ type: 'readTicked' })
+  assert.equal(e.tabs.has(watchTab), true)
+  assert.equal(e.data.state, 'needs_check')
+  assert.ok(!e.log.some((l) => l.includes('product_offer')))
 })
