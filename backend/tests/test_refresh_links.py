@@ -108,3 +108,19 @@ def test_an_offer_whose_page_failed_or_is_not_queued_is_not_held(api, tmp_path):
     first = api.get("/api/shopee/pending").json()["item"]["item_id"]
     api.post("/api/shopee/fail", json={"item_id": first, "reason": "no data"})
     assert first in api.get("/api/shopee/pending").json()["offers"]  # its page failed: no wait
+
+
+def test_the_read_notification_carries_what_was_read(api):
+    import json
+
+    api.post("/api/shopee/product", json={
+        "item_id": "111", "shop_id": "9", "title": "Rompi Rider Vest XL",
+        "stats": {"price": 41000, "sold_month": 28731, "sold_total": 780701, "rating": 4.9,
+                  "likes": 5}})
+    with db.conn() as c:
+        kind, params, link = c.execute(
+            "SELECT kind, params, link FROM events ORDER BY id DESC LIMIT 1").fetchone()
+    p = json.loads(params)
+    assert kind == "product_read" and link == "/products/P0001"
+    assert (p["name"], p["title"], p["item_id"]) == ("Rider Vest", "Rompi Rider Vest XL", "111")
+    assert p["stats"] == {"price": 41000, "sold_month": 28731, "sold_total": 780701, "rating": 4.9}

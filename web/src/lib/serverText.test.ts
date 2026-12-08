@@ -57,3 +57,14 @@ test('new takes and products saved from Shopee research', () => {
   assert.equal(eventText(ev('research_saved', { name: 'Rider Vest', warning: 'no photo' }), 'en').body, 'no photo')
   assert.deepEqual(eventText(ev('research_failed', { item_id: '123', error: 'timeout' }), 'id'), { title: 'Gagal menyimpan produk', body: '123 — timeout' })
 })
+
+test('product details read: the listing title and the numbers read, not just the product name', () => {
+  const read = { name: 'Rider Vest', title: 'Rompi Rider Vest XL', incomplete: false,
+    stats: { price: 41000, sold_month: 28731, sold_total: 780701, rating: 4.9 } }
+  assert.deepEqual(eventText(ev('product_read', read), 'id'), {
+    title: 'Detail produk terbaca',
+    body: 'Rompi Rider Vest XL — Rp41.000 · 28.731 terjual/bln · 780.701 terjual · ★ 4.9' })
+  assert.equal(eventText(ev('product_read', { name: 'Rider Vest', incomplete: false }), 'en').body, 'Rider Vest') // older rows
+  assert.equal(eventText(ev('product_read', { name: 'Vest', title: null, incomplete: true, stats: { price: 5000 } }), 'en').body,
+    'Vest — Rp5.000 — name or photo missing')
+})

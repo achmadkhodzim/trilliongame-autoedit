@@ -27,7 +27,7 @@ KINDS: dict[str, tuple[str, ...]] = {
     "needs_product": ("label",),
     "product_added": ("name", "incomplete"),
     "product_add_failed": ("url", "error"),
-    "product_read": ("name", "incomplete"),
+    "product_read": ("name", "incomplete", "title", "item_id", "stats"),
     "title_ready": ("name",),
     "title_failed": ("name", "error"),
     "new_takes": ("account", "account_id", "n", "names"),  # account: None = straight in input/

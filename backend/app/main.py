@@ -1521,9 +1521,21 @@ def shopee_product(body: ShopeePage) -> dict[str, Any]:
     except sqlite3.Error:
         pass
     name = str(entry.get("name") or entry.get("id"))[:120]
+    # what this page gave: one product has many seller links, so its name alone would make
+    # every notification of an Update data run look the same
+    title = " ".join((body.title or "").split())[:160] or None
+    stats = {k: body.stats[k] for k in ("price", "sold_month", "sold_total", "rating")
+             if isinstance(body.stats.get(k), int | float)}
+    facts = [f"Rp{stats['price']:,.0f}" if "price" in stats else "",
+             f"{stats['sold_month']:,.0f} sold/mo" if "sold_month" in stats else "",
+             f"{stats['sold_total']:,.0f} sold" if "sold_total" in stats else "",
+             f"★ {stats['rating']:.1f}" if "rating" in stats else ""]
+    text = " — ".join(x for x in (title or name, " · ".join(f for f in facts if f)) if x)
     events.emit("warning" if entry.get("incomplete") else "success", "Product details read",
-                name, "/products", "product_read",
-                {"name": name, "incomplete": bool(entry.get("incomplete"))})
+                text, f"/products/{entry['id']}" if entry.get("id") else "/products",
+                "product_read",
+                {"name": name, "incomplete": bool(entry.get("incomplete")), "title": title,
+                 "item_id": body.item_id.strip(), "stats": stats})
     return {"id": entry.get("id"), "name": entry.get("name"),
             "incomplete": bool(entry.get("incomplete")), "note": entry.get("note")}
 

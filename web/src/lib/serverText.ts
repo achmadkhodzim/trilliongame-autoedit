@@ -2,6 +2,7 @@
 // kind/code plus params; the English `title`/`body`/`detail` they also carry is the fallback
 // (rows written before kinds existed, or a code this build does not know yet).
 import { msgs, type Lang } from './i18n.ts'
+import { count, rp } from './productTable.ts'
 
 type Params = Record<string, unknown> | null | undefined
 
@@ -15,6 +16,16 @@ export interface ServerEvent {
 const str = (v: unknown) => (v == null ? '' : String(v))
 const num = (v: unknown) => (typeof v === 'number' ? v : Number(v) || 0)
 const join = (...parts: string[]) => parts.filter(Boolean).join(' — ')
+
+/** "Rp41.000 · 28.731 terjual/bln · 780.701 terjual · ★ 4.9": the numbers a product page gave. */
+function readFacts(v: unknown, lang?: Lang): string {
+  const st = v && typeof v === 'object' ? (v as Record<string, unknown>) : {}
+  const n = (k: string) => (typeof st[k] === 'number' && Number.isFinite(st[k]) ? (st[k] as number) : null)
+  const x = msgs(lang).products.stats
+  const [price, month, total, rating] = [n('price'), n('sold_month'), n('sold_total'), n('rating')]
+  return [price != null ? rp(price) : '', month != null ? x.soldMonth(count(month)) : '',
+    total != null ? x.soldTotal(count(total)) : '', rating != null ? `★ ${rating.toFixed(1)}` : ''].filter(Boolean).join(' · ')
+}
 
 /** An event's title and body in `lang` (the current language by default). */
 export function eventText(e: ServerEvent, lang?: Lang): { title: string; body: string } {
@@ -40,8 +51,8 @@ export function eventText(e: ServerEvent, lang?: Lang): { title: string; body: s
       return { title: t.productAdded, body: join(name, p.incomplete ? t.nameOrPhotoMissing : '') }
     case 'product_add_failed':
       return { title: t.productAddFailed, body: join(str(p.url), error) }
-    case 'product_read':
-      return { title: t.productRead, body: join(name, p.incomplete ? t.nameOrPhotoMissing : '') }
+    case 'product_read': // the link's own listing title and what its page gave (one product has many links)
+      return { title: t.productRead, body: join(str(p.title) || name, readFacts(p.stats, lang), p.incomplete ? t.nameOrPhotoMissing : '') }
     case 'title_ready':
       return { title: t.titleReady, body: join(name, t.pickOne) }
     case 'title_failed':
