@@ -174,6 +174,11 @@ thumbnails:
   face_check: true          # check the best candidates for the talent's face (Grounding DINO)
   face_pool: 10             # how many candidates get the face check
   face_min: 0.6             # face score that counts as clear (hidden behind product ~0.35, clear ~0.85)
+  looks: true               # eyes open, smile, mouth not wide open (MediaPipe, C:\AIModels\mediapipe)
+  blink_closed: 0.55        # eyes count as shut from here (a blink ~0.75, looking down ~0.45): try a moment later/earlier
+  smile_weight: 0.3         # a full smile ranks a frame up to 30% higher
+  more: 3                   # Find other covers adds this many, up to max_total
+  max_total: 12
   end_pose: true            # cover 1 = the talent's pose after the last spoken word
   pose_settle: 0.5          # seconds skipped at the start of the pose and at the very end
   quality: 2                # ffmpeg -q:v for JPEG

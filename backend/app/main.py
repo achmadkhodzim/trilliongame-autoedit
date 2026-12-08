@@ -32,6 +32,7 @@ from . import (
     access,
     accounts,
     auth,
+    cover_more,
     db,
     downloads,
     errors,
@@ -902,6 +903,21 @@ def save_verdicts(jid: str, body: VerdictSave, request: Request) -> dict[str, An
     user = getattr(request.state, "user", None) or {}
     return _engine(["verdict-save", "--job", jid, "--json", str(f),
                     "--user", str(user.get("username") or "")])
+
+
+@app.get("/api/jobs/{jid}/covers/more")
+def more_covers_status(jid: str) -> dict[str, Any]:
+    _job_or_404(jid)
+    return cover_more.status(jid)
+
+
+@app.post("/api/jobs/{jid}/covers/more")
+def more_covers(jid: str) -> dict[str, Any]:
+    """Find other covers: adds covers from moments not offered yet, in the background."""
+    _job_or_404(jid)
+    if not cover_more.start(jid) and cover_more.status(jid)["state"] != "making":
+        raise errors.http(409, "Only a finished edit can get more covers", "covers_busy")
+    return cover_more.status(jid)
 
 
 @app.get("/api/jobs/{jid}/preview/status")

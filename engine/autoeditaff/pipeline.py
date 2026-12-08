@@ -408,21 +408,86 @@ def step_thumbnails(job: Job) -> dict[str, Any]:
     meta, tpl = _ctx(job)
     products = job.read("products.json") if job.has("products.json") else None
     frames_dir = job.dir / "frames"
-    # The talent poses after the speech: the edit knows where the kept speech ends (stray
-    # words Whisper hears in the silence are not in it); else the last transcribed word.
-    speech_end = render.edit_end(job.read("edl.json")) if job.has("edl.json") else None
-    if speech_end is None and job.has("transcript.json"):
-        speech_end = render.last_spoken(job.read("transcript.json"))
-    faces = None
-    if products and tpl["thumbnails"].get("face_check", True):
-        from .vision import face_scores  # torch only when a face check runs
-
-        def faces(times: list[float]) -> dict[float, float]:
-            return face_scores(Path(meta["video"]), times, tpl["detect"])
+    speech_end = _speech_end(job)
+    faces, looks = _face_checks(meta, tpl, products)
     th = render.thumbnails(Path(meta["video"]), job.read("probe.json"), products, tpl,
-                           frames_dir, "frame", speech_end, faces)
+                           frames_dir, "frame", speech_end, faces, looks)
     job.write("thumbnails.json", th)
     return {"thumbnails": th}
+
+
+def _speech_end(job: Job) -> float | None:
+    """Where the talent's pose starts: the end of the kept speech (stray words Whisper hears
+    in the silence are not in the edit), else the last transcribed word."""
+    end = render.edit_end(job.read("edl.json")) if job.has("edl.json") else None
+    if end is None and job.has("transcript.json"):
+        end = render.last_spoken(job.read("transcript.json"))
+    return end
+
+
+def _face_checks(meta: dict[str, Any], tpl: dict[str, Any], products: dict[str, Any] | None
+                 ) -> tuple[render.FaceScores | None, render.Looks | None]:
+    """The cover picker's face check (Grounding DINO: is the face clear?) and looks check
+    (MediaPipe: eyes open, smile, mouth), sharing the frames they grab."""
+    cfg = tpl["thumbnails"]
+    if not products:
+        return None, None
+    from .vision import FrameGrabber, face_scores, look_scores  # torch only when checking
+
+    video, det = Path(meta["video"]), tpl["detect"]
+    grab = FrameGrabber(video, det["analysis_width"])
+    faces = looks = None
+    if cfg.get("face_check", True):
+        def faces(times: list[float]) -> dict[float, float]:
+            return face_scores(video, times, det, grab)
+    if cfg.get("looks", True):
+        def looks(times: list[float]) -> dict[float, dict[str, float] | None]:
+            return look_scores(video, times, det, grab)
+    return faces, looks
+
+
+def more_covers(job: Job) -> dict[str, Any]:
+    """Find other covers: add up to `thumbnails.more` frames from moments not offered yet, drawn
+    with the cover's current title and tagline (nothing else re-runs: the tagline, post captions
+    and the covers already there stay). Returns {added, total}."""
+    meta, tpl = _ctx(job)
+    shown = job.read("thumbnails.json") if job.has("thumbnails.json") else []
+    products = job.read("products.json") if job.has("products.json") else None
+    info = job.read("probe.json")
+    faces, looks = _face_checks(meta, tpl, products)
+    picks = render.more_cover_picks(shown, products, info["duration"], tpl["thumbnails"],
+                                    tpl["detect"]["min_visibility"], _speech_end(job),
+                                    faces, looks)
+    if not picks:
+        return {"added": 0, "total": len(shown)}
+    new = render.grab_thumbnails(Path(meta["video"]), info, picks, tpl["thumbnails"],
+                                 tpl["output"], job.dir / "frames", "frame",
+                                 start=len(shown) + 1)
+    out_dir = get_settings().output_root
+    outs = [out_dir / f"{_out_stem(job)}_thumb{k}.jpg"
+            for k in range(len(shown) + 1, len(shown) + len(new) + 1)]
+    frames = [Path(t["path"]) for t in new]
+    state = job.read("cover.json") if job.has("cover.json") else None
+    overflow: list[bool] = [False] * len(new)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if state and state.get("template"):
+        cfg = tpl["cover"]
+        infos = cover_mod.render_covers_info(frames, state["title"], state.get("tagline"),
+                                             state["template"], outs, cfg.get("quality", 92),
+                                             {"blur": cfg.get("blur", 40)})
+        overflow = [bool(i.get("overflow")) for i in infos]
+    else:  # covers off or drawn plain: the new ones are plain frames too
+        for src, dst in zip(frames, outs, strict=True):
+            shutil.copyfile(src, dst)
+    job.write("thumbnails.json", [*shown, *new])
+    if state:
+        state["covers"] = [*state.get("covers", []), *(str(p) for p in outs)]
+        state["overflow"] = [*state.get("overflow", []), *overflow]
+        job.write("cover.json", state)
+    full = job.read("summary.json") if job.has("summary.json") else {}
+    full["thumbnails"] = state["covers"] if state else [t["path"] for t in [*shown, *new]]
+    job.write("summary.json", full)
+    return {"added": len(new), "total": len(shown) + len(new)}
 
 
 def merge_cover_state(old: dict[str, Any] | None, picked: dict[str, Any]) -> dict[str, Any]:

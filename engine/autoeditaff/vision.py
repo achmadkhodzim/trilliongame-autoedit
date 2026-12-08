@@ -148,18 +148,85 @@ def analyze_products(video: Path, product: str, prompt: str, ref_photo: Path | N
 
 
 @gpu.turn()
-def face_scores(video: Path, times: list[float], cfg: dict[str, Any]) -> dict[float, float]:
+class FrameGrabber:
+    """Frames of one video at given times, each grabbed once (the face and looks checks ask
+    for the same moments)."""
+
+    def __init__(self, video: Path, width: int) -> None:
+        self.video, self.width = video, width
+        self.info = probe(video)
+        self._cache: dict[float, np.ndarray] = {}
+
+    def __call__(self, t: float) -> np.ndarray:
+        if t not in self._cache:
+            self._cache[t] = frame_at(self.video, t, self.width, self.info)
+        return self._cache[t]
+
+
+def face_scores(video: Path, times: list[float], cfg: dict[str, Any],
+                grab: FrameGrabber | None = None) -> dict[float, float]:
     """How clearly a face shows at each time: the detector's best 'face' score (0 when none).
     A face hidden behind a product held up to it scores low (~0.35 vs ~0.85 when clear)."""
     if not times:
         return {}
     gpu.prepare_cuda_dlls()
     det = Detector(cfg["model"], gpu.device())
-    info = probe(video)
-    imgs = [frame_at(video, t, cfg["analysis_width"], info) for t in times]
+    grab = grab or FrameGrabber(video, cfg["analysis_width"])
+    imgs = [grab(t) for t in times]
     found = det(imgs, "face.", 0.2, 0.2)
     return {t: round(max((s for _, s, _ in ds), default=0.0), 3)
             for t, ds in zip(times, found, strict=True)}
+
+
+FACE_LANDMARKER = Path(r"C:\AIModels\mediapipe\face_landmarker.task")
+_landmarker: Any = None
+
+
+def _face_landmarker() -> Any:
+    """MediaPipe's face landmarker with blendshapes (CPU, ~6 ms a frame), or None when the
+    model file is missing ($env:FACE_LANDMARKER overrides the path)."""
+    global _landmarker
+    if _landmarker is None:
+        import os
+
+        path = Path(os.environ.get("FACE_LANDMARKER") or FACE_LANDMARKER)
+        if not path.exists():
+            print(f"[thumbnails] no face landmarker at {path}: eyes and smile not checked")
+            _landmarker = False
+            return None
+        os.environ.setdefault("GLOG_minloglevel", "2")
+        from mediapipe.tasks.python import BaseOptions
+        from mediapipe.tasks.python import vision as mpv
+
+        _landmarker = mpv.FaceLandmarker.create_from_options(mpv.FaceLandmarkerOptions(
+            base_options=BaseOptions(model_asset_path=str(path)),
+            output_face_blendshapes=True, num_faces=1))
+    return _landmarker or None
+
+
+def look_of(img: np.ndarray) -> dict[str, float] | None:
+    """How the talent looks in one RGB frame: `blink` (eyes closed, 0..1; looking down at
+    the product reads ~0.45, a real blink 0.7+), `smile` and `jaw` (mouth open). None when no
+    face is found or the landmarker is missing."""
+    lm = _face_landmarker()
+    if lm is None:
+        return None
+    import mediapipe as mp
+
+    r = lm.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(img)))
+    if not r.face_blendshapes:
+        return None
+    b = {c.category_name: c.score for c in r.face_blendshapes[0]}
+    return {"blink": round((b["eyeBlinkLeft"] + b["eyeBlinkRight"]) / 2, 3),
+            "smile": round((b["mouthSmileLeft"] + b["mouthSmileRight"]) / 2, 3),
+            "jaw": round(b["jawOpen"], 3)}
+
+
+def look_scores(video: Path, times: list[float], cfg: dict[str, Any],
+                grab: FrameGrabber | None = None) -> dict[float, dict[str, float] | None]:
+    """look_of() at each time."""
+    grab = grab or FrameGrabber(video, cfg["analysis_width"])
+    return {t: look_of(grab(t)) for t in times}
 
 
 def score_frames(raw: list[dict[str, Any]], fw: int, fh: int, has_ref: bool,

@@ -15,6 +15,7 @@ _JOBS = [
     ("POST", "/api/jobs/{jid}/rerun"), ("DELETE", "/api/jobs/{jid}/fixes/{fid}"),
     ("GET", "/api/jobs/{jid}/timeline-data"), ("GET", "/api/jobs/{jid}/cut-parts"),
     ("GET", "/api/jobs/{jid}/preview/status"), ("POST", "/api/jobs/{jid}/preview"),
+    ("GET", "/api/jobs/{jid}/covers/more"), ("POST", "/api/jobs/{jid}/covers/more"),
     ("POST", "/api/jobs/{jid}/verdicts"),
     ("GET", "/api/jobs/{jid}/preview"), ("POST", "/api/jobs/{jid}/timeline"),
     ("DELETE", "/api/jobs/{jid}/timeline"), ("POST", "/api/jobs/{jid}/cancel"),

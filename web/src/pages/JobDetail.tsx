@@ -308,6 +308,7 @@ export default function JobDetail() {
                     </button>
                   ))}
                 </div>
+                {job.status === 'done' && <MoreCovers id={job.id} onAdded={refresh} />}
               </CardContent>
             </Card>
           )}
@@ -732,6 +733,52 @@ function JobCoverTitle({ job, pid, busy, onQueued }: { job: Job; pid: string; bu
       {p && shown && shown !== (p.cover_title || p.name) && (
         <p className="text-xs text-muted-foreground">{t.jobDetail.onCoverNow(shown)}</p>
       )}
+    </div>
+  )
+}
+
+type MoreCoversState = { state: 'idle' | 'making' | 'done' | 'failed'; added: number | null; total: number | null; error: string | null }
+
+/** "Find other covers": the engine adds covers from moments not offered yet, in the background. */
+function MoreCovers({ id, onAdded }: { id: string; onAdded: () => void }) {
+  const t = useT()
+  const qc = useQueryClient()
+  const key = ['covers-more', id]
+  const st = useQuery({
+    queryKey: key,
+    queryFn: () => api.get<MoreCoversState>(`/api/jobs/${id}/covers/more`),
+    refetchInterval: (q) => (q.state.data?.state === 'making' ? 1500 : false),
+  })
+  const start = useMutation({
+    mutationFn: () => api.post<MoreCoversState>(`/api/jobs/${id}/covers/more`),
+    onSuccess: (s) => qc.setQueryData(key, s),
+    onError: (e) => toast.error((e as Error).message),
+  })
+  const state = st.data?.state
+  // tell the outcome once, when a search this page started (or saw running) ends
+  const seenMaking = useRef(false)
+  const ended = useEffectEvent((s: MoreCoversState) => {
+    if (s.state === 'failed') toast.error(s.error || t.jobDetail.noMoreCovers)
+    else if (s.added) {
+      toast.success(t.jobDetail.moreCoversAdded(s.added))
+      onAdded()
+    } else toast(t.jobDetail.noMoreCovers)
+  })
+  useEffect(() => {
+    if (state === 'making') seenMaking.current = true
+    else if (seenMaking.current && st.data) {
+      seenMaking.current = false
+      ended(st.data)
+    }
+  }, [state, st.data])
+  const making = state === 'making' || start.isPending
+  return (
+    <div className="mt-3 grid gap-1.5">
+      <Button variant="outline" className="justify-self-start" disabled={making} onClick={() => start.mutate()}>
+        {making ? <Loader2 className="size-4 animate-spin" /> : <RotateCcw className="size-4" />}
+        {making ? t.jobDetail.findingCovers : t.jobDetail.moreCovers}
+      </Button>
+      <p className="text-xs text-muted-foreground">{t.jobDetail.moreCoversHint}</p>
     </div>
   )
 }

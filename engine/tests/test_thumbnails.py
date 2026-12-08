@@ -190,3 +190,97 @@ def test_fill_in_frames_are_spread_inside_the_video_never_at_its_very_end():
     picks = pick_thumbnail_times(frames({146.5: 0.2}), 148.51, CFG, THR)
     assert [p["t"] for p in picks] == [49.5, 99.01, 146.5]
     assert [p.get("fallback", False) for p in picks] == [True, True, False]
+
+
+# --- looks: eyes open, a smile, the mouth not wide open mid-word ------------------------------
+
+def looks_from(scores: dict[float, dict | None]):
+    asked: list[list[float]] = []
+
+    def looks(times: list[float]) -> dict[float, dict | None]:
+        asked.append(times)
+        fine = {"blink": 0.1, "smile": 0.0, "jaw": 0.05}
+        return {t: scores.get(round(t, 2), fine) for t in times}
+    looks.asked = asked
+    return looks
+
+
+NO_POSE = {**CFG, "end_pose": False}
+
+
+def test_closed_eyes_move_to_a_frame_a_moment_later_with_them_open():
+    looks = looks_from({5.0: {"blink": 0.8, "smile": 0.0, "jaw": 0.0}})
+    picks = pick_thumbnail_times(TAKE, 65.0, NO_POSE, THR, faces=faces_from({}), looks=looks)
+    assert [p["t"] for p in picks] == [5.2, 10.0, 64.5]  # same moment, eyes open again
+    assert picks[0]["look"]["blink"] < 0.55
+
+
+def test_eyes_closed_all_around_the_moment_send_it_to_the_back():
+    shut = {"blink": 0.8, "smile": 0.0, "jaw": 0.0}
+    looks = looks_from({t: shut for t in (4.6, 4.8, 5.0, 5.2, 5.4)})
+    picks = pick_thumbnail_times(TAKE, 65.0, NO_POSE, THR, faces=faces_from({}), looks=looks)
+    assert [p["t"] for p in picks] == [10.0, 20.0, 64.5]
+
+
+def test_a_smile_outweighs_a_little_more_product():
+    take = frames({5.0: 0.80, 20.0: 0.76, 40.0: 0.72})
+    looks = looks_from({20.0: {"blink": 0.1, "smile": 0.8, "jaw": 0.1}})
+    picks = pick_thumbnail_times(take, 60.0, {**NO_POSE, "count": 1}, THR,
+                                 faces=faces_from({}), looks=looks)
+    assert [p["t"] for p in picks] == [20.0]
+
+
+def test_a_mouth_wide_open_mid_word_loses_to_a_closed_one():
+    take = frames({5.0: 0.80, 20.0: 0.78})
+    looks = looks_from({5.0: {"blink": 0.1, "smile": 0.0, "jaw": 0.7}})
+    picks = pick_thumbnail_times(take, 60.0, {**NO_POSE, "count": 1}, THR,
+                                 faces=faces_from({}), looks=looks)
+    assert [p["t"] for p in picks] == [20.0]
+
+
+def test_no_face_found_by_the_looks_check_changes_nothing():
+    looks = looks_from({t: None for t in (5.0, 10.0, 20.0, 64.5)})
+    a = pick_thumbnail_times(TAKE, 65.0, NO_POSE, THR, faces=faces_from({}), looks=looks)
+    b = pick_thumbnail_times(TAKE, 65.0, NO_POSE, THR, faces=faces_from({}))
+    assert [p["t"] for p in a] == [p["t"] for p in b]
+
+
+def test_the_pose_with_closed_eyes_moves_within_the_pose():
+    looks = looks_from({61.5: {"blink": 0.8, "smile": 0.0, "jaw": 0.0}})
+    picks = pick_thumbnail_times(TAKE, 65.0, CFG, THR, speech_end=60.0,
+                                 faces=faces_from({}), looks=looks)
+    assert picks[0]["end_pose"] is True and picks[0]["t"] in (61.3, 61.7, 61.1, 61.9)
+
+
+# --- other covers: new moments, away from the ones already offered ----------------------------
+
+def test_other_covers_avoid_the_moments_already_offered_and_never_fill_in():
+    picks = pick_thumbnail_times(TAKE, 65.0, {**CFG, "min_gap": 2.0}, THR, speech_end=60.0,
+                                 avoid=[5.0, 10.0, 20.0, 61.5], fill=False)
+    ts = [p["t"] for p in picks]
+    assert all(abs(t - a) >= 2.0 for t in ts for a in (5.0, 10.0, 20.0, 61.5))
+    assert not any(p.get("fallback") for p in picks)
+    assert not any(p.get("end_pose") for p in picks)  # the pose was offered already
+
+
+def test_half_shut_eyes_move_to_the_best_looking_frame_of_the_moment():
+    # IMG_6409 at 28.5: eyes half shut (0.53); 0.4 s earlier they are open with a big smile
+    looks = looks_from({5.0: {"blink": 0.53, "smile": 0.2, "jaw": 0.0},
+                        5.2: {"blink": 0.5, "smile": 0.0, "jaw": 0.0},
+                        4.6: {"blink": 0.2, "smile": 0.8, "jaw": 0.0}})
+    picks = pick_thumbnail_times(TAKE, 65.0, NO_POSE, THR, faces=faces_from({}), looks=looks)
+    assert picks[0]["t"] == 4.6
+
+
+# --- Find other covers: how many more, from which moments -------------------------------------
+
+def test_more_covers_add_up_to_the_limit_from_new_moments():
+    from autoeditaff.render import more_cover_picks
+
+    shown = [{"t": 5.0}, {"t": 10.0}, {"t": 61.5, "end_pose": True}]
+    cfg = {**CFG, "more": 3, "max_total": 5}
+    picks = more_cover_picks(shown, TAKE, 65.0, cfg, THR, speech_end=60.0)
+    assert 0 < len(picks) <= 2  # 3 shown, room for 2 more
+    assert all(abs(p["t"] - s["t"]) >= 2.0 for p in picks for s in shown)
+    assert not any(p.get("end_pose") or p.get("fallback") for p in picks)
+    assert more_cover_picks([*shown, {"t": 30.0}, {"t": 40.0}], TAKE, 65.0, cfg, THR) == []

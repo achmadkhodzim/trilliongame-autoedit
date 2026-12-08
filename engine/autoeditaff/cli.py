@@ -241,6 +241,8 @@ def main(argv: list[str] | None = None) -> int:
     tr_ = sub.add_parser("timeline-reset",
                          help="drop the timeline's cut edits (caption edits stay)")
     tr_.add_argument("--job", required=True)
+    mc = sub.add_parser("more-covers", help="add covers from moments not offered yet")
+    mc.add_argument("--job", required=True)
     pv = sub.add_parser("preview", help="low-res 9:16 copy of the take for the timeline")
     pv.add_argument("--job", required=True)
     dl = sub.add_parser("download", help="the edit with its cover as the first frames")
@@ -423,6 +425,8 @@ def main(argv: list[str] | None = None) -> int:
             res = pipeline.run(job, steps, force=a.force, log=log)
         _print({k: res.get(k) for k in ("job_id", "work_dir", "output", "thumbnails")}
                | {"steps": res["steps"]})
+    elif a.cmd == "more-covers":
+        _print(pipeline.more_covers(open_job(a.job)))
     elif a.cmd == "step":
         job = open_job(a.job)
         res = pipeline.run(job, [a.name], force=True, log=log)

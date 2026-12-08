@@ -180,12 +180,57 @@ def end_pose_frame(products: dict[str, Any], duration: float, speech_end: float,
 
 
 FaceScores = Callable[[list[float]], dict[float, float]]
+# time -> {"blink", "smile", "jaw"} (0..1 each), or None where no face was found
+Looks = Callable[[list[float]], dict[float, dict[str, float] | None]]
+
+
+def _look_factor(look: dict[str, float] | None, cfg: dict[str, Any]) -> float:
+    """How good the talent looks on a cover, 0..1.3: eyes open (looking down at the product
+    half-closes them), a smile, the mouth not wide open mid-word. 1.0 when no face was read."""
+    if not look:
+        return 1.0
+    ok, shut = cfg.get("blink_ok", 0.25), cfg.get("blink_closed", 0.55)
+    eyes = min(1.0, max(0.0, (shut - look["blink"]) / (shut - ok)))
+    f = (0.5 + 0.5 * eyes) * (1 + cfg.get("smile_weight", 0.3) * look["smile"])
+    if look["jaw"] >= cfg.get("mouth_open", 0.5):
+        f *= 1 - cfg.get("mouth_penalty", 0.15)
+    return f
+
+
+def _closed(look: dict[str, float] | None, cfg: dict[str, Any]) -> bool:
+    return bool(look) and look["blink"] >= cfg.get("blink_closed", 0.55)
+
+
+def _better_nearby(cands: list[dict[str, Any]], looks: Looks, cfg: dict[str, Any],
+                   lo: float, hi: float, seen: dict[float, dict[str, float] | None]
+                   ) -> dict[float, tuple[float, dict[str, float]]]:
+    """For candidates caught with the eyes shut or half shut: the best-looking frame of the
+    same moment (`nudge` seconds either way, kept inside lo..hi) with the eyes open, when it
+    looks better. Original time -> (new time, its look)."""
+    steps = [d for n in cfg.get("nudge", [0.2, 0.4]) for d in (n, -n)]
+    tries = {c["t"]: [round(c["t"] + d, 2) for d in steps if lo <= c["t"] + d < hi]
+             for c in cands}
+    more = looks(sorted({t for ts in tries.values() for t in ts})) if tries else {}
+    out = {}
+    for t0, ts in tries.items():
+        own = seen.get(t0)
+        best, best_f = None, -1.0 if _closed(own, cfg) else _look_factor(own, cfg)
+        for t in ts:
+            lk = more.get(t)
+            if lk and not _closed(lk, cfg) and _look_factor(lk, cfg) > best_f:
+                best, best_f = (t, lk), _look_factor(lk, cfg)
+        if best:
+            out[t0] = best
+    return out
 
 
 def pick_thumbnail_times(products: dict[str, Any] | None, duration: float,
                          cfg: dict[str, Any], thr: float,
                          speech_end: float | None = None,
-                         faces: FaceScores | None = None) -> list[dict[str, Any]]:
+                         faces: FaceScores | None = None,
+                         looks: Looks | None = None,
+                         avoid: list[float] | tuple[float, ...] = (),
+                         fill: bool = True) -> list[dict[str, Any]]:
     """Cover frames: the end pose first (when there is one), then the frames that show the
     product best, each from its own moment (`min_gap` apart), in time order.
 
@@ -193,53 +238,110 @@ def pick_thumbnail_times(products: dict[str, Any] | None, duration: float,
     frame shows some product, but a cover needs the one the talent holds up. With `faces`
     (time -> face score), the best `face_pool` candidates are checked: frames where the
     talent's face is hidden (behind the product, turned away) come after the clear ones, and
-    the clear ones rank by visibility x face score (a bottle over a cheek costs a little)."""
+    the clear ones rank by visibility x face score (a bottle over a cheek costs a little).
+    With `looks`, a candidate caught mid-blink moves a moment later or earlier to open eyes
+    (or goes to the back when there are none), and the rest rank by how the talent looks.
+
+    `avoid`: moments already offered (Find other covers): nothing within `min_gap` of them.
+    `fill`: when too few frames qualify, fill in evenly spread ones (off: return fewer)."""
     n = cfg["count"]
     gap = cfg["min_gap"]
     pose = None
     pool: list[dict[str, Any]] = []
     props: set[float] = set()
+
+    def free(t: float) -> bool:
+        return all(abs(t - a) >= gap for a in avoid)
+
     if products:
         props = set_prop_times(products)
         if not any(fr["vis"] >= thr and fr["t"] not in props for fr in products["frames"]):
             props = set()  # the product never leaves the table: nothing better to prefer
     if products and speech_end is not None and cfg.get("end_pose", True):
+        taken = {fr["t"] for fr in products["frames"] if not free(fr["t"])}
         pose = end_pose_frame(products, duration, speech_end, cfg.get("pose_settle", 0.5), thr,
-                              props)
+                              props | taken)
     if products:
         size = cfg.get("face_pool", 10) if faces else n
-        ranked = sorted((fr for fr in products["frames"] if fr["vis"] >= thr),
+        ranked = sorted((fr for fr in products["frames"] if fr["vis"] >= thr and free(fr["t"])),
                         key=lambda x: (x["t"] in props, -x["vis"]))
         for fr in ranked:
             if len(pool) == size:
                 break
             if all(abs(fr["t"] - c["t"]) >= gap for c in [*pool, *([pose] if pose else [])]):
                 pool.append(fr)
+    score: dict[float, float] = {}
+    clear: set[float] = set()
     if faces and (pool or pose):
         score = faces([c["t"] for c in ([pose] if pose else []) + pool])
         face_min = cfg.get("face_min", 0.6)
         clear = {t for t, f in score.items() if f >= face_min}
-        if clear:  # no clear face anywhere (hands-only video): the check says nothing
-            if pose and pose["t"] not in clear:
-                pose = None
-            # clear faces first; among them a clearer face can outweigh a bit of product
-            pool = sorted(pool, key=lambda c: (c["t"] not in clear,
-                                               -c["vis"] * score.get(c["t"], 0.0)))
+        if clear and pose and pose["t"] not in clear:  # no clear face anywhere: says nothing
+            pose = None
         pose = {**pose, "face": score.get(pose["t"])} if pose else None
         pool = [{**c, "face": score.get(c["t"])} for c in pool]
+    shut: set[float] = set()
+    if looks and (pool or pose):
+        seen = looks([c["t"] for c in ([pose] if pose else []) + pool])
+        half = cfg.get("nudge_from", 0.4)  # eyes half shut from here: look around the moment
+        blink = [c for c in ([pose] if pose else []) + pool
+                 if (seen.get(c["t"]) or {}).get("blink", 0.0) >= half]
+        settle = cfg.get("pose_settle", 0.5)
+        moved = _better_nearby([c for c in blink if c is not pose], looks, cfg,
+                               0.0, duration - settle, seen)
+        if pose and pose in blink:
+            moved |= _better_nearby([pose], looks, cfg, (speech_end or 0) + settle,
+                                    duration - settle, seen)
+
+        def relook(c: dict[str, Any]) -> dict[str, Any]:
+            if c["t"] in moved:
+                t, lk = moved[c["t"]]
+                return {**c, "t": t, "look": lk}
+            lk = seen.get(c["t"])
+            if _closed(lk, cfg):
+                shut.add(c["t"])
+            return {**c, "look": lk} if lk else c
+
+        if pose:
+            pose = relook(pose)
+            if pose["t"] in shut:
+                pose = None
+        pool = [relook(c) for c in pool]
+    if clear or shut or looks:
+        # clear faces with open eyes first; among them a clearer face or a better look can
+        # outweigh a bit of product
+        pool = sorted(pool, key=lambda c: (
+            bool(clear) and c["t"] not in clear and c.get("face", 1.0) < cfg.get("face_min", 0.6),
+            c["t"] in shut,
+            -c["vis"] * (c.get("face") if c.get("face") is not None else 1.0)
+            * _look_factor(c.get("look"), cfg)))
     chosen = [pose] if pose else []
     for fr in pool:
         if len(chosen) == n:
             break
         if all(abs(fr["t"] - c["t"]) >= gap for c in chosen):
             chosen.append(fr)
-    if len(chosen) < n:  # fallback: spread evenly, marked as product-not-confirmed
+    if fill and len(chosen) < n:  # fallback: spread evenly, marked as product-not-confirmed
         missing = n - len(chosen)
         for k in range(missing):
             t = duration * (k + 1) / (missing + 1)
             chosen.append({"t": round(t, 2), "vis": 0.0, "fallback": True})
     rest = sorted((c for c in chosen if c is not pose), key=lambda c: c["t"])
     return [pose, *rest] if pose else rest
+
+
+def more_cover_picks(shown: list[dict[str, Any]], products: dict[str, Any] | None,
+                     duration: float, cfg: dict[str, Any], thr: float,
+                     speech_end: float | None = None, faces: FaceScores | None = None,
+                     looks: Looks | None = None) -> list[dict[str, Any]]:
+    """Find other covers: up to `more` new frames (never past `max_total` in all), each from a
+    moment not offered yet; no end pose (it leads the first picks) and no filled-in frames."""
+    room = min(cfg.get("more", 3), cfg.get("max_total", 12) - len(shown))
+    if room <= 0:
+        return []
+    return pick_thumbnail_times(products, duration, {**cfg, "count": room, "end_pose": False},
+                                thr, speech_end, faces, looks,
+                                avoid=[s["t"] for s in shown], fill=False)
 
 
 def thumb_crop(info: dict[str, Any], out_w: int, out_h: int, box: list[float] | None,
@@ -259,14 +361,23 @@ def thumb_crop(info: dict[str, Any], out_w: int, out_h: int, box: list[float] | 
 def thumbnails(source: Path, info: dict[str, Any], products: dict[str, Any] | None,
                tpl: dict[str, Any], out_dir: Path, stem: str,
                speech_end: float | None = None,
-               faces: FaceScores | None = None) -> list[dict[str, Any]]:
+               faces: FaceScores | None = None,
+               looks: Looks | None = None) -> list[dict[str, Any]]:
     cfg = tpl["thumbnails"]
     out = tpl["output"]
     thr = tpl["detect"]["min_visibility"]
+    picks = pick_thumbnail_times(products, info["duration"], cfg, thr, speech_end, faces, looks)
+    return grab_thumbnails(source, info, picks, cfg, out, out_dir, stem)
+
+
+def grab_thumbnails(source: Path, info: dict[str, Any], picks: list[dict[str, Any]],
+                    cfg: dict[str, Any], out: dict[str, Any], out_dir: Path, stem: str,
+                    start: int = 1) -> list[dict[str, Any]]:
+    """Write the picked frames as <stem>_thumb<k>.jpg (k from `start`), punched in on the
+    product, and describe them for thumbnails.json."""
     out_dir.mkdir(parents=True, exist_ok=True)
     res = []
-    picks = pick_thumbnail_times(products, info["duration"], cfg, thr, speech_end, faces)
-    for k, fr in enumerate(picks, 1):
+    for k, fr in enumerate(picks, start):
         pose = fr.get("end_pose", False)
         box = None if pose else fr.get("box")  # the pose stays whole: face and product
         crop = thumb_crop(info, out["width"], out["height"], box, cfg)
@@ -277,5 +388,6 @@ def thumbnails(source: Path, info: dict[str, Any], products: dict[str, Any] | No
                     "-vf", vf, "-q:v", str(cfg["quality"]), str(p)])
         res.append({"path": str(p), "t": fr["t"], "vis": fr["vis"],
                     "product_confirmed": not fr.get("fallback", False), "end_pose": pose,
-                    **({"face": fr["face"]} if fr.get("face") is not None else {})})
+                    **({"face": fr["face"]} if fr.get("face") is not None else {}),
+                    **({"look": fr["look"]} if fr.get("look") else {})})
     return res

@@ -209,6 +209,9 @@ def sync_from_summary(jid: str, status: str | None = None) -> None:
         summ = json.loads(s.read_text(encoding="utf-8"))
         f["output"] = summ.get("output")
         f["thumbnails"] = summ.get("thumbnails") or []
+        chosen = (db.get_job(jid) or {}).get("chosen_thumb")
+        if chosen is not None and chosen >= len(f["thumbnails"]):
+            f["chosen_thumb"] = None  # an extra cover a re-render dropped: back to the first
     if status:
         f["status"] = status
         f["progress"] = 1.0 if status == "done" else 0
