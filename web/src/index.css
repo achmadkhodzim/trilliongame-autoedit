@@ -86,6 +86,7 @@
   --bad: #ba1a1a;     --on-bad: #ffffff;
   --run: #305da8;
   --warn: #835500;
+  --eng-ai: #c4622d;   --eng-gpu: #6f5fd6;   --eng-nvenc: #138a63; --eng-cpu: #8a8880; /* what a step runs on */
   --shopee: #b62507;  --on-shopee: #ffffff;
   --tiktok: #006a67;  --on-tiktok: #ffffff;
   --clip: #7267dc;
@@ -121,6 +122,7 @@
   --bad: #ffb4ab;     --on-bad: #690005;
   --run: #adc6ff;
   --warn: #ffb955;
+  --eng-ai: #f0a077;   --eng-gpu: #b7adff;   --eng-nvenc: #5dcaa5; --eng-cpu: #b4b2a9;
   --shopee: #ff6a3d;  --on-shopee: #ffffff;
   --tiktok: #2ee6e0;  --on-tiktok: #002624;
   --clip: #7b6ff0;
@@ -143,6 +145,10 @@
   --color-on-bad: var(--on-bad);
   --color-run: var(--run);
   --color-warn: var(--warn);
+  --color-eng-ai: var(--eng-ai);
+  --color-eng-gpu: var(--eng-gpu);
+  --color-eng-nvenc: var(--eng-nvenc);
+  --color-eng-cpu: var(--eng-cpu);
   --color-shopee: var(--shopee);
   --color-on-shopee: var(--on-shopee);
   --color-tiktok: var(--tiktok);

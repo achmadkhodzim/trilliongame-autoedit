@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { Cpu, Gauge, HardDrive, MemoryStick, Thermometer, Zap } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { EngineDot } from '@/components/EngineDot'
 import { Card, CardContent } from '@/components/ui/card'
 import { api } from '@/lib/api'
 import { fmtNumber, useT } from '@/lib/i18n'
+import type { Engine } from '@/lib/stepEngines'
 import { cn } from '@/lib/utils'
 
 interface Gpu {
@@ -55,11 +57,12 @@ function tone(p: number) {
   return p >= 90 ? 'bg-bad' : p >= 70 ? 'bg-warn' : 'bg-primary'
 }
 
-function Meter({ icon, label, pct, value, spark }: { icon: ReactNode; label: string; pct: number; value: string; spark?: number[] }) {
+function Meter({ icon, label, pct, value, spark, dot }: { icon: ReactNode; label: string; pct: number; value: string; spark?: number[]; dot?: Engine }) {
   const p = Math.max(0, Math.min(100, pct))
   return (
     <div className="grid gap-1.5 rounded-lg border p-3">
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        {dot && <EngineDot engines={[dot]} className="size-2" />}
         {icon}
         <span className="flex-1">{label}</span>
         <span className="font-mono tabular-nums text-foreground">{value}</span>
@@ -95,10 +98,10 @@ export function ResourceMonitor({ compact = false }: { compact?: boolean }) {
 
   const meters = (
     <div className={cn('grid gap-2', compact ? 'grid-cols-2 @2xl/main:grid-cols-4' : 'grid-cols-2 @5xl/main:grid-cols-4')}>
-      {g && <Meter icon={<Gauge className="size-3.5" />} label="GPU" pct={g.util ?? 0} value={`${g.util ?? 0}%`} spark={compact ? undefined : hist.gpu} />}
-      {g && <Meter icon={<Zap className="size-3.5" />} label={t.nvenc} pct={g.encoder ?? 0} value={`${g.encoder ?? 0}%`} spark={compact ? undefined : hist.nvenc} />}
-      {g && <Meter icon={<MemoryStick className="size-3.5" />} label="VRAM" pct={vram} value={`${fmtNumber((g.mem_used_mb ?? 0) / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} / ${fmtNumber(Math.round((g.mem_total_mb ?? 0) / 1024))} GB`} />}
-      <Meter icon={<Cpu className="size-3.5" />} label={t.cpu(d.cpu_count)} pct={d.cpu} value={`${Math.round(d.cpu)}%`} spark={compact ? undefined : hist.cpu} />
+      {g && <Meter icon={<Gauge className="size-3.5" />} label="GPU" dot={compact ? 'gpu' : undefined} pct={g.util ?? 0} value={`${g.util ?? 0}%`} spark={compact ? undefined : hist.gpu} />}
+      {g && <Meter icon={<Zap className="size-3.5" />} label={t.nvenc} dot={compact ? 'nvenc' : undefined} pct={g.encoder ?? 0} value={`${g.encoder ?? 0}%`} spark={compact ? undefined : hist.nvenc} />}
+      {g && <Meter icon={<MemoryStick className="size-3.5" />} label="VRAM" dot={compact ? 'gpu' : undefined} pct={vram} value={`${fmtNumber((g.mem_used_mb ?? 0) / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} / ${fmtNumber(Math.round((g.mem_total_mb ?? 0) / 1024))} GB`} />}
+      <Meter icon={<Cpu className="size-3.5" />} label={t.cpu(d.cpu_count)} dot={compact ? 'cpu' : undefined} pct={d.cpu} value={`${Math.round(d.cpu)}%`} spark={compact ? undefined : hist.cpu} />
       {!compact && <Meter icon={<MemoryStick className="size-3.5" />} label="RAM" pct={ram} value={`${fmtNumber(d.ram_used_gb)} / ${fmtNumber(d.ram_total_gb)} GB`} />}
       {!compact && <Meter icon={<HardDrive className="size-3.5" />} label={t.disk} pct={diskUsed} value={t.free(fmtNumber(Math.round(d.disk_free_gb)))} />}
       {!compact && g && <Meter icon={<Thermometer className="size-3.5" />} label={t.gpuTemp} pct={g.temp_c ?? 0} value={g.temp_c != null ? `${Math.round(g.temp_c)}°C` : '–'} />}

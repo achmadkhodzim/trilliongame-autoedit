@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { AccountSelect } from '@/components/AccountSelect'
 import { DownloadButton, NeedsAccount } from '@/components/DownloadButton'
+import { EngineDot } from '@/components/EngineDot'
 import { ParagraphReview } from '@/components/ParagraphReview'
 import { CoverTitleEditor } from '@/components/products/ProductParts'
 import { ScrollRow } from '@/components/ScrollRow'
@@ -24,6 +25,7 @@ import { api, fmtSec, jobTitle, stepLabel, STEPS, timeAgo, type Job, type Produc
 import { fmtNumber, useT } from '@/lib/i18n'
 import { TAG_COMFORT_PX, taglineFitPx } from '@/lib/coverFit'
 import { useMe } from '@/lib/me'
+import { aiNames, stepEngines, stepTool } from '@/lib/stepEngines'
 import { cn } from '@/lib/utils'
 import { useJobs } from '@/pages/Jobs'
 
@@ -129,6 +131,7 @@ export default function JobDetail() {
   const v = Math.floor(job.updated)
   const chosen = job.chosen_thumb ?? 0
   const stepIdx = STEPS.indexOf(job.step || '')
+  const ai = aiNames(templates.data?.find((x) => x.name === job.template)?.overlay) // who answers the AI steps
   const canReview = job.status === 'done' && !!job.has_output
   const tabs = [
     { key: 'overview', label: t.jobDetail.tabs.overview, show: true, dot: job.status === 'failed' || job.status === 'needs_product' },
@@ -216,14 +219,20 @@ export default function JobDetail() {
                 <CardContent className="grid gap-3">
                   {active && <Progress value={job.progress * 100} />}
                   {active && (
-                    <ol className="grid grid-cols-3 gap-x-3 gap-y-1.5 text-xs @2xl/main:grid-cols-5">
+                    <ol className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs @lg/main:grid-cols-3 @2xl/main:grid-cols-4">
                       {STEPS.map((s, i) => {
                         const done = i < Math.round(job.progress * STEPS.length) && s !== job.step
                         const cur = s === job.step
                         return (
-                          <li key={s} className={cn('flex items-center gap-1', done ? 'text-foreground' : 'text-muted-foreground', cur && 'text-primary')}>
-                            {cur ? <Loader2 className="size-3 animate-spin" /> : done ? <CheckCircle2 className="size-3" /> : <Circle className="size-3" />}
-                            {stepLabel(s)}
+                          <li key={s} className={cn('flex min-w-0 items-start gap-2', done ? 'text-foreground' : 'text-muted-foreground', cur && 'font-medium text-primary')}>
+                            <EngineDot engines={stepEngines(s)} className="mt-1" />
+                            <span className="grid min-w-0">
+                              <span className="flex items-center gap-1">
+                                {cur ? <Loader2 className="size-3 shrink-0 animate-spin" /> : done ? <CheckCircle2 className="size-3 shrink-0" /> : <Circle className="size-3 shrink-0" />}
+                                <span className="truncate">{stepLabel(s)}</span>
+                              </span>
+                              <span className="truncate text-[11px] font-normal text-muted-foreground">{stepTool(s, ai, t)}</span>
+                            </span>
                           </li>
                         )
                       })}

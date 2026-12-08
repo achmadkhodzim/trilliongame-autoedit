@@ -80,6 +80,8 @@ const en = {
   switchProduct: 'Switch product',
   pickAnother: 'Pick another',
   // step timings
+  // what each step runs on, under its name on the Status card
+  stepTool: { audioLevel: 'audio level', cutRules: 'zoom and cut rules', subtitles: '.ass subtitles', faceCheck: 'face check' },
   stepTimings: 'Step timings',
   stepTimingsTotal: (total: string) => `Step timings · ${total} in total`,
   loadingSteps: 'Loading steps…',
@@ -268,6 +270,8 @@ const id: typeof en = {
   switchAfter: '? Caption, video, dan cover dibuat ulang dengan produk ini (sekitar 15 detik). Potongan, hook, dan perbaikan kamu tetap.',
   switchProduct: 'Ganti produk',
   pickAnother: 'Pilih yang lain',
+  // what each step runs on, under its name on the Status card
+  stepTool: { audioLevel: 'level suara', cutRules: 'aturan zoom dan potong', subtitles: 'subtitle .ass', faceCheck: 'cek wajah' },
   stepTimings: 'Waktu per langkah',
   stepTimingsTotal: (total: string) => `Waktu per langkah · total ${total}`,
   loadingSteps: 'Memuat langkah…',
