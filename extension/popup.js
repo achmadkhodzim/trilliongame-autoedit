@@ -17,6 +17,11 @@ async function refresh() {
   el.textContent = (LABEL[s.state] || s.state) + (s.message ? ' ' + s.message : '')
   $('app').value ||= s.app
   $('key').value ||= s.key
+  if (s.wait && document.activeElement !== $('waitMin') && document.activeElement !== $('waitMax')) {
+    $('waitMin').value ||= s.wait.min
+    $('waitMax').value ||= s.wait.max
+  }
+  const next = Math.ceil(((s.nextAt || 0) - Date.now()) / 1000)
   $('resume').disabled = !(s.paused || s.state === 'needs_check' || s.state === 'app_offline')
   $('pause').disabled = s.paused
   $('show').style.display = s.current ? '' : 'none'
@@ -27,7 +32,8 @@ async function refresh() {
   $('watch').textContent = a?.left ? `Open all now (${a.left})` : 'Open all now'
   $('counts').textContent = a
     ? `${a.left} product(s) to fill` + (a.gave_up ? `, ${a.gave_up} gave up after 3 tries` : '') +
-      (a.missing_shop ? `, ${a.missing_shop} need re-adding in the app` : '')
+      (a.missing_shop ? `, ${a.missing_shop} need re-adding in the app` : '') +
+      (next > 0 && !s.current ? ` · next page in ${next} s` : '')
     : ''
   $('recent').innerHTML = ''
   for (const r of (a?.recent || []).slice(0, 4)) {
@@ -77,6 +83,14 @@ $('save').onclick = async () => {
     if (!ok) return
   }
   await send({ type: 'setApp', app: url, key: $('key').value })
+  refresh()
+}
+$('saveWait').onclick = async () => {
+  const r = await send({ type: 'setWait', min: $('waitMin').value, max: $('waitMax').value })
+  if (r?.wait) { // the helper's cleaned range (at least 2 s, max never below min)
+    $('waitMin').value = r.wait.min
+    $('waitMax').value = r.wait.max
+  }
   refresh()
 }
 $('open').onclick = async () => {

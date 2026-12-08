@@ -22,12 +22,28 @@ const PAGE_TIMEOUT = 45_000
 const PDP_WAIT = 12_000
 // While the app has more product pages waiting: one every 10 s (start to start), never sooner
 // than 2 s after the last one finished.
-const PAGE_EVERY = 10_000
+
+// Wait between two Shopee pages (product or offer): a random number of seconds in the range the
+// user set in the popup, so the pages do not come at a machine's even pace.
+const DEFAULT_WAIT = { min: 10, max: 20 }
+const fin = (v) => typeof v === 'number' && Number.isFinite(v)
+function readWait(w) {
+  if (!w || typeof w !== 'object') return { ...DEFAULT_WAIT }
+  const min = fin(w.min) ? Math.max(0, w.min) : DEFAULT_WAIT.min
+  return { min, max: fin(w.max) ? Math.max(min, w.max) : min }
+}
+// The popup's setting: whole seconds, at least 2, at most 10 minutes, max never below min.
+function cleanWait(min, max) {
+  const clamp = (v, lo) => Math.min(600, Math.max(lo, Math.round(Number(v))))
+  const lo = fin(Number(min)) ? clamp(min, 2) : 2
+  return { min: lo, max: fin(Number(max)) ? clamp(max, lo) : lo }
+}
 
 const store = {
   async get() {
-    const s = await chrome.storage.local.get(['app', 'paused', 'state', 'message', 'current', 'watch', 'watchTab', 'key', 'settling', 'workTab'])
-    return { app: s.app || 'http://localhost:8000', paused: !!s.paused, state: s.state || 'idle', message: s.message || null, current: s.current || null, watch: !!s.watch, watchTab: s.watchTab || null, key: s.key || '', settling: s.settling || null, workTab: s.workTab ?? null }
+    const s = await chrome.storage.local.get(['app', 'paused', 'state', 'message', 'current', 'watch', 'watchTab', 'key', 'settling', 'workTab', 'wait', 'nextAt'])
+    return { app: s.app || 'http://localhost:8000', paused: !!s.paused, state: s.state || 'idle', message: s.message || null, current: s.current || null, watch: !!s.watch, watchTab: s.watchTab || null, key: s.key || '', settling: s.settling || null, workTab: s.workTab ?? null,
+      wait: readWait(s.wait), nextAt: s.nextAt || 0 }
   },
   set: (o) => chrome.storage.local.set(o),
 }
@@ -100,7 +116,7 @@ async function closeTab(id) {
 }
 
 // "Open all now": go through the list in one visible tab, a few seconds apart, so the user
-// can watch. Otherwise one background tab every 30 s, or every PAGE_EVERY while more wait.
+// can watch. Between two pages, in either mode, the set wait (restAfterPage).
 const WATCH_GAP = 3000
 
 async function after() {
@@ -235,6 +251,14 @@ function sendOffer(id, data, now) {
     stats: { creators: c.creators, commission: c.commission, commission_pct: c.commission_pct, no_offer: c.no_offer } })
 }
 
+// A page is done (read, failed or skipped): the next one opens only after the set wait.
+async function restAfterPage() {
+  const { wait } = await store.get()
+  const ms = Math.round((wait.min + Math.random() * (wait.max - wait.min)) * 1000)
+  await store.set({ nextAt: Date.now() + ms })
+  setTimeout(tick, ms + 200)
+}
+
 async function finishOffer(cur, data) {
   const now = Date.now()
   const applied = await serial(async () => {
@@ -249,6 +273,7 @@ async function finishOffer(cur, data) {
     return true
   })
   if (!applied) return
+  await restAfterPage()
   await setState('working', data.no_offer ? `No affiliate offer for ${cur.item_id}` : `Read the offer of ${cur.item_id}`)
   setTimeout(tick, WATCH_GAP) // next offer, or close the tab when the queue is empty
 }
@@ -344,16 +369,15 @@ async function expireRows() {
 
 async function finish(cur, data) {
   await store.set({ current: null, settling: { tabId: cur?.tabId ?? null, until: Date.now() + SETTLE } })
+  await restAfterPage()
   try {
     const r = await api('/api/shopee/product', data)
     await setState('idle', r.incomplete ? `Read ${r.name || data.item_id}, still missing a name or photo` : `Added ${r.name}`)
   } catch (e) {
     await setState('idle', `App refused ${data.item_id}: ${e.message}`)
   }
-  const { watch } = await store.get()
-  after() // the tab is closed (or reused) once it has settled: see heldByCheck
+  after() // the tab is closed (or reused) once it has settled (heldByCheck), after the wait
   setTimeout(tick, SETTLE + 200)
-  if (cur?.more && !watch) setTimeout(tick, Math.max(SETTLE + 200, PAGE_EVERY - (Date.now() - (cur.started || 0))))
 }
 
 // Hold the run on a tab of ours that shows a Shopee check: nothing closes, refreshes or reuses
@@ -428,6 +452,7 @@ async function holdForCheck(cur) {
 // Resume on a page held for giving no data: the user found no check there, so skip it, as a
 // timeout did before: an offer counts as failed, a product page is reported to the app.
 async function skipNoData(cur) {
+  await restAfterPage()
   if (offerItem(cur)) {
     if (await offerFailed(cur)) await chrome.storage.local.set({ offerResume: true }) // the user saw that tab
     return
@@ -461,6 +486,11 @@ async function step() {
   }
   if (await heldByCheck(s)) return
   if (s.paused) return setState('paused', s.state === 'paused' && s.message ? s.message : 'Paused from the extension')
+  const rest = s.nextAt - Date.now()
+  if (rest > 0) { // the set wait after the last page
+    setTimeout(tick, rest + 200)
+    return
+  }
   if (await serveOffers()) return // offers first; the app path below runs only when none are queued
   let next
   try {
@@ -763,6 +793,10 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       let app = null
       try { app = await api('/api/shopee/status') } catch { /* offline */ }
       return reply({ ...s, appStatus: app })
+    }
+    if (msg.type === 'setWait') {
+      await store.set({ wait: cleanWait(msg.min, msg.max) })
+      return reply({ ok: true, wait: (await store.get()).wait })
     }
     if (msg.type === 'setApp') {
       await store.set({ app: msg.app, key: (msg.key || '').trim() })

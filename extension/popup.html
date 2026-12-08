@@ -54,6 +54,8 @@
   ul { margin: 6px 0 0; padding-left: 18px; }
   ul:empty { display: none; }
   #here { font-size: 13px; }
+  .wait { align-items: center; }
+  .wait input { flex: none; width: 64px; }
 </style>
 </head>
 <body>
@@ -65,7 +67,7 @@
     <button id="watch" class="primary">Open all now</button>
     <button id="stopwatch">Stop</button>
   </div>
-  <div class="muted">Opens every product on the list in one tab, a few seconds apart, so you can watch. Otherwise one product every 10 to 30 s in the background.</div>
+  <div class="muted">Goes through every product on the list now. Otherwise the helper takes them by itself in the background. Either way it uses one tab and waits between pages as set below.</div>
   <div class="row">
     <button id="resume">Resume</button>
     <button id="pause">Pause</button>
@@ -76,6 +78,17 @@
   <div class="card">
   <div id="here" class="muted">Open a Shopee product page to add it.</div>
   <div class="row"><button id="add" class="primary" disabled>Add this product</button></div>
+  </div>
+  <div class="card">
+  <div class="label">Wait between pages</div>
+  <div class="row wait">
+    <input id="waitMin" type="number" min="2" max="600" step="1" aria-label="Shortest wait, seconds">
+    <span>to</span>
+    <input id="waitMax" type="number" min="2" max="600" step="1" aria-label="Longest wait, seconds">
+    <span>seconds</span>
+    <button id="saveWait">Save</button>
+  </div>
+  <div class="muted">A random time in this range after each product or offer page. Longer looks less like a bot to Shopee.</div>
   </div>
   <div class="card">
   <div class="label">App address</div>

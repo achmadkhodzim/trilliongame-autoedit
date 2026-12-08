@@ -17,7 +17,7 @@ const appWithWork = async (url) => {
 }
 
 function makeEnv(opts = {}) {
-  const data = {}
+  const data = { wait: opts.wait ?? { min: 0, max: 0 } } // no wait between pages unless a test sets one
   const listeners = {}
   const tabs = new Map()
   const log = []
@@ -1006,4 +1006,48 @@ test('one working tab: a page, its offer and the next page all run in it; it clo
   for (let i = 0; i < 3 && e.tabs.has(tab); i++) { await e.runTimers(); await e.alarm() }
   assert.equal(e.tabs.has(tab), false) // nothing left: closed
   assert.equal(e.log.filter((l) => l.startsWith('create')).length, 1) // one tab for all of it
+})
+
+
+test('between two pages the helper waits a random time in the set range', async () => {
+  const e = makeEnv({ wait: { min: 20, max: 40 }, fetch: appFor({ '/api/shopee/pending': pageQueue(), '/api/shopee/product': { id: 'P1', name: 'X' } }, []) })
+  await e.alarm()
+  const tab = e.data.current.tabId
+  const t0 = Date.now()
+  await e.send({ type: 'pdpRow', complete: true, row: row77 }, tab)
+  const gap = e.data.nextAt - t0
+  assert.ok(gap >= 20_000 && gap <= 41_000, `gap ${gap}`)
+  e.settled()
+  for (let i = 0; i < 3; i++) { await e.alarm(); await e.runTimers() }
+  assert.equal(e.data.current, null) // still waiting
+  assert.ok(!e.log.some((l) => l.includes('/product/1/78')))
+  e.data.nextAt = Date.now() - 1 // the wait is over
+  await e.alarm()
+  assert.equal(e.data.current.item_id, '78')
+  assert.equal(e.data.current.tabId, tab)
+})
+
+test('the wait applies after an offer page and to "Open all now" too', async () => {
+  const e = makeEnv({ wait: { min: 15, max: 15 } })
+  await e.seed(['1', '2'])
+  await e.send({ type: 'getAll', pageItemIds: ['1', '2'] })
+  await e.send({ type: 'offer', item_id: '1', data: answer(1) }, e.data.current.tabId)
+  for (let i = 0; i < 3; i++) { await e.alarm(); await e.runTimers() }
+  assert.equal(e.data.current, null)
+  e.data.nextAt = 0
+  await e.alarm()
+  assert.equal(e.data.current.item_id, '2')
+})
+
+test('setWait keeps a sane range; status reports it', async () => {
+  const e = makeEnv()
+  await e.send({ type: 'setWait', min: 30, max: 5 })
+  assert.deepEqual(e.data.wait, { min: 30, max: 30 }) // max never below min
+  await e.send({ type: 'setWait', min: -4, max: 'x' })
+  assert.deepEqual(e.data.wait, { min: 2, max: 2 }) // at least 2 s
+  await e.send({ type: 'setWait', min: 8, max: 9999 })
+  assert.deepEqual(e.data.wait, { min: 8, max: 600 }) // at most 10 min
+  assert.deepEqual((await e.send({ type: 'status' })).wait, { min: 8, max: 600 })
+  delete e.data.wait
+  assert.deepEqual((await e.send({ type: 'status' })).wait, { min: 10, max: 20 }) // the default
 })

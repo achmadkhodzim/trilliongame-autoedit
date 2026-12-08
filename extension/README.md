@@ -30,8 +30,8 @@ panel then says *Helper dimuat ulang* with a **Muat ulang halaman** button). The
   affiliate link), reads the name and main photo from the product data the page loads anyway
   (`page-hook.js`; falls back to the page title and `og:image`), posts them to
   `POST /api/shopee/product`. One page at a time, all in one working tab: product pages and offer
-  pages reuse it, and it closes once nothing is left. While more are waiting, the next opens 10 s
-  after the last one did (about 6 a minute).
+  pages reuse it, and it closes once nothing is left. After each page it waits a random time in
+  the range set in the popup (**Wait between pages**, default 10 to 20 s) before the next.
 - A login or check page (`/verify/…`, `/buyer/login`) stops it: the tab stays open, the icon
   shows `!` and a Chrome notification says Shopee needs you (click it to open the tab). Finish it
   in that tab (or the popup's **Show waiting tab**); if the product page then loads, it carries
@@ -45,8 +45,8 @@ panel then says *Helper dimuat ulang* with a **Muat ulang halaman** button). The
   the run. When you finish the check (the tab leaves the check page) it goes on by itself;
   **Resume** goes on without waiting.
 - A product whose page gives no data 3 times is skipped (**Try again** on the Products page).
-- **Open all now** in the popup goes through the whole list right away in one tab, a few
-  seconds apart; **Stop** (or closing that tab) ends it. Every page opens in the background: the
+- **Open all now** in the popup goes through the whole list right away in one tab, with the
+  same wait between pages; **Stop** (or closing that tab) ends it. Every page opens in the background: the
   helper never pulls you away from the tab you are in.
 - To add many Shopee links at once, paste them on the dashboard's Products page; the helper
   then fills the ones that still need a name or photo.
