@@ -166,7 +166,7 @@ const en = {
   shopCount: (n: number) => `+${n} shop${n === 1 ? '' : 's'}`,
   linkCountShort: (shopee: number, tiktok: number) => `${shopee} Shopee · ${tiktok} TikTok`,
   // seller-link table (product page)
-  linkCol: { shop: 'Shop', price: 'Price', commission: 'Commission', sold_month: 'Sold/mo', creators: 'Creators', sold_total: 'Sold', rating: 'Rating', videos: 'Videos', last_used: 'Last used', added: 'Added' },
+  linkCol: { shop: 'Name', price: 'Price', commission: 'Commission', sold_month: 'Sold/mo', creators: 'Creators', sold_total: 'Sold', rating: 'Rating', videos: 'Videos', last_used: 'Last used', added: 'Added' },
   platformAll: (n: number) => `All (${n})`,
   linkPhoto: 'Photo',
   linkPhotoOf: (shop: string) => `Photo of ${shop}`,
@@ -383,7 +383,7 @@ const id: typeof en = {
   openDetail: (name: string) => `Buka ${name}`,
   shopCount: (n: number) => `+${n} toko`,
   linkCountShort: (shopee: number, tiktok: number) => `${shopee} Shopee · ${tiktok} TikTok`,
-  linkCol: { shop: 'Toko', price: 'Harga', commission: 'Komisi', sold_month: 'Terjual/bln', creators: 'Kreator', sold_total: 'Terjual', rating: 'Rating', videos: 'Video', last_used: 'Terakhir dipakai', added: 'Ditambahkan' },
+  linkCol: { shop: 'Nama', price: 'Harga', commission: 'Komisi', sold_month: 'Terjual/bln', creators: 'Kreator', sold_total: 'Terjual', rating: 'Rating', videos: 'Video', last_used: 'Terakhir dipakai', added: 'Ditambahkan' },
   platformAll: (n: number) => `Semua (${n})`,
   linkPhoto: 'Foto',
   linkPhotoOf: (shop: string) => `Foto ${shop}`,

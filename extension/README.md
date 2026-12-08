@@ -32,11 +32,16 @@ panel then says *Helper dimuat ulang* with a **Muat ulang halaman** button). The
   `POST /api/shopee/product`, and closes the tab. One page at a time; while more are waiting, the
   next opens 10 s after the last one did (about 6 a minute).
 - A login or check page (`/verify/…`, `/buyer/login`) stops it: the tab stays open, the icon
-  shows `!`. Finish it in that tab (the popup's **Show waiting tab**); if the product page then
-  loads, it carries on by itself, otherwise press **Resume**.
+  shows `!` and a Chrome notification says Shopee needs you (click it to open the tab). Finish it
+  in that tab (or the popup's **Show waiting tab**); if the product page then loads, it carries
+  on by itself, otherwise press **Resume**.
+- A page that gives no data in 45 s stops it the same way: Shopee sometimes draws its check
+  (captcha) on the page itself without changing the address. The tab is never refreshed or sent
+  to the next item while it waits. If there is no check, **Resume** skips that page.
 - A product whose page gives no data 3 times is skipped (**Try again** on the Products page).
-- **Open all now** in the popup goes through the whole list right away in one visible tab,
-  a few seconds apart, so you can watch; **Stop** (or closing that tab) ends it.
+- **Open all now** in the popup goes through the whole list right away in one tab, a few
+  seconds apart; **Stop** (or closing that tab) ends it. Every page opens in the background: the
+  helper never pulls you away from the tab you are in.
 - To add many Shopee links at once, paste them on the dashboard's Products page; the helper
   then fills the ones that still need a name or photo.
 - **Add this product** in the popup adds the Shopee product page you are looking at.
@@ -128,9 +133,9 @@ set the dashboard uses), drawn inline from `research/icons.js`.
 - **Update data** on the dashboard's Products page reads, for every saved Shopee link still
   missing them (or, with products selected, for all their links again), the offer page
   (commission, creators) and the product page (sales, price, rating, photo). The helper takes
-  that list on its next check of the app (within 30 s), reads the offer pages first in the same
-  offer tab and queue, then the product pages in background tabs, one every 10 s, and sends
-  each result to the app. The Products page shows both in the Chrome helper card. **Stop** in
+  that list on its next check of the app (within 30 s) and goes item by item: the product page,
+  then that item's offer page, then the next product page (the app hands out an item's offer
+  once its product page is read, or failed). It sends each result to the app. The Products page shows both in the Chrome helper card. **Stop** in
   the panel or the popup stops the offer pages.
 
 Each item stays in the list for 3 days after it was last seen or read, then drops out by

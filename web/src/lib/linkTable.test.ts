@@ -7,10 +7,10 @@ const L = (id: string, o: Partial<ProductLink>): ProductLink =>
   ({ id, product_id: 'P1', platform: 'shopee', url: 'u', seller: null, item_id: null, shop_id: null, active: true, created: 0, ...o }) as ProductLink
 
 const rows = [
-  L('a', { seller: 'Beta', created: 1, posts: 3, stats: { commission: 5000, price: 90000 } }),
-  L('b', { seller: 'alpha', created: 2, posts: 0, stats: { commission: 9000 } }),
-  L('c', { seller: 'Gamma', created: 3, posts: 1, stats: { no_offer: true, commission: 99999, price: 50000 } }),
-  L('d', { seller: 'Delta', created: 4, active: false, stats: { commission: 20000 } }),
+  L('a', { item_title: 'Beta', created: 1, posts: 3, stats: { commission: 5000, price: 90000 } }),
+  L('b', { item_title: 'alpha', created: 2, posts: 0, stats: { commission: 9000 } }),
+  L('c', { item_title: 'Gamma', created: 3, posts: 1, stats: { no_offer: true, commission: 99999, price: 50000 } }),
+  L('d', { item_title: 'Delta', created: 4, active: false, stats: { commission: 20000 } }),
   L('e', { seller: null, created: 5, posts: 0 }),
 ]
 const ids = (s: Parameters<typeof sortLinkRows>[1]) => sortLinkRows(rows, s).map((l) => l.id).join('')
@@ -44,4 +44,14 @@ test('a Shopee link can be read again with stored ids or a full product address'
   assert.equal(canReadAgain(L('a', { item_id: '5', url: 'https://shopee.co.id/x-i.9.111' })), false) // another item
   assert.equal(canReadAgain(L('a', { item_id: '111', url: 'https://s.shopee.co.id/abc' })), false)
   assert.equal(canReadAgain(L('a', { platform: 'tiktok', url: 'https://vt.tiktok.com/x/' })), false)
+})
+
+test('the name column sorts Shopee links by their listing title (not the shop), TikTok by seller', () => {
+  const r = [
+    L('x', { seller: 'Zeta', item_title: 'Apel Malang' }),
+    L('y', { seller: 'Alpha', item_title: 'Mangga' }),
+    L('z', { platform: 'tiktok', seller: 'Belimbing' }),
+    L('w', { seller: 'Aaa' }), // title not read yet: last
+  ]
+  assert.equal(sortLinkRows(r, { key: 'shop', dir: 'asc' }).map((l) => l.id).join(''), 'xzyw')
 })

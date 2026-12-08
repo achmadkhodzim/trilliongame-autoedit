@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import threading
 import time
+from collections.abc import Callable
 from typing import Any
 
 from afstore import products as store
@@ -69,12 +70,15 @@ def request(product_ids: list[str] | None) -> dict[str, Any]:
     return {"added": added, **progress()}
 
 
-def hand_out() -> list[str]:
-    """Item ids for the helper: those waiting, and those sent too long ago without an answer."""
+def hand_out(hold: Callable[[str], bool] = lambda _iid: False) -> list[str]:
+    """Item ids for the helper: those waiting, and those sent too long ago without an answer;
+    `hold(item_id)` keeps one back (its product page is read first)."""
     now = time.time()
     out = []
     with _lock:
         for r in _rows.values():
+            if hold(r["item_id"]):
+                continue
             if r["state"] == "waiting" or (r["state"] == "sent" and now - r["at"] >= LEASE):
                 r.update(state="sent", at=now)
                 out.append(r["item_id"])

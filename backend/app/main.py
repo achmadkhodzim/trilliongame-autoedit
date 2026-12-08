@@ -1488,8 +1488,10 @@ def test_event() -> dict[str, Any]:
 @app.get("/api/shopee/pending")
 def shopee_pending() -> dict[str, Any]:
     """For the Chrome extension: the next product page to read (name/photo missing), and the
-    offer pages the dashboard asked to read (`offers`, item ids)."""
-    return {**shopee_ext.pending(), "offers": offers.hand_out()}
+    offer pages the dashboard asked to read (`offers`, item ids). An item's offer waits for its
+    product page, and offers ready go before the next page: page 1, offer 1, page 2, offer 2."""
+    ready = offers.hand_out(hold=shopee_ext.page_waiting)
+    return {**shopee_ext.pending(lease=not ready), "offers": ready}
 
 
 @app.post("/api/shopee/product")

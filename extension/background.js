@@ -65,8 +65,30 @@ async function appReply(fn) {
   }
 }
 
+// A Shopee check waits for the user: one notification (not one per tick); clicking it opens
+// the waiting tab. It goes when the helper leaves the check state.
+const CHECK_NOTE = 'check'
+function noteCheck(was, state) {
+  if (!chrome.notifications) return
+  if (state === 'needs_check' && was !== 'needs_check') {
+    chrome.notifications.create(CHECK_NOTE, { type: 'basic', iconUrl: 'icons/check.png', priority: 2, requireInteraction: true,
+      title: 'Shopee needs you', message: 'A Shopee check (captcha or login) is waiting. Click to open the tab, finish it, and the helper goes on.' })
+  } else if (state !== 'needs_check' && was === 'needs_check') chrome.notifications.clear(CHECK_NOTE)
+}
+
+async function showCurrentTab() {
+  const { current } = await store.get()
+  if (!current) return
+  try {
+    const t = await chrome.tabs.update(current.tabId, { active: true })
+    await chrome.windows.update(t.windowId, { focused: true })
+  } catch { /* gone */ }
+}
+
 async function setState(state, message = null) {
+  const was = (await store.get()).state
   await store.set({ state, message })
+  noteCheck(was, state)
   const badge = { needs_check: '!', needs_key: '!', app_offline: 'off', paused: '||' }[state] || ''
   chrome.action.setBadgeText({ text: badge })
   chrome.action.setBadgeBackgroundColor({ color: state === 'needs_check' || state === 'needs_key' ? '#a46b00' : '#455e8e' })
@@ -94,6 +116,7 @@ const OFFER_PAGE = /^https:\/\/affiliate\.shopee\.co\.id\/offer\/product_offer\/
 const SHOPEE_TAB = /^https:\/\/([a-z0-9-]+\.)*shopee\.co\.id\//
 const ID = /^\d{1,20}$/
 const CHECK_MSG = 'Shopee wants a login or a check. Open the waiting tab, finish it, then press Resume.'
+const NO_DATA_MSG = 'The page gave no data in 45 s: maybe a Shopee check on the page. Open the waiting tab and finish it; if there is none, press Resume to skip that page.'
 const NO_RUN = { done: 0, total: 0 }
 
 // Storage read-modify-writes of the research keys run one after another.
@@ -246,11 +269,11 @@ async function openOffer(id, r) {
         return 'check'
       }
       await store.set({ current: { kind: 'offer', item_id: id, tabId: t.id, started } })
-      try { await chrome.tabs.update(t.id, { url, active: true }); tabId = t.id } catch { tabId = null }
+      try { await chrome.tabs.update(t.id, { url }); tabId = t.id } catch { tabId = null }
     }
   }
   if (tabId == null) {
-    const tab = await chrome.tabs.create({ url, active: true })
+    const tab = await chrome.tabs.create({ url, active: false }) // in the background: never pulls the user away
     tabId = tab.id
     await store.set({ current: { kind: 'offer', item_id: id, tabId, started } })
   }
@@ -286,7 +309,10 @@ async function serveOffers() {
     }
     return { busy: true, id, left: rest.length, how: await openOffer(id, r) }
   })
-  if (res.done) await setState('idle', `Offers done (${res.done.done} / ${res.done.total})`)
+  if (res.done) {
+    await setState('idle', `Offers done (${res.done.done} / ${res.done.total})`)
+    if ((await store.get()).watch) setTimeout(tick, WATCH_GAP) // the watch run's next page
+  }
   else if (res.how === 'open') await setState('working', `Reading the offer of ${res.id} (${res.left} left)`)
   return res.busy
 }
@@ -325,13 +351,36 @@ async function openPage(item, watch) {
   const { watchTab } = await store.get()
   let tab = null
   if (watch && watchTab) {
-    try { tab = await chrome.tabs.update(watchTab, { url: item.page, active: true }) } catch { tab = null }
+    try { tab = await chrome.tabs.update(watchTab, { url: item.page }) } catch { tab = null }
   }
-  if (!tab) tab = await chrome.tabs.create({ url: item.page, active: !!watch })
+  if (!tab) tab = await chrome.tabs.create({ url: item.page, active: false }) // the user keeps their own tab
   if (watch) await store.set({ watchTab: tab.id })
   await store.set({ current: { ...item, tabId: tab.id, started: Date.now() } })
   setTimeout(tick, PAGE_TIMEOUT + 500) // notice a page that never gives data
   return tab
+}
+
+// Mark the page `cur` as waiting for the user. False when it is no longer the open page.
+async function holdForCheck(cur) {
+  return serial(async () => {
+    const { current } = await store.get()
+    if (!current || current.item_id !== cur.item_id || current.tabId !== cur.tabId || current.started !== cur.started) return false
+    await store.set({ current: { ...current, noData: true } })
+    return true
+  })
+}
+
+// Resume on a page held for giving no data: the user found no check there, so skip it, as a
+// timeout did before: an offer counts as failed, a product page is reported to the app.
+async function skipNoData(cur) {
+  if (offerItem(cur)) {
+    if (await offerFailed(cur)) await chrome.storage.local.set({ offerResume: true }) // the user saw that tab
+    return
+  }
+  const { watchTab } = await store.get()
+  await store.set({ current: null })
+  if (cur.tabId !== watchTab) closeTab(cur.tabId)
+  await api('/api/shopee/fail', { item_id: cur.item_id, reason: 'the page gave no product data in 45 s' }).catch(() => {})
 }
 
 let ticking = false
@@ -348,16 +397,12 @@ async function step() {
     if (s.state === 'needs_check') return setState('needs_check', s.message) // still waiting for the user
     if (cur.kind !== 'offer' && cur.pdp && Date.now() - (cur.pdpAt || 0) >= PDP_WAIT) return finish(cur, cur.pdp)
     if (Date.now() - cur.started < PAGE_TIMEOUT) return
-    if (cur.kind === 'offer') { // the offer tab stays for the next item; no app call
-      if (!(await offerFailed(cur))) return // its answer came first; that schedules the next page
-      await setState('idle', `No offer data on the page of ${cur.item_id}`)
-    } else {
-      await store.set({ current: null })
-      if (cur.tabId !== s.watchTab) closeTab(cur.tabId)
-      await api('/api/shopee/fail', { item_id: cur.item_id, reason: 'the page gave no product data in 45 s' }).catch(() => {})
-      await setState('idle', `No product data on the page of ${cur.item_id}`)
-      if (s.watch) return after()
-    }
+    // No data in 45 s. Often a Shopee check (captcha) drawn on the page itself, with the address
+    // unchanged, or a redirect that came before `current` was stored. Never move on by itself:
+    // the tab is the user's until the check is done (the page's data then finishes the item and
+    // the run goes on) or Resume skips the page.
+    if (await holdForCheck(cur)) return setState('needs_check', NO_DATA_MSG)
+    return // its data came first; that goes on with the run
   }
   if (s.paused) return setState('paused', s.state === 'paused' && s.message ? s.message : 'Paused from the extension')
   if (await serveOffers()) return // offers first; the app path below runs only when none are queued
@@ -372,7 +417,7 @@ async function step() {
   const asked = Array.isArray(next.offers) ? [...new Set(next.offers.map(String))].filter((x) => ID.test(x)) : []
   if (asked.length) {
     await serial(() => addAppOffers(asked))
-    if (!next.item && !s.watch && (await serveOffers())) return // the product path waits, as for research offers
+    if (!next.item && (await serveOffers())) return // an item's offer, after its page and before the next page
   }
   if (!next.item) {
     if (s.watch) return stopWatch('Done: went through the whole list')
@@ -531,6 +576,12 @@ chrome.tabs.onUpdated.addListener(async (tabId, info) => {
   }
 })
 
+if (chrome.notifications) {
+  chrome.notifications.onClicked.addListener((id) => {
+    if (id === CHECK_NOTE) showCurrentTab().catch(() => {})
+  })
+}
+
 chrome.tabs.onRemoved.addListener(async (tabId) => {
   const { watchTab } = await store.get()
   if (watchTab === tabId) await store.set({ watch: false, watchTab: null }) // closing it stops the run
@@ -588,7 +639,9 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       return
     }
     if (msg.type === 'resume') {
-      await serial(async () => {
+      const held = (await store.get()).current
+      if (held && held.noData) await skipNoData(held)
+      else await serial(async () => {
         const { current } = await store.get()
         if (current) await store.set({ current: null })
         if (offerItem(current)) { // the interrupted offer page goes back to the front of the queue
@@ -624,13 +677,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       return reply({ ok: true })
     }
     if (msg.type === 'showTab') {
-      const { current } = await store.get()
-      if (current) {
-        try {
-          const t = await chrome.tabs.update(current.tabId, { active: true })
-          await chrome.windows.update(t.windowId, { focused: true })
-        } catch { /* gone */ }
-      }
+      await showCurrentTab()
       return reply({ ok: true })
     }
     if (msg.type === 'status') {

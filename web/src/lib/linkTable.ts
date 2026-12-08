@@ -8,7 +8,7 @@ export interface LinkSortState { key: LinkCol; dir: SortDir }
 export const LINK_COLS: LinkCol[] = ['shop', 'price', 'commission', 'sold_month', 'creators', 'sold_total', 'rating', 'videos', 'last_used', 'added']
 export const DEFAULT_LINK_SORT: LinkSortState = { key: 'commission', dir: 'desc' }
 
-/** First click: shop names A-Z, cheapest, fewest creators and fewest videos first (the least
+/** First click: names A-Z, cheapest, fewest creators and fewest videos first (the least
  *  used link is the one to post next), every other number biggest first. */
 export function firstLinkDir(key: LinkCol): SortDir {
   return key === 'shop' || key === 'price' || key === 'creators' || key === 'videos' ? 'asc' : 'desc'
@@ -28,7 +28,7 @@ const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : n
 function value(l: ProductLink, key: LinkCol): number | string | null {
   const s = l.stats ?? {}
   switch (key) {
-    case 'shop': return (l.seller || '').trim().toLocaleLowerCase() || null
+    case 'shop': return ((l.platform === 'shopee' ? l.item_title : l.seller) || '').trim().toLocaleLowerCase() || null // the name column
     case 'price': return num(s.price)
     case 'commission': return s.no_offer ? null : num(s.commission) ?? num(s.commission_pct)
     case 'sold_month': return num(s.sold_month)

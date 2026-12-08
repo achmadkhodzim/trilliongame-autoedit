@@ -57,11 +57,20 @@ def _counts(inc: list[dict[str, Any]]) -> dict[str, int]:
         }
 
 
-def pending() -> dict[str, Any]:
-    """The next product the extension should open (leased for a while), or None."""
+def page_waiting(item_id: str) -> bool:
+    """Update data still has to read this item's product page (not failed yet)."""
+    with _lock:
+        return item_id in _refresh and not _fails.get(item_id)
+
+
+def pending(lease: bool = True) -> dict[str, Any]:
+    """The next product the extension should open (leased for a while), or None; with
+    `lease=False` only the counts."""
     inc = _incomplete()
     now = time.time()
     item = None
+    if not lease:
+        return {"item": None, **_counts(inc)}
     with _lock:
         for p in inc:
             pid = p["id"]

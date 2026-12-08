@@ -8,9 +8,9 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { api, type Product, type ProductLink } from '@/lib/api'
-import { fmtDate, useT, type Messages } from '@/lib/i18n'
+import { fmtDate, useT } from '@/lib/i18n'
 import { dataFrom } from '@/lib/linkStats'
-import { linkPlatform } from '@/lib/links'
+import { linkName, linkPlatform } from '@/lib/links'
 import { canReadAgain, nextLinkSort, parseLinkSort, sortLinkRows, thumbUrl, type LinkCol, type LinkSortState } from '@/lib/linkTable'
 import { useCanEditProducts } from '@/lib/me'
 import { count, pct, rp, shortUrl } from '@/lib/productTable'
@@ -25,7 +25,6 @@ const USE_COLS: LinkCol[] = ['videos', 'last_used', 'added']
 
 type Platform = 'all' | 'shopee' | 'tiktok'
 
-const shopLabel = (l: ProductLink, t: Messages) => l.seller || (l.item_id ? t.products.item(l.item_id) : t.products.noSeller)
 
 /** A product's seller links as a table: each link's own photo (or the product photo until the
  *  Chrome helper brings one), its Shopee numbers and how often it was used; click a header to
@@ -164,7 +163,7 @@ function LinkRow({ link, product, cols, canEdit, targets, onPreview }: { link: P
     onSuccess: refresh,
     onError: (e) => toast.error((e as Error).message),
   })
-  const label = shopLabel(link, t)
+  const label = linkName(link, t)
   const s = link.stats ?? {}
   const shopee = link.platform === 'shopee'
   const update = useUpdateData(product)
@@ -210,9 +209,9 @@ function LinkRow({ link, product, cols, canEdit, targets, onPreview }: { link: P
             <LinkPhoto link={link} product={product} className="aspect-square size-11 rounded-md" />
           </button>
           <div className="grid min-w-0 gap-0.5">
-            <a href={link.url} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 font-medium hover:text-primary hover:underline" title={link.url}>
-              <span className="truncate">{label}</span>
-              <ExternalLink className="size-3 shrink-0 text-muted-foreground" />
+            <a href={link.url} target="_blank" rel="noreferrer" className="flex min-w-0 items-start gap-1 font-medium hover:text-primary hover:underline" title={label}>
+              <span className="line-clamp-2 min-w-0 leading-snug">{label}</span>
+              <ExternalLink className="mt-1 size-3 shrink-0 text-muted-foreground" />
             </a>
             <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
               <span className={cn(shopee ? 'text-shopee' : 'text-tiktok')}>{NAMES[link.platform]}</span>
@@ -278,7 +277,7 @@ function LinkRow({ link, product, cols, canEdit, targets, onPreview }: { link: P
 /** The link's photo, large, with the shop and a way to open the link. */
 function PhotoDialog({ link, product, onClose }: { link: ProductLink; product: Product; onClose: () => void }) {
   const t = useT()
-  const label = shopLabel(link, t)
+  const label = linkName(link, t)
   const [broken, setBroken] = useState(false)
   const src = link.image && !broken ? link.image : photoUrl(product)
   return (

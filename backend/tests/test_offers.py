@@ -42,9 +42,23 @@ def stats_of(api, iid):
     raise AssertionError(iid)
 
 
+def pages_read():
+    """Update data queues each link's product page too; an item's offer is handed out once its
+    page is read (or failed). These tests are about the offers, so the pages count as read."""
+    shopee_ext._refresh.clear()
+
+
+def test_an_offer_waits_for_its_product_page(api):
+    api.post("/api/shopee/offers", json={})
+    assert api.get("/api/shopee/pending").json()["offers"] == []  # page 111 first
+    pages_read()
+    assert api.get("/api/shopee/pending").json()["offers"] == ["111"]
+
+
 def test_asks_only_links_never_read(api):
     r = api.post("/api/shopee/offers", json={}).json()
     assert r["added"] == 1 and r["waiting"] == 1
+    pages_read()
     assert api.get("/api/shopee/pending").json()["offers"] == ["111"]
     assert api.get("/api/shopee/pending").json()["offers"] == []  # handed out once
 
@@ -52,6 +66,7 @@ def test_asks_only_links_never_read(api):
 def test_picked_products_are_read_again(api):
     r = api.post("/api/shopee/offers", json={"product_ids": [api.ids["a"], api.ids["b"]]}).json()
     assert r["added"] == 2
+    pages_read()
     assert sorted(api.get("/api/shopee/pending").json()["offers"]) == ["111", "222"]
 
 
@@ -85,6 +100,7 @@ def test_no_offer_and_failure(api):
 
 def test_unanswered_items_are_handed_out_again(api, monkeypatch):
     api.post("/api/shopee/offers", json={})
+    pages_read()
     assert api.get("/api/shopee/pending").json()["offers"] == ["111"]
     monkeypatch.setattr(offers, "LEASE", 0)
     assert api.get("/api/shopee/pending").json()["offers"] == ["111"]
@@ -92,6 +108,7 @@ def test_unanswered_items_are_handed_out_again(api, monkeypatch):
 
 def test_stop_keeps_them_from_coming_back(api, monkeypatch):
     api.post("/api/shopee/offers", json={"product_ids": [api.ids["a"], api.ids["b"]]})
+    pages_read()
     api.get("/api/shopee/pending")
     r = api.post("/api/shopee/offers/stop", json={"item_ids": ["111"]}).json()
     assert r["stopped"] == 1 and r["sent"] == 1

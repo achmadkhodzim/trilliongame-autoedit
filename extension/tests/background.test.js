@@ -23,6 +23,8 @@ function makeEnv(opts = {}) {
   const log = []
   const fetched = []
   const timers = []
+  const notes = []
+  const cleared = []
   let nextTab = 100
   const on = (name) => ({ addListener: (f) => { listeners[name] = f } })
   const chrome = {
@@ -38,11 +40,12 @@ function makeEnv(opts = {}) {
       set: async (o) => { Object.assign(data, structuredClone(o)) },
     } },
     tabs: {
-      create: async ({ url }) => { const t = { id: nextTab++, url }; tabs.set(t.id, t); log.push(`create ${url}`); return { ...t } },
+      create: async ({ url, active }) => { const t = { id: nextTab++, url, active: active !== false }; tabs.set(t.id, t); log.push(`create ${url}`); return { ...t } },
       update: async (id, props) => {
         const t = tabs.get(id)
         if (!t) throw new Error('no tab')
         if (props.url) { t.url = props.url; log.push(`update ${id} ${props.url}`) }
+        if (props.active) { t.active = true; log.push(`focus ${id}`) }
         return { ...t }
       },
       get: async (id) => { const t = tabs.get(id); if (!t) throw new Error('no tab'); return { ...t } },
@@ -54,6 +57,11 @@ function makeEnv(opts = {}) {
       onUpdated: on('updated'), onRemoved: on('removed'),
     },
     windows: { update: async () => {} },
+    notifications: {
+      create: (id, o) => { notes.push({ id, ...o }) }, // own lists: `log` is for tab actions
+      clear: (id) => { cleared.push(id) },
+      onClicked: on('noteClicked'),
+    },
   }
   const ctx = {
     chrome, console, structuredClone, Promise, Date, Number, String, Array, Object, Math, Set, JSON, Error,
@@ -73,7 +81,7 @@ function makeEnv(opts = {}) {
 
   const settle = () => new Promise((r) => setTimeout(r, 15))
   const env = {
-    ctx, data, tabs, log, fetched, listeners, settle,
+    ctx, data, tabs, log, fetched, listeners, settle, notes, cleared,
     send: async (msg, tabId) => {
       const r = await new Promise((res) => listeners.message(msg, tabId ? { tab: { id: tabId } } : {}, res))
       await settle()
@@ -125,7 +133,10 @@ test('a late answer never touches the next page, and a timeout never counts twic
   const cur1 = { ...e.data.current }
   assert.equal(cur1.item_id, '1')
   e.expire()
-  await e.alarm() // timeout of 1: failed, 2 opens in the same tab
+  await e.alarm() // timeout of 1: maybe a check drawn on the page, so the tab waits for the user
+  assert.equal(e.data.state, 'needs_check')
+  assert.equal(e.data.current.item_id, '1')
+  await e.send({ type: 'resume' }) // no check after all: 1 failed, 2 opens in the same tab
   assert.equal(e.data.current.item_id, '2')
   assert.equal(e.data.current.tabId, cur1.tabId)
   await e.ctx.finishOffer(cur1, answer(5)) // 1's answer arrives late
@@ -481,7 +492,9 @@ test('an offer answer for an item with no row makes one (for the product page pa
   await e.runTimers()
   assert.equal(e.data.current.item_id, '12')
   e.expire()
-  await e.alarm() // timeout
+  await e.alarm() // timeout: waits for the user, who finds no check and presses Resume
+  assert.equal(e.data.state, 'needs_check')
+  await e.send({ type: 'resume' })
   assert.deepEqual(Object.keys(e.data.researchRows), ['11'])
   assert.deepEqual(e.data.offerRun, { done: 2, total: 2 })
 })
@@ -655,7 +668,8 @@ test('offers the app asks for are read, posted back and kept in the browser too'
   await e.runTimers()
   assert.equal(e.data.current.item_id, '5002')
   e.expire()
-  await e.alarm() // 5002 gives nothing: the app hears that too
+  await e.alarm() // 5002 gives nothing: held for a check; Resume skips it, and the app hears that too
+  await e.send({ type: 'resume' })
   const fail = calls.filter((c) => c.path === '/api/shopee/offer')[1]
   assert.deepEqual([fail.body.item_id, typeof fail.body.error], ['5002', 'string'])
   assert.deepEqual(e.data.appOffers, [])
@@ -769,4 +783,133 @@ test('a message whose handling throws still gets an answer, with the error', asy
   e.ctx.chrome.storage.local.set = set
   assert.deepEqual(r, { ok: false, error: 'disk full' })
   assert.equal((await e.send({ type: 'tick', item_id: '1', on: true })).ok, true) // the next one works again
+})
+
+
+// A Shopee check (captcha) drawn on the page itself leaves the address as it was: the page just
+// gives no data. The run must never move on by itself then; the tab is the user's until the
+// check is done (its data then finishes the item) or Resume skips it.
+function pageQueue() {
+  const queue = [
+    { item: { item_id: '77', shop_id: '1', page: 'https://shopee.co.id/product/1/77' }, left: 2 },
+    { item: { item_id: '78', shop_id: '1', page: 'https://shopee.co.id/product/1/78' }, left: 1 },
+  ]
+  return () => queue.shift() || { item: null, left: 0 }
+}
+
+test('a product page with no data in 45 s waits for the user; its data then goes on with the run', async () => {
+  const calls = []
+  const e = makeEnv({ fetch: appFor({ '/api/shopee/pending': pageQueue(), '/api/shopee/product': { id: 'P1', name: 'X' } }, calls) })
+  e.data.key = 'k1'
+  await e.send({ type: 'watch' })
+  const tab = e.data.current.tabId
+  e.expire()
+  const moves = e.moves()
+  for (let i = 0; i < 3; i++) { await e.alarm(); await e.runTimers() }
+  assert.equal(e.moves(), moves) // not refreshed, not sent to the next item
+  assert.equal(e.tabs.get(tab).url, 'https://shopee.co.id/product/1/77')
+  assert.equal(e.data.state, 'needs_check')
+  assert.equal(e.data.current.item_id, '77')
+  assert.ok(!calls.some((c) => c.path === '/api/shopee/fail'))
+  await e.send({ type: 'pdpRow', complete: true, row: { item_id: '77', shop_id: '1', name: 'X', sold_month: 5 } }, tab)
+  assert.equal(e.data.current, null)
+  assert.equal(calls.filter((c) => c.path === '/api/shopee/product').length, 1)
+  await e.runTimers()
+  assert.equal(e.data.current.item_id, '78')
+  assert.equal(e.data.current.tabId, tab)
+})
+
+test('Resume after a product page that gave no data skips it: the app hears it failed', async () => {
+  const calls = []
+  const e = makeEnv({ fetch: appFor({ '/api/shopee/pending': pageQueue() }, calls) })
+  e.data.key = 'k1'
+  await e.send({ type: 'watch' })
+  e.expire()
+  await e.alarm()
+  assert.equal(e.data.state, 'needs_check')
+  await e.send({ type: 'resume' })
+  const fail = calls.filter((c) => c.path === '/api/shopee/fail')
+  assert.deepEqual(fail.map((c) => c.body.item_id), ['77'])
+  assert.equal(e.data.current.item_id, '78')
+})
+
+test('a background product page with no data waits too, and is not closed', async () => {
+  const calls = []
+  const e = makeEnv({ fetch: appFor({ '/api/shopee/pending': pageQueue() }, calls) })
+  e.data.key = 'k1'
+  await e.alarm()
+  const tab = e.data.current.tabId
+  e.expire()
+  for (let i = 0; i < 3; i++) { await e.alarm(); await e.runTimers() }
+  assert.equal(e.tabs.has(tab), true)
+  assert.equal(e.data.state, 'needs_check')
+  assert.equal(e.data.current.item_id, '77')
+  assert.ok(!calls.some((c) => c.path === '/api/shopee/fail'))
+})
+
+test('an offer page with no data in 45 s waits; the offer read after the check goes on with the queue', async () => {
+  const e = makeEnv()
+  await e.seed(['1', '2'])
+  await e.send({ type: 'getAll', pageItemIds: ['1', '2'] })
+  const tab = e.data.current.tabId
+  e.expire()
+  const moves = e.moves()
+  for (let i = 0; i < 3; i++) { await e.alarm(); await e.runTimers() }
+  assert.equal(e.moves(), moves)
+  assert.equal(e.tabs.get(tab).url, OFFER + '1')
+  assert.equal(e.data.state, 'needs_check')
+  await e.send({ type: 'offer', item_id: '1', data: answer(4) }, tab)
+  assert.equal(e.data.researchRows['1'].creators, 4)
+  await e.runTimers()
+  assert.equal(e.data.current.item_id, '2')
+  assert.equal(e.data.current.tabId, tab)
+})
+
+
+test('pages open in the background: the run never pulls the user to its tab', async () => {
+  const e = makeEnv({ fetch: appFor({ '/api/shopee/pending': pageQueue() }, []) })
+  await e.send({ type: 'watch' })
+  assert.equal(e.tabs.get(e.data.current.tabId).active, false)
+  const f = makeEnv()
+  await f.seed(['1', '2'])
+  await f.send({ type: 'getAll', pageItemIds: ['1', '2'] })
+  const tab = f.data.current.tabId
+  assert.equal(f.tabs.get(tab).active, false)
+  await f.send({ type: 'offer', item_id: '1', data: answer(1) }, tab)
+  await f.runTimers() // 2 opens in the same tab, still in the background
+  assert.equal(f.data.current.item_id, '2')
+  assert.ok(!f.log.some((l) => l.startsWith('focus')))
+})
+
+test('a Shopee check shows one notification; clicking it opens that tab; Resume clears it', async () => {
+  const e = makeEnv({ fetch: appFor({ '/api/shopee/pending': pageQueue() }, []) })
+  await e.send({ type: 'watch' })
+  const tab = e.data.current.tabId
+  await e.nav(tab, 'https://shopee.co.id/verify/captcha?x=1')
+  for (let i = 0; i < 3; i++) { await e.alarm(); await e.runTimers() }
+  assert.equal(e.notes.length, 1) // not once per tick
+  assert.match(e.notes[0].message, /Shopee/)
+  await e.listeners.noteClicked(e.notes[0].id)
+  await e.settle()
+  assert.ok(e.log.includes(`focus ${tab}`))
+  await e.send({ type: 'resume' })
+  assert.deepEqual(e.cleared, [e.notes[0].id])
+})
+
+test('watch run: an offer the app hands out between two pages is read, then the run goes on', async () => {
+  const answers = [
+    { item: { item_id: '77', shop_id: '1', page: 'https://shopee.co.id/product/1/77' }, left: 2, offers: [] },
+    { item: null, left: 1, offers: ['77'] }, // page 77 read: now its offer
+    { item: { item_id: '78', shop_id: '1', page: 'https://shopee.co.id/product/1/78' }, left: 1, offers: [] },
+  ]
+  const e = makeEnv({ fetch: appFor({ '/api/shopee/pending': () => answers.shift() || { item: null, left: 0, offers: [] } }, []) })
+  await e.send({ type: 'watch' })
+  await e.send({ type: 'pdpRow', complete: true, row: { item_id: '77', shop_id: '1', name: 'X' } }, e.data.current.tabId)
+  await e.runTimers()
+  assert.equal(e.data.current.kind, 'offer')
+  assert.equal(e.data.current.item_id, '77')
+  assert.equal(e.data.watch, true)
+  await e.send({ type: 'offer', item_id: '77', data: answer(3) }, e.data.current.tabId)
+  for (let i = 0; i < 3 && e.data.current?.item_id !== '78'; i++) await e.runTimers()
+  assert.equal(e.data.current.item_id, '78')
 })
