@@ -118,12 +118,12 @@ test('queue set directly runs offline: opens, reads, closes; the app path waits'
   const row = e.data.researchRows['43874202159']
   assert.deepEqual([row.creators, row.commission, row.commission_pct, typeof row.offer_at], [12, 47464, 17, 'number'])
   assert.equal(e.data.current, null)
-  await e.runTimers() // the gap: queue empty, so the tab closes and the app path still waits
-  assert.equal(e.tabs.has(tab), false)
+  await e.runTimers() // the gap: queue empty, the tab stays as the working tab
+  assert.equal(e.tabs.has(tab), true)
   assert.equal(e.data.offerTab, null)
-  assert.ok(!e.fetched.some((u) => u.includes('/pending')))
-  await e.alarm()
+  await e.runTimers() // nothing else to do (the app is offline): now it closes
   assert.ok(e.fetched.some((u) => u.includes('/pending')))
+  assert.equal(e.tabs.has(tab), false)
   assert.equal(e.data.state, 'app_offline')
 })
 
@@ -155,17 +155,17 @@ test('a late answer never touches the next page, and a timeout never counts twic
   assert.deepEqual(e.data.offerRun, { done: 2, total: 3 })
 })
 
-test('the idle "Open all now" tab is closed before an offer page opens; the watch run goes on', async () => {
+test('the idle "Open all now" tab is reused for an offer page; the watch run goes on', async () => {
   const e = makeEnv()
   const watchTab = e.addTab('https://shopee.co.id/product/1/2')
   Object.assign(e.data, { watch: true, watchTab })
   await e.seed(['5'])
   await e.send({ type: 'tick', item_id: '5', on: true })
   await e.send({ type: 'readTicked' })
-  assert.equal(e.tabs.has(watchTab), false)
-  assert.equal(e.data.watchTab, null)
-  assert.equal(e.data.watch, true) // onRemoved did not read it as the user stopping
+  assert.equal(e.data.watch, true)
   assert.equal(e.data.current.item_id, '5')
+  assert.equal(e.data.current.tabId, watchTab) // the same tab: no new one
+  assert.equal(e.tabs.get(watchTab).url, OFFER + '5')
   assert.equal([...e.tabs.values()].filter((t) => /shopee\.co\.id/.test(t.url)).length, 1)
 })
 
@@ -960,15 +960,15 @@ test('a background page is kept a few seconds after its data; a check then keeps
   assert.ok(!e.log.some((l) => l.includes('/product/1/78')))
 })
 
-test('with no check, the settled background page closes and the next one opens', async () => {
+test('with no check, the next page opens in the same tab once the last one has settled', async () => {
   const e = makeEnv({ fetch: appFor({ '/api/shopee/pending': pageQueue(), '/api/shopee/product': { id: 'P1', name: 'X' } }, []) })
   await e.alarm()
   const tab = e.data.current.tabId
   await e.send({ type: 'pdpRow', complete: true, row: row77 }, tab)
   e.settled()
   for (let i = 0; i < 3 && e.data.current?.item_id !== '78'; i++) { await e.alarm(); await e.runTimers() }
-  assert.equal(e.tabs.has(tab), false)
-  assert.equal(e.data.current.item_id, '78')
+  assert.deepEqual([e.data.current.item_id, e.data.current.tabId], ['78', tab])
+  assert.equal(e.log.filter((l) => l.startsWith('create')).length, 1)
 })
 
 test('the idle watch tab is not closed for an offer page while it shows a check', async () => {
@@ -981,4 +981,29 @@ test('the idle watch tab is not closed for an offer page while it shows a check'
   assert.equal(e.tabs.has(watchTab), true)
   assert.equal(e.data.state, 'needs_check')
   assert.ok(!e.log.some((l) => l.includes('product_offer')))
+})
+
+test('one working tab: a page, its offer and the next page all run in it; it closes when nothing is left', async () => {
+  const answers = [
+    { item: { item_id: '77', shop_id: '1', page: 'https://shopee.co.id/product/1/77' }, left: 2, offers: [] },
+    { item: null, left: 1, offers: ['77'] },
+    { item: { item_id: '78', shop_id: '1', page: 'https://shopee.co.id/product/1/78' }, left: 1, offers: [] },
+  ]
+  const e = makeEnv({ fetch: appFor({ '/api/shopee/pending': () => answers.shift() || { item: null, left: 0, offers: [] },
+    '/api/shopee/product': { id: 'P1', name: 'X' } }, []) })
+  await e.alarm() // background mode, not "Open all now"
+  const tab = e.data.current.tabId
+  await e.send({ type: 'pdpRow', complete: true, row: { item_id: '77', shop_id: '1', name: 'X' } }, tab)
+  e.settled()
+  for (let i = 0; i < 3 && e.data.current?.kind !== 'offer'; i++) await e.runTimers()
+  assert.deepEqual([e.data.current.kind, e.data.current.tabId], ['offer', tab])
+  assert.equal(e.tabs.get(tab).url, OFFER + '77')
+  await e.send({ type: 'offer', item_id: '77', data: answer(2) }, tab)
+  for (let i = 0; i < 4 && e.data.current?.item_id !== '78'; i++) { await e.runTimers(); await e.alarm() }
+  assert.deepEqual([e.data.current.item_id, e.data.current.tabId], ['78', tab])
+  await e.send({ type: 'pdpRow', complete: true, row: { item_id: '78', shop_id: '1', name: 'Y' } }, tab)
+  e.settled()
+  for (let i = 0; i < 3 && e.tabs.has(tab); i++) { await e.runTimers(); await e.alarm() }
+  assert.equal(e.tabs.has(tab), false) // nothing left: closed
+  assert.equal(e.log.filter((l) => l.startsWith('create')).length, 1) // one tab for all of it
 })

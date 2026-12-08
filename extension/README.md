@@ -29,8 +29,9 @@ panel then says *Helper dimuat ulang* with a **Muat ulang halaman** button). The
   photo, opens `https://shopee.co.id/product/<shop>/<item>` in a background tab (never your
   affiliate link), reads the name and main photo from the product data the page loads anyway
   (`page-hook.js`; falls back to the page title and `og:image`), posts them to
-  `POST /api/shopee/product`, and closes the tab. One page at a time; while more are waiting, the
-  next opens 10 s after the last one did (about 6 a minute).
+  `POST /api/shopee/product`. One page at a time, all in one working tab: product pages and offer
+  pages reuse it, and it closes once nothing is left. While more are waiting, the next opens 10 s
+  after the last one did (about 6 a minute).
 - A login or check page (`/verify/…`, `/buyer/login`) stops it: the tab stays open, the icon
   shows `!` and a Chrome notification says Shopee needs you (click it to open the tab). Finish it
   in that tab (or the popup's **Show waiting tab**); if the product page then loads, it carries
