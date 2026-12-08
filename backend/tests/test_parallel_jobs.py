@@ -125,3 +125,20 @@ def test_settings_page_reads_and_saves_edits_at_once(media, monkeypatch):
     assert c.put("/api/settings", json={"parallel_jobs": 3}).json()["parallel_jobs"] == 3
     assert worker.parallel_jobs() == 3
     assert c.put("/api/settings", json={"parallel_jobs": 4}).status_code == 422
+
+
+def test_a_quick_re_render_goes_before_new_edits_waiting(media, fake_runs):
+    """A review fix (re-run from the edit plan on) starts before full edits queued earlier; a
+    re-run that transcribes or detects again keeps its place."""
+    db.set_setting("parallel_jobs", 1)
+    _queue(media, "new1", "new2", "redo_all", "fix")
+    db.update_job("redo_all", from_step="transcribe")
+    db.update_job("fix", from_step="edl")
+    order = [j["id"] for j in worker.queue_order(db.queued_jobs())]
+    assert order == ["fix", "new1", "new2", "redo_all"]
+    assert worker.dispatch() == ["fix"]
+    fake_runs["gate"].setdefault("fix", threading.Event()).set()
+    assert _wait(lambda: not worker._active)
+    assert worker.dispatch() == ["new1"]
+    fake_runs["gate"].setdefault("new1", threading.Event()).set()
+    assert _wait(lambda: not worker._active)

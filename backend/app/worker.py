@@ -326,12 +326,20 @@ def _run_one(j: dict[str, Any]) -> None:
         _wake.set()
 
 
+def queue_order(jobs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Which queued jobs start first: quick re-runs (a review fix or timeline redo, from the
+    hook on: about a minute) before full edits, so a reviewer isn't kept waiting behind a
+    batch; otherwise oldest first, as given."""
+    quick = set(STEPS[STEPS.index("hook"):]) if "hook" in STEPS else set()
+    return sorted(jobs, key=lambda j: j.get("from_step") not in quick)
+
+
 def dispatch() -> list[str]:
-    """Start the oldest queued jobs while fewer than parallel_jobs() run; their ids."""
+    """Start queued jobs (queue_order) while fewer than parallel_jobs() run; their ids."""
     started: list[str] = []
     with _active_lock:
         free = parallel_jobs() - len(_active)
-        for j in db.queued_jobs() if free > 0 else []:
+        for j in queue_order(db.queued_jobs()) if free > 0 else []:
             if len(started) >= free:
                 break
             if j["id"] in _active:  # already taken (a match puts its job back to queued)
