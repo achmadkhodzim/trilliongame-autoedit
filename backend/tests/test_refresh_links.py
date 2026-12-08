@@ -69,3 +69,10 @@ def test_update_data_reads_missing_ids_from_a_full_address(api, tmp_path):
     assert api.post("/api/products/P0001/refresh-links", json={}).json() == {
         "queued": 2, "no_ids": 1}
     assert shopee_ext._refresh["28863593119"]["shop_id"] == "676595853"
+
+
+def test_a_read_product_page_keeps_the_item_title_for_the_link(api):
+    r = api.post("/api/shopee/product", json={
+        "item_id": "111", "shop_id": "9", "title": "Rompi Rider Vest Original"})
+    assert r.status_code == 200, r.text
+    assert link_of(api, "111")["item_title"] == "Rompi Rider Vest Original"

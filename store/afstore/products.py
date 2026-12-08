@@ -70,6 +70,7 @@ def _link(r: sqlite3.Row | None) -> dict[str, Any] | None:
     d["stats"] = json.loads(raw) if raw else None
     d.setdefault("stats_at", None)
     d.setdefault("image", None)
+    d.setdefault("item_title", None)
     return d
 
 
@@ -83,10 +84,12 @@ def link_for_item(c: sqlite3.Connection, item_id: str) -> dict[str, Any] | None:
 
 
 def _links_of(c: sqlite3.Connection, pid: str) -> list[dict[str, Any]]:
-    rows = c.execute("SELECT l.*, s.data AS stats_json, s.at AS stats_at, i.url AS image "
+    rows = c.execute("SELECT l.*, s.data AS stats_json, s.at AS stats_at, i.url AS image, "
+                     "t.title AS item_title "
                      "FROM product_links l "
                      "LEFT JOIN link_stats s ON s.item_id = l.item_id "
                      "LEFT JOIN item_images i ON i.item_id = l.item_id "
+                     "LEFT JOIN item_titles t ON t.item_id = l.item_id "
                      "WHERE l.product_id=? ORDER BY l.rowid", (pid,))
     return [_link(r) for r in rows]  # type: ignore[misc]
 
@@ -256,6 +259,19 @@ def save_item_image(c: sqlite3.Connection, item_id: str, image: str | None) -> s
               (str(item_id), url, time.time()))
     c.commit()
     return url
+
+
+def save_item_title(c: sqlite3.Connection, item_id: str, title: str | None) -> str | None:
+    """Remember a Shopee item's own listing title (one seller's name for the product, which
+    differs per link); a blank title changes nothing. Returns the stored title."""
+    t = " ".join((title or "").split())[:255]
+    if not t or not item_id:
+        return None
+    c.execute("INSERT INTO item_titles(item_id, title, at) VALUES (?,?,?) "
+              "ON CONFLICT(item_id) DO UPDATE SET title=excluded.title, at=excluded.at",
+              (str(item_id), t, time.time()))
+    c.commit()
+    return t
 
 
 # ---------- products ----------

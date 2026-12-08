@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ProductLink } from './api.ts'
 import { msgs } from './i18n.ts'
-import { accountUseText, defaultLinkSort, findProducts, linkPlatform, linkSorts, missingPicked, otherProductsOf, sortLinks, splitLinks, videoCount } from './links.ts'
+import { accountUseText, defaultLinkSort, linkName, findProducts, linkPlatform, linkSorts, missingPicked, otherProductsOf, sortLinks, splitLinks, videoCount } from './links.ts'
 
 test('linkPlatform tells Shopee and TikTok links apart, like the server', () => {
   assert.equal(linkPlatform('https://s.shopee.co.id/abc'), 'shopee')
@@ -84,4 +84,13 @@ test('findProducts: by name or id, only products with an active link on the plat
 test('defaultLinkSort: Shopee reports open on most monthly sales, TikTok on fewest videos', () => {
   assert.equal(defaultLinkSort('shopee'), 'sold_month')
   assert.equal(defaultLinkSort('tiktok'), 'fewest')
+})
+
+test('linkName: a Shopee link goes by its own listing title, never the shop; TikTok by its seller', () => {
+  const t = msgs('en')
+  const shopee = { platform: 'shopee', seller: 'Cilubaa Store', item_id: '111', item_title: 'Rompi Rider Vest XL' } as const
+  assert.equal(linkName(shopee, t), 'Rompi Rider Vest XL')
+  assert.equal(linkName({ ...shopee, item_title: null }, t), 'Item 111') // title not read yet
+  assert.equal(linkName({ ...shopee, item_title: null, item_id: null }, t), 'No seller')
+  assert.equal(linkName({ platform: 'tiktok', seller: 'OMG Official', item_id: null }, t), 'OMG Official')
 })

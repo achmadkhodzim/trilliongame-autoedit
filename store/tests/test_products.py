@@ -17,6 +17,7 @@ from afstore.products import (
     next_id,
     save_item_image,
     save_item_stats,
+    save_item_title,
     save_product,
     shopee_ids_in_url,
     shopee_image_url,
@@ -217,3 +218,16 @@ def test_links_carry_their_item_photo(c):
     links = {lk["platform"]: lk for lk in get_product(c, p["id"])["links"]}
     assert links["shopee"]["image"] == "https://down-id.img.susercontent.com/file/abcdefgh123"
     assert links["tiktok"]["image"] is None
+
+
+def test_links_carry_their_item_title(c):
+    p = save_product(c, {"name": "Serum"})
+    add_link(c, p["id"], "https://s.shopee.co.id/abc", item_id="111", shop_id="9")
+    add_link(c, p["id"], "https://vt.tiktok.com/ZS123/", seller="OMG Official")
+    assert save_item_title(c, "111", "  Serum  Wajah" + chr(10) + "30ml ") == "Serum Wajah 30ml"
+    assert save_item_title(c, "111", "   ") is None  # keeps the stored one
+    assert save_item_title(c, "111", None) is None
+    links = {lk["platform"]: lk for lk in get_product(c, p["id"])["links"]}
+    assert links["shopee"]["item_title"] == "Serum Wajah 30ml"
+    assert links["tiktok"]["item_title"] is None
+    assert len(save_item_title(c, "111", "x" * 500) or "") == 255

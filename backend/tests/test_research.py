@@ -288,3 +288,10 @@ def test_group_of_one_is_a_new_product(api):
     api.post("/api/shopee/save", json={"items": [item("741", target="group", group="g")]})
     wait_until(lambda: saves_of(api).get("741", {}).get("state") == "added")
     assert not saves_of(api)["741"].get("joined")
+
+
+def test_save_keeps_the_item_title_for_the_link(api):
+    api.post("/api/shopee/save", json={"items": [item("111", name="Rompi Motor  Rider Vest XL")]})
+    assert link_of(api, "111")["item_title"] == "Rompi Motor Rider Vest XL"
+    api.post("/api/shopee/save", json={"items": [item("111", name="")]})
+    assert link_of(api, "111")["item_title"] == "Rompi Motor Rider Vest XL"  # blank keeps it

@@ -3,6 +3,7 @@ import { Check, Copy, ExternalLink, Loader2, Plus, Search, X } from 'lucide-reac
 import { useState, type MouseEvent } from 'react'
 import { toast } from 'sonner'
 import { Thumb } from '@/components/common'
+import { LinkPhoto } from '@/components/products/ProductLinks'
 import { CaptionPanel } from '@/components/upload/CaptionPanel'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -13,7 +14,7 @@ import { useT } from '@/lib/i18n'
 import { dataFrom } from '@/lib/linkStats'
 import { count, pct, rp, shortUrl } from '@/lib/productTable'
 import { cn } from '@/lib/utils'
-import { accountUseText, defaultLinkSort, findProducts, linkPlatform, linkSorts, missingPicked, otherProductsOf, sortLinks, videoCount, type LinkSort } from '@/lib/links'
+import { accountUseText, defaultLinkSort, findProducts, linkName, linkPlatform, linkSorts, missingPicked, otherProductsOf, sortLinks, videoCount, type LinkSort } from '@/lib/links'
 
 /** Report (or edit, or remove) where a video was posted on one platform: the video's link and
  *  which seller links went into it: the video's product's first, and any other product's (one
@@ -80,13 +81,16 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="max-h-[92dvh] gap-3 overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[92dvh] gap-3 overflow-y-auto sm:max-w-lg lg:max-w-5xl">
         <DialogHeader>
           <DialogTitle>{existing ? u.editReport(name) : u.reportPost(name)}</DialogTitle>
           <DialogDescription>
             {video.video_id ?? video.id} · {video.product_name ?? u.noProduct}
           </DialogDescription>
         </DialogHeader>
+        {/* desktop: the caption and video link on the left, the seller links beside them */}
+        <div className="grid gap-3 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:gap-6">
+        <div className="grid content-start gap-3">
         {video.social && (
           <section className="grid gap-1.5" aria-label={u.caption.of(name)}>
             <p className="text-sm">{u.caption.of(name)}</p>
@@ -98,6 +102,7 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
           <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder={u.pasteVideoLink(name)} inputMode="url" autoFocus />
           {url.trim() !== '' && !urlOk && <span className="text-xs text-bad">{u.notPlatformLink(name)}</span>}
         </label>
+        </div>
         <div className="grid gap-1.5">
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm">{u.sellerLinks(name)}</p>
@@ -124,7 +129,7 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
           </div>
           {picked.length > 0 && <p className="text-[11px] text-muted-foreground">{u.orderHint(name)}</p>}
           {products.isLoading && <p className="text-xs text-muted-foreground">{t.common.loading}</p>}
-          <ul className="grid max-h-[min(28rem,50dvh)] gap-1.5 overflow-y-auto">
+          <ul className="grid max-h-[min(28rem,50dvh)] gap-1.5 overflow-y-auto lg:max-h-[min(40rem,62dvh)]">
             {blocks.map((p) => {
               const own = linksOf(p)
               const hide = p.id !== product?.id && !own.some((l) => picked.includes(l.id))
@@ -134,7 +139,7 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
                   {own.length === 0 && <p className="px-1 text-xs text-muted-foreground">{u.noPlatformLinks(name)}</p>}
                   <ul className="grid gap-1.5">
                     {own.map((l) => (
-                      <LinkRow key={l.id} l={l} platform={platform} n={picked.includes(l.id) ? picked.indexOf(l.id) + 1 : 0} disabled={busy || (!picked.includes(l.id) && full)} onToggle={(on) => toggle(l.id, on)} />
+                      <LinkRow key={l.id} l={l} product={p} platform={platform} n={picked.includes(l.id) ? picked.indexOf(l.id) + 1 : 0} disabled={busy || (!picked.includes(l.id) && full)} onToggle={(on) => toggle(l.id, on)} />
                     ))}
                   </ul>
                 </li>
@@ -173,6 +178,7 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
               <Plus /> {u.addFromProduct}
             </Button>
           ))}
+        </div>
         </div>
         {error && <p className="text-sm text-bad" role="alert">{error}</p>}
         <DialogFooter className="gap-2 sm:justify-between">
@@ -219,20 +225,22 @@ function ProductHead({ p, n, platform, onHide }: { p: Product; n: number; platfo
   )
 }
 
-/** One seller link to tick; `n` is its place in the picked order, 0 when not picked. */
-function LinkRow({ l, platform, n, disabled, onToggle }: { l: ProductLink; platform: Platform; n: number; disabled: boolean; onToggle: (on: boolean) => void }) {
+/** One seller link to tick, with the Shopee item's own photo (the product's, dashed, until
+ *  the helper has read it); `n` is its place in the picked order, 0 when not picked. */
+function LinkRow({ l, product, platform, n, disabled, onToggle }: { l: ProductLink; product: Product; platform: Platform; n: number; disabled: boolean; onToggle: (on: boolean) => void }) {
   const t = useT()
   const u = t.upload
-  const label = l.seller || (l.item_id ? u.item(l.item_id) : u.noSeller)
+  const label = linkName(l, t)
   const byAccount = accountUseText(l)
   return (
     <li>
       <label className={cn('relative flex cursor-pointer items-start gap-2.5 rounded-lg border px-2.5 py-2 text-xs has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50', n > 0 && 'border-primary/60 bg-secondary/40')}>
         <input type="checkbox" className="peer sr-only" checked={n > 0} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />
         <OrderBox n={n} />
+        <LinkPhoto link={l} product={product} className="size-12 shrink-0 rounded-md lg:size-16" />
         <span className="grid min-w-0 flex-1 gap-0.5">
-          <span className="flex min-w-0 items-baseline gap-2">
-            <span className="truncate text-sm font-medium">{label}</span>
+          <span className="flex min-w-0 items-start gap-2">
+            <span className="line-clamp-2 min-w-0 text-sm leading-snug font-medium" title={label}>{label}</span>
             <span className="ml-auto shrink-0 text-muted-foreground">{videoCount(l.posts, t)}</span>
           </span>
           {byAccount && <span className="truncate text-muted-foreground">{u.postedBy(byAccount)}</span>}

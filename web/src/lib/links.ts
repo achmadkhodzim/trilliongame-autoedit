@@ -71,6 +71,14 @@ export function videoCount(n: number | undefined, t: Messages = msgs()): string 
   return !n ? t.products.noVideos : t.products.videoCount(n)
 }
 
+/** What a seller link is called in a list: a Shopee link by its own listing title (each seller
+ *  names the product their way; the shop name says little), its item id until the helper has read
+ *  the title; a TikTok link by its seller. */
+export function linkName(link: Pick<ProductLink, 'platform' | 'seller' | 'item_id' | 'item_title'>, t: Messages = msgs()): string {
+  if (link.platform === 'shopee') return link.item_title || (link.item_id ? t.upload.item(link.item_id) : t.upload.noSeller)
+  return link.seller || (link.item_id ? t.upload.item(link.item_id) : t.upload.noSeller)
+}
+
 /** "Akun UTAMA 2 · Akun B 1": which accounts posted with the link, most first. */
 export function accountUseText(link: Pick<ProductLink, 'by_account'>): string {
   return (link.by_account ?? []).map((a) => `${a.name || '?'} ${a.n}`).join(' · ')

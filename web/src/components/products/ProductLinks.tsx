@@ -121,7 +121,7 @@ function useUpdateData(product: Product) {
 }
 
 /** The link's own photo, or the product photo (dashed) when it has none yet or Shopee's fails. */
-function LinkPhoto({ link, product, className }: { link: ProductLink; product: Product; className?: string }) {
+export function LinkPhoto({ link, product, className }: { link: ProductLink; product: Product; className?: string }) {
   const t = useT()
   const [broken, setBroken] = useState(false)
   const own = link.image && !broken ? thumbUrl(link.image) : null

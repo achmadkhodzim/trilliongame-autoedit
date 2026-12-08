@@ -42,3 +42,8 @@ CREATE TABLE IF NOT EXISTS item_images (  -- a Shopee item's main photo (Chrome 
   url TEXT NOT NULL,                      -- https://down-id.img.susercontent.com/file/<id>
   at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS item_titles (  -- a Shopee item's own listing title (Chrome helper)
+  item_id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  at REAL NOT NULL
+);

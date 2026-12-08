@@ -1509,9 +1509,10 @@ def shopee_product(body: ShopeePage) -> dict[str, Any]:
         shopee_ext.done(body.item_id, None, msg)
         raise HTTPException(400, msg) from e
     shopee_ext.done(body.item_id, entry)
-    try:  # the seller link's own photo and numbers, for the product page's link table
+    try:  # the seller link's own photo, title and numbers, for the link tables
         with prod.db() as c:
             afstore.save_item_image(c, body.item_id.strip(), body.image)
+            afstore.save_item_title(c, body.item_id.strip(), body.title)
             if body.stats:
                 afstore.save_item_stats(c, body.item_id.strip(), body.stats,
                                         at=min(body.captured_at or time.time(), time.time()))

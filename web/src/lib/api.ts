@@ -151,6 +151,7 @@ export interface ProductLink {
   stats?: LinkStats | null // Shopee research numbers (GET /api/products only)
   stats_at?: number | null // when they were read, unix seconds
   image?: string | null // the Shopee item's own photo (Chrome helper), when known
+  item_title?: string | null // the Shopee item's own listing title (Chrome helper), when known
 }
 
 export interface ProductImport { url: string; state: 'waiting' | 'adding' | 'added' | 'failed'; id: string | null; name: string | null; incomplete: boolean; error: string | null; queued: number }
