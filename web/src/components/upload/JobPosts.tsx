@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ExternalLink } from 'lucide-react'
+import { Ban, ExternalLink } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { api, PLATFORM_NAMES, type Platform, type PostReport, type Product, type ProductLink } from '@/lib/api'
 import { fmtDate, useT } from '@/lib/i18n'
@@ -23,7 +23,18 @@ export function JobPosts({ jobId, productId }: { jobId: string; productId: strin
       </CardHeader>
       <CardContent className="grid gap-4">
         {entries.length === 0 && <p className="text-sm text-muted-foreground">{j.notPostedYet}</p>}
-        {entries.map(([platform, r]) => (
+        {entries.map(([platform, r]) => r.ok === false ? (
+          <section key={platform} className="grid gap-1.5">
+            <p className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-bad">
+              <Ban className="size-4 shrink-0" />
+              <span className="truncate">
+                {t.upload.notOkTitle(PLATFORM_NAMES[platform])}
+                <span className="font-normal text-muted-foreground"> · {r.reported_by_name} · {fmtDate(r.reported_at)}</span>
+              </span>
+            </p>
+            <p className="rounded-lg border border-bad/40 bg-bad/5 px-2.5 py-2 text-sm whitespace-pre-line">{r.reason}</p>
+          </section>
+        ) : (
           <section key={platform} className="grid gap-1.5">
             <div className="flex items-center gap-2">
               <p className="min-w-0 flex-1 truncate text-sm font-medium">

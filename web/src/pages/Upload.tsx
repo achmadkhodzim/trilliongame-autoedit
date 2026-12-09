@@ -219,7 +219,7 @@ function UploadTable({ videos, sort, lit, onSort, onDone, onReport }: { videos: 
                 </td>
                 <td className="px-2.5 py-2">
                   <div className="grid min-w-max gap-1">
-                    <StateBadge key={state} state={state} pop={!!glow} />
+                    <StateBadge key={state} state={state} pop={!!glow} noTiktok={v.posts.tiktok?.ok === false} />
                     <ReportChips v={v} />
                   </div>
                 </td>

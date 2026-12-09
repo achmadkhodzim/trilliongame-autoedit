@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Copy, ExternalLink, Loader2, Plus, Search, X } from 'lucide-react'
+import { Ban, Check, Copy, ExternalLink, Loader2, Plus, Search, X } from 'lucide-react'
 import { useState, type MouseEvent } from 'react'
 import { toast } from 'sonner'
 import { Thumb } from '@/components/common'
@@ -8,6 +8,7 @@ import { CaptionPanel } from '@/components/upload/CaptionPanel'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { api, PLATFORM_NAMES, type LinkStats, type Platform, type PostReport, type Product, type ProductLink, type UploadVideo } from '@/lib/api'
 import { copyText } from '@/lib/clipboard'
 import { useT } from '@/lib/i18n'
@@ -18,13 +19,19 @@ import { accountUseText, defaultLinkSort, findProducts, linkName, linkPlatform, 
 
 /** Report (or edit, or remove) where a video was posted on one platform: the video's link and
  *  which seller links went into it: the video's product's first, and any other product's (one
- *  video can carry OMG Lipcream and OMG Lipcream Ombre). Opens on mount; the parent unmounts it to close. */
+ *  video can carry OMG Lipcream and OMG Lipcream Ombre). On TikTok it first asks whether the
+ *  video is OK to upload there; "not OK" saves the uploader's notes instead of a post.
+ *  Opens on mount; the parent unmounts it to close. */
 export function ReportPanel({ video, platform, limit, onClose, onSaved }: { video: UploadVideo; platform: Platform; limit: number | null; onClose: () => void; onSaved: (kind: 'saved' | 'removed') => void }) {
   const t = useT()
   const u = t.upload
   const qc = useQueryClient()
   const name = PLATFORM_NAMES[platform]
   const existing: PostReport | undefined = video.posts[platform]
+  const askOk = platform === 'tiktok' // only TikTok reports can say "not OK" (the server agrees)
+  // null until the uploader answers; an edit starts from the saved answer
+  const [ok, setOk] = useState<boolean | null>(askOk ? (existing ? existing.ok !== false : null) : true)
+  const [reason, setReason] = useState(existing?.reason ?? '')
   const [url, setUrl] = useState(existing?.video_url ?? '')
   const [picked, setPicked] = useState<string[]>(existing?.link_ids ?? [])
   const [sort, setSort] = useState<LinkSort>(() => defaultLinkSort(platform))
@@ -67,8 +74,9 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
     onClose()
   }
   const save = useMutation({
-    mutationFn: () => api.put(`/api/jobs/${video.id}/posts/${platform}`, { video_url: url.trim(), link_ids: picked }),
-    onSuccess: () => done(u.reportSaved(name), 'saved'),
+    mutationFn: () =>
+      api.put(`/api/jobs/${video.id}/posts/${platform}`, ok === false ? { ok: false, reason: reason.trim() } : { video_url: url.trim(), link_ids: picked }),
+    onSuccess: () => done(ok === false ? u.notOkSaved(name) : u.reportSaved(name), 'saved'),
     onError: (e) => setError((e as Error).message),
   })
   const remove = useMutation({
@@ -77,18 +85,28 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
     onError: (e) => setError((e as Error).message),
   })
   const busy = save.isPending || remove.isPending
+  const canSave = ok === true ? urlOk : ok === false && reason.trim() !== ''
   const toggle = (id: string, on: boolean) => setPicked((p) => (on ? [...p, id] : p.filter((x) => x !== id)))
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="max-h-[92dvh] gap-3 overflow-y-auto sm:max-w-lg lg:max-w-5xl">
+      <DialogContent className={cn('max-h-[92dvh] gap-3 overflow-y-auto sm:max-w-lg', ok === true && 'lg:max-w-5xl')}>
         <DialogHeader>
           <DialogTitle>{existing ? u.editReport(name) : u.reportPost(name)}</DialogTitle>
           <DialogDescription>
             {video.video_id ?? video.id} · {video.product_name ?? u.noProduct}
           </DialogDescription>
         </DialogHeader>
-        {/* desktop: the caption and video link on the left, the seller links beside them */}
+        {askOk && <OkChoice platform={name} ok={ok} disabled={busy} onChange={(v) => (setError(''), setOk(v))} />}
+        {ok === false && (
+          <label className="grid gap-1.5 text-sm">
+            {u.notOkNotes}
+            <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder={u.notOkPlaceholder} rows={4} maxLength={1000} autoFocus disabled={busy} />
+            <span className="text-xs text-muted-foreground">{u.notOkHint}</span>
+          </label>
+        )}
+        {ok === true && (
+        // desktop: the caption and video link on the left, the seller links beside them
         <div className="grid gap-3 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:gap-6">
         <div className="grid content-start gap-3">
         {video.social && (
@@ -99,7 +117,7 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
         )}
         <label className="grid gap-1 text-sm">
           {u.videoLink}
-          <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder={u.pasteVideoLink(name)} inputMode="url" autoFocus />
+          <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder={u.pasteVideoLink(name)} inputMode="url" autoFocus={!askOk || !!existing} />
           {url.trim() !== '' && !urlOk && <span className="text-xs text-bad">{u.notPlatformLink(name)}</span>}
         </label>
         </div>
@@ -180,6 +198,7 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
           ))}
         </div>
         </div>
+        )}
         {error && <p className="text-sm text-bad" role="alert">{error}</p>}
         <DialogFooter className="gap-2 sm:justify-between">
           {existing ? (
@@ -194,7 +213,7 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
             <Button variant="ghost" disabled={busy} onClick={onClose}>
               {t.common.cancel}
             </Button>
-            <Button disabled={busy || !urlOk} onClick={() => (setError(''), save.mutate())}>
+            <Button disabled={busy || !canSave} onClick={() => (setError(''), save.mutate())} title={ok === null ? u.okPick : undefined}>
               {save.isPending && <Loader2 className="animate-spin" />}
               {t.common.save}
             </Button>
@@ -202,6 +221,26 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** "Is this video OK to upload to TikTok?": two large choices, Yes (posted, report the link) or
+ *  No (not posted, write why). */
+function OkChoice({ platform, ok, disabled, onChange }: { platform: string; ok: boolean | null; disabled: boolean; onChange: (ok: boolean) => void }) {
+  const u = useT().upload
+  const opt = 'flex min-h-11 items-center justify-center gap-2 rounded-lg border-2 px-3 text-sm font-semibold transition-colors disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
+  return (
+    <div className="grid gap-1.5">
+      <p id="ok-ask" className="text-sm font-medium">{u.okAsk(platform)}</p>
+      <div role="radiogroup" aria-labelledby="ok-ask" className="grid grid-cols-2 gap-2">
+        <button type="button" role="radio" aria-checked={ok === true} disabled={disabled} onClick={() => onChange(true)} className={cn(opt, ok === true ? 'border-ok bg-ok/10 text-ok' : 'border-border text-muted-foreground hover:border-ok/60 hover:text-foreground')}>
+          <Check className="size-4" /> {u.okYes}
+        </button>
+        <button type="button" role="radio" aria-checked={ok === false} disabled={disabled} onClick={() => onChange(false)} className={cn(opt, ok === false ? 'border-bad bg-bad/10 text-bad' : 'border-border text-muted-foreground hover:border-bad/60 hover:text-foreground')}>
+          <Ban className="size-4" /> {u.okNo}
+        </button>
+      </div>
+    </div>
   )
 }
 

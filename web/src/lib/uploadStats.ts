@@ -5,6 +5,7 @@ type Platform = 'shopee' | 'tiktok'
 interface Post {
   reported_at: number
   reported_by_name: string
+  ok?: boolean // false: checked and not fit for the platform, nothing was posted
 }
 interface Video {
   ready: boolean
@@ -60,7 +61,7 @@ export function uploadStats(videos: Video[], r: Range, noAccount = 'No account')
     if (v.ready && (v.state === 'shopee' || v.state === 'tiktok')) out.onePlatform += 1
     for (const p of PLATFORMS) {
       const post = v.posts[p]
-      if (!post || !inRange(post.reported_at, r)) continue
+      if (!post || post.ok === false || !inRange(post.reported_at, r)) continue
       out[p] += 1
       const d = byDay.get(dayKey(new Date(post.reported_at * 1000)))
       if (d) d[p] += 1

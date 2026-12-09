@@ -321,6 +321,8 @@ export interface PostReport {
   reported_at: number
   updated_by: string | null
   updated_at: number | null
+  ok: boolean // false: the uploader checked it and it is not fit to post on TikTok (no link, no seller links)
+  reason: string | null // why not, when ok is false
 }
 export type Platform = 'shopee' | 'tiktok'
 export const PLATFORM_NAMES: Record<Platform, string> = { shopee: 'Shopee', tiktok: 'TikTok' }

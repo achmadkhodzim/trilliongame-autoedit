@@ -1,4 +1,4 @@
-import { Check, CheckCheck, ExternalLink } from 'lucide-react'
+import { Ban, Check, CheckCheck, ExternalLink } from 'lucide-react'
 import { PLATFORMS } from '@/components/upload/ReportButtons'
 import { Badge } from '@/components/ui/badge'
 import { fmtSec, PLATFORM_NAMES, type Platform, type UploadVideo } from '@/lib/api'
@@ -30,12 +30,15 @@ export function downloadsText(v: UploadVideo, t: Messages): string {
   return dl.count > 0 && dl.last_at ? `${t.upload.downloadedBy(dl.last_by ?? t.upload.someone, when(dl.last_at))}${dl.count > 1 ? t.upload.downloadedTimes(dl.count) : ''}` : t.upload.notDownloaded
 }
 
-export function StateBadge({ state, pop = false }: { state: UploadVideo['state']; pop?: boolean }) {
+/** `noTiktok`: the TikTok report says "not OK", so TikTok is settled without a post: "Not for
+ *  TikTok" (Shopee still to do, in a quiet colour) or "Shopee · not for TikTok" (all done). */
+export function StateBadge({ state, pop = false, noTiktok = false }: { state: UploadVideo['state']; pop?: boolean; noTiktok?: boolean }) {
   const t = useT()
+  const no = noTiktok && (state === 'tiktok' || state === 'both') ? state : null
   return (
-    <Badge className={cn(STATE_STYLE[state], pop && 'animate-in fade-in zoom-in-50 duration-300 ease-out')}>
-      {state === 'both' ? <CheckCheck /> : state !== 'ready' && <Check />}
-      {t.upload.state[state]}
+    <Badge className={cn(no === 'tiktok' ? 'bg-muted text-foreground' : STATE_STYLE[state], pop && 'animate-in fade-in zoom-in-50 duration-300 ease-out')}>
+      {no === 'tiktok' ? <Ban /> : state === 'both' ? <CheckCheck /> : state !== 'ready' && <Check />}
+      {no ? t.upload.stateNoTiktok[no] : t.upload.state[state]}
     </Badge>
   )
 }
@@ -44,6 +47,20 @@ export function ReportChips({ v }: { v: UploadVideo }) {
   const t = useT()
   return PLATFORMS.filter((p) => v.posts[p]).map((p) => {
     const r = v.posts[p]!
+    if (r.ok === false) {
+      return (
+        <span
+          key={p}
+          className="inline-flex w-fit max-w-72 items-center gap-1 rounded-full border border-bad px-2 py-0.5 text-xs text-bad"
+          title={`${t.upload.notOkTitle(PLATFORM_NAMES[p])}: ${r.reason ?? ''}
+${t.upload.reportedBy(r.reported_by_name, when(r.reported_at))}`}
+        >
+          <Ban className="size-3 shrink-0" />
+          <span className="shrink-0 whitespace-nowrap">{t.upload.notOkChip(PLATFORM_NAMES[p])}</span>
+          {r.reason && <span className="min-w-0 truncate text-foreground/80">· {r.reason}</span>}
+        </span>
+      )
+    }
     return (
       <a
         key={p}

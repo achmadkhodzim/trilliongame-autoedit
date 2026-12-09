@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react'
+import { Ban, Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PLATFORM_NAMES, type Platform, type UploadVideo } from '@/lib/api'
 import { useT } from '@/lib/i18n'
@@ -17,11 +17,17 @@ const REPORTED: Record<Platform, string> = {
 export const TAP = 'h-11 rounded-full font-semibold transition-[border-radius,background-color] duration-300 ease-spring active:rounded-[0.75rem] md:h-10'
 export const PLATFORMS: Platform[] = ['shopee', 'tiktok']
 
-/** Report (not posted yet: a bold outline) or Edit (posted: solid in the platform's colour, ticked). */
+/** Report (not posted yet: a bold outline), Edit (posted: solid in the platform's colour, ticked),
+ *  or a "not OK" TikTok report (solid red, a ban sign). */
 export function ReportButtons({ v, lit, onReport }: { v: Pick<UploadVideo, 'posts'>; lit: Platform | null; onReport: (p: Platform) => void }) {
   const t = useT()
   return PLATFORMS.map((p) =>
-    v.posts[p] || lit === p ? (
+    v.posts[p]?.ok === false ? (
+      // checked and not OK for this platform: settled, in the warning colour, opens the notes
+      <Button key={p} size="sm" className={cn(TAP, 'bg-bad text-on-bad hover:bg-bad/90')} onClick={() => onReport(p)} title={`${t.upload.notOkTitle(PLATFORM_NAMES[p])}: ${v.posts[p]?.reason ?? ''}`}>
+        <Ban strokeWidth={3} /> {PLATFORM_NAMES[p]}
+      </Button>
+    ) : v.posts[p] || lit === p ? (
       <Button key={p} size="sm" className={cn(TAP, REPORTED[p])} onClick={() => onReport(p)} title={t.upload.editReportOf(PLATFORM_NAMES[p])}>
         <Check strokeWidth={3} /> {PLATFORM_NAMES[p]}
       </Button>

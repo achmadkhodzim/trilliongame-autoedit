@@ -35,7 +35,7 @@ export function UploadCard({ v, lit, onDone, onReport }: { v: UploadVideo; lit: 
           <p className="truncate text-xs text-muted-foreground">{v.account_name ? <span className="text-foreground/90">{v.account_name}</span> : <NeedsAccount className="text-xs" />}</p>
           <p className="truncate text-[11px] text-muted-foreground">{downloadsText(v, t)}</p>
           <div className="mt-1 flex flex-wrap items-center gap-1">
-            <StateBadge key={state} state={state} pop={!!lit} />
+            <StateBadge key={state} state={state} pop={!!lit} noTiktok={v.posts.tiktok?.ok === false} />
             <ReportChips v={v} />
           </div>
         </div>

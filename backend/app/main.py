@@ -1007,8 +1007,10 @@ def _no_posts(jid: str) -> None:
 
 
 class PostBody(BaseModel):
-    video_url: str
+    video_url: str = ""
     link_ids: list[str] = []
+    ok: bool = True  # False: checked and not fit to post on TikTok, with the reason
+    reason: str = ""
 
 
 def _post_errors(e: Exception) -> HTTPException:
@@ -1029,7 +1031,8 @@ def job_posts(jid: str) -> dict[str, Any]:
 def job_post_save(jid: str, platform: str, body: PostBody, request: Request) -> dict[str, Any]:
     j = _job_or_404(jid)
     try:
-        return posts.save_post(j, platform, body.video_url, body.link_ids, request.state.user)
+        return posts.save_post(j, platform, body.video_url, body.link_ids, request.state.user,
+                               ok=body.ok, reason=body.reason)
     except (ValueError, PermissionError, LookupError) as e:
         raise _post_errors(e) from e
 

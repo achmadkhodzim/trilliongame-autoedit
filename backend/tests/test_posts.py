@@ -379,3 +379,52 @@ def test_link_videos_follow_the_accounts_a_member_sees(uploader, owner, ready_jo
     uid = [u for u in users.list_users() if u["username"] == "rina"][0]["id"]
     scope.set_accounts(uid, [])  # the owner takes the account away
     assert uploader.get(f"/api/links/{L['L1']}/videos").json() == []
+
+
+# ---------- "not OK for TikTok" reports ----------
+
+def _reject(c, jid, reason, platform="tiktok"):
+    return c.put(f"/api/jobs/{jid}/posts/{platform}", json={"ok": False, "reason": reason})
+
+
+def test_tiktok_not_ok_keeps_the_reason_and_counts_as_handled(uploader, ready_job, L):
+    r = _reject(uploader, ready_job, "  Ada logo brand lain  ")
+    assert r.status_code == 200, r.text
+    got = uploader.get(f"/api/jobs/{ready_job}/posts").json()["tiktok"]
+    assert got["ok"] is False and got["reason"] == "Ada logo brand lain"
+    assert got["video_url"] == "" and got["link_ids"] == []
+    assert uploader.get(f"/api/jobs/{ready_job}").json()["upload_state"] == "tiktok"
+    _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/abc", ["L1"], L)
+    assert uploader.get(f"/api/jobs/{ready_job}").json()["upload_state"] == "both"
+
+
+def test_a_posted_report_is_ok_with_no_reason(uploader, ready_job, L):
+    _put(uploader, ready_job, "tiktok", "https://vt.tiktok.com/ZS1/", ["L3"], L)
+    got = uploader.get(f"/api/jobs/{ready_job}/posts").json()["tiktok"]
+    assert got["ok"] is True and got["reason"] is None
+
+
+def test_not_ok_needs_a_reason_and_only_for_tiktok(uploader, ready_job, L):
+    r = _reject(uploader, ready_job, "   ")
+    assert r.status_code == 400 and r.json()["code"] == "reason_required"
+    r = _reject(uploader, ready_job, "x" * 1001)
+    assert r.status_code == 400 and r.json()["code"] == "reason_too_long"
+    r = _reject(uploader, ready_job, "Tidak cocok", platform="shopee")
+    assert r.status_code == 400 and r.json()["code"] == "only_tiktok_not_ok"
+    assert uploader.get(f"/api/jobs/{ready_job}/posts").json() == {}
+
+
+def test_not_ok_can_turn_into_a_post_and_back(uploader, ready_job, L):
+    _reject(uploader, ready_job, "Musik kena copyright")
+    _put(uploader, ready_job, "tiktok", "https://vt.tiktok.com/ZS1/", ["L3"], L)
+    got = uploader.get(f"/api/jobs/{ready_job}/posts").json()["tiktok"]
+    assert got["ok"] is True and got["reason"] is None and got["link_ids"] == [L["L3"]]
+    _reject(uploader, ready_job, "Ternyata ada watermark")
+    got = uploader.get(f"/api/jobs/{ready_job}/posts").json()["tiktok"]
+    assert got["ok"] is False and got["link_ids"] == [] and got["video_url"] == ""
+
+
+def test_not_ok_is_the_reporters_like_any_report(uploader, uploader2, ready_job, L):
+    _reject(uploader, ready_job, "Ada wajah orang lain")
+    assert _reject(uploader2, ready_job, "Lain").status_code == 403
+    assert uploader2.delete(f"/api/jobs/{ready_job}/posts/tiktok").status_code == 403

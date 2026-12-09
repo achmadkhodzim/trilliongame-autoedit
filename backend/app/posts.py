@@ -17,6 +17,8 @@ from .scope import Scope, sees_account
 
 PLATFORMS = ("shopee", "tiktok")
 DEFAULT_LIMITS: dict[str, int | None] = {"shopee": 6, "tiktok": None}
+NOT_OK_PLATFORMS = ("tiktok",)  # where an uploader can report "checked, not fit to post here"
+REASON_MAX = 1000
 
 
 def record_download(job_id: str, user_id: str, file_name: str) -> None:
@@ -57,7 +59,8 @@ def get_posts(job_id: str) -> dict[str, dict[str, Any]]:
                 "video_url": r["video_url"], "link_ids": ids, "account_id": r["account_id"],
                 "account_name": r["aname"], "reported_by": r["reported_by"],
                 "reported_by_name": r["rname"] or r["reported_by"], "reported_at": r["reported_at"],
-                "updated_by": r["updated_by"], "updated_at": r["updated_at"]}
+                "updated_by": r["updated_by"], "updated_at": r["updated_at"],
+                "ok": not r["not_ok"], "reason": r["reason"] if r["not_ok"] else None}
     return out
 
 
@@ -103,12 +106,29 @@ def reports_carrying(c: Any, link_ids: list[str]) -> int:
                      link_ids).fetchone()[0]
 
 
+def _clean_reason(platform: str, reason: str) -> str:
+    if platform not in NOT_OK_PLATFORMS:
+        raise coded(ValueError(f"{platform} reports are always posts"), "only_tiktok_not_ok")
+    text = (reason or "").strip()  # line breaks kept: a list of reasons reads fine
+    if not text:
+        raise coded(ValueError("Write why it can't be posted"), "reason_required")
+    if len(text) > REASON_MAX:
+        raise coded(ValueError(f"Keep the reason under {REASON_MAX} characters"),
+                    "reason_too_long", n=REASON_MAX)
+    return text
+
+
 def save_post(job: dict[str, Any], platform: str, video_url: str, link_ids: list[str],
-              user: dict[str, Any]) -> dict[str, Any]:
+              user: dict[str, Any], ok: bool = True, reason: str = "") -> dict[str, Any]:
+    """A posted report (the video's link and its seller links), or with `ok=False` a "checked, not
+    fit to post on TikTok" report that keeps the uploader's reason and carries no link."""
     if platform not in PLATFORMS:
         raise ValueError("unknown platform")
     if not job.get("account_id"):
         raise coded(LookupError("Set an account first"), "set_account_first")
+    note = None if ok else _clean_reason(platform, reason)
+    if not ok:
+        video_url, link_ids = "", []
     url = (video_url or "").strip()
     with db.conn() as c:
         row = c.execute("SELECT id, reported_by FROM posts WHERE job_id=? AND platform=?",
@@ -118,7 +138,7 @@ def save_post(job: dict[str, Any], platform: str, video_url: str, link_ids: list
         raise _denied()
     if row is None and not _is_ready(job):
         raise coded(LookupError("Mark the edit ready first"), "mark_ready_first")
-    if platform_of(url) != platform:
+    if ok and platform_of(url) != platform:
         raise coded(ValueError(f"the video link must be a {platform} link"),
                     "video_link_platform", platform=platform)
     if len(set(link_ids)) != len(link_ids):
@@ -127,25 +147,26 @@ def save_post(job: dict[str, Any], platform: str, video_url: str, link_ids: list
     if limit is not None and len(link_ids) > limit:
         raise coded(ValueError(f"at most {limit} {platform} seller links"),
                     "too_many_seller_links", n=limit, platform=platform)
-    ok = {lk["id"] for p in prod.list_products() for lk in p.get("links", [])
+    active = {lk["id"] for p in prod.list_products() for lk in p.get("links", [])
           if lk["active"] and lk["platform"] == platform}
-    _check_new_links(link_ids, ok, carried, platform)
+    _check_new_links(link_ids, active, carried, platform)
     now = time.time()
     with db.conn() as c:
         row = c.execute("SELECT id, reported_by FROM posts WHERE job_id=? AND platform=?",
                         (job["id"], platform)).fetchone()  # again, inside the write lock
         if row is not None and not _may_change(row, user):
             raise _denied()
-        _check_new_links(link_ids, ok, _link_ids(c, row), platform)
+        _check_new_links(link_ids, active, _link_ids(c, row), platform)
         if row is None:
             pid = c.execute(
                 "INSERT INTO posts (job_id, platform, video_url, reported_by, reported_at, "
-                "account_id) VALUES (?,?,?,?,?,?)",
-                (job["id"], platform, url, user["id"], now, job["account_id"])).lastrowid
+                "account_id, not_ok, reason) VALUES (?,?,?,?,?,?,?,?)",
+                (job["id"], platform, url, user["id"], now, job["account_id"], int(not ok),
+                 note)).lastrowid
         else:
             pid = row["id"]
-            c.execute("UPDATE posts SET video_url=?, updated_by=?, updated_at=? WHERE id=?",
-                      (url, user["id"], now, pid))
+            c.execute("UPDATE posts SET video_url=?, updated_by=?, updated_at=?, not_ok=?, "
+                      "reason=? WHERE id=?", (url, user["id"], now, int(not ok), note, pid))
             c.execute("DELETE FROM post_links WHERE post_id=?", (pid,))
         c.executemany("INSERT INTO post_links (post_id, link_id) VALUES (?,?)",
                       [(pid, x) for x in link_ids])
