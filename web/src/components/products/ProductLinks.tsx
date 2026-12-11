@@ -278,7 +278,7 @@ function LinkVideosCell({ link, label, onOpen }: { link: ProductLink; label: str
   const t = useT()
   const q = useQuery({ queryKey: ['link-videos', link.id], queryFn: () => api.get<LinkVideo[]>(`/api/links/${link.id}/videos`) })
   return (
-    <button type="button" className="flex items-center justify-end gap-2 font-medium text-primary hover:underline" onClick={onOpen} title={t.products.linkVideos(label)}>
+    <button type="button" className="flex min-h-11 items-center justify-end gap-2 font-medium whitespace-nowrap text-primary hover:underline md:min-h-0" onClick={onOpen} title={t.products.linkVideos(label)}>
       {q.data && q.data.length > 0 && (
         <span className="flex gap-0.5">
           {q.data.slice(0, 4).map((v) => {

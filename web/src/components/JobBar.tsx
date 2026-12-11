@@ -76,6 +76,7 @@ export function JobBar({ job, prev, next, left, onChangeProduct }: { job: Job; p
                 className={cn('rounded-full border px-2 py-0.5 text-xs font-medium', posted ? PLATFORM_STYLE[p].on : PLATFORM_STYLE[p].off)}
               >
                 {name}
+                <span className="sr-only">{posted ? t.stages.posted(name) : t.stages.notPosted(name)}</span>
               </span>
             )
           })}

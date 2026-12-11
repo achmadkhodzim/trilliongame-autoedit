@@ -31,6 +31,11 @@ test('a stage tab keeps only its jobs; all keeps everything', () => {
   assert.equal(inStage(rows, 'all').length, 3)
 })
 
+test('post stats ignore posted state of a job that is not done (re-edit)', () => {
+  const rows = [j('done', 1, 'both'), j('running', null, 'both')]
+  assert.deepEqual(postStats(rows), { videos: 1, shopee: 1, tiktok: 1, toPost: 0 })
+})
+
 test('post stats count each platform and what is left to post', () => {
   const rows = [j('done', 1, 'both'), j('done', 1, 'shopee'), j('done', 1, 'ready'), j('done', null, 'ready'), j('running', null)]
   assert.deepEqual(postStats(rows), { videos: 4, shopee: 2, tiktok: 1, toPost: 1 })

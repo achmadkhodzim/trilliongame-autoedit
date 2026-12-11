@@ -63,8 +63,9 @@ function Detail({ p }: { p: Product }) {
   const name = productLabel(p, t)
   const photo = usePhotoUpload(p)
   const [showPhoto, setShowPhoto] = useState(false)
-  const jobs = useJobs(p.id).data ?? []
-  const stats = postStats(jobs)
+  const jobsQ = useJobs(p.id)
+  const loaded = jobsQ.data !== undefined
+  const stats = postStats(jobsQ.data ?? [])
   useEffect(() => {
     window.scrollTo(0, 0) // opened from a scrolled list: start at the top
   }, [p.id])
@@ -142,10 +143,10 @@ function Detail({ p }: { p: Product }) {
                 <p className="rounded-lg bg-surface-high px-3 py-2.5 text-xs text-muted-foreground">{d.noNumbers}</p>
               )}
               <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <Stat label={d.statVideos} value={stats.videos} />
-                <Stat label={d.statShopee} value={stats.shopee} className="text-shopee" />
-                <Stat label={d.statTiktok} value={stats.tiktok} className="text-tiktok" />
-                <Stat label={d.statToPost} value={stats.toPost} />
+                <Stat label={d.statVideos} value={loaded ? stats.videos : '–'} />
+                <Stat label={d.statShopee} value={loaded ? stats.shopee : '–'} className="text-shopee" />
+                <Stat label={d.statTiktok} value={loaded ? stats.tiktok : '–'} className="text-tiktok" />
+                <Stat label={d.statToPost} value={loaded ? stats.toPost : '–'} />
               </dl>
               <div className="flex flex-wrap items-center gap-2">
                 {p.url && (
@@ -263,7 +264,7 @@ function DeleteButton({ p }: { p: Product }) {
   )
 }
 
-function Stat({ label, value, className }: { label: string; value: number; className?: string }) {
+function Stat({ label, value, className }: { label: string; value: number | string; className?: string }) {
   return (
     <div className="flex flex-row-reverse items-baseline justify-end gap-1.5 rounded-lg bg-surface-high px-3 py-2">
       <dt className="text-xs text-muted-foreground">{label}</dt>

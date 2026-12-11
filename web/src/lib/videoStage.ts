@@ -37,9 +37,10 @@ export function postStats(jobs: StageInput[]): { videos: number; shopee: number;
   let tiktok = 0
   let toPost = 0
   for (const j of jobs) {
-    if (j.status === 'done') videos += 1
-    if (j.upload_state === 'shopee' || j.upload_state === 'both') shopee += 1
-    if (j.upload_state === 'tiktok' || j.upload_state === 'both') tiktok += 1
+    const done = j.status === 'done'
+    if (done) videos += 1
+    if (done && (j.upload_state === 'shopee' || j.upload_state === 'both')) shopee += 1
+    if (done && (j.upload_state === 'tiktok' || j.upload_state === 'both')) tiktok += 1
     if (videoStage(j) === 'ready') toPost += 1
   }
   return { videos, shopee, tiktok, toPost }
