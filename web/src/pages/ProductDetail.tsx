@@ -1,26 +1,25 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Camera, ChevronRight, CircleAlert, Clapperboard, ExternalLink, Loader2, PackageSearch, Pencil, Trash2 } from 'lucide-react'
+import { ArrowLeft, Camera, CircleAlert, ExternalLink, Loader2, PackageSearch, Pencil, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { Empty, jobThumbUrl, Page, PageHeader, StatusBadge, Thumb } from '@/components/common'
-import { ProductVideosDialog } from '@/components/products/ProductVideosDialog'
+import { Empty, jobThumbUrl, Page, PageHeader, Thumb } from '@/components/common'
 import { ProductLinks } from '@/components/products/ProductLinks'
 import { CoverTitleEditor, FileNameField, PhotoPreview, photoUrl, productLabel, TitleReview, usePhotoUpload } from '@/components/products/ProductParts'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { VideoPanel } from '@/components/VideoPanel'
+import { ScrollRow } from '@/components/ScrollRow'
 import { useProducts } from '@/lib/activeAccount'
-import { api, jobTitle, type Product } from '@/lib/api'
+import { api, jobTitle, type Job, type Product } from '@/lib/api'
 import { fmtDate, fmtNumber, useT } from '@/lib/i18n'
 import { useCanEditProducts } from '@/lib/me'
 import { count, pct, rangeText, rp, summarize } from '@/lib/productTable'
 import { cn } from '@/lib/utils'
+import { inStage, postStats, STAGE_TABS, stageCounts, type StageTab } from '@/lib/videoStage'
 import { useJobs } from '@/pages/Jobs'
 
-const JOBS_SHOWN = 8
+const VIDEOS_SHOWN = 24
 
 /** One product: photo, numbers from its Shopee links, cover title and download name, every
  *  seller link with its offer, and the edits made with it. */
@@ -64,7 +63,8 @@ function Detail({ p }: { p: Product }) {
   const name = productLabel(p, t)
   const photo = usePhotoUpload(p)
   const [showPhoto, setShowPhoto] = useState(false)
-  const [videosOpen, setVideosOpen] = useState(false)
+  const jobs = useJobs(p.id).data ?? []
+  const stats = postStats(jobs)
   useEffect(() => {
     window.scrollTo(0, 0) // opened from a scrolled list: start at the top
   }, [p.id])
@@ -141,17 +141,18 @@ function Detail({ p }: { p: Product }) {
               ) : (
                 <p className="rounded-lg bg-surface-high px-3 py-2.5 text-xs text-muted-foreground">{d.noNumbers}</p>
               )}
+              <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <Stat label={d.statVideos} value={stats.videos} />
+                <Stat label={d.statShopee} value={stats.shopee} className="text-shopee" />
+                <Stat label={d.statTiktok} value={stats.tiktok} className="text-tiktok" />
+                <Stat label={d.statToPost} value={stats.toPost} />
+              </dl>
               <div className="flex flex-wrap items-center gap-2">
                 {p.url && (
                   <Button asChild variant="outline" size="sm">
                     <a href={p.url} target="_blank" rel="noreferrer">
                       <ExternalLink /> {t.products.openOnShopee}
                     </a>
-                  </Button>
-                )}
-                {(p.n_done ?? 0) > 0 && (
-                  <Button variant="secondary" size="sm" onClick={() => setVideosOpen(true)}>
-                    <Clapperboard /> {t.products.videoCount(p.n_done!)}
                   </Button>
                 )}
                 {o.posts > 0 && <span className="text-xs text-muted-foreground">{d.reported(o.posts)}</span>}
@@ -161,27 +162,24 @@ function Detail({ p }: { p: Product }) {
           </CardContent>
         </Card>
 
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Section title={d.coverSection}>
-            {canEdit ? (
-              <div className="grid gap-4">
-                <CoverTitleEditor p={p} />
-                <TitleReview products={[p]} scoped />
-                <FileNameField key={p.file_name ?? ''} p={p} />
-              </div>
-            ) : (
-              <div className="grid gap-1 text-sm">
-                <p>{t.products.cover(p.cover_title || p.name || '–')}</p>
-                {p.file_stem && <p className="text-xs text-muted-foreground">{t.products.downloadsAs(p.file_stem)}</p>}
-              </div>
-            )}
-          </Section>
-          <Section title={d.videosSection}>
-            <Videos productId={p.id} />
-          </Section>
-        </div>
+        <Section title={d.videosSection}>
+          <Videos productId={p.id} />
+        </Section>
 
-        <ProductVideosDialog key={videosOpen ? 'open' : 'closed'} productId={p.id} initial="done" open={videosOpen} onOpenChange={setVideosOpen} />
+        <Section title={d.coverSection}>
+          {canEdit ? (
+            <div className="grid gap-4">
+              <CoverTitleEditor p={p} />
+              <TitleReview products={[p]} scoped />
+              <FileNameField key={p.file_name ?? ''} p={p} />
+            </div>
+          ) : (
+            <div className="grid gap-1 text-sm">
+              <p>{t.products.cover(p.cover_title || p.name || '–')}</p>
+              {p.file_stem && <p className="text-xs text-muted-foreground">{t.products.downloadsAs(p.file_stem)}</p>}
+            </div>
+          )}
+        </Section>
 
         <Section title={d.linksSection}>
           <ProductLinks product={p} />
@@ -265,43 +263,79 @@ function DeleteButton({ p }: { p: Product }) {
   )
 }
 
-/** The newest edits made with this product, each opening in a pop-up. */
+function Stat({ label, value, className }: { label: string; value: number; className?: string }) {
+  return (
+    <div className="flex items-baseline gap-1.5 rounded-lg bg-surface-high px-3 py-2">
+      <dd className={cn('text-base font-medium tabular-nums', className)}>{value}</dd>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+    </div>
+  )
+}
+
+/** The edits made with this product: count pills by stage, then a wrapping grid of thumbnails. */
 function Videos({ productId }: { productId: string }) {
   const t = useT()
-  const [openId, setOpenId] = useState<string | null>(null)
-  const [allOpen, setAllOpen] = useState(false)
   const { data: jobs = [], isLoading } = useJobs(productId)
-  const openJob = jobs.find((j) => j.id === openId)
+  const counts = stageCounts(jobs)
+  const [picked, setPicked] = useState<StageTab | null>(null)
+  const [showAll, setShowAll] = useState(false)
+  const tab: StageTab = picked ?? (counts.review > 0 ? 'review' : counts.ready > 0 ? 'ready' : 'all')
   if (isLoading) return <p className="text-sm text-muted-foreground">{t.common.loading}</p>
   if (!jobs.length) return <p className="text-sm text-muted-foreground">{t.products.detail.noJobs}</p>
+  const list = inStage(jobs, tab)
+  const shown = showAll ? list : list.slice(0, VIDEOS_SHOWN)
   return (
-    <div className="grid gap-2">
-      <ul className="-mx-2 grid">
-        {jobs.slice(0, JOBS_SHOWN).map((j) => (
-          <li key={j.id}>
-            <button type="button" onClick={() => setOpenId(j.id)} className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-foreground/[0.04]">
-              <Thumb src={jobThumbUrl(j)} className="aspect-[9/16] w-9 shrink-0 rounded-md" />
-              <span className="grid min-w-0 flex-1">
-                <span className="truncate text-sm font-medium">{jobTitle(j)}</span>
-                <span className="truncate text-xs text-muted-foreground">
-                  {[j.video_id, j.account_name, fmtDate(j.created)].filter(Boolean).join(' · ')}
-                </span>
-              </span>
-              <StatusBadge job={j} />
-              <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-            </button>
-          </li>
-        ))}
-      </ul>
-      {jobs.length > JOBS_SHOWN && (
-        <button type="button" onClick={() => setAllOpen(true)} className="flex h-11 w-fit items-center text-sm text-primary hover:underline md:h-10">
-          {t.products.detail.seeAll(jobs.length)} →
+    <div className="grid gap-3">
+      <ScrollRow active={tab} className="min-w-0" innerClassName="gap-2">
+        <div role="tablist" aria-label={t.products.detail.videosSection} className="flex gap-2">
+          {STAGE_TABS.map((k) => {
+            const on = tab === k
+            return (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                data-active={on}
+                onClick={() => (setPicked(k), setShowAll(false))}
+                className={cn(
+                  'flex h-11 shrink-0 items-center gap-2 rounded-full border px-3 text-sm md:h-10',
+                  on ? 'border-primary bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {k === 'all' ? t.stages.all : t.stages.stage[k]}
+                <span className={cn('rounded-full px-1.5 text-xs tabular-nums', on ? 'bg-primary-foreground/20' : 'bg-muted')}>{counts[k]}</span>
+              </button>
+            )
+          })}
+        </div>
+      </ScrollRow>
+      {list.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t.products.detail.noJobs}</p>
+      ) : (
+        <ul className="flex flex-wrap gap-3">
+          {shown.map((j) => (
+            <VideoTile key={j.id} j={j} />
+          ))}
+        </ul>
+      )}
+      {!showAll && list.length > VIDEOS_SHOWN && (
+        <button type="button" onClick={() => setShowAll(true)} className="flex h-11 w-fit items-center text-sm text-primary hover:underline md:h-10">
+          {t.products.detail.seeAll(list.length)} →
         </button>
       )}
-      <Dialog open={!!openJob} onOpenChange={(o) => !o && setOpenId(null)}>
-        <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-md">{openJob && <VideoPanel job={openJob} />}</DialogContent>
-      </Dialog>
-      <ProductVideosDialog key={allOpen ? 'open' : 'closed'} productId={productId} initial="all" open={allOpen} onOpenChange={setAllOpen} />
     </div>
+  )
+}
+
+function VideoTile({ j }: { j: Job }) {
+  return (
+    <li className="w-20 md:w-24">
+      <Link to={`/jobs/${j.id}`} className="grid gap-1 rounded-lg hover:text-primary">
+        <Thumb src={jobThumbUrl(j)} className="aspect-[9/16] w-full rounded-md" />
+        <span className="truncate text-xs font-medium">{j.video_id ?? jobTitle(j)}</span>
+        {j.account_name && <span className="truncate text-xs text-muted-foreground">{j.account_name}</span>}
+      </Link>
+    </li>
   )
 }

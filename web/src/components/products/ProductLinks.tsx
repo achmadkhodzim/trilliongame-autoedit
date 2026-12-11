@@ -7,7 +7,8 @@ import { SortHead } from '@/components/SortHead'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { api, type Product, type ProductLink } from '@/lib/api'
+import { jobThumbUrl } from '@/components/common'
+import { api, type LinkVideo, type Product, type ProductLink } from '@/lib/api'
 import { fmtDate, useT } from '@/lib/i18n'
 import { dataFrom } from '@/lib/linkStats'
 import { linkName, linkPlatform } from '@/lib/links'
@@ -189,9 +190,7 @@ function LinkRow({ link, product, cols, canEdit, targets, onPreview }: { link: P
       case 'rating': return s.rating != null ? `★ ${s.rating.toFixed(1)}` : dash
       case 'videos':
         return link.posts ? (
-          <button type="button" className="font-medium text-primary hover:underline" onClick={() => setVideosOpen(true)} title={t.products.linkVideos(label)}>
-            {link.posts}
-          </button>
+          <LinkVideosCell link={link} label={label} onOpen={() => setVideosOpen(true)} />
         ) : (
           <span className="text-muted-foreground">0</span>
         )
@@ -271,6 +270,25 @@ function LinkRow({ link, product, cols, canEdit, targets, onPreview }: { link: P
         )}
       </td>
     </tr>
+  )
+}
+
+/** A link's posted videos: up to four tiny thumbnails, then "used in n videos" opening the full list. */
+function LinkVideosCell({ link, label, onOpen }: { link: ProductLink; label: string; onOpen: () => void }) {
+  const t = useT()
+  const q = useQuery({ queryKey: ['link-videos', link.id], queryFn: () => api.get<LinkVideo[]>(`/api/links/${link.id}/videos`) })
+  return (
+    <button type="button" className="flex items-center justify-end gap-2 font-medium text-primary hover:underline" onClick={onOpen} title={t.products.linkVideos(label)}>
+      {q.data && q.data.length > 0 && (
+        <span className="flex gap-0.5">
+          {q.data.slice(0, 4).map((v) => {
+            const src = jobThumbUrl({ id: v.job_id, n_thumbs: v.n_thumbs, chosen_thumb: v.chosen_thumb, updated: v.updated })
+            return src ? <img key={v.job_id} src={src} alt="" loading="lazy" className="aspect-[9/16] w-4 rounded-sm bg-muted object-cover" /> : <span key={v.job_id} className="aspect-[9/16] w-4 rounded-sm bg-muted" />
+          })}
+        </span>
+      )}
+      {t.products.usedIn(link.posts ?? 0)}
+    </button>
   )
 }
 
