@@ -521,9 +521,9 @@ def list_jobs(request: Request, product: str | None = None, since: float | None 
 def get_daybook(request: Request, account: str | None = None,
                 frm: float = Query(alias="from"), to: float = Query()) -> dict[str, Any]:
     """The dashboard day view: stages now and at `to`, totals, 14 days, per product."""
-    if to <= frm or to - frm > 93 * 86400:
+    if not (math.isfinite(frm) and math.isfinite(to)) or to <= frm or to - frm > 93 * 86400:
         raise errors.http(400, "Pick a range of up to 93 days.", "bad_range")
-    return daybook.daybook(frm, to, request.state.scope, account)
+    return daybook.daybook(frm, to, request.state.scope, account, _own_takes(request))
 
 
 UploadState = Literal["ready", "shopee", "tiktok", "both"]

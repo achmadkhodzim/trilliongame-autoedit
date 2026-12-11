@@ -6,7 +6,7 @@ from datetime import datetime
 import pytest
 from fastapi.testclient import TestClient
 
-from app import accounts, daybook, db, users
+from app import accounts, daybook, db, scope, users
 from app.main import app
 from app.scope import Scope
 
@@ -133,3 +133,52 @@ def test_empty_day_is_all_zero(media):
     b = daybook.daybook(D - 30 * 86400, D - 29 * 86400, ALL, None)
     assert b["totals"] == {"edited": 0, "marked_ready": 0, "shopee": 0, "tiktok": 0}
     assert b["products"] == []
+
+
+def test_non_owner_scope_counts_only_its_account(media):
+    a = accounts.create_account("Akun A", "akuna")["id"]
+    b = accounts.create_account("Akun B", "akunb")["id"]
+    job("ja", finished=D + H, account=a)
+    job("jb", finished=D + H, account=b)
+    only_a = Scope(False, frozenset({a}), False)
+    assert daybook.totals(D, T, only_a, None)["edited"] == 1
+    assert daybook.stages_now(only_a, None)["to_review"] == 1
+    assert [r["edited"] for r in daybook.by_product(D, T, only_a, None)] == [1]
+
+
+def test_multi_day_range_and_then_at_its_end(media):
+    start = D - 30 * 86400  # a past range, so `then` exists
+    for i in range(7):
+        job(f"d{i}", finished=start + i * 86400 + H, created=start - 86400)
+    end = start + 7 * 86400
+    b = daybook.daybook(start, end, ALL, None)
+    assert b["totals"]["edited"] == 7
+    assert b["then"]["to_review"] == 7
+    assert [d["edited"] for d in b["days"][-7:]] == [1] * 7
+
+
+def test_talent_sees_only_own_takes(media):
+    users.create_user("akhoz", "rahasia123", "owner")
+    t = users.create_user("tia", "rahasia123", "talent")
+    aid = accounts.create_account("Akun T", "akunt")["id"]
+    scope.set_accounts(t["id"], [aid])
+    with db.conn() as c:
+        c.execute("INSERT INTO takes (name, uploaded_by, at) VALUES (?,?,?)",
+                  ("mine.mp4", t["id"], D))
+    db.insert_job(id="mine", video="mine.mp4", status="done", created=D - 86400,
+                  product_id="P0001", account_id=aid)
+    db.insert_job(id="other", video="other.mp4", status="done", created=D - 86400,
+                  product_id="P0002", account_id=aid)
+    with db.conn() as c:
+        c.execute("UPDATE jobs SET finished=? ", (D + H,))
+    c = TestClient(app)
+    r = c.post("/api/login", json={"username": "tia", "password": "rahasia123"})
+    assert r.status_code == 200
+    j = c.get(f"/api/daybook?from={D}&to={T}").json()
+    assert j["totals"]["edited"] == 1 and j["now"]["to_review"] == 1
+    assert [p["product_id"] for p in j["products"]] == ["P0001"]
+
+
+def test_non_finite_range_is_rejected(owner_client):
+    assert owner_client.get(f"/api/daybook?from=nan&to={T}").status_code == 400
+    assert owner_client.get(f"/api/daybook?from={D}&to=inf").status_code == 400

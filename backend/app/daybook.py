@@ -3,6 +3,7 @@ moment, and what happened inside a time range. All plain SQL, grouped in Python.
 
 from __future__ import annotations
 
+import json
 import time
 from datetime import datetime, timedelta
 from typing import Any
@@ -21,28 +22,32 @@ def _zero() -> dict[str, int]:
     return dict.fromkeys(STAGES, 0)
 
 
-def _jobs(s: Scope, account: str | None) -> list[dict[str, Any]]:
+def _jobs(s: Scope, account: str | None,
+          own: set[str] | None = None) -> list[dict[str, Any]]:
     w = scope.where(s, account)
     if w is None:
         return []
     with db.conn() as c:
-        return [dict(r) for r in c.execute(
+        rows = [dict(r) for r in c.execute(
             "SELECT id, video, video_id, product_id, product_name, status, finished, ready, "
             "created, updated, chosen_thumb, thumbnails FROM jobs WHERE " + w[0], w[1])]
+    return [j for j in rows if own is None or takes.rel(j["video"]) in own]
 
 
 def _posts(ids: set[str]) -> list[dict[str, Any]]:
     """Every post row of jobs in `ids` (job_id, platform, reported_at, not_ok)."""
-    if not ids:
-        return []
+    out: list[dict[str, Any]] = []
+    found = sorted(ids)
     with db.conn() as c:
-        return [dict(r) for r in c.execute(
-            "SELECT job_id, platform, reported_at, not_ok FROM posts")
-            if r["job_id"] in ids]
+        for i in range(0, len(found), 500):
+            chunk = found[i:i + 500]
+            q = ("SELECT job_id, platform, reported_at, not_ok FROM posts WHERE job_id IN ("
+                 + ",".join("?" * len(chunk)) + ")")
+            out += [dict(r) for r in c.execute(q, chunk)]
+    return out
 
 
 def _n_thumbs(j: dict[str, Any]) -> int:
-    import json
     try:
         return len(json.loads(j.get("thumbnails") or "[]"))
     except ValueError:
@@ -74,8 +79,10 @@ def _stage(j: dict[str, Any], posted: set[str], t: float | None) -> str | None:
     return "ready" if j["ready"] is not None and j["ready"] <= t else "to_review"
 
 
-def _new_takes(s: Scope, account: str | None, t: float | None) -> int:
-    listed = [x for x in takes.list_takes() if scope.matches(s, x, account)]
+def _new_takes(s: Scope, account: str | None, t: float | None,
+               own: set[str] | None = None) -> int:
+    listed = [x for x in takes.list_takes() if scope.matches(s, x, account)
+              and (own is None or x["name"] in own)]
     if t is None:
         return sum(1 for x in listed if x["jobs"] == 0 and not x["skipped"])
     names = {x["name"] for x in listed}
@@ -95,8 +102,9 @@ def _new_takes(s: Scope, account: str | None, t: float | None) -> int:
     return n
 
 
-def _stages(s: Scope, account: str | None, t: float | None) -> dict[str, int]:
-    jobs = _jobs(s, account)
+def _stages(s: Scope, account: str | None, t: float | None,
+            own: set[str] | None = None) -> dict[str, int]:
+    jobs = _jobs(s, account, own)
     by_job: dict[str, set[str]] = {}
     for p in _posts({j["id"] for j in jobs}):
         if t is None or p["reported_at"] <= t:
@@ -106,18 +114,21 @@ def _stages(s: Scope, account: str | None, t: float | None) -> dict[str, int]:
         k = _stage(j, by_job.get(j["id"], set()), t)
         if k:
             out[k] += 1
-    out["new_takes"] = _new_takes(s, account, t)
+    out["new_takes"] = _new_takes(s, account, t, own)
     return out
 
 
-def stages_now(s: Scope, account: str | None) -> dict[str, int]:
-    return _stages(s, account, None)
+def stages_now(s: Scope, account: str | None,
+               own: set[str] | None = None) -> dict[str, int]:
+    return _stages(s, account, None, own)
 
 
-def stages_at(t: float, s: Scope, account: str | None) -> dict[str, int]:
+def stages_at(t: float, s: Scope, account: str | None,
+              own: set[str] | None = None) -> dict[str, int]:
     # Known gap: rebuilt from today's rows. A job re-edited since (finished moved forward) or a
-    # post deleted/changed since shows as it is now; a take deleted from disk is not counted.
-    return _stages(s, account, t)
+    # post deleted/changed since shows as it is now; a deleted job vanishes from the past too,
+    # and a take deleted from disk is not counted.
+    return _stages(s, account, t, own)
 
 
 def _local_midnight(d: datetime) -> float:
@@ -136,13 +147,15 @@ def _counts(jobs: list[dict[str, Any]], prs: list[dict[str, Any]], frm: float,
                           and frm <= p["reported_at"] < to)}
 
 
-def totals(frm: float, to: float, s: Scope, account: str | None) -> dict[str, int]:
-    jobs = _jobs(s, account)
+def totals(frm: float, to: float, s: Scope, account: str | None,
+           own: set[str] | None = None) -> dict[str, int]:
+    jobs = _jobs(s, account, own)
     return _counts(jobs, _posts({j["id"] for j in jobs}), frm, to)
 
 
-def per_day(to: float, s: Scope, account: str | None, n: int = 14) -> list[dict[str, Any]]:
-    jobs = _jobs(s, account)
+def per_day(to: float, s: Scope, account: str | None, n: int = 14,
+            own: set[str] | None = None) -> list[dict[str, Any]]:
+    jobs = _jobs(s, account, own)
     prs = _posts({j["id"] for j in jobs})
     last = datetime.fromtimestamp(to - 1).date()
     out = []
@@ -157,9 +170,10 @@ def per_day(to: float, s: Scope, account: str | None, n: int = 14) -> list[dict[
 
 
 def by_product(frm: float, to: float, s: Scope, account: str | None,
-               now: float | None = None) -> list[dict[str, Any]]:
+               now: float | None = None,
+               own: set[str] | None = None) -> list[dict[str, Any]]:
     now = time.time() if now is None else now
-    jobs = _jobs(s, account)
+    jobs = _jobs(s, account, own)
     prs = _posts({j["id"] for j in jobs})
     posts_of: dict[str, list[dict[str, Any]]] = {}
     for p in prs:
@@ -204,10 +218,11 @@ def by_product(frm: float, to: float, s: Scope, account: str | None,
     return out
 
 
-def daybook(frm: float, to: float, s: Scope, account: str | None) -> dict[str, Any]:
+def daybook(frm: float, to: float, s: Scope, account: str | None,
+            own: set[str] | None = None) -> dict[str, Any]:
     now = time.time()
-    return {"now": stages_now(s, account),
-            "then": stages_at(to, s, account) if to <= now else None,
-            "totals": totals(frm, to, s, account),
-            "days": per_day(to, s, account),
-            "products": by_product(frm, to, s, account, now)}
+    return {"now": stages_now(s, account, own),
+            "then": stages_at(to, s, account, own) if to <= now else None,
+            "totals": totals(frm, to, s, account, own),
+            "days": per_day(to, s, account, own=own),
+            "products": by_product(frm, to, s, account, now, own)}
