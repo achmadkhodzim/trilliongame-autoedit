@@ -3,6 +3,8 @@ import { CheckCircle2, CircleAlert, CircleDashed, FileSearch, Loader2, Package, 
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Empty, Page, PageHeader } from '@/components/common'
+import { Segmented } from '@/components/Segmented'
+import { SellersView } from '@/components/products/SellersView'
 import { TitleReview } from '@/components/products/ProductParts'
 import { ProductTable } from '@/components/products/ProductTable'
 import { Button } from '@/components/ui/button'
@@ -34,6 +36,16 @@ function rich(s: string) {
 }
 
 const SORT_KEY = 'products.sort'
+const VIEW_KEY = 'products.view'
+type PageView = 'products' | 'sellers'
+
+function savedView(): PageView {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'sellers' ? 'sellers' : 'products'
+  } catch {
+    return 'products'
+  }
+}
 
 export default function Products() {
   const qc = useQueryClient()
@@ -67,6 +79,15 @@ export default function Products() {
     },
     onError: (e) => toast.error((e as Error).message),
   })
+  const [view, setViewState] = useState<PageView>(savedView)
+  const setView = (v: PageView) => {
+    try {
+      localStorage.setItem(VIEW_KEY, v)
+    } catch {
+      /* storage unavailable: the choice lasts until reload */
+    }
+    setViewState(v)
+  }
   const [text, setText] = useState('')
   const [q, setQ] = useState('')
   const [sort, setSortState] = useState<SortState>(() => parseSort(localStorage.getItem(SORT_KEY)))
@@ -178,6 +199,19 @@ export default function Products() {
           </Empty>
         )}
         {products.length > 0 && (
+          <Segmented
+            value={view}
+            onChange={setView}
+            label={t.products.sellers.viewLabel}
+            className="max-w-xs"
+            options={[
+              { value: 'products', label: t.products.sellers.viewProducts },
+              { value: 'sellers', label: t.products.sellers.viewSellers },
+            ]}
+          />
+        )}
+        {products.length > 0 && view === 'sellers' && <SellersView products={products} />}
+        {products.length > 0 && view === 'products' && (
           <div className="grid gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative w-full sm:w-72">
