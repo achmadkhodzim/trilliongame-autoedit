@@ -9,8 +9,8 @@ import { videoStage } from '@/lib/videoStage'
 import { cn } from '@/lib/utils'
 
 const PLATFORM_STYLE: Record<Platform, { on: string; off: string }> = {
-  shopee: { on: 'bg-shopee border-shopee text-white', off: 'border-shopee text-shopee' },
-  tiktok: { on: 'bg-tiktok border-tiktok text-white', off: 'border-tiktok text-tiktok' },
+  shopee: { on: 'bg-shopee border-shopee text-on-shopee', off: 'border-shopee text-shopee' },
+  tiktok: { on: 'bg-tiktok border-tiktok text-on-tiktok', off: 'border-tiktok text-tiktok' },
 }
 
 /** The edit page's top row: which video, its product and account, where it stands, where it is posted, and prev/next in the review queue. */
@@ -41,11 +41,11 @@ export function JobBar({ job, prev, next, left, onChangeProduct }: { job: Job; p
             className="size-6 shrink-0 rounded object-cover"
             onError={(e) => { e.currentTarget.style.display = 'none' }}
           />
-          <Link to={`/products/${job.product_id}`} className="min-w-0 truncate text-sm font-medium hover:underline">
+          <Link to={`/products/${job.product_id}`} className="min-w-0 truncate py-2 text-sm font-medium hover:underline md:py-0">
             {job.product_name}
           </Link>
           {onChangeProduct && (
-            <Button variant="ghost" size="icon" className="size-8" onClick={onChangeProduct} aria-label={t.stages.changeProduct}>
+            <Button variant="ghost" size="icon" className="size-11 md:size-8" onClick={onChangeProduct} aria-label={t.stages.changeProduct}>
               <Pencil className="size-3.5" />
             </Button>
           )}

@@ -160,7 +160,7 @@ export default function JobDetail() {
           <Dialog open={changeOpen} onOpenChange={setChangeOpen}>
             <DialogContent>
               <DialogTitle className="sr-only">{t.stages.changeProduct}</DialogTitle>
-              <ChangeProduct job={job} onDone={() => { setChangeOpen(false); refresh() }} />
+              <ChangeProduct job={job} startOpen onDone={() => { setChangeOpen(false); refresh() }} />
             </DialogContent>
           </Dialog>
         )}
@@ -560,9 +560,9 @@ function JobAccount({ job, canEdit, onDone }: { job: Job; canEdit: boolean; onDo
   )
 }
 
-function ChangeProduct({ job, onDone }: { job: Job; onDone: () => void }) {
+function ChangeProduct({ job, onDone, startOpen = false }: { job: Job; onDone: () => void; startOpen?: boolean }) {
   const t = useT()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(startOpen)
   const [pick, setPick] = useState<ProductHit | null>(null)
   const busy = job.status === 'running' || job.status === 'queued'
   const save = useMutation({
@@ -576,8 +576,8 @@ function ChangeProduct({ job, onDone }: { job: Job; onDone: () => void }) {
     onError: (e) => toast.error((e as Error).message),
   })
   return (
-    <Card>
-      <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-3">
+    <Card className={cn(startOpen && 'border-0 bg-transparent py-0 shadow-none')}>
+      <CardContent className={cn('grid grid-cols-[minmax(0,1fr)] gap-3', startOpen && 'px-0')}>
         <div className="flex items-center gap-3">
           <Thumb src={job.product_id ? `/api/products/${job.product_id}/photo` : null} className="size-12 shrink-0 rounded-md" />
           <div className="min-w-0 flex-1">
@@ -654,10 +654,7 @@ function useReviewQueue(job: Job | undefined) {
   const goNext = () => {
     if (next) nav(`/jobs/${next.id}`, { replace: true })
   }
-  const goPrev = () => {
-    if (prev) nav(`/jobs/${prev.id}`, { replace: true })
-  }
-  return { prev, next, left, goNext, goPrev }
+  return { prev, next, left, goNext }
 }
 
 function ReviewBar({ job }: { job: Job }) {
