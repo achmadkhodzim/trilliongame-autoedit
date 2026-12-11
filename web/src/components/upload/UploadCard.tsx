@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { jobThumbUrl, Thumb } from '@/components/common'
 import { DownloadButton, NeedsAccount } from '@/components/DownloadButton'
 import { CaptionPanel } from '@/components/upload/CaptionPanel'
+import { ProductName } from '@/components/upload/ProductName'
 import { ReportButtons, TAP } from '@/components/upload/ReportButtons'
 import { downloadsText, facts, ReportChips, StateBadge } from '@/components/upload/UploadParts'
 import { Button } from '@/components/ui/button'
@@ -31,7 +32,7 @@ export function UploadCard({ v, lit, onDone, onReport }: { v: UploadVideo; lit: 
             {jobTitle(v)}
           </Link>
           <p className="text-xs tabular-nums text-muted-foreground">{[v.video_id, ...facts(v)].filter(Boolean).join(' · ')}</p>
-          <p className="truncate text-sm">{v.product_name || <span className="text-muted-foreground">{t.upload.noProduct}</span>}</p>
+          <ProductName id={v.product_id} name={v.product_name} className="text-sm" />
           <p className="truncate text-xs text-muted-foreground">{v.account_name ? <span className="text-foreground/90">{v.account_name}</span> : <NeedsAccount className="text-xs" />}</p>
           <p className="truncate text-[11px] text-muted-foreground">{downloadsText(v, t)}</p>
           <div className="mt-1 flex flex-wrap items-center gap-1">

@@ -6,6 +6,8 @@ import { DateRangePicker, useRangeChoice } from '@/components/DateRangePicker'
 import { SearchBox } from '@/components/SearchBox'
 import { Empty, jobThumbUrl, Page, PageHeader, Thumb } from '@/components/common'
 import { DownloadButton, NeedsAccount } from '@/components/DownloadButton'
+import { ProductName } from '@/components/upload/ProductName'
+import { StateTabs } from '@/components/upload/StateTabs'
 import { ReportPanel } from '@/components/upload/ReportPanel'
 import { CaptionPanel } from '@/components/upload/CaptionPanel'
 import { ProductPicker } from '@/components/upload/ProductPicker'
@@ -14,7 +16,7 @@ import { UploadCard } from '@/components/upload/UploadCard'
 import { downloadsText, facts, ReportChips, StateBadge, when } from '@/components/upload/UploadParts'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Segmented } from '@/components/Segmented'
 import { AccountFilter } from '@/components/AccountFilter'
 import { usePageAccount, useUploadList } from '@/lib/activeAccount'
 import { jobTitle, type Platform, type UploadVideo } from '@/lib/api'
@@ -23,10 +25,10 @@ import { listRange, LIST_PRESETS } from '@/lib/dateRange'
 import { useT } from '@/lib/i18n'
 import { filterUploads, uploadProducts } from '@/lib/listSearch'
 import { firstDir, isSortKey, postedAt, sortLabel, sortUploads, type SortDir, type SortKey } from '@/lib/uploadSort'
-import { afterReport } from '@/lib/uploadState'
+import { groupByProduct, saveView, savedView, type ProductGroup, type UploadView } from '@/lib/uploadGroups'
+import { afterReport, countStates, inTab, type StateTab } from '@/lib/uploadState'
 import { cn } from '@/lib/utils'
 
-const STATES: UploadVideo['state'][] = ['ready', 'shopee', 'tiktok', 'both']
 /** Solid labels, dark text on each colour so they read at a glance. */
 const LIT_ROW: Record<Platform, string> = { shopee: 'bg-shopee/15', tiktok: 'bg-tiktok/15' }
 const LIT_CELL: Record<Platform, string> = {
@@ -52,14 +54,15 @@ export default function Upload() {
   const qc = useQueryClient()
   const [account, setAccount] = usePageAccount()
   const [product, setProduct] = useState('all')
-  const [state, setState] = useState('ready')
+  const [state, setState] = useState<StateTab>('ready')
+  const [view, setViewState] = useState<UploadView>(savedView)
   const [search, setSearch] = useState('')
   const [rangeChoice, setRangeChoice] = useRangeChoice('upload-range', { fallback: { preset: 'all' }, presets: LIST_PRESETS })
   const [sort, setSortState] = useState<Sort>(savedSort)
   const [report, setReport] = useState<{ id: string; platform: Platform } | null>(null)
   const [lit, setLit] = useState<Lit | null>(null)
   // captions are written in the background: look again while one is
-  const { data, dataUpdatedAt, isLoading, error } = useUploadList(account, state, (d) => (anyPending(d?.videos) ? POLL_MS : false))
+  const { data, dataUpdatedAt, isLoading, error } = useUploadList(account, 'all', (d) => (anyPending(d?.videos) ? POLL_MS : false))
   const refresh = () => qc.invalidateQueries({ queryKey: ['upload'] })
   // A saved report lights its row first; the list refreshes after (the row may then leave the filter).
   useEffect(() => {
@@ -76,7 +79,14 @@ export default function Upload() {
   }
   /** A column header: the first click sorts by it, the next one flips the direction. */
   const sortBy = (key: SortKey) => setSort(sort.key === key ? { key, dir: sort.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: firstDir(key) })
-  const videos = sortUploads(filterUploads(data?.videos ?? [], search, listRange(rangeChoice, dataUpdatedAt / 1000), product), sort.key, sort.dir)
+  const setView = (v: UploadView) => {
+    setViewState(v)
+    saveView(v)
+  }
+  const filtered = filterUploads(data?.videos ?? [], search, listRange(rangeChoice, dataUpdatedAt / 1000), product)
+  const counts = countStates(filtered)
+  const videos = sortUploads(inTab(filtered, state), sort.key, sort.dir)
+  const groups = view === 'product' ? groupByProduct(videos, filtered) : null
   const products = uploadProducts(data?.videos ?? [])
   const open = videos.find((v) => v.id === report?.id)
   const onReport = (id: string) => (platform: Platform) => setReport({ id, platform })
@@ -89,21 +99,23 @@ export default function Upload() {
           <SearchBox value={search} onChange={setSearch} placeholder={t.common.searchVideos} className="col-span-2 w-full md:min-w-60 md:flex-1" />
           <AccountFilter value={account} onChange={setAccount} label={t.upload.account} className="w-full min-w-0 sm:w-44 sm:flex-none" />
           <ProductPicker products={products} value={product} onChange={setProduct} className="w-full min-w-0 sm:w-56 sm:flex-none" />
-          <Select value={state} onValueChange={setState}>
-            <SelectTrigger className="w-full min-w-0 data-[size=default]:h-11 sm:w-40 sm:flex-none md:data-[size=default]:h-10" aria-label={t.upload.uploadStatus}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t.common.all}</SelectItem>
-              {STATES.map((s) => (
-                <SelectItem key={s} value={s}>
-                  {t.upload.state[s]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
           <DateRangePicker value={rangeChoice} onChange={setRangeChoice} presets={LIST_PRESETS} />
         </div>
+        {data && (
+          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+            <StateTabs value={state} counts={counts} onChange={setState} />
+            <Segmented
+              value={view}
+              onChange={setView}
+              label={t.upload.view.label}
+              options={[
+                { value: 'list', label: t.upload.view.list },
+                { value: 'product', label: t.upload.view.product },
+              ]}
+              className="sm:ml-auto sm:w-64 sm:shrink-0"
+            />
+          </div>
+        )}
         {isLoading && <p className="text-sm text-muted-foreground">{t.common.loading}</p>}
         {error && <p className="text-sm text-bad">{(error as Error).message}</p>}
         {data && videos.length === 0 && (
@@ -114,12 +126,17 @@ export default function Upload() {
         {videos.length > 0 && (
           <>
             <div className="grid gap-3 md:hidden">
-              {videos.map((v) => (
-                <UploadCard key={v.id} v={v} lit={lit?.id === v.id ? lit.platform : null} onDone={refresh} onReport={onReport(v.id)} />
+              {(groups ?? [null]).map((g) => (
+                <Fragment key={g ? (g.id ?? 'none') : 'all'}>
+                  {g && <GroupHead g={g} className="px-1 pt-2" />}
+                  {(g ? g.rows : videos).map((v) => (
+                    <UploadCard key={v.id} v={v} lit={lit?.id === v.id ? lit.platform : null} onDone={refresh} onReport={onReport(v.id)} />
+                  ))}
+                </Fragment>
               ))}
             </div>
             <div className="hidden md:block">
-              <UploadTable videos={videos} sort={sort} lit={lit} onSort={sortBy} onDone={refresh} onReport={onReport} />
+              <UploadTable videos={videos} groups={groups} sort={sort} lit={lit} onSort={sortBy} onDone={refresh} onReport={onReport} />
             </div>
           </>
         )}
@@ -135,6 +152,27 @@ export default function Upload() {
         />
       )}
     </>
+  )
+}
+
+/** The heading of one product group: photo, linked name, and how many of its videos are posted where. */
+function GroupHead({ g, className }: { g: ProductGroup<UploadVideo>; className?: string }) {
+  const t = useT()
+  return (
+    <div className={cn('flex min-w-0 items-center gap-2 text-sm', className)}>
+      {g.id && (
+        <img
+          src={`/api/products/${g.id}/photo`}
+          alt=""
+          className="size-6 shrink-0 rounded object-cover"
+          onError={(e) => {
+            e.currentTarget.style.display = 'none'
+          }}
+        />
+      )}
+      {g.id ? <ProductName id={g.id} name={g.name} className="font-semibold" /> : <span className="truncate font-semibold">{t.upload.noProductGroup}</span>}
+      <span className="shrink-0 text-xs text-muted-foreground">{t.upload.groupCounts(g.counts.notPosted, g.counts.shopee, g.counts.tiktok)}</span>
+    </div>
   )
 }
 
@@ -154,7 +192,7 @@ function Head({ k, sort, onSort, children }: { k: SortKey; sort: Sort; onSort: (
 }
 
 /** One line per video, sorted by clicking a column header. Narrow screens scroll it sideways. */
-function UploadTable({ videos, sort, lit, onSort, onDone, onReport }: { videos: UploadVideo[]; sort: Sort; lit: Lit | null; onSort: (k: SortKey) => void; onDone: () => void; onReport: (id: string) => (p: Platform) => void }) {
+function UploadTable({ videos, groups, sort, lit, onSort, onDone, onReport }: { videos: UploadVideo[]; groups: ProductGroup<UploadVideo>[] | null; sort: Sort; lit: Lit | null; onSort: (k: SortKey) => void; onDone: () => void; onReport: (id: string) => (p: Platform) => void }) {
   const t = useT()
   const h = { sort, onSort }
   const [shown, setShown] = useState<Set<string>>(new Set())
@@ -184,7 +222,16 @@ function UploadTable({ videos, sort, lit, onSort, onDone, onReport }: { videos: 
           </tr>
         </thead>
         <tbody>
-          {videos.map((v) => {
+          {(groups ?? [null]).map((g) => (
+            <Fragment key={g ? (g.id ?? 'none') : 'all'}>
+              {g && (
+                <tr className="border-b bg-muted/50">
+                  <td colSpan={8} className="px-2.5 py-2">
+                    <GroupHead g={g} />
+                  </td>
+                </tr>
+              )}
+              {(g ? g.rows : videos).map((v) => {
             const posted = postedAt(v)
             const glow = lit?.id === v.id ? lit.platform : null
             const state = glow ? afterReport(v.state, glow) : v.state
@@ -210,7 +257,7 @@ function UploadTable({ videos, sort, lit, onSort, onDone, onReport }: { videos: 
                 </td>
                 <td className="px-2.5 py-2 font-mono text-xs whitespace-nowrap text-muted-foreground">{v.video_id ?? '–'}</td>
                 <td className="max-w-60 px-2.5 py-2">
-                  <p className="truncate">{v.product_name || <span className="text-muted-foreground">{t.upload.noProduct}</span>}</p>
+                  <ProductName id={v.product_id} name={v.product_name} />
                   {v.cover?.title && (
                     <p className="truncate text-xs text-muted-foreground" title={[v.cover.title, v.cover.tagline].filter(Boolean).join(' · ')}>
                       {t.upload.coverTitle(v.cover.title)}
@@ -265,7 +312,9 @@ function UploadTable({ videos, sort, lit, onSort, onDone, onReport }: { videos: 
               )}
               </Fragment>
             )
-          })}
+              })}
+            </Fragment>
+          ))}
         </tbody>
       </table>
     </Card>
