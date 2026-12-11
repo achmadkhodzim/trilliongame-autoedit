@@ -84,7 +84,7 @@ const en = {
   last14: 'Last 14 days',
   waitingThen: 'Waiting then',
   byProduct: 'By product',
-  col: { product: 'Product', edited: 'Edited', shopee: 'Shopee', tiktok: 'TikTok', toPost: 'To post', toPostThen: 'To post then' },
+  col: { product: 'Product', edited: 'Edited', shopee: 'Shopee', tiktok: 'TikTok', toPost: 'To post' },
   noActivity: 'Nothing happened on this day.',
   noProductRow: 'No product',
 }
@@ -163,7 +163,7 @@ const id: typeof en = {
   last14: '14 hari terakhir',
   waitingThen: 'Menunggu saat itu',
   byProduct: 'Per produk',
-  col: { product: 'Produk', edited: 'Diedit', shopee: 'Shopee', tiktok: 'TikTok', toPost: 'Belum diposting', toPostThen: 'Belum diposting saat itu' },
+  col: { product: 'Produk', edited: 'Diedit', shopee: 'Shopee', tiktok: 'TikTok', toPost: 'Belum diposting' },
   noActivity: 'Tidak ada aktivitas di hari ini.',
   noProductRow: 'Tanpa produk',
 }

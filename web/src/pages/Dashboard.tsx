@@ -202,7 +202,7 @@ export default function Dashboard() {
         </div>
 
         <DayView book={book.data} error={book.isError ? book.error.message : undefined} choice={choice} onChoice={setChoice} />
-        {book.data ? <ProductDayTable rows={book.data.products} past={book.data.then != null} /> : <p className="text-sm text-muted-foreground">{book.isError ? book.error.message : t.common.loading}</p>}
+        {book.data ? <ProductDayTable rows={book.data.products} /> : <p className="text-sm text-muted-foreground">{book.isError ? book.error.message : t.common.loading}</p>}
 
         <section className="grid gap-2">
           <h3 className="text-xs font-medium text-muted-foreground">{d.edits}</h3>

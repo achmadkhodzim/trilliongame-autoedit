@@ -9,7 +9,7 @@ import { useT } from '@/lib/i18n'
 import type { SortDir } from '@/lib/productTable'
 import { cn } from '@/lib/utils'
 
-type Key = '' | 'edited' | 'shopee' | 'tiktok' | 'to_post_now' | 'to_post_then'
+type Key = '' | 'edited' | 'shopee' | 'tiktok' | 'to_post_now'
 
 // Number headers wrap and stay narrow so the product name keeps the room.
 const NUM_HEAD = 'w-24 align-bottom [&_button]:h-auto [&_button]:min-h-10 [&_button]:whitespace-normal [&_button]:py-1 [&_button]:text-right'
@@ -67,7 +67,7 @@ function Videos({ videos }: { videos: DayVideo[] }) {
 }
 
 /** Per product on the chosen day: the numbers, and a row opens to its videos. */
-export function ProductDayTable({ rows, past }: { rows: ProductDay[]; past: boolean }) {
+export function ProductDayTable({ rows }: { rows: ProductDay[] }) {
   const t = useT().dashboard
   const [sort, setSort] = useState<{ key: Key; dir: SortDir }>({ key: '', dir: 'desc' })
   const [open, setOpen] = useState<string | null>(null)
@@ -76,15 +76,14 @@ export function ProductDayTable({ rows, past }: { rows: ProductDay[]; past: bool
     const k = sort.key
     if (!k) return rows
     const sign = sort.dir === 'asc' ? 1 : -1
-    return [...rows].sort((a, b) => sign * ((a[k] ?? 0) - (b[k] ?? 0)))
+    return [...rows].sort((a, b) => sign * (a[k] - b[k]))
   }, [rows, sort])
   const toggle = (r: ProductDay) => setOpen((o) => (o === rowKey(r) ? null : rowKey(r)))
-  const nums = (r: ProductDay): [string, string, number | null][] => [
-    [t.col.edited, 'edited', r.edited],
-    [t.col.shopee, 'shopee', r.shopee],
-    [t.col.tiktok, 'tiktok', r.tiktok],
-    [t.col.toPost, 'to_post_now', r.to_post_now],
-    ...(past ? ([[t.col.toPostThen, 'to_post_then', r.to_post_then]] as [string, string, number | null][]) : []),
+  const nums = (r: ProductDay): [string, number][] => [
+    [t.col.edited, r.edited],
+    [t.col.shopee, r.shopee],
+    [t.col.tiktok, r.tiktok],
+    [t.col.toPost, r.to_post_now],
   ]
 
   return (
@@ -102,7 +101,6 @@ export function ProductDayTable({ rows, past }: { rows: ProductDay[]; past: bool
                 <SortHead k="shopee" sort={sort} onSort={onSort} label={t.col.shopee} numeric className={NUM_HEAD} />
                 <SortHead k="tiktok" sort={sort} onSort={onSort} label={t.col.tiktok} numeric className={NUM_HEAD} />
                 <SortHead k="to_post_now" sort={sort} onSort={onSort} label={t.col.toPost} numeric className={NUM_HEAD} />
-                {past && <SortHead k="to_post_then" sort={sort} onSort={onSort} label={t.col.toPostThen} numeric className={NUM_HEAD} />}
                 <th className="w-12" />
               </tr>
             </thead>
@@ -113,8 +111,8 @@ export function ProductDayTable({ rows, past }: { rows: ProductDay[]; past: bool
                   <Fragment key={rowKey(r)}>
                     <tr className="cursor-pointer border-b hover:bg-accent/40" onClick={() => toggle(r)}>
                       <td className="w-full max-w-0 px-2 py-1.5"><ProductCell r={r} /></td>
-                      {nums(r).map(([label, , n]) => (
-                        <td key={label} className="px-2 py-1.5 text-right tabular-nums">{n ?? '–'}</td>
+                      {nums(r).map(([label, n]) => (
+                        <td key={label} className="px-2 py-1.5 text-right tabular-nums">{n}</td>
                       ))}
                       <td className="px-1 text-right">
                         <button type="button" aria-expanded={isOpen} aria-label={r.product_name ?? t.noProductRow} onClick={(e) => { e.stopPropagation(); toggle(r) }} className="inline-flex size-9 items-center justify-center rounded-md hover:bg-accent">
@@ -124,7 +122,7 @@ export function ProductDayTable({ rows, past }: { rows: ProductDay[]; past: bool
                     </tr>
                     {isOpen && (
                       <tr className="border-b bg-muted/30">
-                        <td colSpan={past ? 7 : 6} className="p-3"><Videos videos={r.videos} /></td>
+                        <td colSpan={6} className="p-3"><Videos videos={r.videos} /></td>
                       </tr>
                     )}
                   </Fragment>
@@ -145,10 +143,10 @@ export function ProductDayTable({ rows, past }: { rows: ProductDay[]; past: bool
                     </button>
                   </div>
                   <dl className="flex flex-wrap gap-x-4 gap-y-1 px-3 pb-2">
-                    {nums(r).map(([label, , n]) => (
+                    {nums(r).map(([label, n]) => (
                       <div key={label}>
                         <dt className="text-[11px] text-muted-foreground">{label}</dt>
-                        <dd className="text-sm font-medium tabular-nums">{n ?? '–'}</dd>
+                        <dd className="text-sm font-medium tabular-nums">{n}</dd>
                       </div>
                     ))}
                   </dl>
