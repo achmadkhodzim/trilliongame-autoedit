@@ -1,0 +1,38 @@
+import type { Product, ProductLink } from '@/lib/api'
+import { fmtDate, useT } from '@/lib/i18n'
+import { statLine } from '@/lib/linkStats'
+import { linkName, videoCount } from '@/lib/links'
+import { rp } from '@/lib/productTable'
+import { cn } from '@/lib/utils'
+import { LinkPhoto } from './ProductLinks'
+
+/** One link at a glance: photo, listing title, "seller · price", and (unless `compact`) commission,
+ *  sold a month, videos and when it was last used. No actions; table rows (compact, the numbers
+ *  have their own columns) and the report's link picker share it. */
+export function LinkSummary({ link, product, compact, onPhoto, className }: { link: ProductLink; product: Product; compact?: boolean; onPhoto?: () => void; className?: string }) {
+  const t = useT()
+  const s = link.stats ?? {}
+  const sellerPrice = [link.seller, s.price != null ? rp(s.price) : null].filter(Boolean).join(' · ')
+  const numbers = [
+    statLine(s, t),
+    videoCount(link.videos ?? link.posts, t),
+    link.last_post ? fmtDate(link.last_post, { day: 'numeric', month: 'short' }) : t.products.neverUsed,
+  ].filter(Boolean)
+  const photo = <LinkPhoto link={link} product={product} className="aspect-square size-11 shrink-0 rounded-md" />
+  return (
+    <div className={cn('flex min-w-0 items-center gap-2.5', !link.active && 'opacity-60', className)}>
+      {onPhoto ? (
+        <button type="button" onClick={(e) => { e.stopPropagation(); onPhoto() }} className="shrink-0 cursor-zoom-in overflow-hidden rounded-md" aria-label={t.products.linkPhotoOf(linkName(link, t))}>
+          {photo}
+        </button>
+      ) : (
+        photo
+      )}
+      <div className="grid min-w-0 gap-0.5">
+        <span className="line-clamp-2 leading-snug font-medium">{linkName(link, t)}</span>
+        {sellerPrice && <span className="truncate text-xs text-muted-foreground">{sellerPrice}</span>}
+        {!compact && <span className="text-xs text-muted-foreground">{numbers.join(' · ')}</span>}
+      </div>
+    </div>
+  )
+}

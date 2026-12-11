@@ -6,6 +6,8 @@ export type LinkCol = 'shop' | 'price' | 'commission' | 'sold_month' | 'creators
 export interface LinkSortState { key: LinkCol; dir: SortDir }
 
 export const LINK_COLS: LinkCol[] = ['shop', 'price', 'commission', 'sold_month', 'creators', 'sold_total', 'rating', 'videos', 'last_used', 'added']
+/** The slim table's sortable columns; the open arrow is a sixth, unsorted one. */
+export const SLIM_COLS: LinkCol[] = ['shop', 'commission', 'sold_month', 'videos', 'last_used']
 export const DEFAULT_LINK_SORT: LinkSortState = { key: 'commission', dir: 'desc' }
 
 /** First click: names A-Z, cheapest, fewest creators and fewest videos first (the least

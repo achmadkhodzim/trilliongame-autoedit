@@ -1,42 +1,45 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, ExternalLink, ImageOff, Loader2, Plus, RefreshCw, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { ChevronDown, ExternalLink, ImageOff, Loader2, MoreHorizontal, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Fragment, useState } from 'react'
 import { toast } from 'sonner'
 import { Segmented } from '@/components/Segmented'
 import { SortHead } from '@/components/SortHead'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { api, type Product, type ProductLink } from '@/lib/api'
 import { fmtDate, useT } from '@/lib/i18n'
-import { dataFrom } from '@/lib/linkStats'
-import { linkName, linkPlatform } from '@/lib/links'
-import { canReadAgain, nextLinkSort, parseLinkSort, sortLinkRows, thumbUrl, type LinkCol, type LinkSortState } from '@/lib/linkTable'
+import { effectiveLinkView, filterLinkList, saveLinkView, savedLinkView, type LinkFilterChip, type LinkView } from '@/lib/linkList'
+import { dataFrom, statLine } from '@/lib/linkStats'
+import { accountUseText, linkName, linkPlatform, videoCount } from '@/lib/links'
+import { canReadAgain, nextLinkSort, parseLinkSort, SLIM_COLS, sortLinkRows, thumbUrl, type LinkCol, type LinkSortState } from '@/lib/linkTable'
 import { useCanEditProducts } from '@/lib/me'
 import { count, pct, rp, shortUrl } from '@/lib/productTable'
+import { useIsMd } from '@/lib/useIsMd'
 import { cn } from '@/lib/utils'
+import { LinkSummary } from './LinkSummary'
 import { LinkVideos, type LinkFilter } from './LinkVideos'
 import { photoUrl } from './ProductParts'
 
 const NAMES = { shopee: 'Shopee', tiktok: 'TikTok' } as const
 const SORT_KEY = 'product.links.sort'
-const STAT_COLS: LinkCol[] = ['price', 'commission', 'sold_month', 'creators', 'sold_total', 'rating']
-const USE_COLS: LinkCol[] = ['videos', 'last_used', 'added']
 
-type Platform = 'all' | 'shopee' | 'tiktok'
-
-
-/** A product's seller links as a table: each link's own photo (or the product photo until the
- *  Chrome helper brings one), its Shopee numbers and how often it was used; click a header to
- *  sort. Owners and admins move, remove and add links here. */
+/** A product's seller links as Cards (the phone view) or a slim table (md and up): each link's own
+ *  photo, its Shopee numbers and how often it was used. A card or table row opens to its details
+ *  and its newest videos. Owners and admins update, move, remove and add links here. */
 export function ProductLinks({ product, onSeeAll }: { product: Product; onSeeAll?: (f: LinkFilter) => void }) {
   const t = useT()
   const canEdit = useCanEditProducts()
   // move targets: every product the user sees, whatever account the list is narrowed to; fetched once, only for editors
   const all = useQuery({ queryKey: ['products'], queryFn: () => api.get<Product[]>('/api/products'), staleTime: 30000, enabled: canEdit })
+  const targets = all.data ?? []
   const links = product.links ?? []
   const nShopee = links.filter((l) => l.platform === 'shopee').length
-  const [platform, setPlatform] = useState<Platform>('all')
+  const [chip, setChip] = useState<LinkFilterChip>('all')
+  const isMd = useIsMd()
+  const [saved, setSaved] = useState<LinkView>(savedLinkView)
+  const view = effectiveLinkView(saved, !isMd)
   const [sort, setSortState] = useState<LinkSortState>(() => parseLinkSort(localStorage.getItem(SORT_KEY)))
   const onSort = (k: LinkCol) => {
     const n = nextLinkSort(sort, k)
@@ -44,31 +47,48 @@ export function ProductLinks({ product, onSeeAll }: { product: Product; onSeeAll
     setSortState(n)
   }
   const [preview, setPreview] = useState<ProductLink | null>(null)
-  const shown = sortLinkRows(platform === 'all' ? links : links.filter((l) => l.platform === platform), sort)
+  const [openId, setOpenId] = useState<string | null>(null) // the table row that is open
+  const shown = sortLinkRows(filterLinkList(links, chip), sort)
   const update = useUpdateData(product)
   const activeShopee = links.filter((l) => l.platform === 'shopee' && l.active)
   const noData = activeShopee.filter((l) => !l.stats || Object.keys(l.stats).length === 0).length
-  const stats = shown.some((l) => l.platform === 'shopee') // TikTok links carry no Shopee numbers
-  const cols = [...(stats ? STAT_COLS : []), ...USE_COLS]
+  const seeAll = (f: LinkFilter) => onSeeAll?.(f)
+  const nNever = filterLinkList(links, 'never').length
   return (
     <div className="grid gap-3">
       {links.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <Segmented
-            value={platform}
-            onChange={setPlatform}
+            value={chip}
+            onChange={setChip}
             label={t.products.links}
-            className="max-w-xs"
+            className="max-w-xl"
             options={[
               { value: 'all', label: t.products.platformAll(links.length) },
               { value: 'shopee', label: `Shopee (${nShopee})` },
               { value: 'tiktok', label: `TikTok (${links.length - nShopee})` },
+              { value: 'never', label: `${t.products.chipNever} (${nNever})` },
             ]}
           />
+          {isMd && (
+            <Segmented
+              value={view}
+              onChange={(v: LinkView) => {
+                saveLinkView(v)
+                setSaved(v)
+              }}
+              label={t.products.viewLabel}
+              className="w-48"
+              options={[
+                { value: 'cards', label: t.products.viewCards },
+                { value: 'table', label: t.products.viewTable },
+              ]}
+            />
+          )}
           {canEdit && activeShopee.length > 0 && (
             <div className="ml-auto flex flex-wrap items-center gap-2">
               {noData > 0 && <span className="text-xs text-warn">{t.products.linksWithoutData(noData)}</span>}
-              <Button size="sm" variant="outline" title={t.products.updateDataTip} disabled={update.isPending} onClick={() => update.mutate(undefined)}>
+              <Button size="sm" variant="outline" className="max-md:h-11" title={t.products.updateDataTip} disabled={update.isPending} onClick={() => update.mutate(undefined)}>
                 {update.isPending ? <Loader2 className="animate-spin" /> : <RefreshCw />} {t.products.updateData}
               </Button>
             </div>
@@ -77,21 +97,36 @@ export function ProductLinks({ product, onSeeAll }: { product: Product; onSeeAll
       )}
       {shown.length === 0 ? (
         <p className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">{t.products.noLinksHere}</p>
+      ) : view === 'cards' ? (
+        <div className="grid gap-2.5 lg:grid-cols-2">
+          {shown.map((l) => (
+            <LinkCard key={l.id} link={l} product={product} canEdit={canEdit} targets={targets} onSeeAll={seeAll} onPreview={() => setPreview(l)} />
+          ))}
+        </div>
       ) : (
-        <div className="-mx-4 overflow-x-auto overscroll-x-contain border-y md:mx-0 md:rounded-xl md:border">
-          <table className={cn('w-full border-collapse text-sm', stats ? 'min-w-[1040px]' : 'min-w-[560px]')}>
+        <div className="overflow-x-auto overscroll-x-contain rounded-xl border">
+          <table className="w-full min-w-[640px] border-collapse text-sm">
             <thead>
               <tr className="border-b bg-surface-high text-xs text-muted-foreground">
-                <SortHead k="shop" sort={sort} onSort={onSort} label={t.products.linkCol.shop} className="sticky left-0 z-10 w-[240px] min-w-[220px] bg-surface-high pl-3" />
-                {cols.map((k) => (
-                  <SortHead key={k} k={k} sort={sort} onSort={onSort} label={t.products.linkCol[k]} numeric={k !== 'last_used' && k !== 'added'} />
+                {SLIM_COLS.map((k) => (
+                  <SortHead key={k} k={k} sort={sort} onSort={onSort} label={t.products.linkCol[k]} numeric={k !== 'shop' && k !== 'last_used'} className={k === 'shop' ? 'w-[300px] pl-3' : undefined} />
                 ))}
-                <th className="px-2 text-right font-medium">{canEdit ? t.products.actions : ''}</th>
+                <th className="w-10 px-2" aria-hidden />
               </tr>
             </thead>
             <tbody>
               {shown.map((l) => (
-                <LinkRow key={l.id} link={l} product={product} cols={cols} canEdit={canEdit} targets={all.data ?? []} onSeeAll={onSeeAll} onPreview={() => setPreview(l)} />
+                <LinkRow
+                  key={l.id}
+                  link={l}
+                  product={product}
+                  canEdit={canEdit}
+                  targets={targets}
+                  open={openId === l.id}
+                  onToggle={() => setOpenId((o) => (o === l.id ? null : l.id))}
+                  onSeeAll={seeAll}
+                  onPreview={() => setPreview(l)}
+                />
               ))}
             </tbody>
           </table>
@@ -145,10 +180,11 @@ export function LinkPhoto({ link, product, className }: { link: ProductLink; pro
   )
 }
 
-function LinkRow({ link, product, cols, canEdit, targets, onPreview, onSeeAll }: { link: ProductLink; product: Product; cols: LinkCol[]; canEdit: boolean; targets: Product[]; onPreview: () => void; onSeeAll?: (f: LinkFilter) => void }) {
+
+/** Update data, move and remove of one link, with their pending state. */
+function useLinkActions(link: ProductLink, product: Product, targets: Product[]) {
   const t = useT()
   const qc = useQueryClient()
-  const others = targets.filter((p) => p.id !== product.id)
   const refresh = () => qc.invalidateQueries({ queryKey: ['products'] })
   const move = useMutation({
     mutationFn: (to: string) => api.post<Product>(`/api/links/${link.id}/move`, { product_id: to }),
@@ -163,132 +199,202 @@ function LinkRow({ link, product, cols, canEdit, targets, onPreview, onSeeAll }:
     onSuccess: refresh,
     onError: (e) => toast.error((e as Error).message),
   })
+  return { move, remove, update: useUpdateData(product), others: targets.filter((p) => p.id !== product.id), label: linkName(link, t), canOpen: canReadAgain(link) }
+}
+
+/** Update data, move to another product and remove: what owners and admins do with a link. */
+function LinkActions({ link, product, targets, className }: { link: ProductLink; product: Product; targets: Product[]; className?: string }) {
+  const t = useT()
+  const { move, remove, update, others, label, canOpen } = useLinkActions(link, product, targets)
+  const btn = 'flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40 md:size-8'
+  return (
+    <div className={cn('flex flex-wrap items-center gap-1', className)}>
+      {link.platform === 'shopee' && (
+        <button
+          type="button"
+          className={btn}
+          title={canOpen ? t.products.updateLinkTip : t.products.updateLinkNoIds}
+          aria-label={t.products.updateLinkAria(label)}
+          disabled={!canOpen || !link.active || update.isPending}
+          onClick={() => update.mutate([link.id])}
+        >
+          {update.isPending ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
+        </button>
+      )}
+      <select
+        className="h-11 w-32 rounded-md border bg-background px-1 text-xs md:h-8"
+        value=""
+        disabled={move.isPending || others.length === 0}
+        onChange={(e) => e.target.value && move.mutate(e.target.value)}
+        aria-label={t.products.moveAria(label)}
+        title={t.products.moveTitle}
+      >
+        <option value="">{t.products.moveTo}</option>
+        {others.map((p) => (
+          <option key={p.id} value={p.id}>{p.name || p.id}</option>
+        ))}
+      </select>
+      <button
+        type="button"
+        className={cn(btn, 'hover:text-bad')}
+        title={t.products.removeLinkTitle}
+        aria-label={t.products.removeLinkAria(label)}
+        disabled={remove.isPending}
+        onClick={() => confirm(t.products.removeLinkAsk(NAMES[link.platform], label, product.name || product.id)) && remove.mutate()}
+      >
+        <Trash2 className="size-4" />
+      </button>
+    </div>
+  )
+}
+
+const ratingText = (link: ProductLink) => (link.stats?.rating != null ? `★ ${link.stats.rating.toFixed(1)}` : null)
+
+function OpenLinkButton({ link, label }: { link: ProductLink; label: string }) {
+  const t = useT()
+  return (
+    <a
+      href={link.url}
+      target="_blank"
+      rel="noreferrer"
+      title={t.products.openLink}
+      aria-label={`${t.products.openLink}: ${label}`}
+      className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground md:size-8"
+    >
+      <ExternalLink className="size-4" />
+    </a>
+  )
+}
+
+/** One link as a card: photo and title with open-link and a menu on line 1; the numbers, the
+ *  "n videos" toggle and when it was last used on line 2; its newest videos open underneath. */
+function LinkCard({ link, product, canEdit, targets, onPreview, onSeeAll }: { link: ProductLink; product: Product; canEdit: boolean; targets: Product[]; onPreview: () => void; onSeeAll: (f: LinkFilter) => void }) {
+  const t = useT()
   const label = linkName(link, t)
   const s = link.stats ?? {}
   const shopee = link.platform === 'shopee'
-  const update = useUpdateData(product)
-  const canOpen = canReadAgain(link)
-  const [videosOpen, setVideosOpen] = useState(false)
-  const seeAll = (f: LinkFilter) => onSeeAll?.(f)
-  const dash = <span className="text-muted-foreground/60">–</span>
-  const cell = (k: LinkCol) => {
-    if (!shopee && STAT_COLS.includes(k)) return dash
-    switch (k) {
-      case 'price': return s.price != null ? rp(s.price) : dash
-      case 'commission':
-        if (s.no_offer) return <span className="text-xs text-muted-foreground">{t.products.noOfferShort}</span>
-        if (s.commission == null && s.commission_pct == null) return dash
-        return (
-          <span className="grid">
-            <span className="font-medium text-ok">{s.commission != null ? rp(s.commission) : pct(s.commission_pct!)}</span>
-            {s.commission != null && s.commission_pct != null && <span className="text-xs text-muted-foreground">{pct(s.commission_pct)}</span>}
+  const [open, setOpen] = useState(false)
+  const nums = [shopee ? statLine(s, t) : '', ratingText(link) ?? ''].filter(Boolean).join(' · ')
+  const where = [link.seller, s.location, s.price != null ? rp(s.price) : null].filter(Boolean).join(' · ')
+  return (
+    <div className={cn('grid gap-2 rounded-xl border bg-card p-3', !link.active && 'opacity-60')}>
+      <div className="flex items-start gap-2">
+        <button type="button" onClick={onPreview} className="shrink-0 cursor-zoom-in overflow-hidden rounded-md" aria-label={t.products.linkPhotoOf(label)}>
+          <LinkPhoto link={link} product={product} className="aspect-square size-11 rounded-md" />
+        </button>
+        <div className="grid min-w-0 flex-1 gap-0.5">
+          <span className="line-clamp-2 leading-snug font-medium" title={label}>{label}</span>
+          <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+            <span className={cn(shopee ? 'text-shopee' : 'text-tiktok')}>{NAMES[link.platform]}</span>
+            {where && <span className="truncate">· {where}</span>}
+            {!link.active && <span className="text-warn">· {t.products.inactive}</span>}
           </span>
-        )
-      case 'sold_month': return s.sold_month != null ? count(s.sold_month) : dash
-      case 'creators': return s.creators != null ? <span className="text-warn">{count(s.creators)}</span> : dash
-      case 'sold_total': return s.sold_total != null ? count(s.sold_total) : dash
-      case 'rating': return s.rating != null ? `★ ${s.rating.toFixed(1)}` : dash
-      case 'videos':
-        return link.posts ? (
+        </div>
+        <OpenLinkButton link={link} label={label} />
+        {canEdit && (
+          <Popover>
+            <PopoverTrigger asChild>
+              <button type="button" aria-label={`${t.products.moreActions}: ${label}`} className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground md:size-8">
+                <MoreHorizontal className="size-4" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-2">
+              <LinkActions link={link} product={product} targets={targets} />
+            </PopoverContent>
+          </Popover>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+        {nums && <span className="tabular-nums">{nums}</span>}
+        {link.posts ? (
           <button
             type="button"
-            aria-expanded={videosOpen}
+            aria-expanded={open}
             title={t.products.linkVideos(label)}
-            onClick={() => setVideosOpen((o) => !o)}
-            className="flex min-h-11 items-center justify-end gap-1 font-medium whitespace-nowrap text-primary hover:underline md:min-h-0"
+            onClick={() => setOpen((o) => !o)}
+            className="flex min-h-11 items-center gap-1 font-medium whitespace-nowrap text-primary hover:underline md:min-h-8"
           >
             {t.products.usedIn(link.videos ?? link.posts)}
-            <ChevronDown className={cn('size-3.5 transition-transform', videosOpen && 'rotate-180')} />
+            <ChevronDown className={cn('size-3.5 transition-transform', open && 'rotate-180')} />
           </button>
         ) : (
-          <span className="text-muted-foreground">{t.products.neverUsedLink}</span>
-        )
-      case 'last_used': return link.last_post ? fmtDate(link.last_post, { day: 'numeric', month: 'short' }) : <span className="text-muted-foreground">{t.products.neverUsed}</span>
-      case 'added': return fmtDate(link.created, { day: 'numeric', month: 'short', year: '2-digit' })
-      default: return dash
-    }
-  }
-  return (
-    <>
-    <tr className={cn('group border-b last:border-b-0 hover:bg-foreground/[0.04]', !link.active && 'opacity-60')}>
-      <td className="sticky left-0 z-10 w-[240px] min-w-[220px] max-w-[260px] bg-card py-2 pr-3 pl-3 group-hover:bg-[color-mix(in_oklab,var(--card),var(--foreground)_4%)]">
-        <div className="flex items-center gap-2.5">
-          <button type="button" onClick={onPreview} className="shrink-0 cursor-zoom-in overflow-hidden rounded-md" aria-label={t.products.linkPhotoOf(label)}>
-            <LinkPhoto link={link} product={product} className="aspect-square size-11 rounded-md" />
-          </button>
-          <div className="grid min-w-0 gap-0.5">
-            <a href={link.url} target="_blank" rel="noreferrer" className="flex min-w-0 items-start gap-1 font-medium hover:text-primary hover:underline" title={label}>
-              <span className="line-clamp-2 min-w-0 leading-snug">{label}</span>
-              <ExternalLink className="mt-1 size-3 shrink-0 text-muted-foreground" />
-            </a>
-            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-              <span className={cn(shopee ? 'text-shopee' : 'text-tiktok')}>{NAMES[link.platform]}</span>
-              {s.location && <span className="truncate">· {s.location}</span>}
-              {!link.active && <span className="text-warn">· {t.products.inactive}</span>}
-            </span>
-            <span className="truncate font-mono text-[11px] text-muted-foreground" title={link.url}>
-              {shortUrl(link.url)}
-              {link.stats_at != null && <span className="font-sans"> · {dataFrom(link.stats_at, t)}</span>}
-            </span>
-          </div>
-        </div>
-      </td>
-      {cols.map((k) => (
-        <td key={k} className={cn('px-3 py-2 tabular-nums whitespace-nowrap', k === 'last_used' || k === 'added' ? 'text-xs text-muted-foreground' : 'text-right')}>
-          {cell(k)}
-        </td>
-      ))}
-      <td className="px-2 py-2">
-        {canEdit && (
-          <div className="flex items-center justify-end gap-1">
-            {shopee && (
-              <button
-                type="button"
-                className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40"
-                title={canOpen ? t.products.updateLinkTip : t.products.updateLinkNoIds}
-                aria-label={t.products.updateLinkAria(label)}
-                disabled={!canOpen || !link.active || update.isPending}
-                onClick={() => update.mutate([link.id])}
-              >
-                {update.isPending ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
-              </button>
-            )}
-            <select
-              className="h-8 w-28 rounded-md border bg-background px-1 text-xs"
-              value=""
-              disabled={move.isPending || others.length === 0}
-              onChange={(e) => e.target.value && move.mutate(e.target.value)}
-              aria-label={t.products.moveAria(label)}
-              title={t.products.moveTitle}
-            >
-              <option value="">{t.products.moveTo}</option>
-              {others.map((p) => (
-                <option key={p.id} value={p.id}>{p.name || p.id}</option>
-              ))}
-            </select>
-            <button
-              className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-bad"
-              title={t.products.removeLinkTitle}
-              aria-label={t.products.removeLinkAria(label)}
-              disabled={remove.isPending}
-              onClick={() => confirm(t.products.removeLinkAsk(NAMES[link.platform], label, product.name || product.id)) && remove.mutate()}
-            >
-              <Trash2 className="size-4" />
-            </button>
-          </div>
+          <span className="flex min-h-11 items-center md:min-h-8">{t.products.neverUsedLink}</span>
         )}
-      </td>
-    </tr>
-    {videosOpen && (
-      <tr className="border-b bg-surface-high/40 last:border-b-0">
-        <td colSpan={cols.length + 2} className="px-3 py-3">
-          <div className="sticky left-3 w-[calc(100vw-3rem)] max-w-full">
-            <LinkVideos link={link} productId={product.id} onSeeAll={seeAll} />
-          </div>
+        {link.last_post != null && <span>{fmtDate(link.last_post, { day: 'numeric', month: 'short' })}</span>}
+      </div>
+      {open && <LinkVideos link={link} productId={product.id} onSeeAll={onSeeAll} />}
+    </div>
+  )
+}
+
+/** A slim table row (name, commission, sold/mo, videos, last used); click it to open the details underneath. */
+function LinkRow({ link, product, canEdit, targets, open, onToggle, onPreview, onSeeAll }: { link: ProductLink; product: Product; canEdit: boolean; targets: Product[]; open: boolean; onToggle: () => void; onPreview: () => void; onSeeAll: (f: LinkFilter) => void }) {
+  const t = useT()
+  const label = linkName(link, t)
+  const s = link.stats ?? {}
+  const shopee = link.platform === 'shopee'
+  const dash = <span className="text-muted-foreground/60">–</span>
+  const commission = !shopee ? dash : s.no_offer ? (
+    <span className="text-xs text-muted-foreground">{t.products.noOfferShort}</span>
+  ) : s.commission == null && s.commission_pct == null ? dash : (
+    <span className="grid">
+      <span className="font-medium text-ok">{s.commission != null ? rp(s.commission) : pct(s.commission_pct!)}</span>
+      {s.commission != null && s.commission_pct != null && <span className="text-xs text-muted-foreground">{pct(s.commission_pct)}</span>}
+    </span>
+  )
+  const d = t.products.detailLabel
+  const detail: [string, string | null][] = [
+    [d.commission, shopee && !s.no_offer && s.commission != null ? `${rp(s.commission)}${s.commission_pct != null ? ` · ${pct(s.commission_pct)}` : ''}` : null],
+    [d.creators, s.creators != null ? count(s.creators) : null],
+    [d.sold_total, s.sold_total != null ? count(s.sold_total) : null],
+    [d.rating, ratingText(link)],
+    [d.added, fmtDate(link.created, { day: 'numeric', month: 'short', year: '2-digit' })],
+    [d.used, [link.posts ? t.products.postsCount(link.posts) : '', accountUseText(link)].filter(Boolean).join(' · ') || t.products.neverUsedLink],
+  ]
+  return (
+    <Fragment>
+      <tr className={cn('group cursor-pointer border-b last:border-b-0 hover:bg-foreground/[0.04]', open && 'bg-foreground/[0.03]', !link.active && 'opacity-60')} onClick={onToggle}>
+        <td className="max-w-[320px] py-2 pr-3 pl-3">
+          <LinkSummary link={link} product={product} compact onPhoto={onPreview} />
+        </td>
+        <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{commission}</td>
+        <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{shopee && s.sold_month != null ? count(s.sold_month) : dash}</td>
+        <td className="px-3 py-2 text-right whitespace-nowrap">{link.posts ? t.products.usedIn(link.videos ?? link.posts) : <span className="text-muted-foreground">{t.products.neverUsedLink}</span>}</td>
+        <td className="px-3 py-2 text-xs whitespace-nowrap text-muted-foreground">{link.last_post ? fmtDate(link.last_post, { day: 'numeric', month: 'short' }) : t.products.neverUsed}</td>
+        <td className="px-2 py-2">
+          <button type="button" aria-expanded={open} aria-label={t.products.linkVideos(label)} className="flex size-8 items-center justify-center rounded-md text-muted-foreground group-hover:text-foreground" onClick={(e) => { e.stopPropagation(); onToggle() }}>
+            <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} />
+          </button>
         </td>
       </tr>
-    )}
-    </>
+      {open && (
+        <tr className="border-b bg-surface-high/40 last:border-b-0">
+          <td colSpan={SLIM_COLS.length + 1} className="px-3 py-3">
+            <div className="grid gap-3">
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs lg:grid-cols-3">
+                {detail.filter(([, v]) => v).map(([k, v]) => (
+                  <div key={k} className="flex gap-1.5">
+                    <dt className="text-muted-foreground">{k}</dt>
+                    <dd className="min-w-0 font-medium">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+              <span className="truncate font-mono text-[11px] text-muted-foreground" title={link.url}>
+                {shortUrl(link.url)}
+                {link.stats_at != null && <span className="font-sans"> · {dataFrom(link.stats_at, t)}</span>}
+              </span>
+              {link.posts ? <LinkVideos link={link} productId={product.id} onSeeAll={onSeeAll} /> : <p className="text-sm text-muted-foreground">{videoCount(0, t)}</p>}
+              <div className="flex flex-wrap items-center gap-1">
+                <Button asChild size="sm" variant="secondary">
+                  <a href={link.url} target="_blank" rel="noreferrer"><ExternalLink /> {t.products.openLink}</a>
+                </Button>
+                {canEdit && <LinkActions link={link} product={product} targets={targets} />}
+              </div>
+            </div>
+          </td>
+        </tr>
+      )}
+    </Fragment>
   )
 }
 

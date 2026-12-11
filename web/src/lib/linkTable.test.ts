@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ProductLink } from './api.ts'
-import { DEFAULT_LINK_SORT, canReadAgain, nextLinkSort, parseLinkSort, sortLinkRows, thumbUrl } from './linkTable.ts'
+import { DEFAULT_LINK_SORT, SLIM_COLS, canReadAgain, nextLinkSort, parseLinkSort, sortLinkRows, thumbUrl } from './linkTable.ts'
 
 const L = (id: string, o: Partial<ProductLink>): ProductLink =>
   ({ id, product_id: 'P1', platform: 'shopee', url: 'u', seller: null, item_id: null, shop_id: null, active: true, created: 0, ...o }) as ProductLink
@@ -54,4 +54,9 @@ test('the name column sorts Shopee links by their listing title (not the shop), 
     L('w', { seller: 'Aaa' }), // title not read yet: last
   ]
   assert.equal(sortLinkRows(r, { key: 'shop', dir: 'asc' }).map((l) => l.id).join(''), 'xzyw')
+})
+
+test('the slim table has five sortable columns, and videos still sort by posts', () => {
+  assert.deepEqual(SLIM_COLS, ['shop', 'commission', 'sold_month', 'videos', 'last_used'])
+  assert.equal(sortLinkRows(rows, { key: 'videos', dir: 'desc' }).map((l) => l.id).join(''), 'acebd')
 })
