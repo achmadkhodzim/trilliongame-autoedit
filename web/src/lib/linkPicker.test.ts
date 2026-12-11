@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ProductLink } from './api.ts'
-import { groupBySeller, isOfficial, matchLinks, pickedFirst, sellerKey, suggested, useSuggestedPicks } from './linkPicker.ts'
+import { groupBySeller, isOfficial, matchLinks, pickedFirst, sellerKey, suggested, suggestedPicks } from './linkPicker.ts'
 
 let n = 0
 function link(over: Partial<ProductLink> = {}): ProductLink {
@@ -82,9 +82,9 @@ test('pickedFirst keeps picked links outside the suggestions', () => {
   assert.deepEqual(ids(pickedFirst([A, B], ['C', 'A'], [A, B, C])), ['A', 'B', 'C'])
 })
 
-test('useSuggestedPicks puts suggestions first, keeps others, and caps at the limit', () => {
+test('suggestedPicks puts suggestions first, keeps others, and caps at the limit', () => {
   const own = new Set(['a', 'b', 'c', 'd'])
-  assert.deepEqual(useSuggestedPicks(['d', 'x'], ['a', 'b'], own, 5), ['a', 'b', 'x'])
-  assert.deepEqual(useSuggestedPicks(['x'], ['a', 'b', 'c'], own, 3), ['a', 'b', 'c'])
-  assert.deepEqual(useSuggestedPicks(['x'], ['a', 'b'], own, null), ['a', 'b', 'x'])
+  assert.deepEqual(suggestedPicks(['d', 'x'], ['a', 'b'], own, 5), ['a', 'b', 'x'])
+  assert.deepEqual(suggestedPicks(['x'], ['a', 'b', 'c'], own, 3), ['a', 'b', 'c'])
+  assert.deepEqual(suggestedPicks(['x'], ['a', 'b'], own, null), ['a', 'b', 'x'])
 })

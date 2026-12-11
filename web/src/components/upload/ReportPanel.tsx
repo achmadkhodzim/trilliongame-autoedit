@@ -12,7 +12,7 @@ import { api, PLATFORM_NAMES, type Platform, type PostReport, type Product, type
 import { copyText } from '@/lib/clipboard'
 import { useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-import { useSuggestedPicks } from '@/lib/linkPicker'
+import { suggestedPicks } from '@/lib/linkPicker'
 import { findProducts, linkPlatform, missingPicked, otherProductsOf } from '@/lib/links'
 
 /** Report (or edit, or remove) where a video was posted on one platform: the video's link and
@@ -84,7 +84,7 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
   const toggle = (id: string, on: boolean) => setPicked((p) => (on ? [...p, id] : p.filter((x) => x !== id)))
   // "Use these": suggestions first, then the kept picks of other products and removed links, cut at the limit
   const ownIds = new Set((product?.links ?? []).map((l) => l.id))
-  const useSuggested = (ids: string[]) => setPicked((p) => useSuggestedPicks(p, ids, ownIds, limit))
+  const useSuggested = (ids: string[]) => setPicked((p) => suggestedPicks(p, ids, ownIds, limit))
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
