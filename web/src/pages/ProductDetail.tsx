@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Empty, jobThumbUrl, Page, PageHeader, Thumb } from '@/components/common'
+import type { LinkFilter } from '@/components/products/LinkVideos'
 import { ProductLinks } from '@/components/products/ProductLinks'
 import { CoverTitleEditor, FileNameField, PhotoPreview, photoUrl, productLabel, TitleReview, usePhotoUpload } from '@/components/products/ProductParts'
 import { Button } from '@/components/ui/button'
@@ -66,6 +67,13 @@ function Detail({ p }: { p: Product }) {
   const jobsQ = useJobs(p.id)
   const loaded = jobsQ.data !== undefined
   const stats = postStats(jobsQ.data ?? [])
+  const [filterState, setFilterState] = useState<{ pid: string; f: LinkFilter } | null>(null)
+  const linkFilter = filterState?.pid === p.id ? filterState.f : null // another product: the filter is over
+  const setLinkFilter = (f: LinkFilter | null) => setFilterState(f && { pid: p.id, f })
+  const seeAllOfLink = (f: LinkFilter) => {
+    setLinkFilter(f)
+    requestAnimationFrame(() => document.getElementById('videos')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }
   useEffect(() => {
     window.scrollTo(0, 0) // opened from a scrolled list: start at the top
   }, [p.id])
@@ -163,8 +171,8 @@ function Detail({ p }: { p: Product }) {
           </CardContent>
         </Card>
 
-        <Section title={d.videosSection}>
-          <Videos productId={p.id} />
+        <Section id="videos" title={d.videosSection}>
+          <Videos productId={p.id} linkFilter={linkFilter} onClearLink={() => setLinkFilter(null)} />
         </Section>
 
         <Section title={d.coverSection}>
@@ -183,16 +191,16 @@ function Detail({ p }: { p: Product }) {
         </Section>
 
         <Section title={d.linksSection}>
-          <ProductLinks product={p} />
+          <ProductLinks product={p} onSeeAll={seeAllOfLink} />
         </Section>
       </Page>
     </>
   )
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, id, children }: { title: string; id?: string; children: ReactNode }) {
   return (
-    <Card className="gap-3 py-4 md:py-5">
+    <Card id={id} className="scroll-mt-4 gap-3 py-4 md:py-5">
       <h2 className="px-4 text-base font-medium md:px-5">{title}</h2>
       <CardContent className="px-4 md:px-5">{children}</CardContent>
     </Card>
@@ -274,9 +282,10 @@ function Stat({ label, value, className }: { label: string; value: number | stri
 }
 
 /** The edits made with this product: count pills by stage, then a wrapping grid of thumbnails. */
-function Videos({ productId }: { productId: string }) {
+function Videos({ productId, linkFilter, onClearLink }: { productId: string; linkFilter: LinkFilter | null; onClearLink: () => void }) {
   const t = useT()
-  const { data: jobs = [], isLoading } = useJobs(productId)
+  const { data: allJobs = [], isLoading } = useJobs(productId)
+  const jobs = linkFilter ? allJobs.filter((j) => linkFilter.jobIds.has(j.id)) : allJobs
   const counts = stageCounts(jobs)
   const [picked, setPicked] = useState<StageTab | null>(null)
   const [showAll, setShowAll] = useState(false)
@@ -286,6 +295,18 @@ function Videos({ productId }: { productId: string }) {
   const shown = showAll ? list : list.slice(0, VIDEOS_SHOWN)
   return (
     <div className="grid gap-3">
+      {linkFilter && (
+        <button
+          type="button"
+          onClick={onClearLink}
+          title={t.products.clearLinkFilter}
+          aria-label={`${t.products.linkChip(linkFilter.label)}: ${t.products.clearLinkFilter}`}
+          className="flex h-11 w-fit max-w-full items-center gap-2 rounded-full border border-primary bg-primary/10 px-3 text-sm md:h-10"
+        >
+          <span className="truncate">{t.products.linkChip(linkFilter.label)}</span>
+          <span aria-hidden>✕</span>
+        </button>
+      )}
       <ScrollRow active={tab} className="min-w-0" innerClassName="gap-2">
         <div role="tablist" aria-label={t.products.detail.videosSection} className="flex gap-2">
           {STAGE_TABS.map((k) => {

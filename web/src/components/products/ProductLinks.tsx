@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ExternalLink, ImageOff, Loader2, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { ChevronDown, ExternalLink, ImageOff, Loader2, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Segmented } from '@/components/Segmented'
@@ -7,8 +7,7 @@ import { SortHead } from '@/components/SortHead'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { jobThumbUrl } from '@/components/common'
-import { api, type LinkVideo, type Product, type ProductLink } from '@/lib/api'
+import { api, type Product, type ProductLink } from '@/lib/api'
 import { fmtDate, useT } from '@/lib/i18n'
 import { dataFrom } from '@/lib/linkStats'
 import { linkName, linkPlatform } from '@/lib/links'
@@ -16,7 +15,7 @@ import { canReadAgain, nextLinkSort, parseLinkSort, sortLinkRows, thumbUrl, type
 import { useCanEditProducts } from '@/lib/me'
 import { count, pct, rp, shortUrl } from '@/lib/productTable'
 import { cn } from '@/lib/utils'
-import { LinkVideosDialog } from './LinkVideosDialog'
+import { LinkVideos, type LinkFilter } from './LinkVideos'
 import { photoUrl } from './ProductParts'
 
 const NAMES = { shopee: 'Shopee', tiktok: 'TikTok' } as const
@@ -30,7 +29,7 @@ type Platform = 'all' | 'shopee' | 'tiktok'
 /** A product's seller links as a table: each link's own photo (or the product photo until the
  *  Chrome helper brings one), its Shopee numbers and how often it was used; click a header to
  *  sort. Owners and admins move, remove and add links here. */
-export function ProductLinks({ product }: { product: Product }) {
+export function ProductLinks({ product, onSeeAll }: { product: Product; onSeeAll?: (f: LinkFilter) => void }) {
   const t = useT()
   const canEdit = useCanEditProducts()
   // move targets: every product the user sees, whatever account the list is narrowed to; fetched once, only for editors
@@ -92,7 +91,7 @@ export function ProductLinks({ product }: { product: Product }) {
             </thead>
             <tbody>
               {shown.map((l) => (
-                <LinkRow key={l.id} link={l} product={product} cols={cols} canEdit={canEdit} targets={all.data ?? []} onPreview={() => setPreview(l)} />
+                <LinkRow key={l.id} link={l} product={product} cols={cols} canEdit={canEdit} targets={all.data ?? []} onSeeAll={onSeeAll} onPreview={() => setPreview(l)} />
               ))}
             </tbody>
           </table>
@@ -146,7 +145,7 @@ export function LinkPhoto({ link, product, className }: { link: ProductLink; pro
   )
 }
 
-function LinkRow({ link, product, cols, canEdit, targets, onPreview }: { link: ProductLink; product: Product; cols: LinkCol[]; canEdit: boolean; targets: Product[]; onPreview: () => void }) {
+function LinkRow({ link, product, cols, canEdit, targets, onPreview, onSeeAll }: { link: ProductLink; product: Product; cols: LinkCol[]; canEdit: boolean; targets: Product[]; onPreview: () => void; onSeeAll?: (f: LinkFilter) => void }) {
   const t = useT()
   const qc = useQueryClient()
   const others = targets.filter((p) => p.id !== product.id)
@@ -170,6 +169,7 @@ function LinkRow({ link, product, cols, canEdit, targets, onPreview }: { link: P
   const update = useUpdateData(product)
   const canOpen = canReadAgain(link)
   const [videosOpen, setVideosOpen] = useState(false)
+  const seeAll = (f: LinkFilter) => onSeeAll?.(f)
   const dash = <span className="text-muted-foreground/60">–</span>
   const cell = (k: LinkCol) => {
     if (!shopee && STAT_COLS.includes(k)) return dash
@@ -190,9 +190,18 @@ function LinkRow({ link, product, cols, canEdit, targets, onPreview }: { link: P
       case 'rating': return s.rating != null ? `★ ${s.rating.toFixed(1)}` : dash
       case 'videos':
         return link.posts ? (
-          <LinkVideosCell link={link} label={label} onOpen={() => setVideosOpen(true)} />
+          <button
+            type="button"
+            aria-expanded={videosOpen}
+            title={t.products.linkVideos(label)}
+            onClick={() => setVideosOpen((o) => !o)}
+            className="flex min-h-11 items-center justify-end gap-1 font-medium whitespace-nowrap text-primary hover:underline md:min-h-0"
+          >
+            {t.products.usedIn(link.posts)}
+            <ChevronDown className={cn('size-3.5 transition-transform', videosOpen && 'rotate-180')} />
+          </button>
         ) : (
-          <span className="text-muted-foreground">0</span>
+          <span className="text-muted-foreground">{t.products.neverUsedLink}</span>
         )
       case 'last_used': return link.last_post ? fmtDate(link.last_post, { day: 'numeric', month: 'short' }) : <span className="text-muted-foreground">{t.products.neverUsed}</span>
       case 'added': return fmtDate(link.created, { day: 'numeric', month: 'short', year: '2-digit' })
@@ -200,10 +209,10 @@ function LinkRow({ link, product, cols, canEdit, targets, onPreview }: { link: P
     }
   }
   return (
+    <>
     <tr className={cn('group border-b last:border-b-0 hover:bg-foreground/[0.04]', !link.active && 'opacity-60')}>
       <td className="sticky left-0 z-10 w-[240px] min-w-[220px] max-w-[260px] bg-card py-2 pr-3 pl-3 group-hover:bg-[color-mix(in_oklab,var(--card),var(--foreground)_4%)]">
         <div className="flex items-center gap-2.5">
-          {videosOpen && <LinkVideosDialog linkId={link.id} label={label} productId={product.id} onClose={() => setVideosOpen(false)} />}
           <button type="button" onClick={onPreview} className="shrink-0 cursor-zoom-in overflow-hidden rounded-md" aria-label={t.products.linkPhotoOf(label)}>
             <LinkPhoto link={link} product={product} className="aspect-square size-11 rounded-md" />
           </button>
@@ -270,25 +279,16 @@ function LinkRow({ link, product, cols, canEdit, targets, onPreview }: { link: P
         )}
       </td>
     </tr>
-  )
-}
-
-/** A link's posted videos: up to four tiny thumbnails, then "used in n videos" opening the full list. */
-function LinkVideosCell({ link, label, onOpen }: { link: ProductLink; label: string; onOpen: () => void }) {
-  const t = useT()
-  const q = useQuery({ queryKey: ['link-videos', link.id], queryFn: () => api.get<LinkVideo[]>(`/api/links/${link.id}/videos`) })
-  return (
-    <button type="button" className="flex min-h-11 items-center justify-end gap-2 font-medium whitespace-nowrap text-primary hover:underline md:min-h-0" onClick={onOpen} title={t.products.linkVideos(label)}>
-      {q.data && q.data.length > 0 && (
-        <span className="flex gap-0.5">
-          {q.data.slice(0, 4).map((v) => {
-            const src = jobThumbUrl({ id: v.job_id, n_thumbs: v.n_thumbs, chosen_thumb: v.chosen_thumb, updated: v.updated })
-            return src ? <img key={v.job_id} src={src} alt="" loading="lazy" className="aspect-[9/16] w-4 rounded-sm bg-muted object-cover" /> : <span key={v.job_id} className="aspect-[9/16] w-4 rounded-sm bg-muted" />
-          })}
-        </span>
-      )}
-      {t.products.usedIn(link.posts ?? 0)}
-    </button>
+    {videosOpen && (
+      <tr className="border-b bg-surface-high/40 last:border-b-0">
+        <td colSpan={cols.length + 2} className="px-3 py-3">
+          <div className="sticky left-3 w-[calc(100vw-3rem)] max-w-full">
+            <LinkVideos link={link} productId={product.id} onSeeAll={seeAll} />
+          </div>
+        </td>
+      </tr>
+    )}
+    </>
   )
 }
 
