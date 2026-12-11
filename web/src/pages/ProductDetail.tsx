@@ -265,9 +265,9 @@ function DeleteButton({ p }: { p: Product }) {
 
 function Stat({ label, value, className }: { label: string; value: number; className?: string }) {
   return (
-    <div className="flex items-baseline gap-1.5 rounded-lg bg-surface-high px-3 py-2">
-      <dd className={cn('text-base font-medium tabular-nums', className)}>{value}</dd>
+    <div className="flex flex-row-reverse items-baseline justify-end gap-1.5 rounded-lg bg-surface-high px-3 py-2">
       <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className={cn('text-base font-medium tabular-nums', className)}>{value}</dd>
     </div>
   )
 }
@@ -281,7 +281,6 @@ function Videos({ productId }: { productId: string }) {
   const [showAll, setShowAll] = useState(false)
   const tab: StageTab = picked ?? (counts.review > 0 ? 'review' : counts.ready > 0 ? 'ready' : 'all')
   if (isLoading) return <p className="text-sm text-muted-foreground">{t.common.loading}</p>
-  if (!jobs.length) return <p className="text-sm text-muted-foreground">{t.products.detail.noJobs}</p>
   const list = inStage(jobs, tab)
   const shown = showAll ? list : list.slice(0, VIDEOS_SHOWN)
   return (
