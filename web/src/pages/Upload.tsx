@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, UploadCloud } from 'lucide-react'
 import { Fragment, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { DateRangePicker, useRangeChoice } from '@/components/DateRangePicker'
 import { SearchBox } from '@/components/SearchBox'
 import { Empty, jobThumbUrl, Page, PageHeader, Thumb } from '@/components/common'
@@ -26,7 +26,7 @@ import { useT } from '@/lib/i18n'
 import { filterUploads, uploadProducts } from '@/lib/listSearch'
 import { firstDir, isSortKey, postedAt, sortLabel, sortUploads, type SortDir, type SortKey } from '@/lib/uploadSort'
 import { groupByProduct, saveView, savedView, type ProductGroup, type UploadView } from '@/lib/uploadGroups'
-import { afterReport, countStates, inTab, type StateTab } from '@/lib/uploadState'
+import { afterReport, countStates, inTab, isStateTab, type StateTab } from '@/lib/uploadState'
 import { cn } from '@/lib/utils'
 
 /** Solid labels, dark text on each colour so they read at a glance. */
@@ -54,7 +54,11 @@ export default function Upload() {
   const qc = useQueryClient()
   const [account, setAccount] = usePageAccount()
   const [product, setProduct] = useState('all')
-  const [state, setState] = useState<StateTab>('ready')
+  const [params] = useSearchParams()
+  const [state, setState] = useState<StateTab>(() => {
+    const q = params.get('state')
+    return isStateTab(q) ? q : 'ready'
+  })
   const [view, setViewState] = useState<UploadView>(savedView)
   const [search, setSearch] = useState('')
   const [rangeChoice, setRangeChoice] = useRangeChoice('upload-range', { fallback: { preset: 'all' }, presets: LIST_PRESETS })

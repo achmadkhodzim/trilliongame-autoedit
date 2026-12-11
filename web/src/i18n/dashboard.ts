@@ -91,6 +91,29 @@ const en = {
   recentlyFinished: 'Recently finished',
   allJobs: 'All jobs →',
   noFinishedYet: 'No finished edits yet.',
+  // day view
+  strip: {
+    newTakes: 'New takes',
+    editing: 'Editing',
+    toReview: 'To review',
+    failedNote: (n: number) => `${n} failed`,
+    ready: 'Ready, not posted yet',
+    shopeeOnly: 'Shopee only',
+    tiktokOnly: 'TikTok only',
+  },
+  onADay: 'On this day',
+  prevDay: 'Previous day',
+  nextDay: 'Next day',
+  edited: 'Edited',
+  markedReadyN: (n: number) => `${n} marked ready`,
+  postedShopee: 'Posted on Shopee',
+  postedTiktok: 'Posted on TikTok',
+  last14: 'Last 14 days',
+  waitingThen: 'Waiting then',
+  byProduct: 'By product',
+  col: { product: 'Product', edited: 'Edited', shopee: 'Shopee', tiktok: 'TikTok', toPost: 'To post', toPostThen: 'To post then' },
+  noActivity: 'Nothing happened on this day.',
+  noProductRow: 'No product',
 }
 
 const id: typeof en = {
@@ -175,6 +198,28 @@ const id: typeof en = {
   recentlyFinished: 'Baru selesai',
   allJobs: 'Semua edit →',
   noFinishedYet: 'Belum ada edit yang selesai.',
+  strip: {
+    newTakes: 'Take baru',
+    editing: 'Sedang diedit',
+    toReview: 'Perlu direview',
+    failedNote: (n: number) => `${n} gagal`,
+    ready: 'Siap, belum diposting',
+    shopeeOnly: 'Shopee saja',
+    tiktokOnly: 'TikTok saja',
+  },
+  onADay: 'Pada hari ini',
+  prevDay: 'Hari sebelumnya',
+  nextDay: 'Hari berikutnya',
+  edited: 'Diedit',
+  markedReadyN: (n: number) => `${n} ditandai siap`,
+  postedShopee: 'Diposting di Shopee',
+  postedTiktok: 'Diposting di TikTok',
+  last14: '14 hari terakhir',
+  waitingThen: 'Menunggu saat itu',
+  byProduct: 'Per produk',
+  col: { product: 'Produk', edited: 'Diedit', shopee: 'Shopee', tiktok: 'TikTok', toPost: 'Belum diposting', toPostThen: 'Belum diposting saat itu' },
+  noActivity: 'Tidak ada aktivitas di hari ini.',
+  noProductRow: 'Tanpa produk',
 }
 
 export default { en, id }
