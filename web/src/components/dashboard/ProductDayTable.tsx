@@ -11,6 +11,9 @@ import { cn } from '@/lib/utils'
 
 type Key = '' | 'edited' | 'shopee' | 'tiktok' | 'to_post_now' | 'to_post_then'
 
+// Number headers wrap and stay narrow so the product name keeps the room.
+const NUM_HEAD = 'w-24 align-bottom [&_button]:h-auto [&_button]:min-h-10 [&_button]:whitespace-normal [&_button]:py-1 [&_button]:text-right'
+
 const PILL = {
   shopee: { on: 'bg-shopee border-shopee text-on-shopee', off: 'border-shopee text-shopee' },
   tiktok: { on: 'bg-tiktok border-tiktok text-on-tiktok', off: 'border-tiktok text-tiktok' },
@@ -91,15 +94,15 @@ export function ProductDayTable({ rows, past }: { rows: ProductDay[]; past: bool
         <p className="rounded-xl border px-4 py-3 text-sm text-muted-foreground">{t.noActivity}</p>
       ) : (
         <>
-          <table className="hidden w-full text-sm md:table">
+          <table className="hidden w-full text-sm lg:table">
             <thead className="text-xs text-muted-foreground">
               <tr className="border-b">
-                <th scope="col" className="px-2 text-left font-medium">{t.col.product}</th>
-                <SortHead k="edited" sort={sort} onSort={onSort} label={t.col.edited} numeric />
-                <SortHead k="shopee" sort={sort} onSort={onSort} label={t.col.shopee} numeric />
-                <SortHead k="tiktok" sort={sort} onSort={onSort} label={t.col.tiktok} numeric />
-                <SortHead k="to_post_now" sort={sort} onSort={onSort} label={t.col.toPost} numeric />
-                {past && <SortHead k="to_post_then" sort={sort} onSort={onSort} label={t.col.toPostThen} numeric />}
+                <th scope="col" className="px-2 text-left align-bottom font-medium">{t.col.product}</th>
+                <SortHead k="edited" sort={sort} onSort={onSort} label={t.col.edited} numeric className={NUM_HEAD} />
+                <SortHead k="shopee" sort={sort} onSort={onSort} label={t.col.shopee} numeric className={NUM_HEAD} />
+                <SortHead k="tiktok" sort={sort} onSort={onSort} label={t.col.tiktok} numeric className={NUM_HEAD} />
+                <SortHead k="to_post_now" sort={sort} onSort={onSort} label={t.col.toPost} numeric className={NUM_HEAD} />
+                {past && <SortHead k="to_post_then" sort={sort} onSort={onSort} label={t.col.toPostThen} numeric className={NUM_HEAD} />}
                 <th className="w-12" />
               </tr>
             </thead>
@@ -109,12 +112,12 @@ export function ProductDayTable({ rows, past }: { rows: ProductDay[]; past: bool
                 return (
                   <Fragment key={rowKey(r)}>
                     <tr className="cursor-pointer border-b hover:bg-accent/40" onClick={() => toggle(r)}>
-                      <td className="max-w-0 px-2 py-1.5"><ProductCell r={r} /></td>
+                      <td className="w-full max-w-0 px-2 py-1.5"><ProductCell r={r} /></td>
                       {nums(r).map(([label, , n]) => (
                         <td key={label} className="px-2 py-1.5 text-right tabular-nums">{n ?? '–'}</td>
                       ))}
                       <td className="px-1 text-right">
-                        <button type="button" aria-expanded={isOpen} aria-label={r.product_name ?? t.noProductRow} onClick={(e) => { e.stopPropagation(); toggle(r) }} className="inline-flex size-11 items-center justify-center rounded-md hover:bg-accent md:size-9">
+                        <button type="button" aria-expanded={isOpen} aria-label={r.product_name ?? t.noProductRow} onClick={(e) => { e.stopPropagation(); toggle(r) }} className="inline-flex size-9 items-center justify-center rounded-md hover:bg-accent">
                           <ChevronDown className={cn('size-4 transition-transform', isOpen && 'rotate-180')} />
                         </button>
                       </td>
@@ -130,7 +133,7 @@ export function ProductDayTable({ rows, past }: { rows: ProductDay[]; past: bool
             </tbody>
           </table>
 
-          <ul className="grid gap-2 md:hidden">
+          <ul className="grid gap-2 lg:hidden">
             {sorted.map((r) => {
               const isOpen = open === rowKey(r)
               return (
