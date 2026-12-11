@@ -85,6 +85,7 @@ test('pickedFirst keeps picked links outside the suggestions', () => {
 test('suggestedPicks puts suggestions first, keeps others, and caps at the limit', () => {
   const own = new Set(['a', 'b', 'c', 'd'])
   assert.deepEqual(suggestedPicks(['d', 'x'], ['a', 'b'], own, 5), ['a', 'b', 'x'])
-  assert.deepEqual(suggestedPicks(['x'], ['a', 'b', 'c'], own, 3), ['a', 'b', 'c'])
+  assert.deepEqual(suggestedPicks(['x'], ['a', 'b', 'c'], own, 3), ['a', 'b', 'x'])
+  assert.deepEqual(suggestedPicks(['d'], ['a', 'b', 'c'], own, 3), ['a', 'b', 'c'])
   assert.deepEqual(suggestedPicks(['x'], ['a', 'b'], own, null), ['a', 'b', 'x'])
 })

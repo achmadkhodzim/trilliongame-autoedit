@@ -65,6 +65,7 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
     qc.invalidateQueries({ queryKey: ['products'] }) // the link counts changed
     qc.invalidateQueries({ queryKey: ['job-posts', video.id] }) // the video page's "posted with"
     qc.invalidateQueries({ queryKey: ['link-videos'] })
+    qc.invalidateQueries({ queryKey: ['sellers'] }) // the posted counts changed
     onSaved(kind)
     onClose()
   }

@@ -24,7 +24,8 @@ export function SellersView({ products }: { products: Product[] }) {
   const [sort, setSort] = useState<SellerSort>('videos')
   const [all, setAll] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
-  const rows = useMemo(() => sortSellers(filterSellers(sellerRows(products, counts), q, chips), sort), [products, counts, q, chips, sort])
+  const effSort: SellerSort = state !== 'ready' && (sort === 'videos' || sort === 'last_used') ? 'name' : sort // the counts decide those two: by name until they arrive, so rows don't jump
+  const rows = useMemo(() => sortSellers(filterSellers(sellerRows(products, counts), q, chips), effSort), [products, counts, q, chips, effSort])
   const shown = all ? rows : rows.slice(0, SELLERS_SHOWN)
   const toggleChip = (c: SellerChip) => setChips((cs) => (cs.includes(c) ? cs.filter((y) => y !== c) : [...cs, c]))
   const chipBtn = (c: SellerChip, label: string) => {
@@ -123,7 +124,7 @@ function SellerItem({ row: r, state, open, onToggle }: { row: SellerRow; state: 
           </span>
         </span>
         <span className="pl-5.5 text-xs text-muted-foreground md:hidden">
-          {[x.nProducts(r.products.length), x.nLinks(r.links), state === 'ready' ? t.products.videoCount(r.videos) : `${x.cols.videos} ${vids}`, last].join(' · ')}
+          {[x.nProducts(r.products.length), x.nLinks(r.links), state === 'ready' ? x.nPosted(r.videos) : `${x.cols.videos} ${vids}`, last].join(' · ')}
         </span>
         <span className="hidden text-right text-sm tabular-nums md:block">{r.products.length}</span>
         <span className="hidden text-right text-sm tabular-nums md:block">{r.links}</span>
@@ -144,7 +145,7 @@ function SellerItem({ row: r, state, open, onToggle }: { row: SellerRow; state: 
                       {pname}
                     </Link>
                     <span className="text-xs text-muted-foreground">
-                      {[x.nLinks(sp.activeLinks), state === 'ready' ? t.products.videoCount(sp.videos) : `${x.cols.videos} ${counted(state, '')}`, counted(state, lastUsed(sp.lastPost, x.never))].join(' · ')}
+                      {[x.nLinks(sp.activeLinks), state === 'ready' ? x.nPosted(sp.videos) : `${x.cols.videos} ${counted(state, '')}`, counted(state, lastUsed(sp.lastPost, x.never))].join(' · ')}
                     </span>
                   </div>
                   <button type="button" aria-expanded={on} aria-label={x.nLinks(sp.links.length)} onClick={() => setOpenProduct(on ? null : sp.product.id)} className="flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/8">

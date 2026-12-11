@@ -22,26 +22,11 @@ export function splitLinks(links: ProductLink[]): { shopee: ProductLink[]; tikto
 
 export type LinkSort = 'fewest' | 'most' | 'last_used' | 'newest' | 'commission' | 'sold_month'
 
-const SORTS: LinkSort[] = ['fewest', 'most', 'last_used', 'newest', 'commission', 'sold_month']
-
 /** The order a report opens its links in: Shopee links by most monthly sales (their research
  *  numbers), TikTok links, which have none, by fewest videos. */
 export function defaultLinkSort(platform: 'shopee' | 'tiktok'): LinkSort {
   return platform === 'shopee' ? 'sold_month' : 'fewest'
 }
-
-/** The sort options with their labels in a language (pass `t` from useT() in components). */
-export function linkSorts(t: Messages = msgs()): { value: LinkSort; label: string }[] {
-  return SORTS.map((value) => ({ value, label: t.products.sort[value] }))
-}
-
-/** @deprecated use linkSorts(t); the labels follow the current language when read. */
-export const LINK_SORTS: { readonly value: LinkSort; readonly label: string }[] = SORTS.map((value) => ({
-  value,
-  get label() {
-    return msgs().products.sort[value]
-  },
-}))
 
 /** A sorted copy of the links; every sort breaks ties by newest first. */
 export function sortLinks(links: ProductLink[], by: LinkSort): ProductLink[] {

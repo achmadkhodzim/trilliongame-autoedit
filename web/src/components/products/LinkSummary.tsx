@@ -4,7 +4,7 @@ import { statLine } from '@/lib/linkStats'
 import { linkName, videoCount } from '@/lib/links'
 import { rp } from '@/lib/productTable'
 import { cn } from '@/lib/utils'
-import { LinkPhoto } from './ProductLinks'
+import { LinkPhoto } from './LinkPhoto'
 
 /** One link at a glance: photo, listing title, "seller · price", and (unless `compact`) commission,
  *  sold a month, videos and when it was last used. No actions; table rows (compact, the numbers

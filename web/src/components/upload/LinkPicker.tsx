@@ -1,13 +1,13 @@
 import { ExternalLink, Search, X } from 'lucide-react'
 import { useState } from 'react'
 import { Thumb } from '@/components/common'
-import { LinkPhoto } from '@/components/products/ProductLinks'
+import { LinkPhoto } from '@/components/products/LinkPhoto'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { PLATFORM_NAMES, type LinkStats, type Platform, type Product, type ProductLink } from '@/lib/api'
 import { useT } from '@/lib/i18n'
 import { dataFrom } from '@/lib/linkStats'
-import { groupBySeller, matchLinks, pickedFirst, suggested, type PickChip } from '@/lib/linkPicker'
+import { groupBySeller, matchLinks, pickedFirst, suggested, suggestedCount, type PickChip } from '@/lib/linkPicker'
 import { accountUseText, defaultLinkSort, linkName, sortLinks, videoCount } from '@/lib/links'
 import { count, pct, rp, shortUrl } from '@/lib/productTable'
 import { cn } from '@/lib/utils'
@@ -38,6 +38,8 @@ export function LinkPicker({ product, others, platform, picked, limit, busy, onT
   const ownShown = sortLinks(own.filter((l) => l.active || picked.includes(l.id)), defaultLinkSort(platform))
   const sugg = suggested(own, platform, limit)
   const suggIds = sugg.map((l) => l.id)
+  const ownIds = new Set(own.map((l) => l.id))
+  const useCount = suggestedCount(suggIds.length, picked.filter((id) => !ownIds.has(id)).length, limit)
   const suggRows = pickedFirst(sugg, picked, own)
   const useShown = suggIds.length > 0 && !(picked.length === suggIds.length && picked.every((id, i) => id === suggIds[i]))
   const searching = query.trim() !== '' || chips.length > 0
@@ -57,7 +59,7 @@ export function LinkPicker({ product, others, platform, picked, limit, busy, onT
             <p className="text-sm font-medium">{u.suggested}</p>
             {useShown && (
               <Button size="sm" variant="outline" className="min-h-11 md:min-h-8" disabled={busy} onClick={() => onUseSuggested(suggIds)}>
-                {u.useThese(suggIds.length)}
+                {u.useThese(useCount)}
               </Button>
             )}
           </div>
@@ -68,7 +70,7 @@ export function LinkPicker({ product, others, platform, picked, limit, busy, onT
             ))}
           </ul>
 
-          {own.length > 0 && (<>
+          {ownShown.length > 0 && (<>
           <div className="flex items-center gap-1.5">
             <Search className="size-4 shrink-0 text-muted-foreground" />
             <Input className="h-11 md:h-9" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={u.searchLinks} aria-label={u.searchLinks} />

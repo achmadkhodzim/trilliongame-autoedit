@@ -51,11 +51,16 @@ export function groupBySeller(links: ProductLink[]): { key: string; seller: stri
   return [...groups.values()]
 }
 
-/** "Use these": the suggestions first, then the picks that are not this product's (other products',
- *  removed links), the whole list cut at `limit`. */
+/** "Use these": the picks that are not this product's (other products', removed links) stay, and
+ *  the suggestions fill the rest of `limit` (all of them when there is no limit), suggestions first. */
 export function suggestedPicks(picked: string[], suggIds: string[], ownIds: ReadonlySet<string>, limit: number | null): string[] {
-  const all = [...suggIds, ...picked.filter((id) => !ownIds.has(id))]
-  return limit === null ? all : all.slice(0, limit)
+  const kept = picked.filter((id) => !ownIds.has(id))
+  return [...suggIds.slice(0, suggestedCount(suggIds.length, kept.length, limit)), ...kept]
+}
+
+/** How many suggestions "Use these" will tick: those that fit beside the `kept` picks of other products. */
+export function suggestedCount(suggested: number, kept: number, limit: number | null): number {
+  return limit === null ? suggested : Math.min(suggested, Math.max(0, limit - kept))
 }
 
 /** `base`, then the picked links (found in `all`) that it does not hold, in picked order. */

@@ -13,13 +13,14 @@ import { fmtDate, useT } from '@/lib/i18n'
 import { effectiveLinkView, filterLinkList, saveLinkView, savedLinkView, type LinkFilterChip, type LinkView } from '@/lib/linkList'
 import { dataFrom, statLine } from '@/lib/linkStats'
 import { accountUseText, linkName, linkPlatform, videoCount } from '@/lib/links'
-import { canReadAgain, DEFAULT_LINK_SORT, nextLinkSort, parseLinkSort, SLIM_COLS, sortLinkRows, thumbUrl, type LinkCol, type LinkSortState } from '@/lib/linkTable'
+import { canReadAgain, DEFAULT_LINK_SORT, nextLinkSort, parseLinkSort, SLIM_COLS, sortLinkRows, type LinkCol, type LinkSortState } from '@/lib/linkTable'
 import { useCanEditProducts } from '@/lib/me'
 import { count, pct, rp, shortUrl } from '@/lib/productTable'
 import { useIsMd } from '@/lib/useIsMd'
 import { cn } from '@/lib/utils'
 import { LinkSummary } from './LinkSummary'
 import { LinkVideos, type LinkFilter } from './LinkVideos'
+import { LinkPhoto } from './LinkPhoto'
 import { photoUrl } from './ProductParts'
 
 const NAMES = { shopee: 'Shopee', tiktok: 'TikTok' } as const
@@ -57,22 +58,32 @@ export function ProductLinks({ product, onSeeAll }: { product: Product; onSeeAll
   const noData = activeShopee.filter((l) => !l.stats || Object.keys(l.stats).length === 0).length
   const seeAll = (f: LinkFilter) => onSeeAll?.(f)
   const nNever = filterLinkList(links, 'never').length
+  const filterOptions: { value: LinkFilterChip; label: string }[] = [
+    { value: 'all', label: t.products.platformAll(links.length) },
+    { value: 'shopee', label: `Shopee (${nShopee})` },
+    { value: 'tiktok', label: `TikTok (${links.length - nShopee})` },
+    { value: 'never', label: `${t.products.chipNever} (${nNever})` },
+  ]
   return (
     <div className="grid gap-3">
       {links.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <Segmented
-            value={chip}
-            onChange={setChip}
-            label={t.products.links}
-            className="max-w-xl"
-            options={[
-              { value: 'all', label: t.products.platformAll(links.length) },
-              { value: 'shopee', label: `Shopee (${nShopee})` },
-              { value: 'tiktok', label: `TikTok (${links.length - nShopee})` },
-              { value: 'never', label: `${t.products.chipNever} (${nNever})` },
-            ]}
-          />
+          <div className="hidden sm:block">
+            <Segmented value={chip} onChange={setChip} label={t.products.links} className="max-w-xl" options={filterOptions} />
+          </div>
+          <div className="flex flex-wrap gap-2 sm:hidden" role="group" aria-label={t.products.links}>
+            {filterOptions.map((o) => (
+              <button
+                key={o.value}
+                type="button"
+                aria-pressed={chip === o.value}
+                onClick={() => setChip(o.value)}
+                className={cn('h-11 rounded-full border border-input px-3.5 text-sm font-medium transition-colors hover:bg-foreground/8', chip === o.value && 'bg-secondary text-secondary-foreground hover:bg-secondary')}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
           {isMd && (
             <Segmented
               value={view}
@@ -156,33 +167,6 @@ function useUpdateData(product: Product) {
     onError: (e) => toast.error((e as Error).message),
   })
 }
-
-/** The link's own photo, or the product photo (dashed) when it has none yet or Shopee's fails. */
-export function LinkPhoto({ link, product, className }: { link: ProductLink; product: Product; className?: string }) {
-  const t = useT()
-  const [broken, setBroken] = useState(false)
-  const own = link.image && !broken ? thumbUrl(link.image) : null
-  const src = own ?? photoUrl(product)
-  if (!src) {
-    return (
-      <span className={cn('flex items-center justify-center bg-muted text-muted-foreground', className)}>
-        <ImageOff className="size-4" />
-      </span>
-    )
-  }
-  return (
-    <img
-      src={src}
-      alt=""
-      loading="lazy"
-      referrerPolicy="no-referrer"
-      onError={() => own && setBroken(true)}
-      title={own ? undefined : t.products.noLinkPhoto}
-      className={cn('bg-muted object-cover', !own && 'opacity-60 outline-1 outline-offset-[-1px] outline-dashed outline-border', className)}
-    />
-  )
-}
-
 
 /** Update data, move and remove of one link, with their pending state. */
 function useLinkActions(link: ProductLink, product: Product, targets: Product[]) {
