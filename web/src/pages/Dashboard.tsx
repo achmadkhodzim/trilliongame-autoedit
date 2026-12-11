@@ -7,6 +7,7 @@ import { jobThumbUrl, Page, PageHeader, Thumb } from '@/components/common'
 import { useRangeChoice } from '@/components/DateRangePicker'
 import { ResourceMonitor } from '@/components/ResourceMonitor'
 import { DayView } from '@/components/dashboard/DayView'
+import { ProductDayTable } from '@/components/dashboard/ProductDayTable'
 import { NowStrip } from '@/components/dashboard/NowStrip'
 import { Tile } from '@/components/dashboard/Tile'
 import { TakeQueue } from '@/components/TakeQueue'
@@ -201,7 +202,7 @@ export default function Dashboard() {
         </div>
 
         <DayView book={book.data} choice={choice} onChoice={setChoice} />
-        {/* Task 4: by-product table goes here, below DayView */}
+        {book.data ? <ProductDayTable rows={book.data.products} past={book.data.then != null} /> : <p className="text-sm text-muted-foreground">{t.common.loading}</p>}
 
         <section className="grid gap-2">
           <h3 className="text-xs font-medium text-muted-foreground">{d.edits}</h3>
