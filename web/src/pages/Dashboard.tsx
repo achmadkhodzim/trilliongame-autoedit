@@ -17,7 +17,7 @@ import { useActiveAccount, useUploadList } from '@/lib/activeAccount'
 import { fmtSec, jobTitle, stepLabel, timeAgo } from '@/lib/api'
 import { newTakes, periodStats } from '@/lib/dashboard'
 import { rangeFor } from '@/lib/dateRange'
-import { useDaybook } from '@/lib/daybook'
+import { clampRange, useDaybook } from '@/lib/daybook'
 import { uploadStats, type PostCount } from '@/lib/uploadStats'
 import { markSeen, readSeen, useInputs } from '@/lib/newTakes'
 import { useT } from '@/lib/i18n'
@@ -62,7 +62,7 @@ export default function Dashboard() {
   // the same request as the Upload page with no filters, so the two share it
   const [account] = useActiveAccount()
   const upload = useUploadList(account)
-  const book = useDaybook(range, account)
+  const book = useDaybook(clampRange(range), account)
   const up = uploadStats(upload.data?.videos ?? [], range, d.noAccount)
 
   const takes = newTakes(inputs.data || [], seen)
@@ -201,8 +201,8 @@ export default function Dashboard() {
           )}
         </div>
 
-        <DayView book={book.data} choice={choice} onChoice={setChoice} />
-        {book.data ? <ProductDayTable rows={book.data.products} past={book.data.then != null} /> : <p className="text-sm text-muted-foreground">{t.common.loading}</p>}
+        <DayView book={book.data} error={book.isError ? book.error.message : undefined} choice={choice} onChoice={setChoice} />
+        {book.data ? <ProductDayTable rows={book.data.products} past={book.data.then != null} /> : <p className="text-sm text-muted-foreground">{book.isError ? book.error.message : t.common.loading}</p>}
 
         <section className="grid gap-2">
           <h3 className="text-xs font-medium text-muted-foreground">{d.edits}</h3>

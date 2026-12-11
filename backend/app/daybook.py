@@ -54,19 +54,25 @@ def _n_thumbs(j: dict[str, Any]) -> int:
         return 0
 
 
+def _can_post(j: dict[str, Any]) -> bool:
+    """Ready to post by the Upload list's own rule: done, marked ready, with thumbnails."""
+    return posts._is_ready({**j, "thumbnails": [0] * _n_thumbs(j)})
+
+
 def _stage(j: dict[str, Any], posted: set[str], t: float | None) -> str | None:
-    """The stage of one job now (t None) or at moment t; None = not counted."""
-    if posted:
-        return _POSTED.get(frozenset(posted))
+    """The stage of one job now (t None) or at moment t; None = not counted. Posted stages
+    only apply to a finished (done) job; a re-running one is Editing, a failed one Failed."""
     st = j["status"]
     if t is None:
         if st == "failed":
             return "failed"
         if st in ("queued", "running"):
             return "editing"
-        if st == "done":
-            return "ready" if j["ready"] else "to_review"
-        return None
+        if st != "done":
+            return None
+        if posted:
+            return _POSTED.get(frozenset(posted))
+        return "ready" if _can_post(j) else "to_review"
     if j["created"] > t or st == "canceled":
         return None
     fin = j["finished"]
@@ -76,7 +82,9 @@ def _stage(j: dict[str, Any], posted: set[str], t: float | None) -> str | None:
         return "editing"
     if st != "done":
         return None
-    return "ready" if j["ready"] is not None and j["ready"] <= t else "to_review"
+    if posted:
+        return _POSTED.get(frozenset(posted))
+    return "ready" if j["ready"] is not None and j["ready"] <= t and _can_post(j) else "to_review"
 
 
 def _new_takes(s: Scope, account: str | None, t: float | None,

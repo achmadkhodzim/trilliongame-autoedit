@@ -10,7 +10,8 @@ export function jobMatches(j: Job, f: JobFilter): boolean {
     case 'all': return true
     case 'active': return j.status === 'running' || j.status === 'queued'
     case 'done': return j.status === 'done'
-    case 'review': return j.status === 'done' && !j.ready
+    // a video posted without being marked ready counts as posted, not as waiting for review
+    case 'review': return j.status === 'done' && !j.ready && (!j.upload_state || j.upload_state === 'ready')
     case 'ready': return j.status === 'done' && !!j.ready
     case 'failed': return j.status === 'failed' || j.status === 'canceled' || j.status === 'needs_product'
   }

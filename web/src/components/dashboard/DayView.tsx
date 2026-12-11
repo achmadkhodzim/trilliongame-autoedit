@@ -19,7 +19,7 @@ const dayLabel = (day: string) => {
   return fmtDate(new Date(y, m - 1, d), { day: 'numeric', month: 'short' })
 }
 
-export function DayView({ book, choice, onChoice }: { book: Daybook | undefined; choice: RangeChoice; onChoice: (c: RangeChoice) => void }) {
+export function DayView({ book, error, choice, onChoice }: { book: Daybook | undefined; error?: string; choice: RangeChoice; onChoice: (c: RangeChoice) => void }) {
   const t = useT()
   const d = t.dashboard
   const now = useNow(60000)
@@ -61,7 +61,7 @@ export function DayView({ book, choice, onChoice }: { book: Daybook | undefined;
             <DayBars
               days={rows.map((x) => ({ day: x.day, label: x.label, values: [x.edited] }))}
               series={[{ label: d.edited, color: DONE }]}
-              empty={book ? d.noActivity : t.common.loading}
+              empty={book ? d.noActivity : (error ?? t.common.loading)}
               selected={lastDay}
               onPick={(day) => onChoice(pickDay(day, now))}
             />
@@ -79,7 +79,7 @@ export function DayView({ book, choice, onChoice }: { book: Daybook | undefined;
             <DayBars
               days={rows.map((x) => ({ day: x.day, label: x.label, values: [x.shopee, x.tiktok] }))}
               series={[{ label: 'Shopee', color: SHOPEE }, { label: 'TikTok', color: TIKTOK }]}
-              empty={book ? d.noActivity : t.common.loading}
+              empty={book ? d.noActivity : (error ?? t.common.loading)}
               selected={lastDay}
               onPick={(day) => onChoice(pickDay(day, now))}
             />

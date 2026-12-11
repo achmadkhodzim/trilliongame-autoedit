@@ -22,7 +22,7 @@ export function DayBars({ days, series, empty: emptyText, onPick, selected }: { 
       <div className="relative" style={{ height: H }}>
         {/* recessive grid: top value and baseline */}
         <div className="absolute inset-x-0 top-0 border-t border-dashed border-border" />
-        {!empty && <span className="absolute -top-2 right-0 bg-card pl-1 font-mono text-[10px] tabular-nums text-muted-foreground">{max}</span>}
+        {!empty && <span className="absolute -top-2 right-0 bg-card pl-1 font-mono text-[11px] tabular-nums text-muted-foreground">{max}</span>}
         <div className="absolute inset-x-0 bottom-0 border-t border-border" />
         {empty && <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">{emptyText}</p>}
         <div className="absolute inset-0 flex items-end gap-[2px]">
@@ -65,7 +65,7 @@ export function DayBars({ days, series, empty: emptyText, onPick, selected }: { 
           </div>
         )}
       </div>
-      <div className="flex justify-between text-[10px] text-muted-foreground">
+      <div className="flex justify-between text-[11px] text-muted-foreground">
         <span>{days[0]?.label}</span>
         {days.length > 2 && <span>{days[Math.floor(days.length / 2)]?.label}</span>}
         {days.length > 1 && <span>{days.at(-1)?.day === today ? t.today : days.at(-1)?.label}</span>}

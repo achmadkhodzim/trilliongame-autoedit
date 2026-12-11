@@ -34,3 +34,10 @@ test('jobsQuery with an account', () => {
   assert.ok(JSON.stringify(jobsQuery('P1', null, '', 'A1').key).includes('A1'))
   assert.deepEqual(jobsQuery(null, null, '', null), { key: ['jobs'], url: '/api/jobs' })
 })
+
+test('review leaves out videos that were posted without being marked ready', () => {
+  const posted = { ...J('done'), upload_state: 'shopee' } as unknown as Job
+  const unposted = { ...J('done'), upload_state: 'ready' } as unknown as Job
+  assert.equal(jobMatches(posted, 'review'), false)
+  assert.equal(jobMatches(unposted, 'review'), true)
+})

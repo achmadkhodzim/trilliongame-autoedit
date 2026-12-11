@@ -1,5 +1,5 @@
 /** The daybook: one day (or range) of the pipeline, its stages, and how to step between days. */
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { accountParam } from './activeAccount.ts'
 import { api } from './api.ts'
 import { dayKey, rangeFor, type Range, type RangeChoice } from './dateRange.ts'
@@ -57,6 +57,14 @@ export interface Daybook {
   products: ProductDay[]
 }
 
+/** The server takes at most 93 days; a longer range asks for its last 93 days. */
+export const MAX_DAYBOOK_DAYS = 93
+
+export function clampRange(r: Range): Range {
+  const first = r.to - MAX_DAYBOOK_DAYS * 86400
+  return r.from < first ? { from: first, to: r.to } : r
+}
+
 /** The daybook of a range for an account choice ('all', 'none' or an account id); refreshes every 30 s. */
 export function useDaybook(range: Range, account: string) {
   const q = new URLSearchParams({ from: String(range.from), to: String(range.to) })
@@ -66,6 +74,7 @@ export function useDaybook(range: Range, account: string) {
     queryKey: ['daybook', range.from, range.to, account],
     queryFn: () => api.get<Daybook>(`/api/daybook?${q}`),
     refetchInterval: 30000,
+    placeholderData: keepPreviousData, // the strip and tiles stay while the next day loads
   })
 }
 

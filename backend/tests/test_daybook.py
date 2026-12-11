@@ -1,5 +1,6 @@
 """Dashboard day view: stages now and at a past moment, totals, per day and per product."""
 
+import json
 import time
 from datetime import datetime
 
@@ -34,13 +35,15 @@ def owner_client(media):
     return c
 
 
-def job(jid, status="done", finished=None, ready=None, created=None, product="P0001", account=None):
+def job(jid, status="done", finished=None, ready=None, created=None, product="P0001",
+        account=None, thumbs=None):
     db.insert_job(id=jid, video=f"{jid}.mp4", status=status, product_id=product,
                   product_name=f"Name {product}" if product else None,
                   created=created if created is not None else D - 5 * 86400, account_id=account)
     with db.conn() as c:
-        c.execute("UPDATE jobs SET finished=?, ready=?, updated=? WHERE id=?",
-                  (finished, ready, finished or D, jid))
+        n = (1 if ready is not None else 0) if thumbs is None else thumbs
+        c.execute("UPDATE jobs SET finished=?, ready=?, updated=?, thumbnails=? WHERE id=?",
+                  (finished, ready, finished or D, json.dumps(["t.jpg"] * n), jid))
 
 
 def post(jid, platform, at, not_ok=0):
@@ -182,3 +185,21 @@ def test_talent_sees_only_own_takes(media):
 def test_non_finite_range_is_rejected(owner_client):
     assert owner_client.get(f"/api/daybook?from=nan&to={T}").status_code == 400
     assert owner_client.get(f"/api/daybook?from={D}&to=inf").status_code == 400
+
+
+def test_posted_stage_needs_done(media):
+    job("rerun", "running", finished=D + H, ready=D + H)
+    post("rerun", "shopee", D + 2 * H)
+    job("broke", "failed", finished=D + H, ready=D + H)
+    post("broke", "tiktok", D + 2 * H)
+    job("fine", finished=D + H, ready=D + H)
+    post("fine", "shopee", D + 2 * H)
+    s = daybook.stages_now(ALL, None)
+    assert (s["editing"], s["failed"], s["shopee_only"], s["tiktok_only"]) == (1, 1, 1, 0)
+
+
+def test_ready_needs_thumbnails_like_the_upload_list(media):
+    job("withcover", finished=D + H, ready=D + H)
+    job("nocover", finished=D + H, ready=D + H, thumbs=0)
+    s = daybook.stages_now(ALL, None)
+    assert (s["ready"], s["to_review"]) == (1, 1)
