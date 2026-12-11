@@ -21,7 +21,7 @@ from typing import Annotated, Any, Literal
 
 import httpx
 from afstore import products as afstore
-from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, PositiveInt
@@ -33,6 +33,7 @@ from . import (
     accounts,
     auth,
     cover_more,
+    daybook,
     db,
     downloads,
     errors,
@@ -514,6 +515,15 @@ def list_jobs(request: Request, product: str | None = None, since: float | None 
         p["stats"] = _job_stats(j["id"])
         out.append(p)
     return out
+
+
+@app.get("/api/daybook")
+def get_daybook(request: Request, account: str | None = None,
+                frm: float = Query(alias="from"), to: float = Query()) -> dict[str, Any]:
+    """The dashboard day view: stages now and at `to`, totals, 14 days, per product."""
+    if to <= frm or to - frm > 93 * 86400:
+        raise errors.http(400, "Pick a range of up to 93 days.", "bad_range")
+    return daybook.daybook(frm, to, request.state.scope, account)
 
 
 UploadState = Literal["ready", "shopee", "tiktok", "both"]
