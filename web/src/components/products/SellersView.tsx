@@ -1,63 +1,140 @@
-import { ChevronRight, Search, X } from 'lucide-react'
+import { ChevronDown, Search, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Thumb } from '@/components/common'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { Product } from '@/lib/api'
-import { fmtDate, useT } from '@/lib/i18n'
-import { filterSellers, PRODUCTS_SHOWN, SELLERS_SHOWN, sellerRows, sortSellers, useSellerCounts, type SellerChip, type SellerRow, type SellerSort } from '@/lib/sellers'
+import { fmtDate, fmtNumber, useT } from '@/lib/i18n'
+import { rp } from '@/lib/productTable'
+import { filterSellers, opportunities, PRODUCTS_SHOWN, SELLERS_SHOWN, sellerRows, sellerTiles, sortSellers, useSellerCounts, type Money, type Range, type SellerChip, type SellerProduct, type SellerRow, type SellerSort } from '@/lib/sellers'
 import { cn } from '@/lib/utils'
-import { LinkSummary } from './LinkSummary'
 import { photoUrl, productLabel } from './ProductParts'
 
-const SORTS: SellerSort[] = ['videos', 'links', 'products', 'last_used', 'name']
+const SORTS: SellerSort[] = ['commission', 'sold', 'videos', 'unused', 'last_used', 'name']
+const DASH = '–'
+const AVATARS = ['bg-chart-1/25', 'bg-chart-2/25', 'bg-chart-3/25', 'bg-chart-4/25', 'bg-chart-5/25']
 
-/** The Products page's Sellers view: one row per seller; open it for its products, open a product for its links. */
+type CountState = 'ready' | 'loading' | 'error'
+
+const compact = (n: number) => fmtNumber(n, { notation: 'compact', maximumFractionDigits: 1 })
+const rpCompact = (n: number) => `Rp${compact(n)}`
+const pctText = (r: Range | null) => (r ? `${fmtNumber(r.min, { maximumFractionDigits: 2 })}${r.max === r.min ? '' : `–${fmtNumber(r.max, { maximumFractionDigits: 2 })}`}%` : DASH)
+const priceText = (r: Range | null) => (r ? rpCompact(r.min) + (r.max === r.min ? '' : `–${compact(r.max)}`) : DASH)
+const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
+
+/** What to show for a number the server counts: the value, or a placeholder while loading ("…") or on error ("–"). */
+function counted(state: CountState, value: string): string {
+  return state === 'loading' ? '…' : state === 'error' ? DASH : value
+}
+
+const shortDate = (ts: number | null) => (ts ? fmtDate(ts, { day: 'numeric', month: 'short' }) : null)
+
+/** The Products page's Sellers view: tiles, opportunities, then a card per seller that opens to its products. */
 export function SellersView({ products }: { products: Product[] }) {
   const t = useT()
   const x = t.products.sellers
   const { counts, isLoading, isError } = useSellerCounts()
   const state: CountState = isError ? 'error' : isLoading ? 'loading' : 'ready'
+  const ready = state === 'ready'
   const [q, setQ] = useState('')
   const [chips, setChips] = useState<SellerChip[]>([])
-  const [sort, setSort] = useState<SellerSort>('videos')
+  const [sort, setSort] = useState<SellerSort>('commission')
   const [all, setAll] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
-  const effSort: SellerSort = state !== 'ready' && (sort === 'videos' || sort === 'last_used') ? 'name' : sort // the counts decide those two: by name until they arrive, so rows don't jump
-  const rows = useMemo(() => sortSellers(filterSellers(sellerRows(products, counts), q, chips), effSort), [products, counts, q, chips, effSort])
+  const effSort: SellerSort = !ready && (sort === 'videos' || sort === 'last_used') ? 'name' : sort // the counts decide those two: by name until they arrive, so cards don't jump
+  const effChips = ready ? chips : chips.filter((c) => c !== 'never') // "never used" waits for the counts
+  const allRows = useMemo(() => sellerRows(products, counts), [products, counts])
+  const tiles = useMemo(() => sellerTiles(allRows, ready), [allRows, ready])
+  const opp = useMemo(() => opportunities(allRows, ready), [allRows, ready])
+  const rows = useMemo(() => sortSellers(filterSellers(allRows, q, effChips), effSort), [allRows, q, effChips, effSort])
   const shown = all ? rows : rows.slice(0, SELLERS_SHOWN)
   const toggleChip = (c: SellerChip) => setChips((cs) => (cs.includes(c) ? cs.filter((y) => y !== c) : [...cs, c]))
+  const nameOf = (r: SellerRow) => (r.key.endsWith(':none') ? x.unknown : r.name)
   const chipBtn = (c: SellerChip, label: string) => {
-    const on = chips.includes(c)
+    const on = effChips.includes(c)
+    const off = c === 'never' && !ready
     return (
       <button
         key={c}
         type="button"
         aria-pressed={on}
+        disabled={off}
         onClick={() => toggleChip(c)}
-        className={cn('h-11 rounded-full border border-input px-3.5 text-sm font-medium transition-colors hover:bg-foreground/8 sm:h-9', on && 'bg-secondary text-secondary-foreground hover:bg-secondary')}
+        className={cn('h-11 rounded-full border border-input px-3.5 text-sm font-medium transition-colors hover:bg-foreground/8 disabled:opacity-50 sm:h-9', on && 'bg-secondary text-secondary-foreground hover:bg-secondary')}
       >
         {label}
       </button>
     )
   }
+  const tile = (label: string, value: string, sub: string, tone?: string) => (
+    <div className="min-w-0 rounded-xl border bg-card px-3 py-2.5">
+      <div className="text-[11px] text-muted-foreground">{label}</div>
+      <div className={cn('mt-0.5 truncate text-xl font-bold tabular-nums', tone)}>{value}</div>
+      <div className="truncate text-[11px] text-muted-foreground">{sub}</div>
+    </div>
+  )
   return (
     <div className="grid gap-3">
+      <div className="grid grid-cols-2 gap-2 @3xl/main:grid-cols-4">
+        {tile(
+          x.tileShops,
+          String(tiles.shops),
+          tiles.used === null || tiles.never === null ? counted(state, '') : x.tileUsedNever(fmtNumber(tiles.used), fmtNumber(tiles.never)),
+        )}
+        {tile(x.tileUnused, fmtNumber(tiles.unusedLinks), x.tileInShops(tiles.unusedShops), tiles.unusedLinks > 0 ? 'text-warn' : undefined)}
+        {tile(x.tileTopCommission, tiles.topCommission ? rp(tiles.topCommission.value) : DASH, tiles.topCommission?.name ?? DASH, tiles.topCommission ? 'text-ok' : undefined)}
+        {tile(x.tileBestSeller, tiles.bestSeller ? `${compact(tiles.bestSeller.value)}${x.perMonth}` : DASH, tiles.bestSeller?.name ?? DASH)}
+      </div>
+
+      {opp.length > 0 && (
+        <section aria-label={x.oppTitle} className="grid gap-1.5">
+          <h3 className="text-xs font-semibold text-muted-foreground">{x.oppTitle}</h3>
+          <div className="grid grid-cols-1 gap-2 @xl/main:grid-cols-2 @3xl/main:grid-cols-4">
+            {opp.map((r) => (
+              <button
+                key={r.key}
+                type="button"
+                aria-label={x.oppOpen(nameOf(r))}
+                onClick={() => {
+                  setQ(nameOf(r))
+                  setChips([])
+                  setOpen(r.key)
+                }}
+                className="min-h-11 min-w-0 rounded-xl border bg-card px-3 py-2.5 text-left transition-colors hover:bg-foreground/8"
+              >
+                <div className="truncate font-semibold">{nameOf(r)}</div>
+                <div className="text-xs text-muted-foreground">{[x.nProducts(r.products.length), r.money.rating !== null ? `★${fmtNumber(r.money.rating, { maximumFractionDigits: 2 })}` : null].filter(Boolean).join(' · ')}</div>
+                <div className="mt-1 truncate">
+                  <b className="text-ok">{r.money.commission !== null ? rp(r.money.commission) : DASH}</b>{' '}
+                  <span className="text-xs text-muted-foreground">
+                    {x.perSale} · {pctText(r.money.commissionPct)}
+                  </span>
+                </div>
+                <div className="truncate text-xs text-muted-foreground">
+                  {x.soldMonth(r.money.sold !== null ? compact(r.money.sold) : DASH)} · {x.creatorsN(r.money.creators !== null ? compact(r.money.creators) : DASH)}
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-72">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={x.search} aria-label={x.search} className="h-11 rounded-full pr-10 pl-9 sm:h-10" />
           {q && (
-            <button className="absolute top-1/2 right-1 flex size-11 -translate-y-1/2 sm:size-9 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/8 hover:text-foreground" onClick={() => setQ('')} aria-label={t.products.clear}>
+            <button className="absolute top-1/2 right-1 flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/8 hover:text-foreground sm:size-9" onClick={() => setQ('')} aria-label={t.products.clear}>
               <X className="size-4" />
             </button>
           )}
         </div>
         {chipBtn('official', x.chipOfficial)}
+        {chipBtn('never', x.chipNever)}
         {chipBtn('unused', x.chipUnused)}
         <Select value={sort} onValueChange={(v) => setSort(v as SellerSort)}>
-          <SelectTrigger className="h-11 w-48 sm:ml-auto md:h-9" aria-label={x.sortLabel}>
+          <SelectTrigger className="h-11 w-full sm:ml-auto sm:w-64 md:h-9" aria-label={x.sortLabel}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -67,23 +144,16 @@ export function SellersView({ products }: { products: Product[] }) {
           </SelectContent>
         </Select>
       </div>
-      {state !== 'ready' && <p className="text-xs text-muted-foreground">{state === 'loading' ? x.loadingCounts : x.countsFailed}</p>}
+      {!ready && <p className="text-xs text-muted-foreground">{state === 'loading' ? x.loadingCounts : x.countsFailed}</p>}
       {rows.length === 0 ? (
         <p className="rounded-xl border bg-card px-4 py-8 text-center text-sm text-muted-foreground">{x.none}</p>
       ) : (
-        <div className="overflow-hidden rounded-xl border bg-card">
-          <div className="hidden grid-cols-[minmax(0,1fr)_5rem_5rem_5rem_7rem] gap-3 border-b px-3 py-2 text-xs font-medium text-muted-foreground md:grid">
-            <span>{x.cols.seller}</span>
-            <span className="text-right">{x.cols.products}</span>
-            <span className="text-right">{x.cols.links}</span>
-            <span className="text-right">{x.cols.videos}</span>
-            <span>{x.cols.lastUsed}</span>
-          </div>
+        <div className="grid gap-2">
           {shown.map((r) => (
-            <SellerItem key={r.key} row={r} state={state} open={open === r.key} onToggle={() => setOpen(open === r.key ? null : r.key)} />
+            <SellerCard key={r.key} row={r} name={nameOf(r)} state={state} open={open === r.key} onToggle={() => setOpen(open === r.key ? null : r.key)} />
           ))}
           {!all && rows.length > SELLERS_SHOWN && (
-            <button className="h-11 w-full border-t text-sm font-medium text-primary hover:bg-foreground/8" onClick={() => setAll(true)}>
+            <button className="h-11 w-full rounded-xl border bg-card text-sm font-medium text-primary hover:bg-foreground/8" onClick={() => setAll(true)}>
               {x.showAllN(rows.length)}
             </button>
           )}
@@ -93,82 +163,175 @@ export function SellersView({ products }: { products: Product[] }) {
   )
 }
 
-type CountState = 'ready' | 'loading' | 'error'
-
-/** What to show for a number the server counts: the value, or a placeholder while loading ("…") or on error ("–"). */
-function counted(state: CountState, value: string): string {
-  return state === 'loading' ? '…' : state === 'error' ? '–' : value
+function Metric({ label, value, sub, tone, bar }: { label: string; value: string; sub?: string; tone?: string; bar?: number | null }) {
+  return (
+    <div className="min-w-0 rounded-lg bg-muted/50 px-2.5 py-2">
+      <div className="text-[11px] text-muted-foreground">{label}</div>
+      <div className={cn('mt-px text-sm font-bold break-words tabular-nums', tone)}>{value}</div>
+      {bar != null ? (
+        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-border" role="presentation">
+          <div className="h-full bg-brand" style={{ width: `${Math.round(bar * 100)}%` }} />
+        </div>
+      ) : (
+        <div className="min-h-4 text-[11px] break-words text-muted-foreground">{sub}</div>
+      )}
+    </div>
+  )
 }
 
-function lastUsed(ts: number | null, never: string) {
-  return ts ? fmtDate(ts, { day: 'numeric', month: 'short', year: 'numeric' }) : never
-}
-
-function SellerItem({ row: r, state, open, onToggle }: { row: SellerRow; state: CountState; open: boolean; onToggle: () => void }) {
+function SellerCard({ row: r, name, state, open, onToggle }: { row: SellerRow; name: string; state: CountState; open: boolean; onToggle: () => void }) {
   const t = useT()
   const x = t.products.sellers
   const [all, setAll] = useState(false)
-  const [openProduct, setOpenProduct] = useState<string | null>(null)
-  const name = r.key.endsWith(':none') ? x.unknown : r.name // no name and no shop id: the key suffix is not a name
-  const last = counted(state, lastUsed(r.lastPost, x.never))
-  const vids = counted(state, String(r.videos))
+  const m: Money = r.money
   const prods = all ? r.products : r.products.slice(0, PRODUCTS_SHOWN)
+  const last = shortDate(r.lastPost)
+  const meta = [r.location, m.rating !== null ? `★${fmtNumber(m.rating, { maximumFractionDigits: 2 })}` : null, x.nProducts(r.products.length), x.nLinks(r.links)].filter(Boolean).join(' · ')
   return (
-    <div className="border-b last:border-b-0">
-      <button type="button" aria-expanded={open} onClick={onToggle} className="grid min-h-11 w-full gap-0.5 px-3 py-2.5 text-left hover:bg-foreground/8 md:grid-cols-[minmax(0,1fr)_5rem_5rem_5rem_7rem] md:items-center md:gap-3">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <ChevronRight className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} />
-          <span className="min-w-0">
-            <span className="line-clamp-2 leading-snug font-medium">{name}</span>
-            {r.location && <span className="block truncate text-xs text-muted-foreground">{r.location}</span>}
-          </span>
-        </span>
-        <span className="pl-5.5 text-xs text-muted-foreground md:hidden">
-          {[x.nProducts(r.products.length), x.nLinks(r.links), state === 'ready' ? x.nPosted(r.videos) : `${x.cols.videos} ${vids}`, last].join(' · ')}
-        </span>
-        <span className="hidden text-right text-sm tabular-nums md:block">{r.products.length}</span>
-        <span className="hidden text-right text-sm tabular-nums md:block">{r.links}</span>
-        <span className="hidden text-right text-sm tabular-nums md:block">{vids}</span>
-        <span className="hidden text-sm md:block">{last}</span>
-      </button>
+    <div className="rounded-xl border bg-card p-3">
+      <div className="flex items-center gap-2.5">
+        <div className={cn('flex size-10 shrink-0 items-center justify-center rounded-[10px] text-base font-bold', AVATARS[hash(r.key) % AVATARS.length])} aria-hidden>
+          {(name.trim()[0] ?? '?').toUpperCase()}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <span className="line-clamp-2 leading-snug font-bold">{name}</span>
+            {r.official && <span className="shrink-0 rounded-full bg-ok/15 px-1.5 text-[11px] font-bold text-ok">Official</span>}
+          </div>
+          <div className="text-xs break-words text-muted-foreground">{meta}</div>
+        </div>
+        <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-11 shrink-0 items-center gap-1 rounded-lg border border-input px-3 text-xs font-semibold hover:bg-foreground/8">
+          <span className="hidden sm:inline">{open ? x.hideProducts : x.showProducts}</span>
+          <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} aria-label={open ? x.hideProducts : x.showProducts} />
+        </button>
+      </div>
+      <div className="mt-2.5 grid grid-cols-3 gap-2 @4xl/main:grid-cols-6">
+        <Metric label={x.mCommission} value={m.commission !== null ? x.mUpTo(rp(m.commission)) : DASH} sub={m.commissionPct ? pctText(m.commissionPct) : undefined} tone={m.commission !== null ? 'text-ok' : undefined} />
+        <Metric label={x.mSold} value={m.sold !== null ? compact(m.sold) : DASH} sub={m.sold !== null ? x.mAllLinks : undefined} />
+        <Metric label={x.mCreators} value={m.creators !== null ? compact(m.creators) : DASH} sub={m.creators !== null ? x.mCompetition : undefined} />
+        <Metric label={x.mPrice} value={priceText(m.price)} />
+        <Metric label={x.mVideos} value={counted(state, String(r.videos))} sub={state === 'ready' && last ? x.mLast(last) : undefined} />
+        <Metric label={x.mUnused} value={r.links > 0 ? `${r.unusedLinks} / ${r.links}` : DASH} tone={r.unusedLinks > 0 ? 'text-warn' : undefined} bar={r.links > 0 ? r.unusedLinks / r.links : null} />
+      </div>
       {open && (
-        <div className="grid gap-1 border-t bg-muted/30 px-3 py-2">
-          {prods.map((sp) => {
-            const on = openProduct === sp.product.id
-            const pname = productLabel(sp.product, t)
-            return (
-              <div key={sp.product.id} className="rounded-lg">
-                <div className="flex items-center gap-2.5">
-                  <Thumb src={photoUrl(sp.product)} className="aspect-square size-11 shrink-0 rounded-md" />
-                  <div className="grid min-w-0 flex-1 gap-0.5">
-                    <Link to={`/products/${encodeURIComponent(sp.product.id)}`} className="line-clamp-2 flex min-h-11 items-center leading-snug font-medium hover:underline" title={t.products.openDetail(pname)}>
-                      {pname}
-                    </Link>
-                    <span className="text-xs text-muted-foreground">
-                      {[x.nLinks(sp.activeLinks), state === 'ready' ? x.nPosted(sp.videos) : `${x.cols.videos} ${counted(state, '')}`, counted(state, lastUsed(sp.lastPost, x.never))].join(' · ')}
-                    </span>
-                  </div>
-                  <button type="button" aria-expanded={on} aria-label={x.nLinks(sp.links.length)} onClick={() => setOpenProduct(on ? null : sp.product.id)} className="flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/8">
-                    <ChevronRight className={cn('size-4 transition-transform', on && 'rotate-90')} />
-                  </button>
-                </div>
-                {on && (
-                  <div className="grid gap-2 py-2 pl-3 sm:pl-12">
-                    {sp.links.map((l) => (
-                      <LinkSummary key={l.id} link={l} product={sp.product} />
-                    ))}
-                  </div>
-                )}
-              </div>
-            )
-          })}
+        <div className="mt-3 border-t pt-2">
+          <div className="hidden @3xl/main:block">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b text-[11px] font-semibold text-muted-foreground">
+                  <th className="py-1.5 pr-2 text-left font-semibold">{x.cols.product}</th>
+                  {[x.cols.commission, x.cols.sold, x.cols.creators, x.cols.price, x.cols.videos, x.cols.unused].map((c) => (
+                    <th key={c} className="px-2 py-1.5 text-right font-semibold whitespace-nowrap">{c}</th>
+                  ))}
+                  <th className="w-px" />
+                </tr>
+              </thead>
+              <tbody>
+                {prods.map((sp) => (
+                  <ProductRow key={sp.product.id} sp={sp} state={state} />
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="grid gap-2 @3xl/main:hidden">
+            {prods.map((sp) => (
+              <ProductCard key={sp.product.id} sp={sp} state={state} />
+            ))}
+          </div>
           {!all && r.products.length > PRODUCTS_SHOWN && (
-            <button className="h-11 text-sm font-medium text-primary hover:underline" onClick={() => setAll(true)}>
+            <button className="mt-1 h-11 w-full text-sm font-medium text-primary hover:underline" onClick={() => setAll(true)}>
               {x.showAllN(r.products.length)}
             </button>
           )}
         </div>
       )}
+    </div>
+  )
+}
+
+/** The product's numbers as the table and the phone card both show them. */
+function productFacts(sp: SellerProduct, state: CountState, x: ReturnType<typeof useT>['products']['sellers']) {
+  const s = sp.best?.stats
+  const hasCommission = !!sp.best && !s?.no_offer && typeof s?.commission === 'number'
+  const pctVal = hasCommission && typeof s?.commission_pct === 'number' ? s.commission_pct : null
+  const last = shortDate(sp.lastPost)
+  return {
+    commission: hasCommission ? rp(s!.commission as number) : DASH,
+    pct: pctVal !== null ? `${fmtNumber(pctVal, { maximumFractionDigits: 2 })}%` : null,
+    hasCommission,
+    sold: sp.money.sold !== null ? compact(sp.money.sold) : DASH,
+    creators: sp.money.creators !== null ? compact(sp.money.creators) : DASH,
+    price: priceText(sp.money.price),
+    videos: counted(state, `${sp.videos}`) + (state === 'ready' && last ? ` · ${last}` : ''),
+    unused: sp.activeLinks > 0 ? x.nOf(sp.unused, sp.activeLinks) : DASH,
+    warn: sp.unused > 0,
+    never: state === 'ready' && sp.videos === 0,
+  }
+}
+
+function ProductRow({ sp, state }: { sp: SellerProduct; state: CountState }) {
+  const t = useT()
+  const x = t.products.sellers
+  const f = productFacts(sp, state, x)
+  const name = productLabel(sp.product, t)
+  return (
+    <tr className="border-b last:border-b-0">
+      <td className="py-1.5 pr-2">
+        <div className="flex items-center gap-2">
+          <Thumb src={photoUrl(sp.product)} className="aspect-square size-8 shrink-0 rounded-md" />
+          <span className="line-clamp-2 min-w-0 leading-snug">{name}</span>
+          {f.never && <span className="shrink-0 rounded-full bg-warn/15 px-1.5 text-[11px] font-bold whitespace-nowrap text-warn">{x.neverTag}</span>}
+        </div>
+      </td>
+      <td className={cn('px-2 text-right whitespace-nowrap tabular-nums', f.hasCommission && 'text-ok')}>
+        <b>{f.commission}</b>
+        {f.pct && <span> · {f.pct}</span>}
+      </td>
+      <td className="px-2 text-right whitespace-nowrap tabular-nums">{f.sold}</td>
+      <td className="px-2 text-right whitespace-nowrap tabular-nums">{f.creators}</td>
+      <td className="px-2 text-right whitespace-nowrap tabular-nums">{f.price}</td>
+      <td className={cn('px-2 text-right whitespace-nowrap tabular-nums', sp.videos === 0 && state === 'ready' && 'text-muted-foreground')}>{f.videos}</td>
+      <td className={cn('px-2 text-right whitespace-nowrap tabular-nums', f.warn ? 'text-warn' : 'text-muted-foreground')}>{f.unused}</td>
+      <td className="pl-2 text-right">
+        <Link to={`/products/${encodeURIComponent(sp.product.id)}`} title={t.products.openDetail(name)} className="inline-flex h-9 items-center rounded-lg border border-input px-3 text-xs font-semibold hover:bg-foreground/8">
+          {x.open}
+        </Link>
+      </td>
+    </tr>
+  )
+}
+
+function ProductCard({ sp, state }: { sp: SellerProduct; state: CountState }) {
+  const t = useT()
+  const x = t.products.sellers
+  const f = productFacts(sp, state, x)
+  const name = productLabel(sp.product, t)
+  const cell = (label: string, value: string, tone?: string) => (
+    <div className="min-w-0">
+      <div className="text-[11px] text-muted-foreground">{label}</div>
+      <div className={cn('text-xs font-semibold break-words tabular-nums', tone)}>{value}</div>
+    </div>
+  )
+  return (
+    <div className="rounded-lg border p-2.5">
+      <div className="flex items-start gap-2.5">
+        <Thumb src={photoUrl(sp.product)} className="aspect-square size-11 shrink-0 rounded-md" />
+        <div className="min-w-0 flex-1">
+          <div className="line-clamp-2 leading-snug font-medium">{name}</div>
+          {f.never && <span className="mt-0.5 inline-block rounded-full bg-warn/15 px-1.5 text-[11px] font-bold text-warn">{x.neverTag}</span>}
+        </div>
+        <Link to={`/products/${encodeURIComponent(sp.product.id)}`} title={t.products.openDetail(name)} className="flex h-11 shrink-0 items-center rounded-lg border border-input px-3 text-xs font-semibold hover:bg-foreground/8">
+          {x.open}
+        </Link>
+      </div>
+      <div className="mt-2 grid grid-cols-3 gap-2">
+        {cell(x.cols.commission, f.pct ? `${f.commission} · ${f.pct}` : f.commission, f.hasCommission ? 'text-ok' : undefined)}
+        {cell(x.cols.sold, f.sold)}
+        {cell(x.cols.creators, f.creators)}
+        {cell(x.cols.price, f.price)}
+        {cell(x.cols.videos, f.videos)}
+        {cell(x.cols.unused, f.unused, f.warn ? 'text-warn' : undefined)}
+      </div>
     </div>
   )
 }
