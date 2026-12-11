@@ -20,7 +20,8 @@ const dayLabel = (day: string) => {
 }
 
 export function DayView({ book, choice, onChoice }: { book: Daybook | undefined; choice: RangeChoice; onChoice: (c: RangeChoice) => void }) {
-  const d = useT().dashboard
+  const t = useT()
+  const d = t.dashboard
   const now = useNow(60000)
   const label = rangeLabel(choice, now)
   const lastDay = (() => {
@@ -34,11 +35,11 @@ export function DayView({ book, choice, onChoice }: { book: Daybook | undefined;
     <section className="grid gap-4 border-t pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1">
-          <Button size="icon" variant="outline" className="size-9" aria-label={d.prevDay} onClick={() => onChoice(stepDay(choice, now, -1))}>
+          <Button size="icon" variant="outline" className="size-11 md:size-9" aria-label={d.prevDay} onClick={() => onChoice(stepDay(choice, now, -1))}>
             <ChevronLeft />
           </Button>
           <h2 className="min-w-28 px-2 text-center text-sm font-semibold">{label}</h2>
-          <Button size="icon" variant="outline" className="size-9" aria-label={d.nextDay} disabled={!canStepForward(choice, now)} onClick={() => onChoice(stepDay(choice, now, 1))}>
+          <Button size="icon" variant="outline" className="size-11 md:size-9" aria-label={d.nextDay} disabled={!canStepForward(choice, now)} onClick={() => onChoice(stepDay(choice, now, 1))}>
             <ChevronRight />
           </Button>
         </div>
@@ -60,7 +61,7 @@ export function DayView({ book, choice, onChoice }: { book: Daybook | undefined;
             <DayBars
               days={rows.map((x) => ({ day: x.day, label: x.label, values: [x.edited] }))}
               series={[{ label: d.edited, color: DONE }]}
-              empty={d.noActivity}
+              empty={book ? d.noActivity : t.common.loading}
               selected={lastDay}
               onPick={(day) => onChoice(pickDay(day, now))}
             />
@@ -78,7 +79,7 @@ export function DayView({ book, choice, onChoice }: { book: Daybook | undefined;
             <DayBars
               days={rows.map((x) => ({ day: x.day, label: x.label, values: [x.shopee, x.tiktok] }))}
               series={[{ label: 'Shopee', color: SHOPEE }, { label: 'TikTok', color: TIKTOK }]}
-              empty={d.noActivity}
+              empty={book ? d.noActivity : t.common.loading}
               selected={lastDay}
               onPick={(day) => onChoice(pickDay(day, now))}
             />

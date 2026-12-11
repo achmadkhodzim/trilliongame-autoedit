@@ -30,12 +30,12 @@ export function StageTiles({ stages, links = true, className }: { stages: Stages
       {cells.map((c) => {
         const body = (
           <>
-            <span className="truncate text-xs text-muted-foreground">{c.label}</span>
+            <span className="text-xs leading-tight text-muted-foreground">{c.label}</span>
             <span className="font-mono text-xl font-semibold tabular-nums">{c.value}</span>
             {c.note && <span className="text-[11px] text-bad">{c.note}</span>}
           </>
         )
-        if (!links) return <div key={c.key} className={BOX}>{body}</div>
+        if (!links || (c.anchor && c.value === 0)) return <div key={c.key} className={BOX}>{body}</div>
         const cls = cn(BOX, 'transition hover:border-primary/60')
         return c.anchor ? (
           <a
