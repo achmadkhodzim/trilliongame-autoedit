@@ -120,7 +120,7 @@ function Detail({ p }: { p: Product }) {
               </div>
               {hasNumbers ? (
                 <div className="grid gap-1.5">
-                  <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  <dl className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2">
                     <Kpi label={t.products.col.price} value={o.price ? rangeText(o.price, rp) : null} />
                     <Kpi
                       label={t.products.col.commission}
@@ -142,7 +142,7 @@ function Detail({ p }: { p: Product }) {
               ) : (
                 <p className="rounded-lg bg-surface-high px-3 py-2.5 text-xs text-muted-foreground">{d.noNumbers}</p>
               )}
-              <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <dl className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-2">
                 <Stat label={d.statVideos} value={loaded ? stats.videos : '–'} />
                 <Stat label={d.statShopee} value={loaded ? stats.shopee : '–'} className="text-shopee" />
                 <Stat label={d.statTiktok} value={loaded ? stats.tiktok : '–'} className="text-tiktok" />
@@ -266,8 +266,8 @@ function DeleteButton({ p }: { p: Product }) {
 
 function Stat({ label, value, className }: { label: string; value: number | string; className?: string }) {
   return (
-    <div className="flex flex-row-reverse items-baseline justify-end gap-1.5 rounded-lg bg-surface-high px-3 py-2">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
+    <div className="flex flex-row-reverse flex-wrap items-baseline justify-end gap-1.5 rounded-lg bg-surface-high px-3 py-2">
+      <dt className="min-w-0 text-xs text-muted-foreground">{label}</dt>
       <dd className={cn('text-base font-medium tabular-nums', className)}>{value}</dd>
     </div>
   )
