@@ -53,10 +53,10 @@ export function LinkPicker({ product, others, platform, picked, limit, busy, onT
     <div className="grid gap-3">
       {product && (
         <section className="grid gap-1.5" aria-label={u.suggested}>
-          <div className="flex min-h-9 items-center justify-between gap-2">
+          <div className="flex min-h-11 items-center justify-between md:min-h-9 gap-2">
             <p className="text-sm font-medium">{u.suggested}</p>
             {useShown && (
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => onUseSuggested(suggIds)}>
+              <Button size="sm" variant="outline" className="min-h-11 md:min-h-8" disabled={busy} onClick={() => onUseSuggested(suggIds)}>
                 {u.useThese(suggIds.length)}
               </Button>
             )}
@@ -68,6 +68,7 @@ export function LinkPicker({ product, others, platform, picked, limit, busy, onT
             ))}
           </ul>
 
+          {own.length > 0 && (<>
           <div className="flex items-center gap-1.5">
             <Search className="size-4 shrink-0 text-muted-foreground" />
             <Input className="h-11 md:h-9" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={u.searchLinks} aria-label={u.searchLinks} />
@@ -88,6 +89,7 @@ export function LinkPicker({ product, others, platform, picked, limit, busy, onT
               </button>
             ))}
           </div>
+          </>)}
           {searching && (
             <ul className="grid gap-1">
               {hits.length === 0 && <li className="px-1 text-xs text-muted-foreground">{u.noLinkMatch}</li>}

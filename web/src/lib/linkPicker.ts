@@ -51,6 +51,13 @@ export function groupBySeller(links: ProductLink[]): { key: string; seller: stri
   return [...groups.values()]
 }
 
+/** "Use these": the suggestions first, then the picks that are not this product's (other products',
+ *  removed links), the whole list cut at `limit`. */
+export function useSuggestedPicks(picked: string[], suggIds: string[], ownIds: ReadonlySet<string>, limit: number | null): string[] {
+  const all = [...suggIds, ...picked.filter((id) => !ownIds.has(id))]
+  return limit === null ? all : all.slice(0, limit)
+}
+
 /** `base`, then the picked links (found in `all`) that it does not hold, in picked order. */
 export function pickedFirst(base: ProductLink[], picked: string[], all: ProductLink[]): ProductLink[] {
   const extra = picked
