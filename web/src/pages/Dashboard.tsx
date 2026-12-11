@@ -1,18 +1,22 @@
-import { AlertTriangle, CheckCircle2, Eye, Loader2, PackageSearch, Upload, UploadCloud } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Eye, Loader2, PackageSearch } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ScrollRow } from '@/components/ScrollRow'
 import { RunningCard, useNow } from '@/components/jobActivity'
 import { jobThumbUrl, Page, PageHeader, Thumb } from '@/components/common'
-import { DateRangePicker, useRangeChoice } from '@/components/DateRangePicker'
+import { useRangeChoice } from '@/components/DateRangePicker'
 import { ResourceMonitor } from '@/components/ResourceMonitor'
+import { DayView } from '@/components/dashboard/DayView'
+import { NowStrip } from '@/components/dashboard/NowStrip'
+import { Tile } from '@/components/dashboard/Tile'
 import { TakeQueue } from '@/components/TakeQueue'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useActiveAccount, useUploadList } from '@/lib/activeAccount'
 import { fmtSec, jobTitle, stepLabel, timeAgo } from '@/lib/api'
-import { newTakes, perDay, perProduct, periodStats } from '@/lib/dashboard'
-import { dayKey, rangeFor, rangeLabel } from '@/lib/dateRange'
+import { newTakes, periodStats } from '@/lib/dashboard'
+import { rangeFor } from '@/lib/dateRange'
+import { useDaybook } from '@/lib/daybook'
 import { uploadStats, type PostCount } from '@/lib/uploadStats'
 import { markSeen, readSeen, useInputs } from '@/lib/newTakes'
 import { useT } from '@/lib/i18n'
@@ -20,9 +24,6 @@ import { useMe } from '@/lib/me'
 import { cn } from '@/lib/utils'
 import { useJobs } from '@/pages/Jobs'
 
-// Chart colors per light/dark mode (index.css --chart-*), validated with dataviz validate_palette.js on each mode's card.
-const DONE = 'var(--chart-done)'
-const FAILED = 'var(--chart-failed)'
 // Shopee / TikTok bars: the label hues one step darker, validated the same way (all checks pass).
 const SHOPEE = 'var(--chart-shopee)'
 const TIKTOK = 'var(--chart-tiktok)'
@@ -57,10 +58,10 @@ export default function Dashboard() {
   const now = useNow(60000)
   const [choice, setChoice] = useRangeChoice('dashboard-range')
   const range = rangeFor(choice, now)
-  const label = rangeLabel(choice, now)
   // the same request as the Upload page with no filters, so the two share it
   const [account] = useActiveAccount()
   const upload = useUploadList(account)
+  const book = useDaybook(range, account)
   const up = uploadStats(upload.data?.videos ?? [], range, d.noAccount)
 
   const takes = newTakes(inputs.data || [], seen)
@@ -72,8 +73,6 @@ export default function Dashboard() {
   const working = [...running].sort((a, b) => (b.started ?? 0) - (a.started ?? 0))
   const queued = jobs.filter((j) => j.status === 'queued').sort((a, b) => a.created - b.created)
   const period = periodStats(jobs, range)
-  const days = perDay(jobs, range)
-  const products = perProduct(jobs, range, d.unknownProduct)
   const recent = jobs
     .filter((j) => j.status === 'done')
     .sort((a, b) => (b.finished ?? b.updated) - (a.finished ?? a.updated))
@@ -90,7 +89,8 @@ export default function Dashboard() {
     <>
       <PageHeader title={d.title} sub={d.sub} />
       <Page className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        {takes.unedited.length > 0 && <TakeQueue takes={takes.unedited} fresh={freshNames} canEdit={canEdit} />}
+        {book.data && <NowStrip stages={book.data.now} />}
+        {takes.unedited.length > 0 && <div id="take-queue" className="scroll-mt-4"><TakeQueue takes={takes.unedited} fresh={freshNames} canEdit={canEdit} /></div>}
 
         {/* needs you */}
         {(caughtUp || !onlyTakes) && <Card>
@@ -200,22 +200,8 @@ export default function Dashboard() {
           )}
         </div>
 
-        {/* review */}
-        <section className="grid gap-2">
-          <h2 className="text-sm font-semibold">{d.review}</h2>
-          <div className="grid grid-cols-2 gap-3 @3xl/main:grid-cols-4">
-            <Tile label={d.toReview} value={String(toReview.length)} hint={toReview.length ? d.toReviewHint : d.allChecked} to="/jobs?filter=review" icon={<Eye className="size-3.5" />} />
-            <Tile label={t.common.readyToUpload} value={String(ready.length)} hint={d.readyHint} to="/jobs?filter=ready" icon={<Upload className="size-3.5" />} />
-            <Tile label={d.reviewed} value={finished.length ? `${Math.round((ready.length / finished.length) * 100)}%` : '–'} hint={d.ofFinished(finished.length)} />
-            <Tile label={d.readyWeek} value={String(ready.filter((j) => (j.ready ?? 0) > now - 7 * 86400).length)} hint={d.readyWeekHint} />
-          </div>
-        </section>
-
-        {/* history: everything below follows the date range */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
-          <h2 className="text-sm font-semibold">{label}</h2>
-          <DateRangePicker value={choice} onChange={setChoice} />
-        </div>
+        <DayView book={book.data} choice={choice} onChoice={setChoice} />
+        {/* Task 4: by-product table goes here, below DayView */}
 
         <section className="grid gap-2">
           <h3 className="text-xs font-medium text-muted-foreground">{d.edits}</h3>
@@ -227,67 +213,7 @@ export default function Dashboard() {
           </div>
         </section>
 
-        <section className="grid gap-2">
-          <h3 className="text-xs font-medium text-muted-foreground">{d.uploads}</h3>
-          <div className="grid grid-cols-2 gap-3 @3xl/main:grid-cols-4">
-            <Tile label={d.postedOn('Shopee')} value={String(up.shopee)} hint={d.reportsInRange} icon={<Swatch color={SHOPEE} label="" />} />
-            <Tile label={d.postedOn('TikTok')} value={String(up.tiktok)} hint={d.reportsInRange} icon={<Swatch color={TIKTOK} label="" />} />
-            <Tile label={d.markedReady} value={String(up.markedReady)} hint={d.markedReadyHint} />
-            <Tile
-              label={d.stillToPost}
-              value={String(up.notPosted)}
-              hint={up.onePlatform ? d.nowOnePlatform(up.onePlatform) : d.rightNow}
-              to="/upload"
-              icon={<UploadCloud className="size-3.5" />}
-            />
-          </div>
-        </section>
-
-        {/* charts */}
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 @5xl/main:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <Card>
-            <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
-              <CardTitle className="text-base">{d.editsPerDay}</CardTitle>
-              <div className="flex gap-3 text-xs text-muted-foreground">
-                <Swatch color={DONE} label={d.finished} />
-                <Swatch color={FAILED} label={t.common.failed} />
-              </div>
-            </CardHeader>
-            <CardContent>
-              <DayBars
-                days={days.map((x) => ({ day: x.day, label: x.label, values: [x.done, x.failed] }))}
-                series={[{ label: d.seriesFinished, color: DONE }, { label: d.seriesFailed, color: FAILED }]}
-                empty={d.noEditsInRange}
-              />
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">{d.perProduct}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ProductBars rows={products} />
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 @5xl/main:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <Card>
-            <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
-              <CardTitle className="text-base">{d.postsPerDay}</CardTitle>
-              <div className="flex gap-3 text-xs text-muted-foreground">
-                <Swatch color={SHOPEE} label="Shopee" />
-                <Swatch color={TIKTOK} label="TikTok" />
-              </div>
-            </CardHeader>
-            <CardContent>
-              <DayBars
-                days={up.days.map((x) => ({ day: x.day, label: x.label, values: [x.shopee, x.tiktok] }))}
-                series={[{ label: 'Shopee', color: SHOPEE }, { label: 'TikTok', color: TIKTOK }]}
-                empty={upload.isLoading ? t.common.loading : d.noPostsReported}
-              />
-            </CardContent>
-          </Card>
+        <div className="grid grid-cols-[minmax(0,1fr)]">
           <Card>
             <CardHeader>
               <CardTitle className="text-base">{d.whoPostedWhere}</CardTitle>
@@ -338,106 +264,6 @@ function AttentionRow({ icon, text, action }: { icon: ReactNode; text: string; a
   )
 }
 
-function Tile({ label, value, hint, to, icon }: { label: string; value: string; hint?: string; to?: string; icon?: ReactNode }) {
-  const body = (
-    <>
-      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        {icon}
-        {label}
-        {to && <span className="ml-auto text-primary opacity-0 transition group-hover:opacity-100">→</span>}
-      </p>
-      <p className="mt-1 font-mono text-xl font-semibold tabular-nums">{value}</p>
-      {hint && <p className="text-[11px] text-muted-foreground">{hint}</p>}
-    </>
-  )
-  return to ? (
-    <Link to={to} className="group rounded-xl border bg-card px-4 py-3 transition hover:border-primary/60">
-      {body}
-    </Link>
-  ) : (
-    <div className="rounded-xl border bg-card px-4 py-3">{body}</div>
-  )
-}
-
-function Swatch({ color, label }: { color: string; label: string }) {
-  return (
-    <span className="flex items-center gap-1.5">
-      <span className="size-2.5 rounded-sm" style={{ background: color }} />
-      {label}
-    </span>
-  )
-}
-
-type Series = { label: string; color: string }
-type DayValues = { day: string; label: string; values: number[] }
-
-/** Stacked columns, one per day: the first series at the base, 2px surface gap between parts. */
-function DayBars({ days, series, empty: emptyText }: { days: DayValues[]; series: Series[]; empty: string }) {
-  const t = useT().dashboard
-  const [hover, setHover] = useState<number | null>(null)
-  const sum = (d: DayValues) => d.values.reduce((a, b) => a + b, 0)
-  const max = Math.max(1, ...days.map(sum))
-  const empty = days.every((d) => sum(d) === 0)
-  const H = 128
-  const h = hover == null ? null : days[hover]
-  const today = dayKey(new Date())
-  const describe = (d: DayValues) => series.map((s, i) => `${d.values[i]} ${s.label}`).join(' · ')
-  return (
-    <div className="grid gap-1">
-      <div className="relative" style={{ height: H }}>
-        {/* recessive grid: top value and baseline */}
-        <div className="absolute inset-x-0 top-0 border-t border-dashed border-border" />
-        {!empty && <span className="absolute -top-2 right-0 bg-card pl-1 font-mono text-[10px] tabular-nums text-muted-foreground">{max}</span>}
-        <div className="absolute inset-x-0 bottom-0 border-t border-border" />
-        {empty && <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">{emptyText}</p>}
-        <div className="absolute inset-0 flex items-end gap-[2px]">
-          {days.map((d, i) => {
-            const parts = d.values.map((v, k) => ({ v, k })).filter((p) => p.v > 0) // base first
-            return (
-              <button
-                key={d.day}
-                type="button"
-                aria-label={`${d.label}: ${describe(d)}`}
-                onMouseEnter={() => setHover(i)}
-                onMouseLeave={() => setHover(null)}
-                onFocus={() => setHover(i)}
-                onBlur={() => setHover(null)}
-                className={cn('flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-[2px] rounded-sm', hover === i && 'bg-accent/40')}
-              >
-                {[...parts].reverse().map((p, n) => (
-                  <span
-                    key={p.k}
-                    className={cn('w-3/4 max-w-10', n === 0 && 'rounded-t-[4px]')}
-                    style={{ height: Math.max(2, (p.v / max) * H - (p.k === parts[0].k ? 0 : 2)), background: series[p.k].color }}
-                  />
-                ))}
-                {!parts.length && <span className="h-px w-3/4" />}
-              </button>
-            )
-          })}
-        </div>
-        {h && (
-          <div
-            className={cn(
-              'pointer-events-none absolute -top-1 z-10 -translate-y-full whitespace-nowrap rounded-md border bg-popover px-2 py-1 text-xs shadow-m1',
-              hover! < 2 ? '' : hover! > days.length - 3 ? '-translate-x-full' : '-translate-x-1/2',
-            )}
-            style={{ left: `${((hover! + (hover! < 2 ? 0 : hover! > days.length - 3 ? 1 : 0.5)) / days.length) * 100}%` }}
-          >
-            <p className="font-medium">{h.label}</p>
-            <p className="text-muted-foreground">{describe(h)}</p>
-          </div>
-        )}
-      </div>
-      <div className="flex justify-between text-[10px] text-muted-foreground">
-        <span>{days[0]?.label}</span>
-        {days.length > 2 && <span>{days[Math.floor(days.length / 2)]?.label}</span>}
-        {days.length > 1 && <span>{days.at(-1)?.day === today ? t.today : days.at(-1)?.label}</span>}
-      </div>
-    </div>
-  )
-}
-
 /** Posts per name: Shopee and TikTok side by side in one bar, numbers beside the name. */
 function PostRows({ title, rows }: { title: string; rows: PostCount[] }) {
   const t = useT().dashboard
@@ -463,37 +289,5 @@ function PostRows({ title, rows }: { title: string; rows: PostCount[] }) {
         ))}
       </ul>
     </div>
-  )
-}
-
-/** Horizontal bars, one per product (top 6, the rest folded into "Other"). */
-/** Finished edits per product; a row opens that product's videos on the Jobs page. */
-function ProductBars({ rows }: { rows: { id: string | null; name: string; n: number }[] }) {
-  const t = useT().dashboard
-  if (!rows.length) return <p className="text-sm text-muted-foreground">{t.noFinishedYet}</p>
-  const top = rows.slice(0, 6)
-  const rest = rows.slice(6).reduce((a, r) => a + r.n, 0)
-  const list = rest ? [...top, { id: null, name: t.other, n: rest }] : top
-  const max = Math.max(...list.map((r) => r.n))
-  return (
-    <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">
-      {list.map((r) => (
-        <li key={r.id || r.name}>
-          <Link
-            to={r.id ? `/jobs?product=${encodeURIComponent(r.id)}&filter=done` : '/jobs?filter=done'}
-            title={t.productBarTitle(r.name, r.n)}
-            className="group grid grid-cols-[minmax(0,1fr)] gap-1 rounded-md px-1.5 py-1 hover:bg-accent/50"
-          >
-            <div className="flex justify-between gap-2 text-xs">
-              <span className="truncate group-hover:underline">{r.name}</span>
-              <span className="font-mono tabular-nums text-muted-foreground">{r.n}</span>
-            </div>
-            <div className="h-2.5 w-full">
-              <div className="h-full rounded-r-[4px]" style={{ width: `${(r.n / max) * 100}%`, background: DONE }} />
-            </div>
-          </Link>
-        </li>
-      ))}
-    </ul>
   )
 }
