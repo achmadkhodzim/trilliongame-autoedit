@@ -251,7 +251,8 @@ const en = {
     never: 'Never',
     nProducts: (n: number) => `${n} product${n === 1 ? '' : 's'}`,
     nLinks: (n: number) => `${n} link${n === 1 ? '' : 's'}`,
-    lastUsedOn: (d: string) => `last used ${d}`,
+    loadingCounts: 'Loading video counts…',
+    countsFailed: "Couldn't load video counts",
   },
   // product search
   search: {
@@ -503,7 +504,8 @@ const id: typeof en = {
     never: 'Belum pernah',
     nProducts: (n: number) => `${n} produk`,
     nLinks: (n: number) => `${n} link`,
-    lastUsedOn: (d: string) => `terakhir dipakai ${d}`,
+    loadingCounts: 'Memuat jumlah video…',
+    countsFailed: 'Jumlah video gagal dimuat',
   },
   search: {
     placeholder: 'Cari produk kamu…',

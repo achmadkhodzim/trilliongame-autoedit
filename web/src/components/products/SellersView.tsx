@@ -17,7 +17,8 @@ const SORTS: SellerSort[] = ['videos', 'links', 'products', 'last_used', 'name']
 export function SellersView({ products }: { products: Product[] }) {
   const t = useT()
   const x = t.products.sellers
-  const counts = useSellerCounts()
+  const { counts, isLoading, isError } = useSellerCounts()
+  const state: CountState = isError ? 'error' : isLoading ? 'loading' : 'ready'
   const [q, setQ] = useState('')
   const [chips, setChips] = useState<SellerChip[]>([])
   const [sort, setSort] = useState<SellerSort>('videos')
@@ -47,7 +48,7 @@ export function SellersView({ products }: { products: Product[] }) {
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={x.search} aria-label={x.search} className="h-11 rounded-full pr-10 pl-9 sm:h-10" />
           {q && (
-            <button className="absolute top-1/2 right-1 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/8 hover:text-foreground" onClick={() => setQ('')} aria-label={t.products.clear}>
+            <button className="absolute top-1/2 right-1 flex size-11 -translate-y-1/2 sm:size-9 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/8 hover:text-foreground" onClick={() => setQ('')} aria-label={t.products.clear}>
               <X className="size-4" />
             </button>
           )}
@@ -55,7 +56,7 @@ export function SellersView({ products }: { products: Product[] }) {
         {chipBtn('official', x.chipOfficial)}
         {chipBtn('unused', x.chipUnused)}
         <Select value={sort} onValueChange={(v) => setSort(v as SellerSort)}>
-          <SelectTrigger className="h-11 w-48 sm:ml-auto sm:h-10" aria-label={x.sortLabel}>
+          <SelectTrigger className="h-11 w-48 sm:ml-auto md:h-9" aria-label={x.sortLabel}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -65,6 +66,7 @@ export function SellersView({ products }: { products: Product[] }) {
           </SelectContent>
         </Select>
       </div>
+      {state !== 'ready' && <p className="text-xs text-muted-foreground">{state === 'loading' ? x.loadingCounts : x.countsFailed}</p>}
       {rows.length === 0 ? (
         <p className="rounded-xl border bg-card px-4 py-8 text-center text-sm text-muted-foreground">{x.none}</p>
       ) : (
@@ -77,7 +79,7 @@ export function SellersView({ products }: { products: Product[] }) {
             <span>{x.cols.lastUsed}</span>
           </div>
           {shown.map((r) => (
-            <SellerItem key={r.key} row={r} open={open === r.key} onToggle={() => setOpen(open === r.key ? null : r.key)} />
+            <SellerItem key={r.key} row={r} state={state} open={open === r.key} onToggle={() => setOpen(open === r.key ? null : r.key)} />
           ))}
           {!all && rows.length > SELLERS_SHOWN && (
             <button className="h-11 w-full border-t text-sm font-medium text-primary hover:bg-foreground/8" onClick={() => setAll(true)}>
@@ -90,17 +92,25 @@ export function SellersView({ products }: { products: Product[] }) {
   )
 }
 
+type CountState = 'ready' | 'loading' | 'error'
+
+/** What to show for a number the server counts: the value, or a placeholder while loading ("…") or on error ("–"). */
+function counted(state: CountState, value: string): string {
+  return state === 'loading' ? '…' : state === 'error' ? '–' : value
+}
+
 function lastUsed(ts: number | null, never: string) {
   return ts ? fmtDate(ts, { day: 'numeric', month: 'short', year: 'numeric' }) : never
 }
 
-function SellerItem({ row: r, open, onToggle }: { row: SellerRow; open: boolean; onToggle: () => void }) {
+function SellerItem({ row: r, state, open, onToggle }: { row: SellerRow; state: CountState; open: boolean; onToggle: () => void }) {
   const t = useT()
   const x = t.products.sellers
   const [all, setAll] = useState(false)
   const [openProduct, setOpenProduct] = useState<string | null>(null)
   const name = r.key.endsWith(':none') ? x.unknown : r.name // no name and no shop id: the key suffix is not a name
-  const last = lastUsed(r.lastPost, x.never)
+  const last = counted(state, lastUsed(r.lastPost, x.never))
+  const vids = counted(state, String(r.videos))
   const prods = all ? r.products : r.products.slice(0, PRODUCTS_SHOWN)
   return (
     <div className="border-b last:border-b-0">
@@ -113,11 +123,11 @@ function SellerItem({ row: r, open, onToggle }: { row: SellerRow; open: boolean;
           </span>
         </span>
         <span className="pl-5.5 text-xs text-muted-foreground md:hidden">
-          {[x.nProducts(r.products.length), x.nLinks(r.links), t.products.videoCount(r.videos), last].join(' · ')}
+          {[x.nProducts(r.products.length), x.nLinks(r.links), state === 'ready' ? t.products.videoCount(r.videos) : `${x.cols.videos} ${vids}`, last].join(' · ')}
         </span>
         <span className="hidden text-right text-sm tabular-nums md:block">{r.products.length}</span>
         <span className="hidden text-right text-sm tabular-nums md:block">{r.links}</span>
-        <span className="hidden text-right text-sm tabular-nums md:block">{r.videos}</span>
+        <span className="hidden text-right text-sm tabular-nums md:block">{vids}</span>
         <span className="hidden text-sm md:block">{last}</span>
       </button>
       {open && (
@@ -130,11 +140,11 @@ function SellerItem({ row: r, open, onToggle }: { row: SellerRow; open: boolean;
                 <div className="flex items-center gap-2.5">
                   <Thumb src={photoUrl(sp.product)} className="aspect-square size-11 shrink-0 rounded-md" />
                   <div className="grid min-w-0 flex-1 gap-0.5">
-                    <Link to={`/products/${encodeURIComponent(sp.product.id)}`} className="line-clamp-2 leading-snug font-medium hover:underline" title={t.products.openDetail(pname)}>
+                    <Link to={`/products/${encodeURIComponent(sp.product.id)}`} className="line-clamp-2 flex min-h-11 items-center leading-snug font-medium hover:underline" title={t.products.openDetail(pname)}>
                       {pname}
                     </Link>
                     <span className="text-xs text-muted-foreground">
-                      {[x.nLinks(sp.activeLinks), t.products.videoCount(sp.videos), lastUsed(sp.lastPost, x.never)].join(' · ')}
+                      {[x.nLinks(sp.activeLinks), state === 'ready' ? t.products.videoCount(sp.videos) : `${x.cols.videos} ${counted(state, '')}`, counted(state, lastUsed(sp.lastPost, x.never))].join(' · ')}
                     </span>
                   </div>
                   <button type="button" aria-expanded={on} aria-label={x.nLinks(sp.links.length)} onClick={() => setOpenProduct(on ? null : sp.product.id)} className="flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/8">

@@ -76,13 +76,13 @@ export function sortSellers(rows: SellerRow[], by: SellerSort): SellerRow[] {
   return [...rows].sort((a, b) => (by === 'name' ? 0 : num[by](b) - num[by](a)) || byName(a, b))
 }
 
-/** The server's seller counts for the active account. */
-export function useSellerCounts(): SellerCounts {
+/** The server's seller counts for the active account, and whether they are still loading or failed. */
+export function useSellerCounts(): { counts: SellerCounts; isLoading: boolean; isError: boolean } {
   const [active] = useActiveAccount()
   const account = accountParam(active)
-  const { data } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ['sellers', account],
     queryFn: () => api.get<{ sellers: SellerCounts }>(account ? `/api/sellers?account=${encodeURIComponent(account)}` : '/api/sellers'),
   })
-  return data?.sellers ?? {}
+  return { counts: data?.sellers ?? {}, isLoading, isError }
 }
