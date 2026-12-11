@@ -135,7 +135,7 @@ export function SellersView({ products }: { products: Product[] }) {
         {chipBtn('never', x.chipNever)}
         {chipBtn('unused', x.chipUnused)}
         <Select value={sort} onValueChange={(v) => setSort(v as SellerSort)}>
-          <SelectTrigger className="h-11 w-full sm:ml-auto sm:w-64 md:h-9" aria-label={x.sortLabel}>
+          <SelectTrigger className="w-full data-[size=default]:h-11 sm:ml-auto sm:w-64 md:data-[size=default]:h-9" aria-label={x.sortLabel}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
