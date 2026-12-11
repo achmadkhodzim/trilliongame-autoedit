@@ -160,7 +160,7 @@ export default function JobDetail() {
           <Dialog open={changeOpen} onOpenChange={setChangeOpen}>
             <DialogContent>
               <DialogTitle className="sr-only">{t.stages.changeProduct}</DialogTitle>
-              <ChangeProduct job={job} startOpen onDone={() => { setChangeOpen(false); refresh() }} />
+              <ChangeProduct job={job} startOpen onCancel={() => setChangeOpen(false)} onDone={() => { setChangeOpen(false); refresh() }} />
             </DialogContent>
           </Dialog>
         )}
@@ -560,7 +560,7 @@ function JobAccount({ job, canEdit, onDone }: { job: Job; canEdit: boolean; onDo
   )
 }
 
-function ChangeProduct({ job, onDone, startOpen = false }: { job: Job; onDone: () => void; startOpen?: boolean }) {
+function ChangeProduct({ job, onDone, startOpen = false, onCancel }: { job: Job; onDone: () => void; startOpen?: boolean; onCancel?: () => void }) {
   const t = useT()
   const [open, setOpen] = useState(startOpen)
   const [pick, setPick] = useState<ProductHit | null>(null)
@@ -593,7 +593,7 @@ function ChangeProduct({ job, onDone, startOpen = false }: { job: Job; onDone: (
         {open && !pick && (
           <div className="grid gap-2">
             <ProductSearch onPick={setPick} exclude={job.product_id ? [job.product_id] : []} placeholder={t.jobDetail.searchRight} autoFocus />
-            <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => setOpen(false)}>
+            <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => (onCancel ? onCancel() : setOpen(false))}>
               {t.common.cancel}
             </Button>
           </div>

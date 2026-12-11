@@ -41,7 +41,7 @@ export function JobBar({ job, prev, next, left, onChangeProduct }: { job: Job; p
             className="size-6 shrink-0 rounded object-cover"
             onError={(e) => { e.currentTarget.style.display = 'none' }}
           />
-          <Link to={`/products/${job.product_id}`} className="min-w-0 truncate py-2 text-sm font-medium hover:underline md:py-0">
+          <Link to={`/products/${job.product_id}`} className="flex min-h-11 min-w-0 items-center truncate text-sm font-medium hover:underline md:min-h-0">
             {job.product_name}
           </Link>
           {onChangeProduct && (
