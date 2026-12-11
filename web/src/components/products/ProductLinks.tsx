@@ -197,7 +197,7 @@ function LinkRow({ link, product, cols, canEdit, targets, onPreview, onSeeAll }:
             onClick={() => setVideosOpen((o) => !o)}
             className="flex min-h-11 items-center justify-end gap-1 font-medium whitespace-nowrap text-primary hover:underline md:min-h-0"
           >
-            {t.products.usedIn(link.posts)}
+            {t.products.usedIn(link.videos ?? link.posts)}
             <ChevronDown className={cn('size-3.5 transition-transform', videosOpen && 'rotate-180')} />
           </button>
         ) : (

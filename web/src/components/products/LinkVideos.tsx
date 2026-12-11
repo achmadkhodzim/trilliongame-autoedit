@@ -13,7 +13,8 @@ import { canOpen } from '@/lib/roles'
 export interface LinkFilter {
   linkId: string
   label: string
-  jobIds: Set<string>
+  jobIds: Set<string> // this product's videos carrying the link
+  others: number // videos of other products carrying it (not in the Videos section)
 }
 
 /** The videos posted with one link, newest first, for the active account. */
@@ -39,6 +40,7 @@ export function LinkVideos({ link, productId, onSeeAll }: { link: ProductLink; p
   const all = q.data ?? []
   if (all.length === 0) return <p className="text-sm text-muted-foreground">{p.linkVideosNone}</p>
   const { shown, total } = newestVideos(all)
+  const mine = all.filter((v) => v.product_id === productId)
   return (
     <div className="grid gap-2">
       <ul className="flex gap-3 overflow-x-auto pb-1">
@@ -62,7 +64,7 @@ export function LinkVideos({ link, productId, onSeeAll }: { link: ProductLink; p
         <button
           type="button"
           className="flex h-11 w-fit items-center text-sm text-primary hover:underline md:h-10"
-          onClick={() => onSeeAll({ linkId: link.id, label: linkName(link, t), jobIds: jobsOfLink(all) })}
+          onClick={() => onSeeAll({ linkId: link.id, label: linkName(link, t), jobIds: jobsOfLink(mine), others: jobsOfLink(all).size - jobsOfLink(mine).size })}
         >
           {p.seeAllVideos(total)}
         </button>

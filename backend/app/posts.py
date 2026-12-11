@@ -215,12 +215,15 @@ def has_posts(job_id: str) -> bool:
 
 def link_stats(s: Scope | None = None,
                account: str | None = None) -> dict[str, dict[str, Any]]:
-    """Posted videos per seller link: {link_id: {"posts": n, "last_post": newest reported_at,
+    """Posted videos per seller link: {link_id: {"posts": n, "videos": distinct videos,
+    "last_post": newest reported_at,
     "by_account": [{"account_id", "name", "n"}, most first]}}. With a scope, only reports of
     accounts it sees count; `account` narrows to one account id, "none" (no account)."""
     with db.conn() as c:
         rows = c.execute(
-            "SELECT pl.link_id, p.account_id, a.name, COUNT(*) AS n, MAX(p.reported_at) AS last "
+            "SELECT pl.link_id, p.account_id, a.name, COUNT(*) AS n, "
+            "COUNT(DISTINCT p.job_id) AS vids, "
+            "MAX(p.reported_at) AS last "
             "FROM post_links pl JOIN posts p ON p.id = pl.post_id "
             "LEFT JOIN accounts a ON a.id = p.account_id "
             "GROUP BY pl.link_id, p.account_id").fetchall()
@@ -231,8 +234,10 @@ def link_stats(s: Scope | None = None,
             continue
         if account not in (None, "", "all") and (aid or "none") != account:
             continue
-        st = out.setdefault(r["link_id"], {"posts": 0, "last_post": None, "by_account": []})
+        st = out.setdefault(r["link_id"], {"posts": 0, "videos": 0, "last_post": None,
+                                           "by_account": []})
         st["posts"] += r["n"]
+        st["videos"] += r["vids"]  # one account per job: the sum stays distinct
         st["last_post"] = max(st["last_post"] or 0, r["last"] or 0) or None
         st["by_account"].append({"account_id": aid, "name": r["name"] or aid or "", "n": r["n"]})
     for st in out.values():
@@ -242,7 +247,8 @@ def link_stats(s: Scope | None = None,
 
 def stats_fields(st: dict[str, Any]) -> dict[str, Any]:
     """A link's post fields (0 / None / [] when unused)."""
-    return {"posts": st.get("posts", 0), "last_post": st.get("last_post"),
+    return {"posts": st.get("posts", 0), "videos": st.get("videos", 0),
+            "last_post": st.get("last_post"),
             "by_account": st.get("by_account", [])}
 
 

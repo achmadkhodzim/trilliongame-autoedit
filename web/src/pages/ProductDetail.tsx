@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { ScrollRow } from '@/components/ScrollRow'
-import { useProducts } from '@/lib/activeAccount'
+import { useActiveAccount, useProducts } from '@/lib/activeAccount'
 import { api, jobTitle, type Job, type Product } from '@/lib/api'
 import { fmtDate, fmtNumber, useT } from '@/lib/i18n'
 import { useCanEditProducts } from '@/lib/me'
@@ -67,9 +67,11 @@ function Detail({ p }: { p: Product }) {
   const jobsQ = useJobs(p.id)
   const loaded = jobsQ.data !== undefined
   const stats = postStats(jobsQ.data ?? [])
-  const [filterState, setFilterState] = useState<{ pid: string; f: LinkFilter } | null>(null)
-  const linkFilter = filterState?.pid === p.id ? filterState.f : null // another product: the filter is over
-  const setLinkFilter = (f: LinkFilter | null) => setFilterState(f && { pid: p.id, f })
+  const [active] = useActiveAccount()
+  const [filterState, setFilterState] = useState<{ pid: string; account: string; f: LinkFilter } | null>(null)
+  // another product or account: the filter (a snapshot of job ids) is over
+  const linkFilter = filterState?.pid === p.id && filterState.account === active ? filterState.f : null
+  const setLinkFilter = (f: LinkFilter | null) => setFilterState(f && { pid: p.id, account: active, f })
   const seeAllOfLink = (f: LinkFilter) => {
     setLinkFilter(f)
     requestAnimationFrame(() => document.getElementById('videos')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
@@ -172,7 +174,7 @@ function Detail({ p }: { p: Product }) {
         </Card>
 
         <Section id="videos" title={d.videosSection}>
-          <Videos productId={p.id} linkFilter={linkFilter} onClearLink={() => setLinkFilter(null)} />
+          <Videos key={linkFilter?.linkId ?? ''} productId={p.id} linkFilter={linkFilter} onClearLink={() => setLinkFilter(null)} />
         </Section>
 
         <Section title={d.coverSection}>
@@ -307,6 +309,7 @@ function Videos({ productId, linkFilter, onClearLink }: { productId: string; lin
           <span aria-hidden>✕</span>
         </button>
       )}
+      {linkFilter && linkFilter.others > 0 && <p className="text-xs text-muted-foreground">{t.products.otherProductsCarry(linkFilter.others)}</p>}
       <ScrollRow active={tab} className="min-w-0" innerClassName="gap-2">
         <div role="tablist" aria-label={t.products.detail.videosSection} className="flex gap-2">
           {STAGE_TABS.map((k) => {

@@ -145,7 +145,8 @@ export interface ProductLink {
   shop_id: string | null
   active: boolean
   created: number
-  posts?: number // posted videos (GET /api/products only)
+  posts?: number // platform posts carrying the link (GET /api/products only)
+  videos?: number // distinct videos carrying the link
   last_post?: number | null // when it was last reported
   by_account?: AccountUse[] // posted videos per account, most first (GET /api/products only)
   stats?: LinkStats | null // Shopee research numbers (GET /api/products only)

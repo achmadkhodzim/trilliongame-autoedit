@@ -153,6 +153,19 @@ def test_report_per_platform_and_state(uploader, ready_job, L):
     assert got["shopee"]["link_ids"] == [L["L1"], L["L2"]] and got["shopee"]["reported_by_name"]
 
 
+def test_link_stats_count_posts_and_distinct_videos(uploader, ready_job, L):
+    from app import posts
+    db.insert_job(id="r2", video="take2.mp4", status="done", ready=1.0, thumbnails=["x.jpg"],
+                  account_id=db.get_job(ready_job)["account_id"], product_id=L["P"], product_name="Vest")
+    _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/a", ["L1"], L)
+    _put(uploader, ready_job, "tiktok", "https://vt.tiktok.com/ZS1/", ["L3"], L)
+    _put(uploader, "r2", "shopee", "https://shopee.co.id/video/b", ["L1"], L)
+    st = posts.link_stats()
+    assert (st[L["L1"]]["posts"], st[L["L1"]]["videos"]) == (2, 2)
+    assert (st[L["L3"]]["posts"], st[L["L3"]]["videos"]) == (1, 1)
+    assert posts.stats_fields({})["videos"] == 0
+
+
 def test_reporter_without_display_name_shows_the_username(uploader, ready_job, L):
     _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/abc", [], L)
     got = uploader.get(f"/api/jobs/{ready_job}/posts").json()["shopee"]
