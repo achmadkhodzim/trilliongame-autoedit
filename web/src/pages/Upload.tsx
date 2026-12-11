@@ -86,6 +86,7 @@ export default function Upload() {
   const filtered = filterUploads(data?.videos ?? [], search, listRange(rangeChoice, dataUpdatedAt / 1000), product)
   const counts = countStates(filtered)
   const videos = sortUploads(inTab(filtered, state), sort.key, sort.dir)
+  const tabLabel = state === 'all' ? t.common.all : t.upload.state[state]
   const groups = view === 'product' ? groupByProduct(videos, filtered) : null
   const products = uploadProducts(data?.videos ?? [])
   const open = videos.find((v) => v.id === report?.id)
@@ -99,7 +100,9 @@ export default function Upload() {
           <SearchBox value={search} onChange={setSearch} placeholder={t.common.searchVideos} className="col-span-2 w-full md:min-w-60 md:flex-1" />
           <AccountFilter value={account} onChange={setAccount} label={t.upload.account} className="w-full min-w-0 sm:w-44 sm:flex-none" />
           <ProductPicker products={products} value={product} onChange={setProduct} className="w-full min-w-0 sm:w-56 sm:flex-none" />
-          <DateRangePicker value={rangeChoice} onChange={setRangeChoice} presets={LIST_PRESETS} />
+          <div className="col-span-2 sm:col-span-1">
+            <DateRangePicker value={rangeChoice} onChange={setRangeChoice} presets={LIST_PRESETS} />
+          </div>
         </div>
         {data && (
           <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
@@ -119,8 +122,11 @@ export default function Upload() {
         {isLoading && <p className="text-sm text-muted-foreground">{t.common.loading}</p>}
         {error && <p className="text-sm text-bad">{(error as Error).message}</p>}
         {data && videos.length === 0 && (
-          <Empty icon={<UploadCloud className="size-8" />} title={data.videos.length > 0 ? t.upload.noMatch : t.upload.emptyTitle}>
-            {data.videos.length > 0 ? t.upload.noMatchBody : t.upload.emptyBody}
+          <Empty
+            icon={<UploadCloud className="size-8" />}
+            title={data.videos.length === 0 ? t.upload.emptyTitle : filtered.length === 0 ? t.upload.noMatch : t.upload.emptyTab(tabLabel)}
+          >
+            {data.videos.length === 0 ? t.upload.emptyBody : filtered.length === 0 ? t.upload.noMatchBody : t.upload.emptyTabBody}
           </Empty>
         )}
         {videos.length > 0 && (

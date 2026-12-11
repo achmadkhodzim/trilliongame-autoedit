@@ -20,7 +20,7 @@ export function StateTabs({ value, counts, onChange }: { value: StateTab; counts
               data-active={on}
               onClick={() => onChange(k)}
               className={cn(
-                'flex h-11 shrink-0 items-center gap-2 rounded-full border px-3 text-sm md:h-9',
+                'flex h-11 shrink-0 items-center gap-2 rounded-full border px-3 text-sm md:h-10',
                 on ? 'border-primary bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
               )}
             >
