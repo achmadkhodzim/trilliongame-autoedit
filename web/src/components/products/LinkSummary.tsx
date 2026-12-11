@@ -30,7 +30,11 @@ export function LinkSummary({ link, product, compact, onPhoto, className }: { li
       )}
       <div className="grid min-w-0 gap-0.5">
         <span className="line-clamp-2 leading-snug font-medium">{linkName(link, t)}</span>
-        {sellerPrice && <span className="truncate text-xs text-muted-foreground">{sellerPrice}</span>}
+        <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+          <span className={cn('shrink-0', link.platform === 'shopee' ? 'text-shopee' : 'text-tiktok')}>{link.platform === 'shopee' ? 'Shopee' : 'TikTok'}</span>
+          {sellerPrice && <span className="truncate">· {sellerPrice}</span>}
+          {!link.active && <span className="shrink-0 text-warn">· {t.products.inactive}</span>}
+        </span>
         {!compact && <span className="text-xs text-muted-foreground">{numbers.join(' · ')}</span>}
       </div>
     </div>

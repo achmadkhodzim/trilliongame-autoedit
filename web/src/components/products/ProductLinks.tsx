@@ -13,7 +13,7 @@ import { fmtDate, useT } from '@/lib/i18n'
 import { effectiveLinkView, filterLinkList, saveLinkView, savedLinkView, type LinkFilterChip, type LinkView } from '@/lib/linkList'
 import { dataFrom, statLine } from '@/lib/linkStats'
 import { accountUseText, linkName, linkPlatform, videoCount } from '@/lib/links'
-import { canReadAgain, nextLinkSort, parseLinkSort, SLIM_COLS, sortLinkRows, thumbUrl, type LinkCol, type LinkSortState } from '@/lib/linkTable'
+import { canReadAgain, DEFAULT_LINK_SORT, nextLinkSort, parseLinkSort, SLIM_COLS, sortLinkRows, thumbUrl, type LinkCol, type LinkSortState } from '@/lib/linkTable'
 import { useCanEditProducts } from '@/lib/me'
 import { count, pct, rp, shortUrl } from '@/lib/productTable'
 import { useIsMd } from '@/lib/useIsMd'
@@ -40,7 +40,10 @@ export function ProductLinks({ product, onSeeAll }: { product: Product; onSeeAll
   const isMd = useIsMd()
   const [saved, setSaved] = useState<LinkView>(savedLinkView)
   const view = effectiveLinkView(saved, !isMd)
-  const [sort, setSortState] = useState<LinkSortState>(() => parseLinkSort(localStorage.getItem(SORT_KEY)))
+  const [sort, setSortState] = useState<LinkSortState>(() => {
+    const s = parseLinkSort(localStorage.getItem(SORT_KEY))
+    return SLIM_COLS.includes(s.key) ? s : DEFAULT_LINK_SORT // an old table's price or creators sort has no column now
+  })
   const onSort = (k: LinkCol) => {
     const n = nextLinkSort(sort, k)
     localStorage.setItem(SORT_KEY, `${n.key}:${n.dir}`)
