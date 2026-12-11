@@ -142,17 +142,17 @@ export interface SellerTiles {
   never: number | null
   unusedLinks: number
   unusedShops: number
-  topCommission: { value: number; name: string } | null
-  bestSeller: { value: number; name: string } | null
+  topCommission: { value: number; name: string; row: SellerRow } | null
+  bestSeller: { value: number; name: string; row: SellerRow } | null
 }
 
 /** The four tiles over all of the account's shops. */
 export function sellerTiles(rows: SellerRow[], ready: boolean): SellerTiles {
   const top = (get: (r: SellerRow) => number | null) => {
-    let best: { value: number; name: string } | null = null
+    let best: { value: number; name: string; row: SellerRow } | null = null
     for (const r of rows) {
       const v = get(r)
-      if (v !== null && (!best || v > best.value)) best = { value: v, name: r.name }
+      if (v !== null && (!best || v > best.value)) best = { value: v, name: r.name, row: r }
     }
     return best
   }

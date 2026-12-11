@@ -1,4 +1,4 @@
-import { ChevronDown, Search, X } from 'lucide-react'
+import { ChevronDown, ExternalLink, Search, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Thumb } from '@/components/common'
@@ -9,6 +9,7 @@ import { fmtDate, fmtNumber, useT } from '@/lib/i18n'
 import { rp } from '@/lib/productTable'
 import { filterSellers, opportunities, PRODUCTS_SHOWN, SELLERS_SHOWN, sellerRows, sellerTiles, sortSellers, useSellerCounts, type Money, type Range, type SellerChip, type SellerProduct, type SellerRow, type SellerSort } from '@/lib/sellers'
 import { cn } from '@/lib/utils'
+import { LinkSummary } from './LinkSummary'
 import { photoUrl, productLabel } from './ProductParts'
 
 const SORTS: SellerSort[] = ['commission', 'sold', 'videos', 'unused', 'last_used', 'name']
@@ -83,8 +84,8 @@ export function SellersView({ products }: { products: Product[] }) {
           tiles.used === null || tiles.never === null ? counted(state, '') : x.tileUsedNever(fmtNumber(tiles.used), fmtNumber(tiles.never)),
         )}
         {tile(x.tileUnused, fmtNumber(tiles.unusedLinks), x.tileInShops(tiles.unusedShops), tiles.unusedLinks > 0 ? 'text-warn' : undefined)}
-        {tile(x.tileTopCommission, tiles.topCommission ? rp(tiles.topCommission.value) : DASH, tiles.topCommission?.name ?? DASH, tiles.topCommission ? 'text-ok' : undefined)}
-        {tile(x.tileBestSeller, tiles.bestSeller ? `${compact(tiles.bestSeller.value)}${x.perMonth}` : DASH, tiles.bestSeller?.name ?? DASH)}
+        {tile(x.tileTopCommission, tiles.topCommission ? rp(tiles.topCommission.value) : DASH, tiles.topCommission ? nameOf(tiles.topCommission.row) : DASH, tiles.topCommission ? 'text-ok' : undefined)}
+        {tile(x.tileBestSeller, tiles.bestSeller ? `${compact(tiles.bestSeller.value)}${x.perMonth}` : DASH, tiles.bestSeller ? nameOf(tiles.bestSeller.row) : DASH)}
       </div>
 
       {opp.length > 0 && (
@@ -97,7 +98,7 @@ export function SellersView({ products }: { products: Product[] }) {
                 type="button"
                 aria-label={x.oppOpen(nameOf(r))}
                 onClick={() => {
-                  setQ(nameOf(r))
+                  setQ(r.name)
                   setChips([])
                   setOpen(r.key)
                 }}
@@ -183,6 +184,7 @@ function SellerCard({ row: r, name, state, open, onToggle }: { row: SellerRow; n
   const t = useT()
   const x = t.products.sellers
   const [all, setAll] = useState(false)
+  const [openProduct, setOpenProduct] = useState<string | null>(null) // one product's links at a time
   const m: Money = r.money
   const prods = all ? r.products : r.products.slice(0, PRODUCTS_SHOWN)
   const last = shortDate(r.lastPost)
@@ -215,7 +217,7 @@ function SellerCard({ row: r, name, state, open, onToggle }: { row: SellerRow; n
       </div>
       {open && (
         <div className="mt-3 border-t pt-2">
-          <div className="hidden @3xl/main:block">
+          <div className="hidden overflow-x-auto @3xl/main:block">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b text-[11px] font-semibold text-muted-foreground">
@@ -228,14 +230,14 @@ function SellerCard({ row: r, name, state, open, onToggle }: { row: SellerRow; n
               </thead>
               <tbody>
                 {prods.map((sp) => (
-                  <ProductRow key={sp.product.id} sp={sp} state={state} />
+                  <ProductRow key={sp.product.id} sp={sp} state={state} open={openProduct === sp.product.id} onToggle={() => setOpenProduct(openProduct === sp.product.id ? null : sp.product.id)} />
                 ))}
               </tbody>
             </table>
           </div>
           <div className="grid gap-2 @3xl/main:hidden">
             {prods.map((sp) => (
-              <ProductCard key={sp.product.id} sp={sp} state={state} />
+              <ProductCard key={sp.product.id} sp={sp} state={state} open={openProduct === sp.product.id} onToggle={() => setOpenProduct(openProduct === sp.product.id ? null : sp.product.id)} />
             ))}
           </div>
           {!all && r.products.length > PRODUCTS_SHOWN && (
@@ -269,13 +271,14 @@ function productFacts(sp: SellerProduct, state: CountState, x: ReturnType<typeof
   }
 }
 
-function ProductRow({ sp, state }: { sp: SellerProduct; state: CountState }) {
+function ProductRow({ sp, state, open, onToggle }: { sp: SellerProduct; state: CountState; open: boolean; onToggle: () => void }) {
   const t = useT()
   const x = t.products.sellers
   const f = productFacts(sp, state, x)
   const name = productLabel(sp.product, t)
   return (
-    <tr className="border-b last:border-b-0">
+    <>
+    <tr className={cn('border-b last:border-b-0', open && 'border-b-0')}>
       <td className="py-1.5 pr-2">
         <div className="flex items-center gap-2">
           <Thumb src={photoUrl(sp.product)} className="aspect-square size-8 shrink-0 rounded-md" />
@@ -293,15 +296,26 @@ function ProductRow({ sp, state }: { sp: SellerProduct; state: CountState }) {
       <td className={cn('px-2 text-right whitespace-nowrap tabular-nums', sp.videos === 0 && state === 'ready' && 'text-muted-foreground')}>{f.videos}</td>
       <td className={cn('px-2 text-right whitespace-nowrap tabular-nums', f.warn ? 'text-warn' : 'text-muted-foreground')}>{f.unused}</td>
       <td className="pl-2 text-right">
-        <Link to={`/products/${encodeURIComponent(sp.product.id)}`} title={t.products.openDetail(name)} className="inline-flex h-9 items-center rounded-lg border border-input px-3 text-xs font-semibold hover:bg-foreground/8">
-          {x.open}
-        </Link>
+        <div className="flex items-center justify-end gap-1">
+          <Link to={`/products/${encodeURIComponent(sp.product.id)}`} title={t.products.openDetail(name)} className="inline-flex h-11 items-center rounded-lg border border-input px-3 text-xs font-semibold hover:bg-foreground/8 md:h-9">
+            {x.open}
+          </Link>
+          <LinksToggle open={open} onToggle={onToggle} n={sp.links.length} />
+        </div>
       </td>
     </tr>
+    {open && (
+      <tr className="border-b">
+        <td colSpan={8} className="pb-2 pl-10">
+          <SellerLinks sp={sp} />
+        </td>
+      </tr>
+    )}
+    </>
   )
 }
 
-function ProductCard({ sp, state }: { sp: SellerProduct; state: CountState }) {
+function ProductCard({ sp, state, open, onToggle }: { sp: SellerProduct; state: CountState; open: boolean; onToggle: () => void }) {
   const t = useT()
   const x = t.products.sellers
   const f = productFacts(sp, state, x)
@@ -332,6 +346,47 @@ function ProductCard({ sp, state }: { sp: SellerProduct; state: CountState }) {
         {cell(x.cols.videos, f.videos)}
         {cell(x.cols.unused, f.unused, f.warn ? 'text-warn' : undefined)}
       </div>
+      <div className="mt-1 flex justify-end">
+        <LinksToggle open={open} onToggle={onToggle} n={sp.links.length} />
+      </div>
+      {open && <SellerLinks sp={sp} />}
+    </div>
+  )
+}
+
+function LinksToggle({ open, onToggle, n }: { open: boolean; onToggle: () => void; n: number }) {
+  const x = useT().products.sellers
+  return (
+    <button type="button" aria-expanded={open} aria-label={x.nLinks(n)} title={x.nLinks(n)} onClick={onToggle} className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-foreground/8 md:size-9">
+      <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} />
+    </button>
+  )
+}
+
+/** This seller's links of one product: what each pays and sells, how often it was posted, and a way to open it. */
+function SellerLinks({ sp }: { sp: SellerProduct }) {
+  const t = useT()
+  const x = t.products.sellers
+  return (
+    <div className="grid gap-2 pt-1">
+      {sp.links.map((l) => {
+        const s = l.stats
+        const com = s && !s.no_offer && typeof s.commission === 'number' ? [rp(s.commission), typeof s.commission_pct === 'number' ? `${fmtNumber(s.commission_pct, { maximumFractionDigits: 2 })}%` : null].filter(Boolean).join(' · ') : DASH
+        const sold = typeof s?.sold_month === 'number' ? compact(s.sold_month) : DASH
+        return (
+          <div key={l.id} className="flex items-center gap-2 rounded-lg bg-muted/40 p-2">
+            <div className="grid min-w-0 flex-1 gap-1">
+              <LinkSummary link={l} product={sp.product} compact />
+              <span className="text-xs text-muted-foreground">
+                <span className={com === DASH ? undefined : 'text-ok'}>{com}</span> · {x.soldMonth(sold)} · {x.nPosted(l.posts ?? 0)}
+              </span>
+            </div>
+            <a href={l.url} target="_blank" rel="noreferrer" aria-label={t.products.openLink} title={t.products.openLink} className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-input hover:bg-foreground/8 md:size-9">
+              <ExternalLink className="size-4" />
+            </a>
+          </div>
+        )
+      })}
     </div>
   )
 }

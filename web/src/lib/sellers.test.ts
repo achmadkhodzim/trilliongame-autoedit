@@ -154,8 +154,8 @@ test('sellerTiles', () => {
   assert.equal(t.never, 4)
   assert.equal(t.unusedLinks, 3) // B, C, D active unused
   assert.equal(t.unusedShops, 3)
-  assert.deepEqual(t.topCommission, { value: 900, name: 'B' })
-  assert.deepEqual(t.bestSeller, { value: 99, name: 'C' })
+  assert.deepEqual([t.topCommission?.value, t.topCommission?.name], [900, 'B'])
+  assert.deepEqual([t.bestSeller?.value, t.bestSeller?.name], [99, 'C'])
   const w = sellerTiles(mk(), false)
   assert.equal(w.used, null)
   assert.equal(w.never, null)
