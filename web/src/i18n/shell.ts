@@ -91,6 +91,8 @@ const en = {
     gpuTemp: 'GPU temp',
     gpuPower: 'GPU power',
     updates: 'updates every 2s',
+    machine: 'Machine',
+    busy: 'running hot or nearly full',
   },
   range: {
     presets: {
@@ -200,6 +202,8 @@ const id: typeof en = {
     gpuTemp: 'Suhu GPU',
     gpuPower: 'Daya GPU',
     updates: 'diperbarui tiap 2 dtk',
+    machine: 'Mesin',
+    busy: 'panas atau hampir penuh',
   },
   range: {
     presets: {

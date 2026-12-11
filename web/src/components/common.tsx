@@ -1,6 +1,7 @@
 import { CircleDashed, Eye, Clapperboard, Loader2, XCircle, Ban, ImageOff, PackageSearch, Upload } from 'lucide-react'
 import { useContext, type ReactNode } from 'react'
 import { AccountPicker } from '@/components/AccountPicker'
+import { MachineButton } from '@/components/MachineButton'
 import { ActivityPill } from '@/components/ActivityPill'
 import { NotificationBell } from '@/components/NotificationBell'
 import { ThemeToggle } from '@/components/ThemeToggle'
@@ -24,6 +25,7 @@ export function PageHeader({ title, sub, children, className }: { title: string;
         </div>
         {children}
         {role && collapsed && <AccountPicker className="hidden w-44 md:flex" />}
+        {role === 'owner' && <MachineButton />}
         <ThemeToggle />
         {feed && <ActivityPill />}
         {feed && <NotificationBell />}

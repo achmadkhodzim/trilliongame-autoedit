@@ -41,7 +41,6 @@ const en = {
   upNext: 'Up next',
   queuedAgo: (ago: string) => `queued ${ago}`,
   moreInQueue: (n: number) => `+${n} more in the queue →`,
-  machine: 'Machine',
   // review tiles
   // range: edits
   edits: 'Edits',
@@ -126,7 +125,6 @@ const id: typeof en = {
   upNext: 'Berikutnya',
   queuedAgo: (ago: string) => `antre ${ago}`,
   moreInQueue: (n: number) => `+${n} lagi di antrean →`,
-  machine: 'Mesin',
   edits: 'Edit',
   editsFinished: 'Edit selesai',
   rawToFinal: 'Mentah → jadi',

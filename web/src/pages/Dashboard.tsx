@@ -5,7 +5,6 @@ import { ScrollRow } from '@/components/ScrollRow'
 import { RunningCard, useNow } from '@/components/jobActivity'
 import { jobThumbUrl, Page, PageHeader, Thumb } from '@/components/common'
 import { useRangeChoice } from '@/components/DateRangePicker'
-import { ResourceMonitor } from '@/components/ResourceMonitor'
 import { DayView } from '@/components/dashboard/DayView'
 import { ProductDayTable } from '@/components/dashboard/ProductDayTable'
 import { NowStrip } from '@/components/dashboard/NowStrip'
@@ -33,7 +32,6 @@ export default function Dashboard() {
   const t = useT()
   const d = t.dashboard
   const role = useMe().data?.role
-  const isOwner = role === 'owner' // /api/system is owner only
   const canEdit = role === 'owner' || role === 'uploader' // may start edits (POST /api/jobs)
   const nav = useNavigate()
   const { data: jobs = [] } = useJobs()
@@ -193,12 +191,6 @@ export default function Dashboard() {
               </Card>
             )}
           </section>
-          {isOwner && (
-            <section className="grid min-w-0 gap-2">
-              <h2 className="text-sm font-semibold">{d.machine}</h2>
-              <ResourceMonitor />
-            </section>
-          )}
         </div>
 
         <DayView book={book.data} error={book.isError ? book.error.message : undefined} choice={choice} onChoice={setChoice} />
