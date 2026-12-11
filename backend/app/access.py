@@ -74,7 +74,8 @@ RULES: list[tuple[str, str, frozenset[str]]] = (
         ("GET", "/api/products"), ("GET", "/api/products/search"),
         ("GET", "/api/products/recent"), ("GET", "/api/products/{pid}/photo"),
         ("GET", "/api/shopee/status"), ("GET", "/api/title-suggestions"),
-        ("GET", "/api/product-imports"), ("GET", "/api/links/{lid}/videos")]]
+        ("GET", "/api/product-imports"), ("GET", "/api/links/{lid}/videos"),
+        ("GET", "/api/sellers")]]
     + [(m, p, _r("A")) for m, p in _ADMIN]
     + [(m, p, _r("U")) for m, p in _JOBS]
     + [("GET", "/api/jobs/{jid}/thumb/{n}", _r("AU"))]

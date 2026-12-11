@@ -48,6 +48,7 @@ from . import (
     preview_maker,
     research,
     scope,
+    sellers,
     shopee_ext,
     social,
     takes,
@@ -1880,12 +1881,18 @@ def _link_or_404(c: Any, lid: str) -> dict[str, Any]:
     return lk
 
 
+@app.get("/api/sellers")
+def sellers_stats(request: Request, account: str | None = None) -> dict[str, Any]:
+    """Distinct posted videos per seller and per seller x product."""
+    return {"sellers": sellers.seller_videos(request.state.scope, account)}
+
+
 @app.get("/api/links/{lid}/videos")
-def link_videos(lid: str, request: Request) -> list[dict[str, Any]]:
+def link_videos(lid: str, request: Request, account: str | None = None) -> list[dict[str, Any]]:
     """The posted videos that carry this seller link (any product's video)."""
     with prod.db() as c:
         _link_or_404(c, lid)
-    return posts.videos_for_link(lid, request.state.scope)
+    return posts.videos_for_link(lid, request.state.scope, account)
 
 
 @app.patch("/api/links/{lid}")

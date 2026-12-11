@@ -294,9 +294,10 @@ def upload_videos(jobs: list[dict[str, Any]], account: str | None = None,
              "created": j.get("created"), "ready_at": j.get("ready")} for j in keep]
 
 
-def videos_for_link(link_id: str, s: Scope | None = None) -> list[dict[str, Any]]:
+def videos_for_link(link_id: str, s: Scope | None = None,
+                    account: str | None = None) -> list[dict[str, Any]]:
     """The posted videos that carry a seller link, newest report first: one row per video and
-    platform. With a scope, only reports of accounts it sees (as link_stats counts them)."""
+    platform. With a scope, only reports of accounts it sees; `account` narrows like link_stats."""
     with db.conn() as c:
         rows = c.execute(
             "SELECT p.job_id, p.platform, p.video_url, p.account_id, p.reported_at, "
@@ -314,4 +315,5 @@ def videos_for_link(link_id: str, s: Scope | None = None) -> list[dict[str, Any]
              "video_name": Path(r["video"]).name if r["video"] else None,
              "video_id": r["video_id"], "n_thumbs": len(json.loads(r["thumbnails"] or "[]")),
              "chosen_thumb": r["chosen_thumb"], "updated": r["updated"]}
-            for r in rows if s is None or sees_account(s, r["account_id"])]
+            for r in rows if (s is None or sees_account(s, r["account_id"]))
+            and (account in (None, "", "all") or (r["account_id"] or "none") == account)]

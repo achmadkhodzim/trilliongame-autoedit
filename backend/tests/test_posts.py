@@ -120,7 +120,9 @@ def L(media):
                                     ("L3", p["id"], "https://www.tiktok.com/t/ZS1/", None),
                                     ("L4", p["id"], "https://shopee.co.id/product/1/104", "104"),
                                     ("L9", q["id"], "https://shopee.co.id/product/1/109", "109")]:
-            ids[lab] = store.add_link(c, pid, url, item_id=item)["id"]
+            shop = {"L1": "S1", "L2": "S1", "L9": "S2"}.get(lab)
+            ids[lab] = store.add_link(c, pid, url, item_id=item, shop_id=shop,
+                                      seller="HEURA Official Store" if shop else None)["id"]
         c.execute("UPDATE product_links SET active=0 WHERE id=?", (ids["L4"],))
         c.commit()
     return ids
@@ -379,6 +381,13 @@ def test_link_videos_follow_the_accounts_a_member_sees(uploader, owner, ready_jo
     uid = [u for u in users.list_users() if u["username"] == "rina"][0]["id"]
     scope.set_accounts(uid, [])  # the owner takes the account away
     assert uploader.get(f"/api/links/{L['L1']}/videos").json() == []
+
+
+def test_link_videos_take_an_account_filter(uploader, ready_job, L):
+    _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/a", ["L1"], L)
+    aid = db.get_job(ready_job)["account_id"]
+    assert len(uploader.get(f"/api/links/{L['L1']}/videos?account={aid}").json()) == 1
+    assert uploader.get(f"/api/links/{L['L1']}/videos?account=none").json() == []
 
 
 # ---------- "not OK for TikTok" reports ----------
