@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { AccountSelect } from '@/components/AccountSelect'
 import { DownloadButton, NeedsAccount } from '@/components/DownloadButton'
 import { EngineDot } from '@/components/EngineDot'
+import { JobBar } from '@/components/JobBar'
 import { ParagraphReview } from '@/components/ParagraphReview'
 import { CoverTitleEditor } from '@/components/products/ProductParts'
 import { ScrollRow } from '@/components/ScrollRow'
@@ -18,6 +19,7 @@ import { StepList, useTimeline } from '@/components/jobActivity'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -25,6 +27,7 @@ import { api, fmtSec, jobTitle, stepLabel, STEPS, timeAgo, type Job, type Produc
 import { fmtNumber, useT } from '@/lib/i18n'
 import { TAG_COMFORT_PX, taglineFitPx } from '@/lib/coverFit'
 import { useMe } from '@/lib/me'
+import { reviewNeighbours } from '@/lib/reviewQueue'
 import { aiNames, stepEngines, stepTool } from '@/lib/stepEngines'
 import { cn } from '@/lib/utils'
 import { useJobs } from '@/pages/Jobs'
@@ -61,6 +64,7 @@ export default function JobDetail() {
   const [videoBox, setVideoBox] = useState<HTMLDivElement | null>(null)
   const mini = useMiniVideo(videoBox, id)
   const reviewQ = useReviewQueue(job)
+  const [changeOpen, setChangeOpen] = useState(false)
   const urlTab = new URLSearchParams(loc.search).get('tab')
   // no tab asked for: a finished video opens on Edit review, anything else on Overview
   const [tab, setTab] = useState(urlTab || '')
@@ -133,8 +137,9 @@ export default function JobDetail() {
   const stepIdx = STEPS.indexOf(job.step || '')
   const ai = aiNames(templates.data?.find((x) => x.name === job.template)?.overlay) // who answers the AI steps
   const canReview = job.status === 'done' && !!job.has_output
+  const canChangeProduct = !!job.product_id && job.status !== 'needs_product' && !active
   const tabs = [
-    { key: 'overview', label: t.jobDetail.tabs.overview, show: true, dot: job.status === 'failed' || job.status === 'needs_product' },
+    { key: 'overview', label: t.stages.details, show: true, dot: job.status === 'failed' || job.status === 'needs_product' },
     { key: 'review', label: t.jobDetail.tabs.review, show: canReview, dot: false },
     { key: 'thumbnail', label: t.jobDetail.tabs.thumbnail, show: job.n_thumbs > 0, dot: false },
     { key: 'cover', label: t.jobDetail.tabs.cover, show: !!job.cover, dot: !!job.cover?.needs_review },
@@ -150,6 +155,15 @@ export default function JobDetail() {
         </Button>
       </PageHeader>
       <Page className="grid grid-cols-[minmax(0,1fr)] gap-4 @3xl/main:grid-cols-[minmax(0,360px)_minmax(0,1fr)] @3xl/main:items-start">
+        <JobBar job={job} prev={reviewQ.prev} next={reviewQ.next} left={reviewQ.left} onChangeProduct={canChangeProduct ? () => setChangeOpen(true) : undefined} />
+        {canChangeProduct && (
+          <Dialog open={changeOpen} onOpenChange={setChangeOpen}>
+            <DialogContent>
+              <DialogTitle className="sr-only">{t.stages.changeProduct}</DialogTitle>
+              <ChangeProduct job={job} onDone={() => { setChangeOpen(false); refresh() }} />
+            </DialogContent>
+          </Dialog>
+        )}
         {/* video */}
         <div className={cn('grid gap-3 @3xl/main:sticky @3xl/main:top-20', job.status === 'needs_product' && !job.has_output && 'hidden @3xl/main:grid')}>
           <div ref={setVideoBox} className={cn('relative mx-auto aspect-[9/16] w-full max-w-[360px] overflow-hidden rounded-xl border bg-black', mini.on && 'border-dashed bg-muted')}>
@@ -209,7 +223,6 @@ export default function JobDetail() {
           {cur === 'overview' && (
             <>
               {job.status === 'needs_product' && <NeedsProduct job={job} onDone={refresh} />}
-              {job.status !== 'needs_product' && job.product_id && !active && <ChangeProduct job={job} onDone={refresh} />}
               <JobAccount job={job} canEdit={isOwner} onDone={refresh} />
               <Card>
                 <CardHeader className="flex-row items-center justify-between gap-2">
@@ -637,13 +650,14 @@ function StepTimings({ id, total }: { id: string; total: number | null }) {
 function useReviewQueue(job: Job | undefined) {
   const nav = useNavigate()
   const all = useJobs()
-  const queue = (all.data || []).filter((j) => j.status === 'done' && !j.ready && j.has_output !== false).sort((a, b) => a.created - b.created)
-  const others = job ? queue.filter((j) => j.id !== job.id) : []
-  const next = job ? others.find((j) => j.created > job.created) || others[0] : undefined
+  const { prev, next, left } = job ? reviewNeighbours(all.data || [], job) : { prev: undefined, next: undefined, left: 0 }
   const goNext = () => {
     if (next) nav(`/jobs/${next.id}`, { replace: true })
   }
-  return { next, left: others.length, goNext }
+  const goPrev = () => {
+    if (prev) nav(`/jobs/${prev.id}`, { replace: true })
+  }
+  return { prev, next, left, goNext, goPrev }
 }
 
 function ReviewBar({ job }: { job: Job }) {
