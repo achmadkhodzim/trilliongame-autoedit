@@ -82,8 +82,10 @@ The owner talked outcomes and left the how to us; approach 1 is our call.
   older capture than the latest row is ignored. On the first such write, when the item has
   stored numbers but no history yet, the old numbers are written first (at their old time), so the
   very next helper read already gives a trend.
-- `previous_stats(c)`: for each item, the newest history row from a day before the day of its
-  current `link_stats.at` → `{item_id: (data, at)}`.
+- `previous_stats(c)`: for each item, its second-newest history row (the sales reading of the
+  day before its latest sales reading) → `{item_id: (data, at)}`. Reads without sales (offer
+  pages) don't move it. (Changed after review: it was relative to `link_stats.at`, which an
+  offer-page read moves.)
 
 ### API (`backend/app`)
 
@@ -106,7 +108,9 @@ The owner talked outcomes and left the how to us; approach 1 is our call.
   - `PATCH /api/tasks/{tid}` (owner only) `{target?, note?}`; `DELETE /api/tasks/{tid}` (owner
     only).
   - A link deleted later: its tasks stay listed as "link removed" for the owner and are hidden
-    from members. `link_id` is plain text (no foreign key); the task keeps a snapshot of the
+    from members. A turned-off link can't get a task, and its open tasks are hidden from members
+    (it can't go on new reports) and marked "link off" for the owner. Only picked links that the
+    filters still show, and that are on, become tasks. `link_id` is plain text (no foreign key); the task keeps a snapshot of the
     listing title and product name taken when it was made, for that case.
 
 ### Calls made after the builder check (ours, not the owner's)
