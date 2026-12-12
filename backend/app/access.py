@@ -54,6 +54,8 @@ _OWNER_ONLY = [
     ("POST", "/api/events/test"),
     ("GET", "/api/users"), ("POST", "/api/users"), ("PATCH", "/api/users/{uid}"),
     ("POST", "/api/accounts"), ("PATCH", "/api/accounts/{aid}"),
+    ("GET", "/api/research/links"), ("POST", "/api/tasks"), ("PATCH", "/api/tasks/{tid}"),
+    ("DELETE", "/api/tasks/{tid}"),
 ]
 
 RULES: list[tuple[str, str, frozenset[str]]] = (
@@ -63,6 +65,7 @@ RULES: list[tuple[str, str, frozenset[str]]] = (
     + [(m, p, _r("AUT")) for m, p in [("GET", "/api/inputs"), ("GET", "/api/jobs"),
                                      ("GET", "/api/accounts"), ("GET", "/api/daybook")]]
     + [("POST", "/api/inputs", _r("T"))]
+    + [("GET", "/api/tasks", _r("UT"))]  # Riset produk tasks: talents and uploaders look
     + [(m, p, _r("U")) for m, p in [("GET", "/api/events"), ("GET", "/api/events/recent"),
                                      ("GET", "/api/activity")]]
     + [(m, p, _r("U")) for m, p in [

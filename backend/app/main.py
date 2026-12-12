@@ -47,11 +47,13 @@ from . import (
     posts,
     preview_maker,
     research,
+    research_links,
     scope,
     sellers,
     shopee_ext,
     social,
     takes,
+    tasks,
     title_queue,
     users,
     worker,
@@ -1932,6 +1934,61 @@ def delete_link(lid: str) -> dict[str, str]:
                               "link_reported", n=n)
         afstore.delete_link(c, lid)
     return {"deleted": lid}
+
+
+# ---------- Riset produk (owner) and link tasks ----------
+
+@app.get("/api/research/links")
+def research_links_list(request: Request, account: str | None = None) -> list[dict[str, Any]]:
+    """Every seller link with its numbers, the reading before, videos and open task (owner)."""
+    return research_links.rows(request.state.scope, account)
+
+
+class TasksIn(BaseModel):
+    link_ids: list[str]
+    target: int
+    account_id: str | None = None
+    note: str | None = None
+
+
+class TaskPatch(BaseModel):
+    target: int | None = None
+    note: str | None = None
+
+
+@app.get("/api/tasks")
+def list_tasks(request: Request, account: str | None = None, done: bool = False
+               ) -> list[dict[str, Any]]:
+    owner = request.state.user["role"] == "owner"
+    return tasks.listing(request.state.scope, account, done=done, owner=owner)
+
+
+@app.post("/api/tasks")
+def make_tasks(body: TasksIn, request: Request) -> list[dict[str, Any]]:
+    try:
+        return tasks.make(body.link_ids, body.target, body.account_id, body.note,
+                          request.state.user["id"])
+    except ValueError as e:
+        raise errors.http(400, e) from e
+
+
+@app.patch("/api/tasks/{tid}")
+def patch_task(tid: str, body: TaskPatch) -> dict[str, Any]:
+    try:
+        return tasks.update(tid, body.target, body.note)
+    except LookupError as e:
+        raise errors.http(404, e) from e
+    except ValueError as e:
+        raise errors.http(400, e) from e
+
+
+@app.delete("/api/tasks/{tid}")
+def delete_task(tid: str) -> dict[str, str]:
+    try:
+        tasks.delete(tid)
+    except LookupError as e:
+        raise errors.http(404, e) from e
+    return {"deleted": tid}
 
 
 @app.get("/api/products/{pid}/photo")

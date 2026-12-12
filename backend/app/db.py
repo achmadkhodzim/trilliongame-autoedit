@@ -128,6 +128,19 @@ CREATE TABLE IF NOT EXISTS post_links (
   PRIMARY KEY (post_id, link_id)
 );
 CREATE INDEX IF NOT EXISTS idx_post_links_link ON post_links(link_id);
+CREATE TABLE IF NOT EXISTS link_tasks (  -- the owner's video targets per seller link (Riset produk)
+  id TEXT PRIMARY KEY,           -- T0001
+  link_id TEXT NOT NULL,         -- no foreign key: a deleted link keeps its task for the owner
+  account_id TEXT,               -- NULL: every account
+  target INTEGER NOT NULL,       -- videos wanted
+  note TEXT,
+  title TEXT,                    -- listing title and product name when made (for a deleted link)
+  product_name TEXT,
+  created REAL NOT NULL,
+  created_by TEXT,
+  closed_at REAL                 -- set the first time progress reaches the target
+);
+CREATE INDEX IF NOT EXISTS idx_link_tasks_link ON link_tasks(link_id);
 """
 
 JSON_COLS = ("candidates", "thumbnails", "match_info")

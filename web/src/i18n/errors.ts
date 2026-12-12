@@ -80,6 +80,11 @@ const en = {
   link_already_there: 'The link is already on that product',
   photo_type: 'The photo must be jpg, png or webp',
   folder_not_found: 'Folder not found',
+  task_target: (n: number) => `The target must be 1-${n} videos`,
+  task_note: (n: number) => `Keep the note under ${n} characters`,
+  task_link: 'Pick seller links that exist',
+  task_account: 'That account no longer exists',
+  task_not_found: 'Task not found',
 }
 
 const id: typeof en = {
@@ -161,6 +166,11 @@ const id: typeof en = {
   link_already_there: 'Link itu sudah ada di produk tersebut',
   photo_type: 'Foto harus jpg, png, atau webp',
   folder_not_found: 'Folder tidak ditemukan',
+  task_target: (n: number) => `Target harus 1-${n} video`,
+  task_note: (n: number) => `Catatan maksimal ${n} karakter`,
+  task_link: 'Pilih link toko yang masih ada',
+  task_account: 'Akun itu sudah tidak ada',
+  task_not_found: 'Tugas tidak ditemukan',
 }
 
 export default { en, id }
