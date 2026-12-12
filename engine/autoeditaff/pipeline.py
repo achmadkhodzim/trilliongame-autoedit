@@ -193,6 +193,46 @@ def step_detect(job: Job) -> dict[str, Any]:
             "mean_vis": res["mean_vis"], "top": res["top"][:3]}
 
 
+def pick_crop_frames(products: dict[str, Any], sim_low: float, min_vis: float, n: int = 5,
+                     gap: float = 2.0) -> list[dict[str, Any]]:
+    """Frames that clearly show the product (box, similar enough, visible), most visible first,
+    at least `gap` s apart, at most `n`."""
+    ok = [f for f in products.get("frames", [])
+          if f.get("box") and f.get("sim", -1.0) >= sim_low and f.get("vis", 0.0) >= min_vis]
+    picked: list[dict[str, Any]] = []
+    for f in sorted(ok, key=lambda f: -f["vis"]):
+        if len(picked) < n and all(abs(f["t"] - p["t"]) >= gap for p in picked):
+            picked.append(f)
+    return sorted(picked, key=lambda f: f["t"])
+
+
+def save_crops(job: Job) -> dict[str, Any]:
+    """Keep crops of the product from a take whose product a person confirmed, as reference
+    photos for later matching and covers. Needs a detection made for the job's current product."""
+    from PIL import Image
+
+    meta, tpl = _ctx(job)
+    pid = meta.get("product_id")
+    if not pid or not job.has("products.json"):
+        return {"saved": 0, "product_id": pid}
+    res = job.read("products.json")
+    if res.get("product") != meta.get("product"):
+        return {"saved": 0, "product_id": pid}
+    d = tpl["detect"]
+    frames = pick_crop_frames(res, d.get("sim_low", 0.60), d.get("min_visibility", 0.20))
+    if not frames:
+        return {"saved": 0, "product_id": pid}
+    grab = vision.FrameGrabber(Path(meta["video"]), d["analysis_width"])
+    crops = []
+    for f in frames:
+        img = grab(f["t"])
+        h, w = img.shape[:2]
+        x0, y0, x1, y1 = f["box"]
+        crops.append(Image.fromarray(vision._crop(img, [x0 * w, y0 * h, x1 * w, y1 * h])))
+    refs.save_job_crops(pid, job.job_id, crops)
+    return {"saved": len(crops), "product_id": pid}
+
+
 def step_hook(job: Job) -> dict[str, Any]:
     meta, tpl = _ctx(job)
     products = job.read("products.json") if job.has("products.json") else None

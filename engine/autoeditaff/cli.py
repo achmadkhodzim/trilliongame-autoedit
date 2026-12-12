@@ -195,6 +195,9 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--job", required=True)
     m.add_argument("--products", nargs="+", required=True, help="catalog ids or Shopee links")
 
+    sc = sub.add_parser("save-crops", help="keep crops of a confirmed take as reference photos")
+    sc.add_argument("--job", required=True)
+
     gp = sub.add_parser("guess-product", help="which product a job's take talks about")
     gp.add_argument("--job", required=True)
 
@@ -365,6 +368,10 @@ def main(argv: list[str] | None = None) -> int:
                                llm_fn)
         job.write("note_fixes.json", prop)
         _print(prop)
+        return 0
+
+    if a.cmd == "save-crops":
+        _print(pipeline.save_crops(open_job(a.job)))
         return 0
 
     if a.cmd == "guess-product":

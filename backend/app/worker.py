@@ -80,6 +80,17 @@ def _popen(args: list[str], stdout_file: Path) -> subprocess.Popen[str]:
         stderr=subprocess.PIPE, creationflags=flags)
 
 
+def save_crops_soon(jid: str) -> None:
+    """Keep crops of a confirmed take as reference photos, off the request thread."""
+    def go() -> None:
+        try:
+            run_engine_sync(["save-crops", "--job", jid], timeout=180)
+        except Exception as e:  # noqa: BLE001 - a missed crop never breaks the caller
+            print(f"[save-crops] {jid}: {e!r}")
+
+    threading.Thread(target=go, daemon=True).start()
+
+
 def run_engine_sync(args: list[str], timeout: float = 180) -> Any:
     """Short engine calls (add product). Returns parsed stdout JSON."""
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -199,6 +210,9 @@ def run_job(job: dict[str, Any]) -> None:
         notify.job_finished(db.get_job(jid))
         return
     sync_from_summary(jid, status="done")
+    done = db.get_job(jid) or {}
+    if (done.get("match_info") or {}).get("confirmed"):
+        save_crops_soon(jid)
     notify.job_finished(db.get_job(jid))
 
 

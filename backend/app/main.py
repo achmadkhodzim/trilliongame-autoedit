@@ -1123,6 +1123,7 @@ def download_file(jid: str, request: Request) -> FileResponse:
     rng = request.headers.get("range", "").replace(" ", "").lower()
     if request.method == "GET" and (not rng or rng.startswith("bytes=0-")):
         posts.record_download(jid, request.state.user["id"], downloads.name(j))
+        worker.save_crops_soon(jid)
     return FileResponse(_in_media(p), media_type="video/mp4", filename=downloads.name(j))
 
 
@@ -1142,7 +1143,8 @@ def set_job_product(jid: str, body: JobProduct) -> dict[str, Any]:
     worker.set_meta_product(jid, pid, name, p.get("ref_photo"))
     worker.set_skip_review(jid, False)
     db.update_job(jid, product_id=pid, product_name=name, status="queued", step=None,
-                  error=None, from_step=None, progress=0, file_name=None)
+                  error=None, from_step=None, progress=0, file_name=None,
+                  match_info={**(j.get("match_info") or {}), "confirmed": True})
     worker.wake()
     return _job_public(db.get_job(jid))  # type: ignore[arg-type]
 
@@ -1154,6 +1156,8 @@ def set_ready(jid: str, body: ReadyBody) -> dict[str, Any]:
     if body.ready and j["status"] != "done":
         raise errors.http(409, "only a finished edit can be marked ready", "only_done_ready")
     db.update_job(jid, ready=time.time() if body.ready else None)
+    if body.ready:
+        worker.save_crops_soon(jid)
     return _job_public(db.get_job(jid) or j)
 
 
@@ -1182,7 +1186,9 @@ def change_job_product(jid: str, body: JobProduct) -> dict[str, Any]:
     if cov.exists() and not json.loads(cov.read_text(encoding="utf-8")).get("edited"):
         cov.unlink()
     # an old download name belonged to the other product; it downloads as <new stem>_<video id>
-    db.update_job(jid, product_id=pid, product_name=name, file_name=None)
+    db.update_job(jid, product_id=pid, product_name=name, file_name=None,
+                  match_info={**(j.get("match_info") or {}), "confirmed": True})
+    (d / "products.json").unlink(missing_ok=True)  # the product search is redone for the new one
     _queue_job(jid, "captions" if (d / "edl.json").exists() else None)
     worker.wake()
     return _job_public(db.get_job(jid))  # type: ignore[arg-type]
