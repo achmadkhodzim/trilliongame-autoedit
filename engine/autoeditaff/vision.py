@@ -99,14 +99,28 @@ class Similarity:
         return self.torch.sigmoid(logits).squeeze(-1).float().cpu().tolist()
 
 
+def ref_sims(crop_emb: Any, ref_emb: Any) -> list[float]:
+    """Per crop, its best cosine over all reference photos (both L2-normalised, rows = images)."""
+    return (crop_emb @ ref_emb.T).max(dim=1).values.float().cpu().tolist()
+
+
+def _embed_refs(sim: Similarity, photos: list[Path]) -> Any:
+    """Embeddings of the reference photos that still exist (batches of 32), or None."""
+    imgs = [Image.open(p).convert("RGB") for p in photos if Path(p).exists()]
+    if not imgs:
+        return None
+    parts = [sim.image_emb(imgs[i:i + 32]) for i in range(0, len(imgs), 32)]
+    return parts[0] if len(parts) == 1 else sim.torch.cat(parts)
+
+
 @gpu.turn()
-def analyze_products(video: Path, product: str, prompt: str, ref_photo: Path | None,
+def analyze_products(video: Path, product: str, prompt: str, ref_photos: list[Path],
                      cfg: dict[str, Any]) -> dict[str, Any]:
     gpu.prepare_cuda_dlls()
     dev = gpu.device()
     det = Detector(cfg["model"], dev)
     sim = Similarity(cfg["similarity_model"], dev)
-    ref = sim.image_emb([Image.open(ref_photo).convert("RGB")]) if ref_photo else None
+    ref = _embed_refs(sim, ref_photos)
     txt = sim.text_emb(f"a photo of {product}")
 
     raw: list[dict[str, Any]] = []
@@ -128,10 +142,7 @@ def analyze_products(video: Path, product: str, prompt: str, ref_photo: Path | N
             raw.append(entry)
         if crops:
             emb = sim.image_emb(crops)
-            if ref is not None:
-                sims = (emb @ ref.T).squeeze(-1).float().cpu().tolist()
-            else:
-                sims = sim.text_prob(emb, txt)
+            sims = ref_sims(emb, ref) if ref is not None else sim.text_prob(emb, txt)
             for (entry, box, conf, label, c), s in zip(owners, sims, strict=True):
                 gray = c.mean(axis=2)
                 entry["cands"].append({"box": box, "conf": conf, "label": label,
@@ -144,7 +155,7 @@ def analyze_products(video: Path, product: str, prompt: str, ref_photo: Path | N
             flush()
     if batch:
         flush()
-    return score_frames(raw, fw, fh, ref is not None, cfg, product, prompt, ref_photo)
+    return score_frames(raw, fw, fh, ref is not None, cfg, product, prompt, ref_photos)
 
 
 @gpu.turn()
@@ -231,7 +242,7 @@ def look_scores(video: Path, times: list[float], cfg: dict[str, Any],
 
 def score_frames(raw: list[dict[str, Any]], fw: int, fh: int, has_ref: bool,
                  cfg: dict[str, Any], product: str, prompt: str,
-                 ref_photo: Path | None) -> dict[str, Any]:
+                 ref_photos: list[Path]) -> dict[str, Any]:
     cands = [c for e in raw for c in e["cands"]]
     sharp_ref = float(np.percentile([c["sharp"] for c in cands], 90)) if cands else 1.0
     sim_max = max((c["sim"] for c in cands), default=1.0) or 1.0
@@ -268,7 +279,7 @@ def score_frames(raw: list[dict[str, Any]], fw: int, fh: int, has_ref: bool,
     return {
         "product": product,
         "prompt": prompt,
-        "ref_photo": str(ref_photo) if ref_photo else None,
+        "ref_photos": [str(p) for p in ref_photos],
         "sample_fps": cfg["sample_fps"],
         "n_frames": len(frames),
         "visible_ratio": round(sum(v >= thr for v in vis) / max(1, len(vis)), 3),

@@ -76,13 +76,12 @@ detect:
   prompt: null              # English detector prompt; null = ask the LLM for a category
   box_threshold: 0.30
   text_threshold: 0.25
-  match_min: 0.58           # auto-detect: best catalog photo score below this = product not in library
   sample_fps: 2
   analysis_width: 640
-  similarity_model: google/siglip2-base-patch16-224
+  similarity_model: google/siglip2-so400m-patch16-512  # so400m, match study 2026-12-13
   min_visibility: 0.20      # frames below this never become hook/thumbnail/zoom targets (GUESS)
-  sim_low: 0.50             # photo-vs-crop cosine that counts as 'not our product' (GUESS, HEURA tests: wrong ~0.52)
-  sim_high: 0.66            # cosine that counts as a clear match (HEURA tests: right ~0.65)
+  sim_low: 0.60             # photo-vs-crop cosine that counts as 'not our product' (so400m, match study 2026-12-13: other product ~0.61, right ~0.73)
+  sim_high: 0.75            # cosine that counts as a clear match (so400m, match study 2026-12-13)
   size_full: 0.08           # box area share of frame that earns full size score (bottles are small)
 
 hook:

@@ -18,6 +18,7 @@ from . import (
     llm,
     media,
     notefix,
+    refs,
     render,
     retakes,
     social,
@@ -166,8 +167,16 @@ def step_detect(job: Job) -> dict[str, Any]:
             if lbl and lbl not in seen:
                 seen.append(lbl)
         prompt = " ".join(f"{lbl}." for lbl in seen[:4])
-    ref = Path(meta["ref_photo"]) if meta.get("ref_photo") else None
-    res = vision.analyze_products(Path(meta["video"]), meta["product"], prompt, ref, d)
+    entry = catalog.find(meta.get("product_id"), meta["product"])
+    if entry:
+        try:
+            refs.ensure_refs(entry)
+        except Exception as e:  # noqa: BLE001 - detect still runs with the photos we have
+            print(f"[detect] reference photos: {e!r}")
+        photos = refs.cover_refs(entry)
+    else:
+        photos = [Path(meta["ref_photo"])] if meta.get("ref_photo") else []
+    res = vision.analyze_products(Path(meta["video"]), meta["product"], prompt, photos, d)
     gpu.free()
     res["llm_category"] = cat
     job.write("products.json", res)
