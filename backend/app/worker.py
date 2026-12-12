@@ -221,8 +221,13 @@ def sync_from_summary(jid: str, status: str | None = None) -> None:
 def run_match(jobs: list[dict[str, Any]]) -> None:
     """Assign products to jobs created with several candidate products."""
     groups: dict[tuple[str, ...], list[dict[str, Any]]] = {}
+    alive: dict[str, bool] = {}
     for j in jobs:
-        groups.setdefault(tuple(j["candidates"]), []).append(j)
+        # a product deleted since the batch was made would fail the engine's match for all
+        for pid in j["candidates"]:
+            if pid not in alive:
+                alive[pid] = prod.get(pid) is not None
+        groups.setdefault(tuple(p for p in j["candidates"] if alive[p]), []).append(j)
     for cands, js in groups.items():
         if not cands:  # empty library: nothing to match against
             for j in js:
