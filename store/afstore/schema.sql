@@ -37,6 +37,13 @@ CREATE TABLE IF NOT EXISTS link_stats (  -- latest Shopee numbers per item (rese
   data TEXT NOT NULL,                     -- JSON, keys from STAT_FIELDS
   at REAL NOT NULL                        -- when the numbers were captured
 );
+CREATE TABLE IF NOT EXISTS link_stats_history (  -- one sales reading per item per local day
+  item_id TEXT NOT NULL,
+  day TEXT NOT NULL,                      -- YYYY-MM-DD, local date of the capture
+  data TEXT NOT NULL,                     -- JSON, the merged numbers after that capture
+  at REAL NOT NULL,
+  PRIMARY KEY (item_id, day)
+);
 CREATE TABLE IF NOT EXISTS item_images (  -- a Shopee item's main photo (Chrome helper)
   item_id TEXT PRIMARY KEY,
   url TEXT NOT NULL,                      -- https://down-id.img.susercontent.com/file/<id>

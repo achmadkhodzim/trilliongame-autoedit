@@ -217,15 +217,56 @@ def save_item_stats(c: sqlite3.Connection, item_id: str, stats: dict[str, Any],
         if stats.get("no_offer"):
             for k in ("commission", "commission_pct", "creators"):
                 merged.pop(k, None)
+        captured = at
         at = max(at, old[1]) if old and old[1] is not None else at
         c.execute("INSERT INTO link_stats(item_id, data, at) VALUES (?,?,?) "
                   "ON CONFLICT(item_id) DO UPDATE SET data=excluded.data, at=excluded.at",
                   (str(item_id), json.dumps(merged), at))
+        if stats.get("sold_month") is not None:
+            _record_history(c, str(item_id), old, merged, captured)
     except Exception:
         c.rollback()
         raise
     c.commit()
     return merged
+
+
+def _day(at: float) -> str:
+    return time.strftime("%Y-%m-%d", time.localtime(at))
+
+
+def _record_history(c: sqlite3.Connection, item_id: str,
+                    old: tuple[dict[str, Any], float] | None, merged: dict[str, Any],
+                    at: float) -> None:
+    """One sales reading per item per local day; call inside save_item_stats' transaction.
+    The first reading of an item that already had numbers keeps those as its first row, so the
+    next read already has something to compare with. A capture older than the newest row is
+    left out of the history."""
+    newest = c.execute("SELECT MAX(at) FROM link_stats_history WHERE item_id=?",
+                       (item_id,)).fetchone()[0]
+    if newest is None and old and old[0].get("sold_month") is not None and old[1] is not None:
+        c.execute("INSERT OR IGNORE INTO link_stats_history(item_id, day, data, at) "
+                  "VALUES (?,?,?,?)", (item_id, _day(old[1]), json.dumps(old[0]), old[1]))
+        newest = old[1]
+    if newest is not None and at < newest:
+        return
+    c.execute("INSERT INTO link_stats_history(item_id, day, data, at) VALUES (?,?,?,?) "
+              "ON CONFLICT(item_id, day) DO UPDATE SET data=excluded.data, at=excluded.at",
+              (item_id, _day(at), json.dumps(merged), at))
+
+
+def previous_stats(c: sqlite3.Connection) -> dict[str, tuple[dict[str, Any], float]]:
+    """{item_id: (numbers, at)}: the newest reading from a day before the item's latest numbers
+    were read; items read on one day only are left out."""
+    out: dict[str, tuple[dict[str, Any], float]] = {}
+    latest = {r["item_id"]: _day(r["at"]) for r in c.execute("SELECT item_id, at FROM link_stats")}
+    for r in c.execute("SELECT item_id, day, data, at FROM link_stats_history "
+                       "ORDER BY item_id, day DESC"):
+        iid = r["item_id"]
+        if iid in out or iid not in latest or r["day"] >= latest[iid]:
+            continue
+        out[iid] = (json.loads(r["data"]), r["at"])
+    return out
 
 
 # ---------- Shopee item photos ----------

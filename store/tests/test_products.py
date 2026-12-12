@@ -1,5 +1,6 @@
 import json
 import threading
+import time
 
 import pytest
 
@@ -15,6 +16,7 @@ from afstore.products import (
     item_stats,
     move_link,
     next_id,
+    previous_stats,
     save_item_image,
     save_item_stats,
     save_item_title,
@@ -231,3 +233,50 @@ def test_links_carry_their_item_title(c):
     assert links["shopee"]["item_title"] == "Serum Wajah 30ml"
     assert links["tiktok"]["item_title"] is None
     assert len(save_item_title(c, "111", "x" * 500) or "") == 255
+
+
+def _day(d: int, hour: int = 12) -> float:
+    """Local time on day `d` of December 2026 (noon unless given), so the day never shifts."""
+    return time.mktime((2026, 12, d, hour, 0, 0, 0, 0, -1))
+
+
+def _history(c, item="111"):
+    return [(r["day"], json.loads(r["data"])["sold_month"]) for r in c.execute(
+        "SELECT day, data FROM link_stats_history WHERE item_id=? ORDER BY day", (item,))]
+
+
+def test_history_one_row_per_day(c):
+    save_item_stats(c, "111", {"sold_month": 100}, at=_day(1, 12))
+    save_item_stats(c, "111", {"sold_month": 110}, at=_day(1, 13))
+    save_item_stats(c, "111", {"sold_month": 150}, at=_day(2))
+    assert _history(c) == [("2026-12-01", 110), ("2026-12-02", 150)]
+
+
+def test_history_only_for_sales_reads(c):
+    save_item_stats(c, "111", {"price": 1000}, at=_day(1))
+    assert _history(c) == []
+
+
+def test_history_seeds_old_numbers(c):
+    c.execute("INSERT INTO link_stats(item_id, data, at) VALUES ('111', ?, ?)",
+              (json.dumps({"sold_month": 400}), _day(1)))  # read before history existed
+    c.commit()
+    save_item_stats(c, "111", {"sold_month": 500}, at=_day(3))
+    assert _history(c) == [("2026-12-01", 400), ("2026-12-03", 500)]
+
+
+def test_history_ignores_older_capture(c):
+    save_item_stats(c, "111", {"sold_month": 300}, at=_day(5))
+    save_item_stats(c, "111", {"sold_month": 200}, at=_day(4))  # an older capture saved later
+    save_item_stats(c, "111", {"sold_month": 250}, at=_day(5, 9))  # same day, but older
+    assert _history(c) == [("2026-12-05", 300)]
+
+
+def test_previous_stats_is_from_an_earlier_day(c):
+    save_item_stats(c, "111", {"sold_month": 100}, at=_day(1))
+    save_item_stats(c, "111", {"sold_month": 150}, at=_day(2, 9))
+    save_item_stats(c, "111", {"sold_month": 160}, at=_day(2, 15))
+    save_item_stats(c, "222", {"sold_month": 9}, at=_day(2))  # only one day: no previous
+    prev = previous_stats(c)
+    assert prev["111"] == ({"sold_month": 100}, _day(1))
+    assert "222" not in prev
