@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ProductLink } from './api.ts'
-import { groupBySeller, isOfficial, matchLinks, pageOf, pickedFirst, sellerKey, suggested, suggestedPicks } from './linkPicker.ts'
+import { isOfficial, matchLinks, pageOf, pickedFirst, sellerKey, suggested, suggestedPicks } from './linkPicker.ts'
 
 let n = 0
 function link(over: Partial<ProductLink> = {}): ProductLink {
@@ -59,14 +59,12 @@ test('matchLinks by title, seller and item id', () => {
   assert.deepEqual(ids(matchLinks(all, '', [])), ['a', 'b', 'c'])
 })
 
-test('matchLinks chips combine', () => {
+test('matchLinks never-used chip keeps links with no videos, with the search', () => {
   const a = link({ id: 'a', seller: 'X Official', posts: 0 })
   const b = link({ id: 'b', seller: 'X Official', posts: 2 })
   const c = link({ id: 'c', seller: 'Toko', posts: 0 })
-  assert.deepEqual(ids(matchLinks([a, b, c], '', ['official', 'never'])), ['a'])
-  const mk = (id: string, commission_pct?: number) => link({ id, stats: commission_pct === undefined ? null : ({ commission_pct } as ProductLink['stats']) })
-  const cs = [mk('p', 10), mk('q', 9.5), mk('r', 17), mk('s')]
-  assert.deepEqual(ids(matchLinks(cs, '', ['commission10'])), ['p', 'r'])
+  assert.deepEqual(ids(matchLinks([a, b, c], '', ['never'])), ['a', 'c'])
+  assert.deepEqual(ids(matchLinks([a, b, c], 'official', ['never'])), ['a'])
 })
 
 test('suggested follows the chosen sort', () => {
@@ -84,14 +82,6 @@ test('pageOf shows the first n and counts the rest', () => {
   assert.deepEqual(r.rows, ['a', 'b', 'c'])
   assert.equal(r.left, 2)
   assert.equal(pageOf(['a'], 3).left, 0)
-})
-
-test('groupBySeller keeps first-seen order', () => {
-  const g = groupBySeller([link({ id: 'a', shop_id: '1', seller: 'One' }), link({ id: 'b', shop_id: '2' }), link({ id: 'c', shop_id: '1' })])
-  assert.equal(g.length, 2)
-  assert.equal(g[0].links.length, 2)
-  assert.equal(g[0].seller, 'One')
-  assert.equal(g[1].seller, '')
 })
 
 test('pickedFirst keeps picked links outside the suggestions', () => {

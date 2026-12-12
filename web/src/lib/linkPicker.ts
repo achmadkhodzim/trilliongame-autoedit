@@ -22,15 +22,13 @@ export function suggested(links: ProductLink[], platform: 'shopee' | 'tiktok', l
   return sortLinks(mine, by).slice(0, limit ?? SUGGEST_FALLBACK)
 }
 
-export type PickChip = 'official' | 'never' | 'commission10'
+export type PickChip = 'never'
 
 /** Links whose title, seller or item id contains the query and that pass every chip; order kept. */
 export function matchLinks(links: ProductLink[], query: string, chips: PickChip[]): ProductLink[] {
   const q = query.trim().toLowerCase()
   const test: Record<PickChip, (l: ProductLink) => boolean> = {
-    official: (l) => isOfficial(l.seller),
     never: (l) => (l.posts ?? 0) === 0,
-    commission10: (l) => (l.stats?.commission_pct ?? 0) >= 10,
   }
   return links.filter(
     (l) =>
@@ -42,19 +40,6 @@ export function matchLinks(links: ProductLink[], query: string, chips: PickChip[
 /** The first `n` of a list that loads more on "Load more", and how many are still left. */
 export function pageOf<T>(items: T[], n: number): { rows: T[]; left: number } {
   return { rows: items.slice(0, n), left: Math.max(0, items.length - n) }
-}
-
-/** Links grouped by seller, groups in the order their first link appears. */
-export function groupBySeller(links: ProductLink[]): { key: string; seller: string; links: ProductLink[] }[] {
-  const groups = new Map<string, { key: string; seller: string; links: ProductLink[] }>()
-  for (const l of links) {
-    const key = sellerKey(l)
-    let g = groups.get(key)
-    if (!g) groups.set(key, (g = { key, seller: '', links: [] }))
-    if (!g.seller && l.seller) g.seller = l.seller
-    g.links.push(l)
-  }
-  return [...groups.values()]
 }
 
 /** "Use these": the picks that are not this product's (other products', removed links) stay, and

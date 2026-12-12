@@ -1,5 +1,5 @@
 import { ChevronDown, ExternalLink, Search, X } from 'lucide-react'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Thumb } from '@/components/common'
 import { LinkPhoto } from '@/components/products/LinkPhoto'
 import { Button } from '@/components/ui/button'
@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { PLATFORM_NAMES, type LinkStats, type Platform, type Product, type ProductLink } from '@/lib/api'
 import { useT } from '@/lib/i18n'
 import { dataFrom } from '@/lib/linkStats'
-import { groupBySeller, matchLinks, pageOf, pickedFirst, suggested, suggestedCount, type PickChip } from '@/lib/linkPicker'
+import { matchLinks, pageOf, pickedFirst, suggested, suggestedCount, type PickChip } from '@/lib/linkPicker'
 import { accountUseText, defaultLinkSort, linkName, sortLinks, videoCount, type LinkSort } from '@/lib/links'
 import { count, pct, rp, shortUrl } from '@/lib/productTable'
 import { cn } from '@/lib/utils'
@@ -23,7 +23,7 @@ const SORTS: Record<Platform, LinkSort[]> = {
 }
 
 /** The seller links of a report: the video's own product as Suggested (full rows, the top of the
- *  chosen sort), a search with chips and the whole list folded by seller (one-line rows); other
+ *  chosen sort), a search with chips and the whole list folded as a table; other
  *  products' links below in the same sort. Long lists show a few rows and "Load more". */
 export function LinkPicker({ product, others, platform, picked, limit, busy, onToggle, onUseSuggested, onHideOther }: {
   product: Product | undefined
@@ -58,15 +58,12 @@ export function LinkPicker({ product, others, platform, picked, limit, busy, onT
   const searching = query.trim() !== '' || chips.length > 0
   const hits = pageOf(searching ? matchLinks(ownShown, query, chips) : [], hitsShown)
   const allPage = pageOf(ownShown, allShown)
-  const sellerTotal = new Map(groupBySeller(ownShown).map((g) => [g.key, g.links.length]))
   const toggleChip = (c: PickChip) => {
     setChips((cs) => (cs.includes(c) ? cs.filter((x) => x !== c) : [...cs, c]))
     setHitsShown(STEP)
   }
   const chipDefs: { key: PickChip; label: string }[] = [
-    { key: 'official', label: u.chipOfficial },
     { key: 'never', label: u.chipNever },
-    { key: 'commission10', label: u.chipCommission },
   ]
 
   return (
@@ -114,13 +111,12 @@ export function LinkPicker({ product, others, platform, picked, limit, busy, onT
           </div>
           </>)}
           {searching && (
-            <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">
-              {hits.rows.length === 0 && <li className="px-1 text-xs text-muted-foreground">{u.noLinkMatch}</li>}
-              {hits.rows.map((l) => (
-                <CompactRow key={l.id} l={l} product={product} n={row(l)} disabled={disabled(l)} onToggle={(on) => onToggle(l.id, on)} />
-              ))}
-              {hits.left > 0 && <li><LoadMore left={hits.left} onClick={() => setHitsShown((n) => n + STEP)} /></li>}
-            </ul>
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
+              {hits.rows.length === 0
+                ? <p className="px-1 text-xs text-muted-foreground">{u.noLinkMatch}</p>
+                : <LinkTable links={hits.rows} product={product} platform={platform} row={row} disabled={disabled} onToggle={onToggle} />}
+              {hits.left > 0 && <LoadMore left={hits.left} onClick={() => setHitsShown((n) => n + STEP)} />}
+            </div>
           )}
 
           {ownShown.length > 0 && (
@@ -130,18 +126,7 @@ export function LinkPicker({ product, others, platform, picked, limit, busy, onT
                 <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
               </summary>
               <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
-                {groupBySeller(allPage.rows).map((g) => (
-                  <div key={g.key} className="grid grid-cols-[minmax(0,1fr)] gap-1">
-                    <p className="px-1 text-xs font-medium text-muted-foreground">
-                      {g.seller || u.noSeller} · {u.sellerGroup(sellerTotal.get(g.key) ?? g.links.length)}
-                    </p>
-                    <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">
-                      {g.links.map((l) => (
-                        <CompactRow key={l.id} l={l} product={product} n={row(l)} disabled={disabled(l)} onToggle={(on) => onToggle(l.id, on)} />
-                      ))}
-                    </ul>
-                  </div>
-                ))}
+                <LinkTable links={allPage.rows} product={product} platform={platform} row={row} disabled={disabled} onToggle={onToggle} />
                 {allPage.left > 0 && <LoadMore left={allPage.left} onClick={() => setAllShown((n) => n + STEP)} />}
               </div>
             </details>
@@ -247,6 +232,90 @@ function LinkRow({ l, product, platform, n, disabled, onToggle }: { l: ProductLi
         </a>
       </label>
     </li>
+  )
+}
+
+/** A product's links as a table: tick (picked order), photo and title (shop under it when the
+ *  pop-up is narrow), shop, commission, sold a month, creators and videos. On a phone-narrow
+ *  pop-up the number columns fold into one line under the title. The tick and the
+ *  title both toggle the link; TikTok links have no numbers, so they show shop and videos only. */
+function LinkTable({ links, product, platform, row, disabled, onToggle }: {
+  links: ProductLink[]
+  product: Product
+  platform: Platform
+  row: (l: ProductLink) => number
+  disabled: (l: ProductLink) => boolean
+  onToggle: (id: string, on: boolean) => void
+}) {
+  const t = useT()
+  const u = t.upload
+  const c = t.products.linkCol
+  const shopee = platform === 'shopee'
+  const th = 'px-2 py-1.5 text-left text-[11px] font-medium text-muted-foreground'
+  return (
+    <div className="@container overflow-hidden rounded-md border">
+      <table className="w-full table-fixed text-xs">
+        <thead className="bg-muted/40">
+          <tr>
+            <th className={cn(th, 'w-9')}><span className="sr-only">{u.pickCol}</span></th>
+            <th className={th}>{u.linkCol}</th>
+            <th className={cn(th, 'hidden w-28 @lg:table-cell')}>{u.shopCol}</th>
+            {shopee && <th className={cn(th, 'hidden w-20 text-right @sm:table-cell')}>{c.commission}</th>}
+            {shopee && <th className={cn(th, 'hidden w-16 text-right @sm:table-cell')}>{c.sold_month}</th>}
+            {shopee && <th className={cn(th, 'hidden w-16 text-right @md:table-cell')}>{c.creators}</th>}
+            <th className={cn(th, 'hidden w-12 text-right @sm:table-cell')}>{c.videos}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {links.map((l) => (
+            <TableRow key={l.id} l={l} product={product} shopee={shopee} n={row(l)} disabled={disabled(l)} onToggle={(on) => onToggle(l.id, on)} />
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function TableRow({ l, product, shopee, n, disabled, onToggle }: { l: ProductLink; product: Product; shopee: boolean; n: number; disabled: boolean; onToggle: (on: boolean) => void }) {
+  const t = useT()
+  const id = useId()
+  const label = linkName(l, t)
+  const s = l.stats
+  const td = 'px-2 py-1 align-middle'
+  const num = cn(td, 'text-right tabular-nums text-muted-foreground')
+  return (
+    <tr className={cn('border-t', n > 0 && 'bg-secondary/40', disabled && 'opacity-50')}>
+      <td className={td}>
+        <label htmlFor={id} className={cn('flex min-h-11 items-center justify-center md:min-h-9', disabled ? 'cursor-not-allowed' : 'cursor-pointer')}>
+          <input id={id} type="checkbox" className="peer sr-only" checked={n > 0} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />
+          <OrderBox n={n} center />
+        </label>
+      </td>
+      <td className={td}>
+        <label htmlFor={id} className={cn('flex min-w-0 items-center gap-2', disabled ? 'cursor-not-allowed' : 'cursor-pointer')}>
+          <LinkPhoto link={l} product={product} className="size-8 shrink-0 rounded" />
+          <span className="grid min-w-0">
+            <span className="truncate text-sm" title={label}>{label}</span>
+            {l.seller && <span className="truncate text-[11px] text-muted-foreground @lg:hidden" title={l.seller}>{l.seller}</span>}
+            <span className="truncate text-[11px] text-muted-foreground @sm:hidden">
+              {shopee && !s?.no_offer && s?.commission_pct != null && <span className="font-medium text-ok">{pct(s.commission_pct)} · </span>}
+              {shopee && s?.sold_month != null && `${t.products.stats.soldMonth(count(s.sold_month))} · `}
+              {videoCount(l.posts, t)}
+            </span>
+          </span>
+        </label>
+      </td>
+      <td className={cn(td, 'hidden truncate text-muted-foreground @lg:table-cell')} title={l.seller ?? undefined}>{l.seller || '–'}</td>
+      {shopee && (
+        <td className={cn(num, 'hidden @sm:table-cell', !s?.no_offer && s?.commission_pct != null && 'font-medium text-ok')}>
+          {s?.no_offer || s?.commission_pct == null ? '–' : pct(s.commission_pct)}
+          {!s?.no_offer && s?.commission != null && <span className="block text-[11px] font-normal text-muted-foreground">{rp(s.commission)}</span>}
+        </td>
+      )}
+      {shopee && <td className={cn(num, 'hidden @sm:table-cell')}>{s?.sold_month != null ? count(s.sold_month) : '–'}</td>}
+      {shopee && <td className={cn(num, 'hidden @md:table-cell')}>{s?.creators != null ? count(s.creators) : '–'}</td>}
+      <td className={cn(num, 'hidden @sm:table-cell')}>{l.posts ?? 0}</td>
+    </tr>
   )
 }
 
