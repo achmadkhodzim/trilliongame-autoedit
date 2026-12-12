@@ -199,6 +199,7 @@ function LinkRow({ l, product, platform, n, disabled, onToggle }: { l: ProductLi
             <span className="line-clamp-2 min-w-0 text-sm leading-snug font-medium" title={label}>{label}</span>
             <span className="shrink-0 text-muted-foreground sm:ml-auto">{videoCount(l.posts, t)}</span>
           </span>
+          {l.seller && <span className="truncate font-medium text-muted-foreground" title={l.seller}>{l.seller}</span>}
           {byAccount && <span className="truncate text-muted-foreground">{u.postedBy(byAccount)}</span>}
           {platform === 'shopee' && <LinkFacts link={l} stats={l.stats ?? null} />}
           <span className="truncate font-mono text-[11px] text-muted-foreground" title={l.url}>{shortUrl(l.url)}</span>

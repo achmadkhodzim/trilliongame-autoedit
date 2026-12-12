@@ -121,9 +121,31 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
         </label>
         </div>
         <div className="grid gap-1.5">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm">{u.sellerLinks(name)}</p>
+            {!products.isLoading && !finding && (
+              <Button variant="outline" size="sm" className="min-h-11 md:min-h-8" disabled={busy} onClick={() => setFinding(true)}>
+                <Plus /> {u.addFromProduct}
+              </Button>
+            )}
           </div>
+          {!products.isLoading && finding && (
+            <div className="grid gap-1.5 rounded-lg border border-dashed p-2">
+              <div className="flex items-center gap-1.5">
+                <Search className="size-4 shrink-0 text-muted-foreground" />
+                <Input className="h-8" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={u.findProduct} aria-label={u.findProduct} autoFocus />
+                <Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label={t.common.cancel} onClick={() => (setFinding(false), setQuery(''))}>
+                  <X />
+                </Button>
+              </div>
+              {query.trim() !== '' && found.length === 0 && <p className="px-1 text-xs text-muted-foreground">{u.noProductFound(name)}</p>}
+              {found.map((p) => (
+                <button key={p.id} type="button" className="rounded-lg text-left hover:bg-foreground/5" onClick={() => (setAdded((a) => [...a, p.id]), setFinding(false), setQuery(''))}>
+                  <ProductHead p={p} n={(p.links ?? []).filter((l) => l.platform === platform && l.active).length} platform={platform} />
+                </button>
+              ))}
+            </div>
+          )}
           <div className={cn('flex min-h-9 flex-wrap items-center gap-2 rounded-lg text-xs', canCopy && 'bg-secondary py-1.5 pr-1.5 pl-3 text-secondary-foreground')}>
             <span className={cn(!canCopy && 'text-muted-foreground')}>
               {limit !== null ? `${u.pickedOf(picked.length, limit)} · ${u.allowsLinks(name, limit)}` : u.picked(picked.length)}
@@ -162,27 +184,6 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
             ))}
             </ul>
           </div>
-          {!products.isLoading && (finding ? (
-            <div className="grid gap-1.5 rounded-lg border border-dashed p-2">
-              <div className="flex items-center gap-1.5">
-                <Search className="size-4 shrink-0 text-muted-foreground" />
-                <Input className="h-8" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={u.findProduct} aria-label={u.findProduct} autoFocus />
-                <Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label={t.common.cancel} onClick={() => (setFinding(false), setQuery(''))}>
-                  <X />
-                </Button>
-              </div>
-              {query.trim() !== '' && found.length === 0 && <p className="px-1 text-xs text-muted-foreground">{u.noProductFound(name)}</p>}
-              {found.map((p) => (
-                <button key={p.id} type="button" className="rounded-lg text-left hover:bg-foreground/5" onClick={() => (setAdded((a) => [...a, p.id]), setFinding(false), setQuery(''))}>
-                  <ProductHead p={p} n={(p.links ?? []).filter((l) => l.platform === platform && l.active).length} platform={platform} />
-                </button>
-              ))}
-            </div>
-          ) : (
-            <Button variant="outline" size="sm" className="justify-self-start" disabled={busy} onClick={() => setFinding(true)}>
-              <Plus /> {u.addFromProduct}
-            </Button>
-          ))}
         </div>
         </div>
         )}
