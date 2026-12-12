@@ -155,6 +155,51 @@ export interface ProductLink {
   item_title?: string | null // the Shopee item's own listing title (Chrome helper), when known
 }
 
+/** An open task as the research page shows it on its link. */
+export interface TaskBrief { id: string; target: number; progress: number; account_id: string | null; account_name: string | null; note: string }
+
+/** One seller link on the Riset produk page (GET /api/research/links, owner only). */
+export interface ResearchLink {
+  id: string
+  product_id: string
+  product_name: string | null
+  platform: 'shopee' | 'tiktok'
+  url: string
+  seller: string | null
+  item_id: string | null
+  shop_id: string | null
+  active: boolean
+  created: number
+  image: string | null
+  item_title: string | null
+  stats: LinkStats | null
+  stats_at: number | null
+  prev_sold_month: number | null // sold a month at the reading of an earlier day
+  prev_at: number | null
+  videos: number
+  posts: number
+  last_post: number | null
+  task: TaskBrief | null
+}
+
+/** A video target on a seller link (GET /api/tasks). */
+export interface LinkTask {
+  id: string
+  link_id: string
+  account_id: string | null // null: every account
+  account_name: string | null
+  target: number
+  note: string
+  created: number
+  progress: number
+  done: boolean
+  closed_at: number | null
+  title: string | null // listing title and product name when the task was made
+  product_name: string | null
+  link: { url: string; platform: 'shopee' | 'tiktok'; seller: string | null; item_title: string | null; image: string | null } | null // null: link removed
+  product: { id: string; name: string | null } | null
+}
+
 export interface ProductImport { url: string; state: 'waiting' | 'adding' | 'added' | 'failed'; id: string | null; name: string | null; incomplete: boolean; error: string | null; queued: number }
 
 export interface TitleSuggestion { id: string; state: 'waiting' | 'working' | 'ready' | 'failed'; title: string | null; options: string[]; error: string | null; queued: number }

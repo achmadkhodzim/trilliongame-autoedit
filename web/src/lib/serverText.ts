@@ -84,6 +84,8 @@ const ERROR_ARGS: Partial<Record<ErrorKey, { name: string; num?: boolean }[]>> =
   too_many_seller_links: [{ name: 'n', num: true }, { name: 'platform' }],
   link_not_active: [{ name: 'platform' }],
   reason_too_long: [{ name: 'n', num: true }],
+  task_target: [{ name: 'n', num: true }],
+  task_note: [{ name: 'n', num: true }],
   product_add_failed: [{ name: 'error' }],
   link_read_failed: [{ name: 'error' }],
   title_suggest_failed: [{ name: 'error' }],
