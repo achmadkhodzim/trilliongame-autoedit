@@ -817,13 +817,13 @@ input[type=checkbox]:disabled { cursor: default; }
         return p ? el('div', 'info grp', `→ ke ${p.name} · ${p.id}`) : el('div', 'info warn', '→ ke produk yang dipilih di atas')
       }
       const g = grouped(d)
-      if (g.length < 2) return el('div', 'info grp', '→ jadi produk baru, namanya judul Shopee item ini')
+      if (g.length < 2) return el('div', 'info grp', '→ jadi produk baru')
       const lead = leadOf(d)
       const box = el('div', 'info grp')
       box.append(el('div', null, lead === it
-        ? `→ jadi 1 produk baru bersama ${F.num(g.length - 1)} item lain, namanya judul Shopee item ini`
+        ? `→ jadi 1 produk baru (judul & foto dari item ini), bersama ${F.num(g.length - 1)} item lain`
         : '→ ditautkan ke produk baru itu'))
-      box.append(radioOf('lead', it.row.item_id, 'Pakai judul & foto item ini untuk produknya', lead === it, (v) => {
+      box.append(radioOf('lead', it.row.item_id, 'Jadikan judul utama produk', lead === it, (v) => {
         d.bulk.lead = v
         paintAll(d)
       }))

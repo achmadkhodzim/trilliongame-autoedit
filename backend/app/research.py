@@ -152,9 +152,7 @@ def _one_line(e: Exception) -> str:
 def _process(row: dict[str, Any]) -> dict[str, Any]:
     it = _jobs[row["item_id"]]
     args = ["product-page", it["item_id"], "--shop", it["shop_id"]]
-    # the owner names helper-made products with the Shopee title they picked, not an AI name
-    for flag, v in (("--title", it.get("name")), ("--name", it.get("name")),
-                    ("--image", it.get("image"))):
+    for flag, v in (("--title", it.get("name")), ("--image", it.get("image"))):
         if v:
             args += [flag, v]
     p = worker.run_engine_sync(args, timeout=240)

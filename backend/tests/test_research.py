@@ -126,8 +126,8 @@ def test_save_new_product_runs_in_background(api):
                            for s in api.get("/api/shopee/saves").json()))
     lk = link_of(api, "555")
     assert lk["seller"] == "Cilubaa" and lk["stats"]["sold_month"] == 2000
-    assert ["product-page", "555", "--shop", "9", "--title", "OMG Lip", "--name", "OMG Lip",
-            "--image", "abc"] in api.calls
+    assert ["product-page", "555", "--shop", "9", "--title", "OMG Lip", "--image", "abc"] \
+        in api.calls
 
 
 def test_save_new_product_failure_is_one_line(api):

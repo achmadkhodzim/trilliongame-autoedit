@@ -101,8 +101,8 @@
     return item
   }
 
-  // The app makes a group's first item into the new product (its Shopee title becomes the
-  // name, its photo the photo) and links the rest: the chosen item goes first.
+  // The app makes a group's first item into the new product (its Shopee title and photo
+  // become the product's) and links the rest: the chosen item goes first.
   function leadFirst(items, leadId) {
     const lead = items.find((x) => x.item_id === leadId)
     return lead ? [lead, ...items.filter((x) => x !== lead)] : [...items]

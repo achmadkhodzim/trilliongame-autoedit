@@ -208,7 +208,6 @@ def main(argv: list[str] | None = None) -> int:
     pp.add_argument("item_id")
     pp.add_argument("--shop")
     pp.add_argument("--title")
-    pp.add_argument("--name", help="name a new product this (default: LLM short name of --title)")
     pp.add_argument("--image", help="Shopee image id or susercontent URL")
 
     ti = sub.add_parser("title", help="suggest a short cover title for a catalog product")
@@ -329,8 +328,7 @@ def main(argv: list[str] | None = None) -> int:
             return 3
         return 0
     if a.cmd == "product-page":
-        _print(catalog.fill_from_page(a.item_id, a.shop, a.title, a.image, llm.main(tpl),
-                                      name=a.name))
+        _print(catalog.fill_from_page(a.item_id, a.shop, a.title, a.image, llm.main(tpl)))
         return 0
     if a.cmd in ("match", "batch"):
         prods = [catalog.get(p, llm.main(tpl)) for p in a.products]

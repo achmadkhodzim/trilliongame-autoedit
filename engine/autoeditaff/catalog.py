@@ -125,14 +125,12 @@ def image_id_of(image: str) -> str | None:
 
 
 def fill_from_page(item_id: str, shop_id: str | None, title: str | None,
-                   image: str | None, llm_cfg: dict[str, Any],
-                   name: str | None = None) -> dict[str, Any]:
+                   image: str | None, llm_cfg: dict[str, Any]) -> dict[str, Any]:
     """Fill a product's name and photo from its Shopee page (sent by the browser extension).
 
     The product is the one holding a link with this item id; a name or photo it already has
     is kept (user edits win). Without such a link a new product is made (needs the shop id
-    for its link). `image` is a Shopee image id or a susercontent URL. `name`, when given,
-    is the name as the owner chose it (a Shopee title); otherwise the LLM shortens `title`."""
+    for its link). `image` is a Shopee image id or a susercontent URL."""
     if not re.fullmatch(r"\d{3,20}", str(item_id or "")):
         raise ValueError(f"unexpected item id: {item_id!r}")
     if shop_id and not re.fullmatch(r"\d{1,20}", str(shop_id)):
@@ -151,10 +149,7 @@ def fill_from_page(item_id: str, shop_id: str | None, title: str | None,
         new_title = bool(title and not entry.get("title"))
         if new_title:
             entry["title"] = title
-        name = re.sub(r"\s+", " ", name or "").strip()[:300] or None
-        if name and not entry.get("name"):
-            entry["name"] = name
-        elif title and not entry.get("name"):
+        if title and not entry.get("name"):
             entry["name"] = shopee.short_name(llm_cfg, title)
         notes = []
         has_photo = entry.get("ref_photo") and Path(entry["ref_photo"]).exists()
