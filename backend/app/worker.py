@@ -281,6 +281,10 @@ def run_match(jobs: list[dict[str, Any]]) -> None:
             if not isinstance(m, dict):
                 raise RuntimeError(f"unexpected engine output: {str(m)[:200]}")
         except Exception as e:  # noqa: BLE001
+            if jid in _cancel:  # killed by Cancel: not a failure
+                _cancel.discard(jid)
+                db.update_job(jid, status="canceled", step=None)
+                continue
             db.update_job(jid, status="failed", step=None, error=f"match: {e}"[:1500])
             notify.job_finished(db.get_job(jid))
             continue

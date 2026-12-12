@@ -107,3 +107,16 @@ def test_match_engine_error_fails(media, monkeypatch):
     worker.run_match([db.get_job("j1")])
     j = db.get_job("j1")
     assert j["status"] == "failed" and j["error"].startswith("match:")
+
+
+def test_match_cancel_then_error_is_canceled(media, monkeypatch):
+    setup_flow(media, monkeypatch, None)
+
+    def sync(args, timeout=180):
+        worker._cancel.add("j1")
+        raise RuntimeError("killed")
+
+    monkeypatch.setattr(worker, "run_engine_sync", sync)
+    worker.run_match([db.get_job("j1")])
+    assert db.get_job("j1")["status"] == "canceled"
+    assert "j1" not in worker._cancel
