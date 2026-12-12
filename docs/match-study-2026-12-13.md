@@ -75,6 +75,33 @@ covers them) and 2 takes between two L'Oréal listings that are the same product
 Not tested: SAM 3 and DINOv3 (gated licence, skipped by the owner), YOLOE (its text encoder is a
 further 600 MB download, and the ultralytics package swaps in a CPU-only PyTorch), OWLv2.
 
+## Reference photos, for matching and for covers (follow-up)
+
+GDINO base boxes, SigLIP 2 so400m-512. "Cover AUC" = how well a product's references rank the
+take's frame crops above crops from other products' takes (1.0 = perfect), which is what picking
+a cover frame for a known product needs. "webx" = web photos kept only if they look like one of
+the product's link/Shopee photos (similarity >= 0.80; 209 of 427 kept). Links = every link's main
+photo (366 photos, 1-30 per product).
+
+| References | Match | Sure but wrong | Cover AUC |
+|---|---|---|---|
+| Shopee photo (now) | 82.8% | 17 | 0.885 |
+| All link photos | 83.4% | 11 | 0.895 |
+| Web | 56.8% | 29 | 0.858 |
+| Web, cross-checked | 52.1% | 32 | 0.902 |
+| Shopee + links | 83.4% | 11 | 0.898 |
+| Shopee + links + web cross-checked | 82.2% | 7 | 0.909 |
+| **Shopee + links + web** | 80.5% | 8 | **0.924** |
+| **Own confirmed crops** | 85.2% | 9 | **0.974** |
+| Own + Shopee | **87.6%** | 7 | 0.965 |
+| Own + Shopee + links | 87.6% | 7 | 0.962 |
+| Own + Shopee + links + web cross-checked | 87.6% | 7 | 0.962 |
+
+- For covers (the product is known), web and link photos help: 0.885 -> 0.924. Own crops help most (0.974).
+- For matching (telling products apart), web photos hurt (other variants and banners look alike
+  across products); link photos help a little.
+- Cross-checking web photos against link photos did not beat using them all.
+
 ## Recommendation
 
 Pipeline E with the bundle rule, matching after the transcript instead of before it:
@@ -91,5 +118,7 @@ Pipeline E with the bundle rule, matching after the transcript instead of before
 Cheaper alternative if Claude's plan quota is not a concern: Claude transcript for every take (95%,
 never sure-but-wrong, no GPU), local vision only to break ties.
 
-Also: changing a job's product must redo the product detection (`detect`) and the covers, or the
-covers keep looking for the old product (why the Kahf covers show faces).
+Covers: references = the product's own confirmed crops once it has some; before that, its
+Shopee photo + every link's photo + web photos. Changing a job's product must redo the product
+detection (`detect`) and the covers, or the covers keep looking for the old product (why the
+Kahf covers show faces).
