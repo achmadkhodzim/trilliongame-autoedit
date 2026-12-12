@@ -15,10 +15,11 @@ export function sellerKey(l: Pick<ProductLink, 'platform' | 'shop_id' | 'seller'
 
 export const SUGGEST_FALLBACK = 3
 
-/** The links a report opens with: active links of the platform in the default order, first `limit`. */
-export function suggested(links: ProductLink[], platform: 'shopee' | 'tiktok', limit: number | null): ProductLink[] {
+/** The links a report opens with: active links of the platform in the chosen order (the
+ *  platform's default unless given), first `limit`. */
+export function suggested(links: ProductLink[], platform: 'shopee' | 'tiktok', limit: number | null, by: LinkSort = defaultLinkSort(platform)): ProductLink[] {
   const mine = links.filter((l) => l.platform === platform && l.active)
-  return sortLinks(mine, defaultLinkSort(platform)).slice(0, limit ?? SUGGEST_FALLBACK)
+  return sortLinks(mine, by).slice(0, limit ?? SUGGEST_FALLBACK)
 }
 
 export type PickChip = 'official' | 'never' | 'commission10'
@@ -38,14 +39,22 @@ export function matchLinks(links: ProductLink[], query: string, chips: PickChip[
   )
 }
 
-/** How many of a product's other links show before "Show all". */
-export const LINKS_SHOWN = 6
+/** The first `n` of a list that loads more on "Load more", and how many are still left. */
+export function pageOf<T>(items: T[], n: number): { rows: T[]; left: number } {
+  return { rows: items.slice(0, n), left: Math.max(0, items.length - n) }
+}
 
-/** A product's links outside `exclude` (the suggestions), in the chosen sort: the first
- *  `LINKS_SHOWN`, or all of them; `total` counts them all. */
-export function restLinks(links: ProductLink[], exclude: string[], by: LinkSort, all: boolean): { rows: ProductLink[]; total: number } {
-  const rest = sortLinks(links.filter((l) => !exclude.includes(l.id)), by)
-  return { rows: all ? rest : rest.slice(0, LINKS_SHOWN), total: rest.length }
+/** Links grouped by seller, groups in the order their first link appears. */
+export function groupBySeller(links: ProductLink[]): { key: string; seller: string; links: ProductLink[] }[] {
+  const groups = new Map<string, { key: string; seller: string; links: ProductLink[] }>()
+  for (const l of links) {
+    const key = sellerKey(l)
+    let g = groups.get(key)
+    if (!g) groups.set(key, (g = { key, seller: '', links: [] }))
+    if (!g.seller && l.seller) g.seller = l.seller
+    g.links.push(l)
+  }
+  return [...groups.values()]
 }
 
 /** "Use these": the picks that are not this product's (other products', removed links) stay, and
