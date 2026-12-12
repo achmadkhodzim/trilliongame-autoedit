@@ -357,6 +357,53 @@ def test_step_cover_overflow_flags_review(tmp_path, monkeypatch):
     assert c["needs_review"] is True and c["overflow"] == [False, True]
 
 
+def _set_product_confirmed(job, flags):
+    frames = job.read("thumbnails.json")
+    for t, flag in zip(frames, flags, strict=True):
+        t["product_confirmed"] = flag
+    job.write("thumbnails.json", frames)
+
+
+def _cover_with_flags(tmp_path, monkeypatch, flags, tagline_review=False):
+    from autoeditaff import pipeline
+
+    job = _fake_job(tmp_path, monkeypatch)
+    _set_product_confirmed(job, flags)
+    monkeypatch.setattr(pipeline.tagline_mod, "pick_tagline", lambda *a, **k: {
+        "text": "x", "source": "transcript", "needs_review": tagline_review})
+    monkeypatch.setattr(pipeline.cover_mod, "render_covers_info",
+                        lambda frames, *a, **k: [{"overflow": False} for _ in frames])
+    pipeline.step_cover(job)
+    return job.read("cover.json")
+
+
+def test_step_cover_first_cover_without_product_flags_review(tmp_path, monkeypatch):
+    c = _cover_with_flags(tmp_path, monkeypatch, [False, True])
+    assert c["product_shown"] == [False, True] and c["needs_review"] is True
+
+
+def test_step_cover_all_products_shown_keeps_tagline_review(tmp_path, monkeypatch):
+    c = _cover_with_flags(tmp_path, monkeypatch, [True, True])
+    assert c["product_shown"] == [True, True] and c["needs_review"] is False
+
+
+def test_step_cover_only_later_cover_without_product_not_flagged(tmp_path, monkeypatch):
+    c = _cover_with_flags(tmp_path, monkeypatch, [True, False])
+    assert c["product_shown"] == [True, False] and c["needs_review"] is False
+
+
+def test_step_cover_disabled_still_records_product_shown(tmp_path, monkeypatch):
+    from autoeditaff import pipeline
+
+    job = _fake_job(tmp_path, monkeypatch)
+    _set_product_confirmed(job, [False, True])
+    monkeypatch.setattr(pipeline, "load_template",
+                        lambda name: {"cover": {"enabled": False, "template": "cover-frame"}})
+    pipeline.step_cover(job)
+    c = job.read("cover.json")
+    assert c["product_shown"] == [False, True] and c["needs_review"] is True
+
+
 def test_step_cover_chromium_missing_copies_plain(tmp_path, monkeypatch):
     from pathlib import Path
 

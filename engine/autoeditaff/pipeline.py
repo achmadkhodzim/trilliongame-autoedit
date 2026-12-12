@@ -622,6 +622,11 @@ def step_cover(job: Job) -> dict[str, Any]:
             state["needs_review"] = True
     state["title"] = title
     state["covers"] = [str(p) for p in outs]
+    # A cover whose frame does not show the product (fallback frame) needs a look.
+    shown = [bool(t.get("product_confirmed", True)) for t in job.read("thumbnails.json")]
+    state["product_shown"] = shown
+    if shown and not shown[0]:
+        state["needs_review"] = True
     job.write("cover.json", state)
     return {k: state[k] for k in ("title", "tagline", "source", "needs_review")}
 
