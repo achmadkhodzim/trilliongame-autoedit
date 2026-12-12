@@ -36,7 +36,7 @@ media/                default MEDIA_ROOT (gitignored)
 ## Commands (fill in as phases land)
 
 ```powershell
-# engine (phase 1 done). AI questions go to Claude on your plan (template `ai:`, log in once with `claude`); Ollama qwen3:8b is the fallback
+# engine (phase 1 done). AI questions go to Claude on your plan (template `ai:`, log in once with `claude`); Ollama qwen3:8b is the fallback; batch product matching needs `ollama pull qwen3.5:9b`
 cd engine; uv sync; uv run autoeditaff --help
 uv run autoeditaff batch ..\media\input --products <shopee link> <shopee link>
 uv run autoeditaff run <video> --product "<shopee link or name>"; uv run autoeditaff run --job <id> --from edl
@@ -62,6 +62,7 @@ powershell -ExecutionPolicy Bypass -File scripts\dashboard.ps1 [-Rebuild] [-Http
 # backend (http only; dashboard.ps1 runs `python -m app.serve` for http + https)
 cd backend; uv sync; uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
 cd backend; uv run python -m app.users create-owner <username>   # once: first owner login (password typed twice)
+cd backend; uv run python -m app.stale_covers [--redo <job id> ...]   # jobs whose covers were picked for their old product
 # web
 cd web; npm install; npm run dev; npm test   # :5173, proxies /api to :8000; npm run build for dist
 # Chrome helper for product name/photo, plus Shopee research numbers on search pages and saving chosen items to Products: chrome://extensions > Developer mode > Load unpacked > extension/ (see extension/README.md)

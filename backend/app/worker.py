@@ -244,6 +244,42 @@ def sync_from_summary(jid: str, status: str | None = None) -> None:
     db.update_job(jid, **f)
 
 
+def forget_product_search(jid: str) -> None:
+    """Drop what was picked for the job's old product: the product search (products.json)
+    and an unedited cover, so both are made again for the current product."""
+    d = work_dir() / jid
+    cov = d / "cover.json"
+    if cov.exists() and not json.loads(cov.read_text(encoding="utf-8")).get("edited"):
+        cov.unlink()
+    (d / "products.json").unlink(missing_ok=True)
+
+
+def queue_job(jid: str, from_step: str | None, template: str | None = None,
+              skip_review: bool = False) -> None:
+    """Queue a job from `from_step`; a job without a work dir falls back to a full run.
+
+    `skip_review`: this run rebuilds a cut the user already saw on the timeline, so the cut
+    review is skipped once. Any other run removes a marker a run before it left behind."""
+    if (work_dir() / jid).is_dir():
+        set_skip_review(jid, skip_review)
+    f: dict[str, Any] = {"status": "queued", "from_step": from_step, "error": None,
+                         "progress": 0}
+    if template:
+        f["template"] = template
+    if not (work_dir() / jid / "job.json").exists():
+        f["from_step"] = None
+    if f["from_step"] != "cover":  # the video itself changes: review it again
+        f["ready"] = None
+    db.update_job(jid, **f)
+
+
+def redo_product_search(jid: str) -> None:
+    """Redo a job for its current product: forget the old search, queue from captions."""
+    forget_product_search(jid)
+    queue_job(jid, "captions" if (work_dir() / jid / "edl.json").exists() else None)
+    wake()
+
+
 def set_meta_product(jid: str, pid: str, name: str, ref_photo: str | None) -> None:
     """Write a job's product into its job.json (when the job already has one)."""
     meta_path = work_dir() / jid / "job.json"

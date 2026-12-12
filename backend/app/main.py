@@ -721,21 +721,7 @@ def _read_cover(jid: str) -> dict[str, Any] | None:
 
 def _queue_job(jid: str, from_step: str | None, template: str | None = None,
                skip_review: bool = False) -> None:
-    """Queue a job from `from_step`; a job without a work dir falls back to a full run.
-
-    `skip_review`: this run rebuilds a cut the user already saw on the timeline, so the cut
-    review is skipped once. Any other run removes a marker a run before it left behind."""
-    if (work_dir() / jid).is_dir():
-        worker.set_skip_review(jid, skip_review)
-    f: dict[str, Any] = {"status": "queued", "from_step": from_step, "error": None,
-                         "progress": 0}
-    if template:
-        f["template"] = template
-    if not (work_dir() / jid / "job.json").exists():
-        f["from_step"] = None
-    if f["from_step"] != "cover":  # the video itself changes: review it again
-        f["ready"] = None
-    db.update_job(jid, **f)
+    worker.queue_job(jid, from_step, template, skip_review)
 
 
 def _queue_cover(jid: str) -> None:
@@ -1182,13 +1168,10 @@ def change_job_product(jid: str, body: JobProduct) -> dict[str, Any]:
     worker.set_meta_product(jid, pid, name, p.get("ref_photo"))
     # The cover title follows the product. An auto-picked tagline is picked again (it was
     # written with the wrong product's name); one the user typed is kept.
-    cov = d / "cover.json"
-    if cov.exists() and not json.loads(cov.read_text(encoding="utf-8")).get("edited"):
-        cov.unlink()
+    worker.forget_product_search(jid)
     # an old download name belonged to the other product; it downloads as <new stem>_<video id>
     db.update_job(jid, product_id=pid, product_name=name, file_name=None,
                   match_info={**(j.get("match_info") or {}), "confirmed": True})
-    (d / "products.json").unlink(missing_ok=True)  # the product search is redone for the new one
     _queue_job(jid, "captions" if (d / "edl.json").exists() else None)
     worker.wake()
     return _job_public(db.get_job(jid))  # type: ignore[arg-type]
