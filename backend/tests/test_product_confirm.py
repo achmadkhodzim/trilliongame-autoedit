@@ -93,3 +93,28 @@ def test_finished_confirmed_job_saves_crops(media, monkeypatch, tmp_path):
     _finish("a", monkeypatch, tmp_path)
     _finish("b", monkeypatch, tmp_path)
     assert media == ["a"]
+
+
+def test_save_crops_soon_runs_once_at_a_time(monkeypatch):
+    import threading
+
+    calls, gate, started = [], threading.Event(), threading.Event()
+
+    def slow(args, timeout=0):
+        calls.append(args)
+        started.set()
+        gate.wait(5)
+
+    monkeypatch.setattr(worker, "run_engine_sync", slow)
+    worker.save_crops_soon("j")
+    assert started.wait(5)
+    worker.save_crops_soon("j")  # still running: skipped
+    gate.set()
+    for _ in range(100):
+        if "j" not in worker._crops_running:
+            break
+        threading.Event().wait(0.05)
+    assert len(calls) == 1
+    started.clear()
+    worker.save_crops_soon("j")
+    assert started.wait(5) and len(calls) == 2

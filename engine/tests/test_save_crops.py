@@ -1,7 +1,5 @@
 """Confirmed takes become reference crops."""
 
-import json
-
 import numpy as np
 
 from autoeditaff import pipeline, refs, vision
@@ -47,4 +45,5 @@ def test_save_crops_saves_boxes(tmp_path, monkeypatch):
     out = pipeline.save_crops(job)
     assert out == {"saved": 1, "product_id": "P1"}
     assert seen[0][:2] == ("P1", "j1")
-    assert json.dumps(seen[0][2])
+    # 200x100 frame, box .1-.5 -> pixels 20,10..100,50; 10 % margin -> 12,6..108,54
+    assert seen[0][2] == [(96, 48)]

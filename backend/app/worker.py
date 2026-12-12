@@ -80,13 +80,25 @@ def _popen(args: list[str], stdout_file: Path) -> subprocess.Popen[str]:
         stderr=subprocess.PIPE, creationflags=flags)
 
 
+_crops_running: set[str] = set()
+_crops_lock = threading.Lock()
+
+
 def save_crops_soon(jid: str) -> None:
     """Keep crops of a confirmed take as reference photos, off the request thread."""
+    with _crops_lock:
+        if jid in _crops_running:
+            return
+        _crops_running.add(jid)
+
     def go() -> None:
         try:
             run_engine_sync(["save-crops", "--job", jid], timeout=180)
         except Exception as e:  # noqa: BLE001 - a missed crop never breaks the caller
             print(f"[save-crops] {jid}: {e!r}")
+        finally:
+            with _crops_lock:
+                _crops_running.discard(jid)
 
     threading.Thread(target=go, daemon=True).start()
 
