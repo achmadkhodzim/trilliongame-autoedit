@@ -24,6 +24,7 @@ import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api, fmtSec, jobTitle, stepLabel, STEPS, timeAgo, type Job, type Product, type Template } from '@/lib/api'
+import { matchGuesses } from '@/lib/matchPicks'
 import { fmtNumber, useT } from '@/lib/i18n'
 import { TAG_COMFORT_PX, taglineFitPx } from '@/lib/coverFit'
 import { useMe } from '@/lib/me'
@@ -464,7 +465,8 @@ function NeedsProduct({ job, onDone }: { job: Job; onDone: () => void }) {
   const m = job.match_info
   const g = m?.guess
   const query = g?.name || g?.search || ''
-  const closest = m?.scores?.length ? Math.max(...m.scores) : null
+  const all = useQuery({ queryKey: ['products'], queryFn: () => api.get<Product[]>('/api/products'), staleTime: 30000 })
+  const guesses = matchGuesses(m, all.data ?? [])
   const save = useMutation({
     mutationFn: (product: string) => api.post<Job>(`/api/jobs/${job.id}/product`, { product }),
     onSuccess: (j) => {
@@ -500,13 +502,21 @@ function NeedsProduct({ job, onDone }: { job: Job; onDone: () => void }) {
                 <ExternalLink className="size-3" /> {t.jobDetail.searchOnShopee(query)}
               </a>
             )}
-            {m?.name && closest !== null && (
-              <p className="text-xs text-muted-foreground">
-                {t.jobDetail.closest(m.name, Math.round(closest * 100))}
-              </p>
-            )}
           </div>
         </div>
+        {guesses.length > 0 && (
+          <div className="grid gap-1.5">
+            <p className="text-xs text-muted-foreground">{t.matchPicks.title}</p>
+            {guesses.map((g) => (
+              <Button key={g.id} type="button" variant="outline" className="h-auto min-h-11 justify-start py-2 text-left whitespace-normal" disabled={save.isPending} onClick={() => save.mutate(g.id)}>
+                <span className="grid">
+                  <span>{g.name}</span>
+                  {g.by.length > 0 && <span className="text-xs font-normal text-muted-foreground">{g.by.map((k) => t.matchPicks.by[k]).join(' · ')}</span>}
+                </span>
+              </Button>
+            ))}
+          </div>
+        )}
         <form
           className="flex gap-2"
           onSubmit={(e) => {

@@ -19,7 +19,15 @@ export interface Job {
   output: string | null
   thumbnails: string[] | null
   chosen_thumb: number | null
-  match_info: { confident?: boolean; margin?: number; found?: boolean; name?: string; scores?: number[]; guess?: { name?: string; brand?: string; search?: string } } | null
+  match_info: {
+    decided_by?: string
+    guesses?: string[]
+    text?: { product?: string | null; confidence?: string | null }
+    vision?: { product?: string | null; confidence?: string | null }
+    claude?: { product?: string | null; confidence?: string | null } | null
+    confirmed?: boolean
+    guess?: { name?: string; brand?: string; search?: string }
+  } | null
   product_seen?: boolean
   created: number
   updated: number
