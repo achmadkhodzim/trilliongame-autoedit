@@ -1,4 +1,4 @@
-import { ExternalLink, Search, X } from 'lucide-react'
+import { ChevronDown, ExternalLink, Search, X } from 'lucide-react'
 import { useState } from 'react'
 import { Thumb } from '@/components/common'
 import { LinkPhoto } from '@/components/products/LinkPhoto'
@@ -125,8 +125,9 @@ export function LinkPicker({ product, others, platform, picked, limit, busy, onT
 
           {ownShown.length > 0 && (
             <details className="group grid gap-1.5">
-              <summary className="flex min-h-11 cursor-pointer items-center text-xs text-muted-foreground hover:text-foreground md:min-h-9">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-md border px-3 text-sm font-medium hover:border-foreground md:min-h-9 [&::-webkit-details-marker]:hidden">
                 {u.showAllLinks(ownShown.length)}
+                <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
               </summary>
               <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
                 {groupBySeller(allPage.rows).map((g) => (
