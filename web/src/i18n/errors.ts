@@ -82,7 +82,7 @@ const en = {
   folder_not_found: 'Folder not found',
   task_target: (n: number) => `The target must be 1-${n} videos`,
   task_note: (n: number) => `Keep the note under ${n} characters`,
-  task_link: 'Pick seller links that exist',
+  task_link: 'Pick seller links that exist and are on',
   task_account: 'That account no longer exists',
   task_not_found: 'Task not found',
 }
@@ -168,7 +168,7 @@ const id: typeof en = {
   folder_not_found: 'Folder tidak ditemukan',
   task_target: (n: number) => `Target harus 1-${n} video`,
   task_note: (n: number) => `Catatan maksimal ${n} karakter`,
-  task_link: 'Pilih link toko yang masih ada',
+  task_link: 'Pilih link toko yang masih ada dan aktif',
   task_account: 'Akun itu sudah tidak ada',
   task_not_found: 'Tugas tidak ditemukan',
 }

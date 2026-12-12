@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 import { accountParam, useActiveAccount } from '@/lib/activeAccount'
 import { api, type ResearchLink } from '@/lib/api'
 import { useT } from '@/lib/i18n'
-import { DEFAULT_FILTER, DEFAULT_SORT, loadState, matches, sortRows, STATE_KEY, untapped, type ResearchFilter, type ResearchSort } from '@/lib/research'
+import { DEFAULT_FILTER, DEFAULT_SORT, loadState, matches, pickedShown, sortRows, STATE_KEY, untapped, type ResearchFilter, type ResearchSort } from '@/lib/research'
 import { useIsMd } from '@/lib/useIsMd'
 
 type Tab = 'research' | 'tasks'
@@ -46,6 +46,7 @@ export default function Research() {
       return next
     })
   const view = { rows, sort: state.sort, onSort: setSort, picked, onPick: pick, now }
+  const chosen = pickedShown(rows, picked) // hidden or turned-off picks don't become tasks
   return (
     <>
       <PageHeader className="max-w-7xl" title={r.title} sub={r.sub} />
@@ -88,10 +89,10 @@ export default function Research() {
           </>
         )}
       </Page>
-      {tab === 'research' && picked.size > 0 && (
+      {tab === 'research' && chosen.length > 0 && (
         <div className="fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-4 md:bottom-6 md:left-auto md:right-6 md:px-0">
           <div className="flex items-center gap-2 rounded-full border bg-card py-1.5 pr-1.5 pl-4 shadow-m3">
-            <span className="text-sm font-medium tabular-nums">{r.picked(picked.size)}</span>
+            <span className="text-sm font-medium tabular-nums">{r.picked(chosen.length)}</span>
             <Button variant="ghost" size="icon" className="size-11 md:size-9" title={r.clear} aria-label={r.clear} onClick={() => setPicked(new Set())}>
               <X />
             </Button>
@@ -103,7 +104,7 @@ export default function Research() {
       )}
       {making && (
         <MakeTasksDialog
-          linkIds={[...picked]}
+          linkIds={chosen}
           onClose={() => setMaking(false)}
           onDone={() => {
             setMaking(false)

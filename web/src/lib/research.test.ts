@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ResearchLink } from './api.ts'
-import { commissionRp, DEFAULT_FILTER, DEFAULT_SORT, isStale, loadState, matches, parseNum, potential, sortRows, STALE_DAYS, trend, untapped } from './research.ts'
+import { commissionRp, DEFAULT_FILTER, DEFAULT_SORT, isStale, loadState, matches, parseNum, pickedShown, potential, sortRows, STALE_DAYS, trend, untapped } from './research.ts'
 
 const NOW = 1_800_000_000
 const DAY = 86400
@@ -113,4 +113,10 @@ test('typed numbers: dots group thousands in whole numbers, a comma or dot is th
   assert.equal(parseNum('4.5', true), 4.5)
   assert.equal(parseNum('', false), null)
   assert.equal(parseNum('abc', true), null)
+})
+
+test('tasks go only to picked links still shown and on', () => {
+  const rows = [row({ id: 'A' }), row({ id: 'B', active: false }), row({ id: 'C' })]
+  assert.deepEqual(pickedShown(rows, new Set(['A', 'B', 'Z'])), ['A'])
+  assert.deepEqual(pickedShown(rows, new Set()), [])
 })

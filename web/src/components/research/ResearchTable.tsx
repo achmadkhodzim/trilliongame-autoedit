@@ -107,7 +107,7 @@ export function ResearchTable({ rows, sort, onSort, picked, onPick, now }: Props
         <thead>
           <tr className="border-b bg-surface-high text-xs text-muted-foreground">
             <th className="w-10 pl-3">
-              <SelectAll names={rows.map((l) => l.id)} picked={picked} onChange={onPick} label={null} aria={r.pickAll} />
+              <SelectAll names={rows.filter((l) => l.active).map((l) => l.id)} picked={picked} onChange={onPick} label={null} aria={r.pickAll} />
             </th>
             <th scope="col" className="w-[300px] min-w-[300px] px-2 text-left font-medium">{r.col.link}</th>
             {NUM_COLS.map((k) => (
@@ -130,7 +130,7 @@ function Row({ l, picked, onPick, now }: { l: ResearchLink; picked: boolean; onP
   return (
     <tr className={cn('border-b last:border-b-0 hover:bg-foreground/[0.04]', picked && 'bg-secondary/40', !l.active && 'opacity-60')}>
       <td className="pl-3">
-        <input type="checkbox" className="size-4 accent-primary" checked={picked} onChange={() => onPick([l.id], !picked)} aria-label={r.pick(linkName(l))} />
+        <input type="checkbox" className="size-4 accent-primary" checked={picked && l.active} disabled={!l.active} onChange={() => onPick([l.id], !picked)} aria-label={r.pick(linkName(l))} />
       </td>
       <td className="w-[300px] max-w-[300px] min-w-[300px] px-2 py-2"><LinkCell l={l} /></td>
       {NUM_COLS.map((k) => (
@@ -153,7 +153,7 @@ export function ResearchCards({ rows, sort, onSort, picked, onPick, now }: Props
   return (
     <div className="grid gap-2.5">
       <div className="flex items-center gap-2">
-        <SelectAll names={rows.map((l) => l.id)} picked={picked} onChange={onPick} label={<span className="text-sm">{r.pickAll}</span>} />
+        <SelectAll names={rows.filter((l) => l.active).map((l) => l.id)} picked={picked} onChange={onPick} label={<span className="text-sm">{r.pickAll}</span>} />
         <div className="ml-auto flex min-w-0 items-center gap-1.5">
           <Select value={sort.by} onValueChange={(by) => onSort({ by: by as SortKey, dir: sort.dir })}>
             <SelectTrigger className="w-40 data-[size=default]:h-11" aria-label={r.sortBy}>
@@ -181,7 +181,7 @@ function Card({ l, picked, onPick, now }: { l: ResearchLink; picked: boolean; on
     <div className={cn('grid gap-2 rounded-xl border bg-card p-3', picked && 'border-primary bg-secondary/30', !l.active && 'opacity-70')}>
       <div className="flex items-start gap-2">
         <label className="-m-2 flex size-11 shrink-0 items-center justify-center">
-          <input type="checkbox" className="size-5 accent-primary" checked={picked} onChange={() => onPick([l.id], !picked)} aria-label={r.pick(linkName(l))} />
+          <input type="checkbox" className="size-5 accent-primary" checked={picked && l.active} disabled={!l.active} onChange={() => onPick([l.id], !picked)} aria-label={r.pick(linkName(l))} />
         </label>
         <div className="min-w-0 flex-1"><LinkCell l={l} /></div>
         <ShopButton l={l} />

@@ -196,7 +196,7 @@ export interface LinkTask {
   closed_at: number | null
   title: string | null // listing title and product name when the task was made
   product_name: string | null
-  link: { url: string; platform: 'shopee' | 'tiktok'; seller: string | null; item_title: string | null; image: string | null } | null // null: link removed
+  link: { url: string; platform: 'shopee' | 'tiktok'; active: boolean; seller: string | null; item_title: string | null; image: string | null } | null // null: link removed
   product: { id: string; name: string | null } | null
 }
 

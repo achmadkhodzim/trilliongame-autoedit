@@ -256,16 +256,18 @@ def _record_history(c: sqlite3.Connection, item_id: str,
 
 
 def previous_stats(c: sqlite3.Connection) -> dict[str, tuple[dict[str, Any], float]]:
-    """{item_id: (numbers, at)}: the newest reading from a day before the item's latest numbers
-    were read; items read on one day only are left out."""
+    """{item_id: (numbers, at)}: the sales reading of the day before the item's latest sales
+    reading (reads without sales, such as an offer page, don't move it); items with sales read
+    on one day only are left out."""
     out: dict[str, tuple[dict[str, Any], float]] = {}
-    latest = {r["item_id"]: _day(r["at"]) for r in c.execute("SELECT item_id, at FROM link_stats")}
-    for r in c.execute("SELECT item_id, day, data, at FROM link_stats_history "
+    seen: set[str] = set()
+    for r in c.execute("SELECT item_id, data, at FROM link_stats_history "
                        "ORDER BY item_id, day DESC"):
         iid = r["item_id"]
-        if iid in out or iid not in latest or r["day"] >= latest[iid]:
-            continue
-        out[iid] = (json.loads(r["data"]), r["at"])
+        if iid not in seen:
+            seen.add(iid)  # the newest day: the reading the numbers show now
+        elif iid not in out:
+            out[iid] = (json.loads(r["data"]), r["at"])
     return out
 
 

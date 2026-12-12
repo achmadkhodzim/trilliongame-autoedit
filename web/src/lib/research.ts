@@ -158,3 +158,9 @@ export function parseNum(text: string, decimal: boolean): number | null {
   const n = Number(decimal ? t.replace(',', '.') : t.replace(/[.,\s]/g, ''))
   return Number.isFinite(n) ? n : null
 }
+
+/** The picked links a task can be made for: those the filters still show, and only active ones
+ *  (a turned-off link can't go on new reports), in the shown order. */
+export function pickedShown(rows: ResearchLink[], picked: ReadonlySet<string>): string[] {
+  return rows.filter((l) => l.active && picked.has(l.id)).map((l) => l.id)
+}

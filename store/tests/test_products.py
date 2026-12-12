@@ -280,3 +280,14 @@ def test_previous_stats_is_from_an_earlier_day(c):
     prev = previous_stats(c)
     assert prev["111"] == ({"sold_month": 100}, _day(1))
     assert "222" not in prev
+
+
+def test_previous_stats_ignores_reads_without_sales(c):
+    save_item_stats(c, "111", {"sold_month": 1800}, at=_day(1))
+    save_item_stats(c, "111", {"sold_month": 2100}, at=_day(3))
+    save_item_stats(c, "111", {"commission": 900, "commission_pct": 9}, at=_day(5))  # offer
+    save_item_stats(c, "222", {"sold_month": 9}, at=_day(1))
+    save_item_stats(c, "222", {"commission": 5}, at=_day(4))  # 1 sales day
+    prev = previous_stats(c)
+    assert prev["111"] == ({"sold_month": 1800}, _day(1))
+    assert "222" not in prev

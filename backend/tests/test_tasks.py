@@ -173,3 +173,15 @@ def test_open_for_links(login, L, acc):
     got = tasks.open_for_links(a1)
     assert got[L["L1"]]["id"] == one["id"] and got[L["L2"]]["id"] == every[1]["id"]
     assert tasks.open_for_links(None)[L["L1"]]["id"] == every[0]["id"]
+
+
+def test_turned_off_link_no_new_task_and_hidden_from_members(login, L, acc):
+    owner = login("akhoz")
+    rina = login("rina")
+    r = owner.post("/api/tasks", json={"link_ids": [L["L4"]], "target": 3})  # L4 is off
+    assert r.status_code == 400 and r.json()["code"] == "task_link"
+    t = _make(owner, [L["L1"]])[0]
+    assert owner.patch(f"/api/links/{L['L1']}", json={"active": False}).status_code == 200
+    assert rina.get("/api/tasks").json() == []
+    got = _one(owner, t["id"])
+    assert got["link"]["active"] is False

@@ -94,6 +94,7 @@ function TaskItem({ task }: { task: LinkTask }) {
         <p className="truncate text-xs text-muted-foreground">
           {[listing !== name ? listing : '', task.account_name || r.allAccounts, r.madeOn(fmtDate(task.created, { day: 'numeric', month: 'short' }))].filter(Boolean).join(' · ')}
           {!lk && <span className="text-warn"> · {r.linkRemoved}</span>}
+          {lk && !lk.active && <span className="text-warn"> · {r.linkOff}</span>}
         </p>
         {task.note && <p className="text-xs">{task.note}</p>}
         <div className="flex items-center gap-2">

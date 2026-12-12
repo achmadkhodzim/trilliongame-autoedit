@@ -72,6 +72,7 @@ def _all() -> list[dict[str, Any]]:
                 "title": t["title"], "product_name": t["product_name"],
                 "link": None if lk is None else {
                     "url": lk["url"], "platform": lk["platform"], "seller": lk.get("seller"),
+                    "active": bool(lk["active"]),
                     "item_title": lk.get("item_title"), "image": lk.get("image")},
                 "product": None if lk is None else {"id": lk["product_id"],
                                                     "name": lk["product_name"]},
@@ -89,7 +90,7 @@ def listing(s: Scope | None, account: str | None = None, done: bool = False,
             owner: bool = False) -> list[dict[str, Any]]:
     """The tasks a caller sees: an account they hold or every account (`account_id` NULL),
     narrowed by the `account` query like other lists ("none": every-account tasks only).
-    Members get open tasks of links that still exist; the owner gets done ones with `done`."""
+    Members get open tasks of links that exist and are on; the owner gets done ones too."""
     out = []
     for t in _all():
         aid = t["account_id"]
@@ -97,8 +98,8 @@ def listing(s: Scope | None, account: str | None = None, done: bool = False,
             continue
         if account not in (None, "", "all") and aid and aid != account:
             continue
-        if not owner and (t["link"] is None or t["done"]):
-            continue
+        if not owner and (t["link"] is None or not t["link"]["active"] or t["done"]):
+            continue  # a removed or turned-off link can't go on new reports
         if owner and t["done"] and not done:
             continue
         out.append(t)
@@ -143,8 +144,8 @@ def make(link_ids: list[str], target: int, account_id: str | None, note: str | N
     text = _note(note)
     links = _links()
     if not link_ids or len(set(link_ids)) != len(link_ids) or any(
-            x not in links for x in link_ids):
-        raise coded(ValueError("Pick seller links that exist"), "task_link")
+            x not in links or not links[x]["active"] for x in link_ids):
+        raise coded(ValueError("Pick seller links that exist and are on"), "task_link")
     if account_id and accounts.get_account(account_id) is None:
         raise coded(ValueError("unknown account"), "task_account")
     account_id = account_id or None
