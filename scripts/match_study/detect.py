@@ -6,7 +6,6 @@ uv run python ../scripts/match_study/detect.py gdino-tiny|gdino-base|yoloe|sam3
 import json
 import sys
 import time
-from pathlib import Path
 
 import numpy as np
 from common import RESULTS, STUDY, load_set
