@@ -101,7 +101,8 @@ def vision_pick(video: Path, products: list[dict], prompt: str, mcfg: dict, dcfg
     scores = {p["id"]: -1.0 for p in products}
     if not crops:
         return {"product": None, "scores": scores, "margin": 0.0, "crops": 0, "error": None}
-    crop_emb = sim.image_emb(crops)
+    parts = [sim.image_emb(crops[i:i + 32]) for i in range(0, len(crops), 32)]
+    crop_emb = parts[0] if len(parts) == 1 else sim.torch.cat(parts)
     for p in products:
         emb = vision._embed_refs(sim, refs.match_refs(p))
         if emb is not None:

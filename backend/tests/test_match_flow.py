@@ -120,3 +120,30 @@ def test_match_cancel_then_error_is_canceled(media, monkeypatch):
     worker.run_match([db.get_job("j1")])
     assert db.get_job("j1")["status"] == "canceled"
     assert "j1" not in worker._cancel
+
+
+def test_match_transcribe_setup_error_fails_not_running(media, monkeypatch):
+    setup_flow(media, monkeypatch, {"product": "P0052", "decided_by": "agree"})
+
+    def boom(jdir, name):
+        raise OSError("template write failed")
+
+    monkeypatch.setattr(worker.tpl, "write_job_template", boom)
+    worker.run_match([db.get_job("j1")])
+    j = db.get_job("j1")
+    assert j["status"] == "failed" and j["error"].startswith("match: ")
+
+
+def test_needs_product_message_when_ai_guesses_offered(media, monkeypatch):
+    setup_flow(media, monkeypatch,
+               {"product": None, "decided_by": "ask", "guesses": ["P1", "P2"]})
+    worker.run_match([db.get_job("j1")])
+    assert db.get_job("j1")["error"] == (
+        "Not sure which product this is. Pick one of the AI guesses or paste its Shopee link.")
+
+
+def test_needs_product_message_when_not_in_library(media, monkeypatch):
+    setup_flow(media, monkeypatch, {"product": None, "decided_by": "none"})
+    worker.run_match([db.get_job("j1")])
+    assert db.get_job("j1")["error"] == (
+        "Product not found in your library. Paste its Shopee link.")

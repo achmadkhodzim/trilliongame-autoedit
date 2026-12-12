@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from . import db, worker
+from . import db, posts, worker
 from .config import work_dir
 
 
@@ -41,12 +41,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--redo", nargs="+", metavar="ID", help="redo these stale jobs")
     args = ap.parse_args(argv)
     stale = {s["id"]: s for s in stale_jobs()}
+    posted = {jid for jid in stale if posts.has_posts(jid)}
     for s in stale.values():
-        print(f"{s['id']}  {s['product_name']}  (covers picked for: {s['detected_for']})")
+        tag = " [posted]" if s["id"] in posted else ""
+        print(f"{s['id']}  {s['product_name']}  (covers picked for: {s['detected_for']}){tag}")
     print(f"{len(stale)} job(s) with covers picked for an old product")
     for jid in args.redo or []:
         if jid not in stale:
             print(f"warning: {jid} is not a finished job in the stale list, skipped")
+        elif jid in posted:  # same guard as changing a job's product in the dashboard
+            print(f"warning: {jid} has upload reports, skipped (remove them first)")
         else:
             worker.redo_product_search(jid)
             print(f"{jid}: queued from captions")

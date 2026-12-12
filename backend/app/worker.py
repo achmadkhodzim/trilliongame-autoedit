@@ -335,7 +335,13 @@ def run_match(jobs: list[dict[str, Any]]) -> None:
         if not cands:  # empty library: nothing to match against
             _needs_product(j, None)
             continue
-        if not _transcribe_only(j):
+        try:
+            transcribed = _transcribe_only(j)
+        except Exception as e:  # noqa: BLE001 - template write or process start failed
+            db.update_job(jid, status="failed", step=None, error=f"match: {e}"[:1500])
+            notify.job_finished(db.get_job(jid))
+            continue
+        if not transcribed:
             continue
         db.update_job(jid, status="running", step="match", progress=0)
         try:
@@ -378,8 +384,13 @@ def _needs_product(j: dict[str, Any], m: dict[str, Any] | None) -> None:
     except Exception:  # noqa: BLE001 - still ask for the link
         traceback.print_exc()
     info = {**(m or {}), "guess": guess}
+    if (m or {}).get("decided_by") == "ask":  # likely in the library, AI guesses offered
+        err = ("Not sure which product this is. Pick one of the AI guesses or paste its "
+               "Shopee link.")
+    else:
+        err = "Product not found in your library. Paste its Shopee link."
     db.update_job(jid, status="needs_product", step=None, progress=0, match_info=info,
-                  error="Product not found in your library. Paste its Shopee link.")
+                  error=err)
     notify.job_finished(db.get_job(jid))
 
 

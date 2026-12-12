@@ -213,14 +213,19 @@ def save_crops(job: Job) -> dict[str, Any]:
 
     meta, tpl = _ctx(job)
     pid = meta.get("product_id")
-    if not pid or not job.has("products.json"):
+    if not pid:
+        return {"saved": 0, "product_id": pid}
+    if not job.has("products.json"):
+        refs.save_job_crops(pid, job.job_id, [])
         return {"saved": 0, "product_id": pid}
     res = job.read("products.json")
     if res.get("product") != meta.get("product"):
+        refs.save_job_crops(pid, job.job_id, [])
         return {"saved": 0, "product_id": pid}
     d = tpl["detect"]
     frames = pick_crop_frames(res, d.get("sim_low", 0.60), d.get("min_visibility", 0.20))
     if not frames:
+        refs.save_job_crops(pid, job.job_id, [])
         return {"saved": 0, "product_id": pid}
     grab = vision.FrameGrabber(Path(meta["video"]), d["analysis_width"])
     crops = []

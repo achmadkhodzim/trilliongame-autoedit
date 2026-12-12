@@ -53,3 +53,19 @@ def test_listing_changes_nothing(media, capsys):
     out = capsys.readouterr().out
     assert "old  Rider Vest  (covers picked for: Sunsilk)" in out and "1 job(s)" in out
     assert (d / "products.json").exists() and db.get_job("old")["status"] == "done"
+
+
+def _post(jid):
+    with db.conn() as c:
+        c.execute("INSERT INTO posts (job_id, platform, video_url, reported_by, reported_at) "
+                  "VALUES (?,?,?,?,?)", (jid, "tiktok", "https://t.test/v", 1, 1))
+
+
+def test_posted_stale_job_is_listed_but_never_redone(media, capsys):
+    d = _job("old", "Rider Vest", "Sunsilk")
+    _post("old")
+    assert stale_covers.main(["--redo", "old"]) == 0
+    out = capsys.readouterr().out
+    assert "old  Rider Vest  (covers picked for: Sunsilk) [posted]" in out
+    assert "warning" in out
+    assert (d / "products.json").exists() and db.get_job("old")["status"] == "done"

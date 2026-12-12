@@ -61,3 +61,23 @@ def test_step_detect_not_in_catalog_uses_job_photo(tmp_path, monkeypatch, photo,
     monkeypatch.setattr(catalog, "find", lambda pid, name: None)
     pipeline.step_detect(job)
     assert seen["refs"] == expected
+
+
+def test_embed_refs_skips_bad_and_missing_photos(tmp_path):
+    from PIL import Image
+    good = tmp_path / "good.jpg"
+    Image.new("RGB", (40, 40), "red").save(good)
+    trunc = tmp_path / "trunc.jpg"
+    trunc.write_bytes(good.read_bytes()[:30])
+    seen = []
+
+    class Sim:
+        torch = None
+
+        def image_emb(self, imgs):
+            seen.append(len(imgs))
+            return "emb"
+
+    assert vision._embed_refs(Sim(), [good, trunc, tmp_path / "gone.jpg"]) == "emb"
+    assert seen == [1]
+    assert vision._embed_refs(Sim(), [trunc, tmp_path / "gone.jpg"]) is None

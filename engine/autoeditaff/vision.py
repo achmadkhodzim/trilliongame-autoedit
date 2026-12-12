@@ -106,7 +106,13 @@ def ref_sims(crop_emb: Any, ref_emb: Any) -> list[float]:
 
 def _embed_refs(sim: Similarity, photos: list[Path]) -> Any:
     """Embeddings of the reference photos that still exist (batches of 32), or None."""
-    imgs = [Image.open(p).convert("RGB") for p in photos if Path(p).exists()]
+    imgs = []
+    for p in photos:
+        try:
+            with Image.open(p) as im:
+                imgs.append(im.convert("RGB"))
+        except (OSError, ValueError):  # missing, vanished or truncated photo: skip it
+            continue
     if not imgs:
         return None
     parts = [sim.image_emb(imgs[i:i + 32]) for i in range(0, len(imgs), 32)]

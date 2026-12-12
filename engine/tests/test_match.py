@@ -182,3 +182,29 @@ def test_cli_match_without_transcript(monkeypatch, tmp_path, capsys):
     with pytest.raises(SystemExit):
         cli.main(["match", "--job", "nojob", "--products", "P1"])
     assert "no transcript yet" in capsys.readouterr().err
+
+
+def test_vision_pick_embeds_crops_in_chunks_of_32(monkeypatch, tmp_path):
+    black = tmp_path / "ref.jpg"
+    Image.new("RGB", (64, 64), "black").save(black)
+    sizes = []
+
+    class Sim(FakeSim):
+        def image_emb(self, images):
+            sizes.append(len(images))
+            return super().image_emb(images)
+
+    monkeypatch.setattr(refs, "match_refs", lambda p: [black] if p["id"] == "P1" else [])
+    monkeypatch.setattr(vision, "Detector", FakeDet)
+    monkeypatch.setattr(vision, "Similarity", Sim)
+    monkeypatch.setattr(media, "iter_frames",
+                        lambda v, fps, w: ((i, np.zeros((64, 64, 3), np.uint8)) for i in range(70)))
+    monkeypatch.setattr(gpu, "prepare_cuda_dlls", lambda: None)
+    monkeypatch.setattr(gpu, "device", lambda: "cpu")
+    monkeypatch.setattr(vision, "_embed_refs", lambda sim, photos: (
+        torch.tensor([[1.0, 0.0]]) if photos else None))
+    r = match.vision_pick(Path("v.mp4"), PRODS, "x.",
+                          {"detector": "d", "similarity_model": "s", "fps": 0.5, "width": 640},
+                          {"box_threshold": 0.3, "text_threshold": 0.25}, None)
+    assert r["crops"] == 70 and max(sizes) == 32 and sum(sizes) == 70
+    assert r["scores"]["P1"] == pytest.approx(1.0)

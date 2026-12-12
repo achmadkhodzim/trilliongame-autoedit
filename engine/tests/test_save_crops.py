@@ -31,7 +31,7 @@ def test_save_crops_skips_stale_detection(tmp_path, monkeypatch):
     called = []
     monkeypatch.setattr(refs, "save_job_crops", lambda *a: called.append(a))
     assert pipeline.save_crops(job)["saved"] == 0
-    assert not called
+    assert [a[:3] for a in called] == [("P1", "j1", [])]  # sweeps the job's old crops
 
 
 def test_save_crops_saves_boxes(tmp_path, monkeypatch):
@@ -47,3 +47,13 @@ def test_save_crops_saves_boxes(tmp_path, monkeypatch):
     assert seen[0][:2] == ("P1", "j1")
     # 200x100 frame, box .1-.5 -> pixels 20,10..100,50; 10 % margin -> 12,6..108,54
     assert seen[0][2] == [(96, 48)]
+
+
+def test_save_crops_without_qualifying_frames_sweeps_old_crops(tmp_path, monkeypatch):
+    from PIL import Image
+    job = make_job(tmp_path, monkeypatch, pid="P2")
+    job.write("products.json", {"product": "Sepatu", "frames": [fr(0, .1, .2)]})
+    refs.save_job_crops("P1", "j1", [Image.new("RGB", (50, 50))])
+    assert list(refs.crops_dir("P1").glob("j1_*.jpg"))
+    assert pipeline.save_crops(job) == {"saved": 0, "product_id": "P2"}
+    assert not list(refs.crops_dir("P1").glob("j1_*.jpg"))

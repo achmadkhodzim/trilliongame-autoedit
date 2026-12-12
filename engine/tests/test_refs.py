@@ -138,3 +138,66 @@ def test_save_job_crops_keeps_40_newest():
     left = sorted(f.name for f in refs.crops_dir("P1").glob("*.jpg"))
     assert len(left) == 40
     assert not any(n.startswith("J0_") for n in left)
+
+
+def test_save_leaves_no_temp_files():
+    refs.save_job_crops("P1", "j1", [Image.new("RGB", (60, 60))])
+    refs.ensure_refs(product(), fetch=lambda u: jpeg(), search=lambda q, n: ["https://x.test/a"])
+    names = [f.name for d in (refs.crops_dir("P1"), refs.refs_dir("P1")) for f in d.iterdir()]
+    assert names and not [n for n in names if n.endswith(".tmp") or ".tmp" in n]
+
+
+def test_save_job_crops_tolerates_vanished_old_crop(monkeypatch):
+    make_crops("P1", "j1")
+    real = refs.Path.unlink
+    calls = []
+
+    def flaky(self, missing_ok=False):
+        calls.append(missing_ok)
+        real(self, missing_ok=True)
+        real(self, missing_ok=missing_ok)  # a second delete would raise without missing_ok
+
+    monkeypatch.setattr(refs.Path, "unlink", flaky)
+    make_crops("P1", "j1")
+    assert calls and all(calls)
+
+
+def _client(handler):
+    import httpx
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+def test_default_fetch_follows_redirect_and_rejects_errors(monkeypatch):
+    import httpx
+
+    def handler(req):
+        if req.url.path == "/a":
+            return httpx.Response(302, headers={"location": "https://x.test/b"})
+        if req.url.path == "/b":
+            return httpx.Response(200, content=b"data")
+        if req.url.path == "/big":
+            return httpx.Response(200, content=b"x" * (refs.FETCH_MAX + 1))
+        return httpx.Response(404)
+
+    c = _client(handler)
+    monkeypatch.setattr(httpx, "stream",
+                        lambda method, url, **kw: c.stream(method, url, **kw))
+    assert refs._default_fetch("https://x.test/a") == b"data"
+    with pytest.raises(httpx.HTTPStatusError):
+        refs._default_fetch("https://x.test/missing")
+    with pytest.raises(ValueError):
+        refs._default_fetch("https://x.test/big")
+
+
+def test_ensure_refs_all_downloads_failing_leaves_no_marker():
+    def fetch(u):
+        raise OSError("down")
+
+    refs.ensure_refs(product(), fetch=fetch,
+                     search=lambda q, n: [f"https://x.test/{i}" for i in range(3)])
+    assert not (refs.refs_dir("P1") / "web.done").exists()
+
+
+def test_ensure_refs_empty_search_marks_done():
+    refs.ensure_refs(product(), fetch=lambda u: jpeg(), search=lambda q, n: [])
+    assert (refs.refs_dir("P1") / "web.done").exists()
