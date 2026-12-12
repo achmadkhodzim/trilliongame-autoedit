@@ -74,3 +74,36 @@ def test_match_not_sure_needs_product(media, monkeypatch):
     assert j["match_info"]["guesses"] == ["P1", "P2"]
     assert j["match_info"]["guess"] == {"name": "Guess"}
     assert sum(1 for c in calls if c[0] == "run") == 1
+
+
+def test_match_canceled_during_match_step(media, monkeypatch):
+    setup_flow(media, monkeypatch, None)
+
+    def sync(args, timeout=180):
+        worker._cancel.add("j1")
+        return {"product": "P0052", "decided_by": "agree"}
+
+    monkeypatch.setattr(worker, "run_engine_sync", sync)
+    worker.run_match([db.get_job("j1")])
+    j = db.get_job("j1")
+    assert j["status"] == "canceled" and not j["product_id"]
+    assert "j1" not in worker._cancel
+
+
+def test_match_non_dict_result_fails(media, monkeypatch):
+    setup_flow(media, monkeypatch, None)
+    worker.run_match([db.get_job("j1")])
+    j = db.get_job("j1")
+    assert j["status"] == "failed" and j["error"].startswith("match:")
+
+
+def test_match_engine_error_fails(media, monkeypatch):
+    setup_flow(media, monkeypatch, None)
+
+    def sync(args, timeout=180):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(worker, "run_engine_sync", sync)
+    worker.run_match([db.get_job("j1")])
+    j = db.get_job("j1")
+    assert j["status"] == "failed" and j["error"].startswith("match:")
