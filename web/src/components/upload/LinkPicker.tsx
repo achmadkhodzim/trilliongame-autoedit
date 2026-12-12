@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { PLATFORM_NAMES, type LinkStats, type Platform, type Product, type ProductLink } from '@/lib/api'
 import { useT } from '@/lib/i18n'
 import { dataFrom } from '@/lib/linkStats'
-import { matchLinks, pageOf, pickedFirst, suggested, suggestedCount, type PickChip } from '@/lib/linkPicker'
+import { matchLinks, pageOf, pickedFirst, suggested, suggestedCount } from '@/lib/linkPicker'
 import { accountUseText, defaultLinkSort, linkName, sortLinks, videoCount, type LinkSort } from '@/lib/links'
 import { count, pct, rp, shortUrl } from '@/lib/productTable'
 import { cn } from '@/lib/utils'
@@ -23,7 +23,7 @@ const SORTS: Record<Platform, LinkSort[]> = {
 }
 
 /** The seller links of a report: the video's own product as Suggested (full rows, the top of the
- *  chosen sort), a search with chips and the whole list folded as a table; other
+ *  chosen sort), a search and the whole list folded as a table; other
  *  products' links below in the same sort. Long lists show a few rows and "Load more". */
 export function LinkPicker({ product, others, platform, picked, limit, busy, onToggle, onUseSuggested, onHideOther }: {
   product: Product | undefined
@@ -38,7 +38,6 @@ export function LinkPicker({ product, others, platform, picked, limit, busy, onT
 }) {
   const u = useT().upload
   const [query, setQuery] = useState('')
-  const [chips, setChips] = useState<PickChip[]>([])
   const [sort, setSort] = useState<LinkSort>(defaultLinkSort(platform))
   const [hitsShown, setHitsShown] = useState(STEP)
   const [allShown, setAllShown] = useState(STEP)
@@ -55,16 +54,9 @@ export function LinkPicker({ product, others, platform, picked, limit, busy, onT
   const useCount = suggestedCount(suggIds.length, picked.filter((id) => !ownIds.has(id)).length, limit)
   const suggRows = pickedFirst(sugg, picked, own)
   const useShown = suggIds.length > 0 && !(picked.length === suggIds.length && picked.every((id, i) => id === suggIds[i]))
-  const searching = query.trim() !== '' || chips.length > 0
-  const hits = pageOf(searching ? matchLinks(ownShown, query, chips) : [], hitsShown)
+  const searching = query.trim() !== ''
+  const hits = pageOf(searching ? matchLinks(ownShown, query) : [], hitsShown)
   const allPage = pageOf(ownShown, allShown)
-  const toggleChip = (c: PickChip) => {
-    setChips((cs) => (cs.includes(c) ? cs.filter((x) => x !== c) : [...cs, c]))
-    setHitsShown(STEP)
-  }
-  const chipDefs: { key: PickChip; label: string }[] = [
-    { key: 'never', label: u.chipNever },
-  ]
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
@@ -92,22 +84,6 @@ export function LinkPicker({ product, others, platform, picked, limit, busy, onT
           <div className="flex items-center gap-1.5">
             <Search className="size-4 shrink-0 text-muted-foreground" />
             <Input className="h-11 md:h-9" value={query} onChange={(e) => { setQuery(e.target.value); setHitsShown(STEP) }} placeholder={u.searchLinks} aria-label={u.searchLinks} />
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {chipDefs.map((c) => (
-              <button
-                key={c.key}
-                type="button"
-                aria-pressed={chips.includes(c.key)}
-                onClick={() => toggleChip(c.key)}
-                className={cn(
-                  'inline-flex min-h-11 items-center rounded-full border px-3 text-xs md:min-h-8',
-                  chips.includes(c.key) ? 'border-primary bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
-                )}
-              >
-                {c.label}
-              </button>
-            ))}
           </div>
           </>)}
           {searching && (

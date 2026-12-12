@@ -22,19 +22,10 @@ export function suggested(links: ProductLink[], platform: 'shopee' | 'tiktok', l
   return sortLinks(mine, by).slice(0, limit ?? SUGGEST_FALLBACK)
 }
 
-export type PickChip = 'never'
-
-/** Links whose title, seller or item id contains the query and that pass every chip; order kept. */
-export function matchLinks(links: ProductLink[], query: string, chips: PickChip[]): ProductLink[] {
+/** Links whose title, seller or item id contains the query; order kept. */
+export function matchLinks(links: ProductLink[], query: string): ProductLink[] {
   const q = query.trim().toLowerCase()
-  const test: Record<PickChip, (l: ProductLink) => boolean> = {
-    never: (l) => (l.posts ?? 0) === 0,
-  }
-  return links.filter(
-    (l) =>
-      (!q || [l.item_title, l.seller, l.item_id].some((v) => (v ?? '').toLowerCase().includes(q))) &&
-      chips.every((c) => test[c](l)),
-  )
+  return links.filter((l) => !q || [l.item_title, l.seller, l.item_id].some((v) => (v ?? '').toLowerCase().includes(q)))
 }
 
 /** The first `n` of a list that loads more on "Load more", and how many are still left. */

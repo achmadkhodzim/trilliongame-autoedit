@@ -53,18 +53,10 @@ test('matchLinks by title, seller and item id', () => {
   const b = link({ id: 'b', seller: 'HEURA Official' })
   const c = link({ id: 'c', item_id: '2299' })
   const all = [a, b, c]
-  assert.deepEqual(ids(matchLinks(all, 'lychee', [])), ['a'])
-  assert.deepEqual(ids(matchLinks(all, ' Official ', [])), ['b'])
-  assert.deepEqual(ids(matchLinks(all, '2299', [])), ['c'])
-  assert.deepEqual(ids(matchLinks(all, '', [])), ['a', 'b', 'c'])
-})
-
-test('matchLinks never-used chip keeps links with no videos, with the search', () => {
-  const a = link({ id: 'a', seller: 'X Official', posts: 0 })
-  const b = link({ id: 'b', seller: 'X Official', posts: 2 })
-  const c = link({ id: 'c', seller: 'Toko', posts: 0 })
-  assert.deepEqual(ids(matchLinks([a, b, c], '', ['never'])), ['a', 'c'])
-  assert.deepEqual(ids(matchLinks([a, b, c], 'official', ['never'])), ['a'])
+  assert.deepEqual(ids(matchLinks(all, 'lychee')), ['a'])
+  assert.deepEqual(ids(matchLinks(all, ' Official ')), ['b'])
+  assert.deepEqual(ids(matchLinks(all, '2299')), ['c'])
+  assert.deepEqual(ids(matchLinks(all, '')), ['a', 'b', 'c'])
 })
 
 test('suggested follows the chosen sort', () => {
