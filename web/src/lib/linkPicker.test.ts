@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ProductLink } from './api.ts'
-import { groupBySeller, isOfficial, matchLinks, pickedFirst, sellerKey, suggested, suggestedPicks } from './linkPicker.ts'
+import { isOfficial, LINKS_SHOWN, matchLinks, pickedFirst, restLinks, sellerKey, suggested, suggestedPicks } from './linkPicker.ts'
 
 let n = 0
 function link(over: Partial<ProductLink> = {}): ProductLink {
@@ -69,12 +69,19 @@ test('matchLinks chips combine', () => {
   assert.deepEqual(ids(matchLinks(cs, '', ['commission10'])), ['p', 'r'])
 })
 
-test('groupBySeller keeps first-seen order', () => {
-  const g = groupBySeller([link({ id: 'a', shop_id: '1', seller: 'One' }), link({ id: 'b', shop_id: '2' }), link({ id: 'c', shop_id: '1' })])
-  assert.equal(g.length, 2)
-  assert.equal(g[0].links.length, 2)
-  assert.equal(g[0].seller, 'One')
-  assert.equal(g[1].seller, '')
+test('restLinks leaves out the suggestions, sorts and shows the first 6', () => {
+  const ls = [sold('a', 10), sold('b', 90), sold('c', 30), sold('d', 80), sold('e', 40), sold('f', 70), sold('g', 50), sold('h', 60), sold('i', 20)]
+  const r = restLinks(ls, ['b'], 'sold_month', false)
+  assert.equal(LINKS_SHOWN, 6)
+  assert.equal(r.total, 8)
+  assert.deepEqual(ids(r.rows), ['d', 'f', 'h', 'g', 'e', 'c'])
+})
+
+test('restLinks shows them all when asked, in the chosen sort', () => {
+  const ls = [link({ id: 'a', posts: 3 }), link({ id: 'b', posts: 0 }), link({ id: 'c', posts: 1 })]
+  const r = restLinks(ls, [], 'fewest', true)
+  assert.equal(r.total, 3)
+  assert.deepEqual(ids(r.rows), ['b', 'c', 'a'])
 })
 
 test('pickedFirst keeps picked links outside the suggestions', () => {

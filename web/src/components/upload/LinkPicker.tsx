@@ -4,18 +4,24 @@ import { Thumb } from '@/components/common'
 import { LinkPhoto } from '@/components/products/LinkPhoto'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { PLATFORM_NAMES, type LinkStats, type Platform, type Product, type ProductLink } from '@/lib/api'
 import { useT } from '@/lib/i18n'
 import { dataFrom } from '@/lib/linkStats'
-import { groupBySeller, matchLinks, pickedFirst, suggested, suggestedCount, type PickChip } from '@/lib/linkPicker'
-import { accountUseText, defaultLinkSort, linkName, sortLinks, videoCount } from '@/lib/links'
+import { LINKS_SHOWN, matchLinks, pickedFirst, restLinks, suggested, suggestedCount, type PickChip } from '@/lib/linkPicker'
+import { accountUseText, defaultLinkSort, linkName, sortLinks, videoCount, type LinkSort } from '@/lib/links'
 import { count, pct, rp, shortUrl } from '@/lib/productTable'
 import { cn } from '@/lib/utils'
 
 const MAX_HITS = 20
+const SORTS: Record<Platform, LinkSort[]> = {
+  shopee: ['commission', 'sold_month', 'fewest', 'most', 'last_used', 'newest'],
+  tiktok: ['fewest', 'most', 'last_used', 'newest'],
+}
 
-/** The seller links of a report: the video's own product as Suggested (full rows), a search with
- *  chips and the whole list folded by seller (one-line rows); other products' links below. */
+/** The seller links of a report: the video's own product as Suggested (full rows), then its other
+ *  links in the chosen sort (first 6, "Show all" for the rest) with a search and chips; other
+ *  products' links below in the same sort. */
 export function LinkPicker({ product, others, platform, picked, limit, busy, onToggle, onUseSuggested, onHideOther }: {
   product: Product | undefined
   others: Product[]
@@ -30,17 +36,21 @@ export function LinkPicker({ product, others, platform, picked, limit, busy, onT
   const u = useT().upload
   const [query, setQuery] = useState('')
   const [chips, setChips] = useState<PickChip[]>([])
+  const [sort, setSort] = useState<LinkSort>(defaultLinkSort(platform))
+  const [allOwn, setAllOwn] = useState(false)
+  const [allOther, setAllOther] = useState<string[]>([])
   const full = limit !== null && picked.length >= limit
   const row = (l: ProductLink) => (picked.includes(l.id) ? picked.indexOf(l.id) + 1 : 0)
   const disabled = (l: ProductLink) => busy || (!picked.includes(l.id) && full)
 
   const own = (product?.links ?? []).filter((l) => l.platform === platform)
-  const ownShown = sortLinks(own.filter((l) => l.active || picked.includes(l.id)), defaultLinkSort(platform))
+  const ownShown = sortLinks(own.filter((l) => l.active || picked.includes(l.id)), sort)
   const sugg = suggested(own, platform, limit)
   const suggIds = sugg.map((l) => l.id)
   const ownIds = new Set(own.map((l) => l.id))
   const useCount = suggestedCount(suggIds.length, picked.filter((id) => !ownIds.has(id)).length, limit)
   const suggRows = pickedFirst(sugg, picked, own)
+  const rest = restLinks(ownShown, suggRows.map((l) => l.id), sort, allOwn)
   const useShown = suggIds.length > 0 && !(picked.length === suggIds.length && picked.every((id, i) => id === suggIds[i]))
   const searching = query.trim() !== '' || chips.length > 0
   const hits = searching ? matchLinks(ownShown, query, chips) : []
@@ -52,9 +62,9 @@ export function LinkPicker({ product, others, platform, picked, limit, busy, onT
   ]
 
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       {product && (
-        <section className="grid gap-1.5" aria-label={u.suggested}>
+        <section className="grid grid-cols-[minmax(0,1fr)] gap-1.5" aria-label={u.suggested}>
           <div className="flex min-h-11 items-center justify-between md:min-h-9 gap-2">
             <p className="text-sm font-medium">{u.suggested}</p>
             {useShown && (
@@ -64,13 +74,17 @@ export function LinkPicker({ product, others, platform, picked, limit, busy, onT
             )}
           </div>
           {suggRows.length === 0 && <p className="px-1 text-xs text-muted-foreground">{u.noPlatformLinks(PLATFORM_NAMES[platform])}</p>}
-          <ul className="grid gap-1.5">
+          <ul className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
             {suggRows.map((l) => (
               <LinkRow key={l.id} l={l} product={product} platform={platform} n={row(l)} disabled={disabled(l)} onToggle={(on) => onToggle(l.id, on)} />
             ))}
           </ul>
 
-          {ownShown.length > 0 && (<>
+          {rest.total > 0 && (<>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <p className="text-sm font-medium">{u.otherLinks(rest.total)}</p>
+            <SortSelect platform={platform} value={sort} onChange={setSort} />
+          </div>
           <div className="flex items-center gap-1.5">
             <Search className="size-4 shrink-0 text-muted-foreground" />
             <Input className="h-11 md:h-9" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={u.searchLinks} aria-label={u.searchLinks} />
@@ -91,57 +105,76 @@ export function LinkPicker({ product, others, platform, picked, limit, busy, onT
               </button>
             ))}
           </div>
-          </>)}
-          {searching && (
-            <ul className="grid gap-1">
+          {searching ? (
+            <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">
               {hits.length === 0 && <li className="px-1 text-xs text-muted-foreground">{u.noLinkMatch}</li>}
               {hits.slice(0, MAX_HITS).map((l) => (
                 <CompactRow key={l.id} l={l} product={product} n={row(l)} disabled={disabled(l)} onToggle={(on) => onToggle(l.id, on)} />
               ))}
               {hits.length > MAX_HITS && <li className="px-1 text-xs text-muted-foreground">{u.moreMatches(hits.length - MAX_HITS)}</li>}
             </ul>
+          ) : (
+            <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">
+              {rest.rows.map((l) => (
+                <CompactRow key={l.id} l={l} product={product} n={row(l)} disabled={disabled(l)} onToggle={(on) => onToggle(l.id, on)} />
+              ))}
+            </ul>
           )}
-
-          {ownShown.length > 0 && (
-            <details className="group grid gap-1.5">
-              <summary className="flex min-h-11 cursor-pointer items-center text-xs text-muted-foreground hover:text-foreground md:min-h-9">
-                {u.showAllLinks(ownShown.length)}
-              </summary>
-              <div className="grid gap-2">
-                {groupBySeller(ownShown).map((g) => (
-                  <div key={g.key} className="grid gap-1">
-                    <p className="px-1 text-xs font-medium text-muted-foreground">
-                      {g.seller || u.noSeller} · {u.sellerGroup(g.links.length)}
-                    </p>
-                    <ul className="grid gap-1">
-                      {g.links.map((l) => (
-                        <CompactRow key={l.id} l={l} product={product} n={row(l)} disabled={disabled(l)} onToggle={(on) => onToggle(l.id, on)} />
-                      ))}
-                    </ul>
-                  </div>
-                ))}
-              </div>
-            </details>
+          {!searching && rest.total > LINKS_SHOWN && (
+            <ShowAll all={allOwn} total={rest.total} onClick={() => setAllOwn((a) => !a)} />
           )}
+          </>)}
         </section>
       )}
 
       {others.map((p) => {
-        const links = sortLinks((p.links ?? []).filter((l) => l.platform === platform && (l.active || picked.includes(l.id))), defaultLinkSort(platform))
+        const links = (p.links ?? []).filter((l) => l.platform === platform && (l.active || picked.includes(l.id)))
         const hide = !links.some((l) => picked.includes(l.id))
+        const all = allOther.includes(p.id)
+        const r = restLinks(links, [], sort, all)
         return (
-          <section key={p.id} className="grid gap-1.5">
+          <section key={p.id} className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
             <ProductHead p={p} n={links.length} platform={platform} onHide={hide ? () => onHideOther(p.id) : undefined} />
             {links.length === 0 && <p className="px-1 text-xs text-muted-foreground">{u.noPlatformLinks(PLATFORM_NAMES[platform])}</p>}
-            <ul className="grid gap-1">
-              {links.map((l) => (
+            <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">
+              {r.rows.map((l) => (
                 <CompactRow key={l.id} l={l} product={p} n={row(l)} disabled={disabled(l)} onToggle={(on) => onToggle(l.id, on)} />
               ))}
             </ul>
+            {r.total > LINKS_SHOWN && (
+              <ShowAll all={all} total={r.total} onClick={() => setAllOther((xs) => (all ? xs.filter((x) => x !== p.id) : [...xs, p.id]))} />
+            )}
           </section>
         )
       })}
     </div>
+  )
+}
+
+/** The link order for every list in the picker; TikTok links have no sales numbers to sort by. */
+function SortSelect({ platform, value, onChange }: { platform: Platform; value: LinkSort; onChange: (v: LinkSort) => void }) {
+  const u = useT().upload
+  return (
+    <Select value={value} onValueChange={(v) => onChange(v as LinkSort)}>
+      <SelectTrigger className="w-full data-[size=default]:h-11 sm:w-56 md:data-[size=default]:h-9" aria-label={u.sortLinks}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {SORTS[platform].map((k) => (
+          <SelectItem key={k} value={k}>{u.linkSort[k]}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+/** "Show all n" under a list cut to the first 6, and "Show fewer" once open. */
+function ShowAll({ all, total, onClick }: { all: boolean; total: number; onClick: () => void }) {
+  const u = useT().upload
+  return (
+    <Button size="sm" variant="ghost" className="min-h-11 justify-self-start text-xs text-muted-foreground md:min-h-8" onClick={onClick}>
+      {all ? u.showFewer : u.showAllLinks(total)}
+    </Button>
   )
 }
 

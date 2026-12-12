@@ -1,5 +1,5 @@
 import type { ProductLink } from './api.ts'
-import { defaultLinkSort, sortLinks } from './links.ts'
+import { defaultLinkSort, sortLinks, type LinkSort } from './links.ts'
 
 /** A seller whose name says it is the brand's own shop. */
 export function isOfficial(seller: string | null | undefined): boolean {
@@ -38,17 +38,14 @@ export function matchLinks(links: ProductLink[], query: string, chips: PickChip[
   )
 }
 
-/** Links grouped by seller, groups in the order their first link appears. */
-export function groupBySeller(links: ProductLink[]): { key: string; seller: string; links: ProductLink[] }[] {
-  const groups = new Map<string, { key: string; seller: string; links: ProductLink[] }>()
-  for (const l of links) {
-    const key = sellerKey(l)
-    let g = groups.get(key)
-    if (!g) groups.set(key, (g = { key, seller: '', links: [] }))
-    if (!g.seller && l.seller) g.seller = l.seller
-    g.links.push(l)
-  }
-  return [...groups.values()]
+/** How many of a product's other links show before "Show all". */
+export const LINKS_SHOWN = 6
+
+/** A product's links outside `exclude` (the suggestions), in the chosen sort: the first
+ *  `LINKS_SHOWN`, or all of them; `total` counts them all. */
+export function restLinks(links: ProductLink[], exclude: string[], by: LinkSort, all: boolean): { rows: ProductLink[]; total: number } {
+  const rest = sortLinks(links.filter((l) => !exclude.includes(l.id)), by)
+  return { rows: all ? rest : rest.slice(0, LINKS_SHOWN), total: rest.length }
 }
 
 /** "Use these": the picks that are not this product's (other products', removed links) stay, and
