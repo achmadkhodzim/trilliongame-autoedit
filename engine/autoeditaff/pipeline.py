@@ -62,6 +62,15 @@ def create_job(video: Path, product: str, ref: Path | None = None, bgm: Path | N
     return job
 
 
+def set_product(job: Job, entry: dict[str, Any]) -> None:
+    """Point the job at a catalog product (name, id and Shopee photo)."""
+    meta = job.read("job.json")
+    meta["product"] = entry["name"]
+    meta["product_id"] = entry["id"]
+    meta["ref_photo"] = str(Path(entry["ref_photo"]).resolve()) if entry.get("ref_photo") else None
+    job.write("job.json", meta)
+
+
 def _ctx(job: Job) -> tuple[dict[str, Any], dict[str, Any]]:
     meta = job.read("job.json")
     return meta, load_template(meta.get("template"))

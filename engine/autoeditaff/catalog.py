@@ -12,11 +12,9 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 from afstore import products as store
-from PIL import Image
 
-from . import gpu, shopee
+from . import shopee
 from .config import get_settings
 
 
@@ -258,60 +256,3 @@ def cover_title(entry: dict[str, Any] | None, fallback_name: str) -> str:
         save(entry)
         return entry["cover_title"]
     return fallback_name
-
-
-@gpu.turn()
-def match_videos(videos: list[Path], products: list[dict[str, Any]], prompt: str,
-                 detect_cfg: dict[str, Any], fps: float = 0.5,
-                 crops_dir: Path | None = None) -> list[dict[str, Any]]:
-    """Assign each video to the catalog product whose photo best matches its object crops.
-
-    `found` is False when even the best product scores below detect.match_min: the video
-    shows a product that is not in the catalog (HEURA takes: own product >= 0.635, other
-    products <= 0.52). With `crops_dir`, the clearest detection is saved as <stem>.jpg so
-    the user can see what was in the video."""
-    from .media import iter_frames
-    from .vision import Detector, Similarity, _crop
-
-    gpu.prepare_cuda_dlls()
-    dev = gpu.device()
-    det = Detector(detect_cfg["model"], dev)
-    sim = Similarity(detect_cfg["similarity_model"], dev)
-    refs = sim.image_emb([Image.open(p["ref_photo"]).convert("RGB") for p in products])
-    out = []
-    for v in videos:
-        frames = [f for _, f in iter_frames(v, fps, detect_cfg["analysis_width"])]
-        crops = []
-        best_crop, best_det = None, -1.0
-        for i in range(0, len(frames), 8):
-            batch = frames[i:i + 8]
-            for im, ds in zip(batch, det(batch, prompt, detect_cfg["box_threshold"],
-                                         detect_cfg["text_threshold"]), strict=True):
-                for b, sc, _ in ds[:1]:
-                    crops.append(_crop(im, b))
-                    if sc > best_det:
-                        best_crop, best_det = crops[-1], sc
-        seen = None
-        if crops_dir and best_crop is not None:
-            crops_dir.mkdir(parents=True, exist_ok=True)
-            seen = crops_dir / f"{v.stem}.jpg"
-            im = best_crop if isinstance(best_crop, Image.Image) else Image.fromarray(best_crop)
-            im.convert("RGB").save(seen, quality=88)
-        if not crops:
-            out.append({"video": str(v), "product": None, "scores": [], "crops": 0,
-                        "found": False, "seen": None})
-            continue
-        s = (sim.image_emb(crops) @ refs.T).float().cpu().numpy()  # crops x products
-        # Top-quartile similarity per product: robust to frames where the hand hides it.
-        q = [float(np.percentile(s[:, j], 75)) for j in range(len(products))]
-        best = int(np.argmax(q))
-        margin = sorted(q)[-1] - (sorted(q)[-2] if len(q) > 1 else 0.0)
-        found = q[best] >= float(detect_cfg.get("match_min", 0.58))
-        out.append({"video": str(v), "product": products[best]["id"] if found else None,
-                    "best": products[best]["id"], "name": products[best]["name"],
-                    "scores": [round(x, 3) for x in q], "margin": round(margin, 3),
-                    "crops": len(crops), "found": found,
-                    "confident": found and (len(q) == 1 or margin >= 0.03),  # GUESS margin
-                    "seen": str(seen) if seen else None})
-    gpu.free()
-    return out

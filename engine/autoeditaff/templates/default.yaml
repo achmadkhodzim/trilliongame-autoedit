@@ -84,6 +84,13 @@ detect:
   sim_high: 0.75            # cosine that counts as a clear match (so400m, match study 2026-12-13)
   size_full: 0.08           # box area share of frame that earns full size score (bottles are small)
 
+match:                       # which catalog product a batch take shows (match study 2026-12-13)
+  text_model: qwen3.5:9b     # local model reading the transcript (Ollama)
+  detector: IDEA-Research/grounding-dino-base
+  similarity_model: google/siglip2-so400m-patch16-512
+  fps: 0.5
+  width: 640
+
 hook:
   enabled: true
   min_len: 2.0

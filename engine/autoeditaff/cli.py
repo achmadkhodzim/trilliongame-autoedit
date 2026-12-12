@@ -149,28 +149,6 @@ def _videos(inputs: list[Path]) -> list[Path]:
     return out
 
 
-def _prompt_for(name: str, tpl: dict) -> str:
-    from . import llm
-
-    try:
-        cat = llm.product_category(llm.main(tpl), name)
-        return f"{cat['category'].strip().lower().rstrip('.')}."
-    except llm.LLMError:
-        return "product."
-
-
-def _match_prompt(prods: list[dict], tpl: dict) -> str:
-    """Detector prompt covering every candidate's category (cached in the catalog entry)."""
-    cats: list[str] = []
-    for p in prods:
-        if not p.get("detect_prompt"):
-            p["detect_prompt"] = _prompt_for(p["name"], tpl)
-            catalog.save(p)
-        if p["detect_prompt"] not in cats:
-            cats.append(p["detect_prompt"])
-    return " ".join(cats)
-
-
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="autoeditaff", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -213,10 +191,9 @@ def main(argv: list[str] | None = None) -> int:
     ti = sub.add_parser("title", help="suggest a short cover title for a catalog product")
     ti.add_argument("product", help="catalog id")
 
-    m = sub.add_parser("match", help="sort videos by product (compares with catalog photos)")
-    m.add_argument("inputs", nargs="+", type=Path, help="video files or folders")
+    m = sub.add_parser("match", help="which candidate product a probed + transcribed job shows")
+    m.add_argument("--job", required=True)
     m.add_argument("--products", nargs="+", required=True, help="catalog ids or Shopee links")
-    m.add_argument("--crops-dir", type=Path, help="save each video's clearest product crop here")
 
     gp = sub.add_parser("guess-product", help="which product a job's take talks about")
     gp.add_argument("--job", required=True)
@@ -330,37 +307,35 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "product-page":
         _print(catalog.fill_from_page(a.item_id, a.shop, a.title, a.image, llm.main(tpl)))
         return 0
-    if a.cmd in ("match", "batch"):
+    if a.cmd == "match":
+        from . import match
+
+        job = open_job(a.job)
         prods = [catalog.get(p, llm.main(tpl)) for p in a.products]
-        missing = [p["id"] for p in prods if not p.get("ref_photo")]
-        if missing:
-            ap.error(f"products without a reference photo: {missing} (use `product --ref`)")
-        videos = _videos(a.inputs)
-        prompt = tpl["detect"].get("prompt") or _match_prompt(prods, tpl)
-        matches = catalog.match_videos(videos, prods, prompt, tpl["detect"],
-                                       crops_dir=getattr(a, "crops_dir", None))
-        (catalog.catalog_dir() / "last_match.json").write_text(
-            json.dumps(matches, ensure_ascii=False, indent=1), encoding="utf-8")
-        if a.cmd == "match":
-            _print(matches)
-            return 0
-        byid = {p["id"]: p for p in prods}
+        _print(match.match_job(job, prods, load_template(job.read("job.json").get("template"))))
+        return 0
+    if a.cmd == "batch":
+        from . import match
+
+        prods = [catalog.get(p, llm.main(tpl)) for p in a.products]
         results = []
-        for mt in matches:
-            if not mt["product"]:
-                results.append({"video": mt["video"], "error": "no product seen"})
-                continue
-            p = byid[mt["product"]]
-            log(f"== {Path(mt['video']).name} -> {p['name']}")
-            job = pipeline.create_job(Path(mt["video"]), p["name"], Path(p["ref_photo"]),
-                                      a.bgm, a.template, product_id=p["id"])
+        for v in _videos(a.inputs):
+            job = pipeline.create_job(v, "produk", None, a.bgm, a.template)
             try:
+                pipeline.run(job, ["probe", "transcribe"], log=log)
+                m = match.match_job(job, prods, load_template(a.template))
+                if not m["product"]:
+                    results.append({"video": str(v), "job": job.job_id, "needs_product": True,
+                                    "guesses": m["guesses"]})
+                    continue
+                entry = next(p for p in prods if p["id"] == m["product"])
+                log(f"== {v.name} -> {entry['name']} ({m['decided_by']})")
+                pipeline.set_product(job, entry)
                 res = pipeline.run(job, log=log)
-                results.append({"video": mt["video"], "product": p["name"],
-                                "confident_match": mt["confident"], "job": job.job_id,
-                                "output": res.get("output")})
+                results.append({"video": str(v), "product": entry["name"], "job": job.job_id,
+                                "decided_by": m["decided_by"], "output": res.get("output")})
             except Exception as e:  # keep going; report per video
-                results.append({"video": mt["video"], "job": job.job_id, "error": str(e)[:300]})
+                results.append({"video": str(v), "job": job.job_id, "error": str(e)[:300]})
         _print(results)
         return 0
 
