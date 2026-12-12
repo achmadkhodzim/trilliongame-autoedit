@@ -1,4 +1,4 @@
-import { Clapperboard, FolderOpen, IdCard, Film, LayoutDashboard, LogOut, Package, Palette, PanelLeftClose, PanelLeftOpen, Plus, Settings as SettingsIcon, UploadCloud, User, Users } from 'lucide-react'
+import { Clapperboard, FolderOpen, IdCard, Film, LayoutDashboard, LogOut, Package, Palette, PanelLeftClose, PanelLeftOpen, Plus, Settings as SettingsIcon, Telescope, UploadCloud, User, Users } from 'lucide-react'
 import { useState } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AccountPicker } from '@/components/AccountPicker'
@@ -23,19 +23,21 @@ import Members from '@/pages/Members'
 import MyTakes from '@/pages/MyTakes'
 import NewJob from '@/pages/NewJob'
 import Products from '@/pages/Products'
+import Research from '@/pages/Research'
 import ProductDetail from '@/pages/ProductDetail'
 import Settings from '@/pages/Settings'
 import Upload from '@/pages/Upload'
 import Templates from '@/pages/Templates'
 import TimelineEdit from '@/pages/TimelineEdit'
 
-type NavKey = 'dashboard' | 'jobs' | 'upload' | 'files' | 'products' | 'templates' | 'settings' | 'members' | 'accounts' | 'myTakes'
+type NavKey = 'dashboard' | 'jobs' | 'upload' | 'files' | 'products' | 'templates' | 'settings' | 'members' | 'accounts' | 'research' | 'myTakes'
 const NAV: { to: string; k: NavKey; short?: 'home'; icon: typeof Film; end?: boolean; only?: string }[] = [
   { to: '/', k: 'dashboard', short: 'home', icon: LayoutDashboard, end: true },
   { to: '/jobs', k: 'jobs', icon: Clapperboard },
   { to: '/upload', k: 'upload', icon: UploadCloud },
   { to: '/files', k: 'files', icon: FolderOpen },
   { to: '/products', k: 'products', icon: Package },
+  { to: '/research', k: 'research', icon: Telescope },
   { to: '/templates', k: 'templates', icon: Palette },
   { to: '/settings', k: 'settings', icon: SettingsIcon },
   { to: '/members', k: 'members', icon: Users },
@@ -75,7 +77,7 @@ function Shell({ me }: { me: Me }) {
   useTaskAlerts((link) => nav(link), feed)
   const fresh = useNewTakeCount(feed)
   const items = NAV.filter((n) => (n.only ? n.only === role : canOpen(role, n.to))).map((n) => ({ ...n, label: t[n.k], short: n.short && t[n.short] }))
-  const tabs = items.filter((n) => n.to !== '/members' && n.to !== '/accounts') // Members and Accounts stay desktop pages
+  const tabs = items.filter((n) => !['/members', '/accounts', '/research'].includes(n.to)) // desktop sidebar only; phones reach Research from Products
   const canNew = role === 'owner' || role === 'uploader'
   const badge = (to: string) => (to === '/' && fresh > 0 && path !== '/' ? fresh : 0)
   const [collapsed, setCollapsedState] = useState(() => localStorage.getItem('sidebar.collapsed') === '1')
@@ -180,6 +182,7 @@ function Shell({ me }: { me: Me }) {
           <Route path="/jobs/:id/timeline" element={<TimelineEdit />} />
           <Route path="/products" element={<Products />} />
           <Route path="/products/:id" element={<ProductDetail />} />
+          <Route path="/research" element={<Research />} />
           <Route path="/templates" element={<Templates />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/members" element={<Members />} />

@@ -21,6 +21,7 @@ import { uploadStats, type PostCount } from '@/lib/uploadStats'
 import { markSeen, readSeen, useInputs } from '@/lib/newTakes'
 import { useT } from '@/lib/i18n'
 import { useMe } from '@/lib/me'
+import { TaskList } from '@/components/tasks/TaskList'
 import { cn } from '@/lib/utils'
 import { useJobs } from '@/pages/Jobs'
 
@@ -89,6 +90,7 @@ export default function Dashboard() {
       <PageHeader title={d.title} sub={d.sub} />
       <Page className="grid grid-cols-[minmax(0,1fr)] gap-4">
         {book.data && <NowStrip stages={book.data.now} />}
+        <TaskList />
         {takes.unedited.length > 0 && <div id="take-queue" className="scroll-mt-4"><TakeQueue takes={takes.unedited} fresh={freshNames} canEdit={canEdit} /></div>}
 
         {/* needs you */}

@@ -149,3 +149,12 @@ export function loadState(raw: string | null): { filter: ResearchFilter; sort: R
     : DEFAULT_SORT
   return { filter, sort }
 }
+
+/** A number typed into a criterion. Whole numbers ignore dots and commas ("2.000" = 2000);
+ *  decimals take either as the point ("4,5" = 4.5). Empty or not a number: null. */
+export function parseNum(text: string, decimal: boolean): number | null {
+  const t = text.trim()
+  if (!t) return null
+  const n = Number(decimal ? t.replace(',', '.') : t.replace(/[.,\s]/g, ''))
+  return Number.isFinite(n) ? n : null
+}

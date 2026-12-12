@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ResearchLink } from './api.ts'
-import { commissionRp, DEFAULT_FILTER, DEFAULT_SORT, isStale, loadState, matches, potential, sortRows, STALE_DAYS, trend, untapped } from './research.ts'
+import { commissionRp, DEFAULT_FILTER, DEFAULT_SORT, isStale, loadState, matches, parseNum, potential, sortRows, STALE_DAYS, trend, untapped } from './research.ts'
 
 const NOW = 1_800_000_000
 const DAY = 86400
@@ -103,4 +103,14 @@ test('saved state falls back to defaults when broken', () => {
     { filter: { ...DEFAULT_FILTER, videosMax: 0 }, sort: DEFAULT_SORT })
   assert.deepEqual(loadState(JSON.stringify({ filter: { ...DEFAULT_FILTER, soldMin: 2000 }, sort: { by: 'potential', dir: 'asc' } })),
     { filter: { ...DEFAULT_FILTER, soldMin: 2000 }, sort: { by: 'potential', dir: 'asc' } })
+})
+
+test('typed numbers: dots group thousands in whole numbers, a comma or dot is the decimal point otherwise', () => {
+  assert.equal(parseNum('2.000', false), 2000)
+  assert.equal(parseNum('2,000', false), 2000)
+  assert.equal(parseNum(' 15000 ', false), 15000)
+  assert.equal(parseNum('4,5', true), 4.5)
+  assert.equal(parseNum('4.5', true), 4.5)
+  assert.equal(parseNum('', false), null)
+  assert.equal(parseNum('abc', true), null)
 })

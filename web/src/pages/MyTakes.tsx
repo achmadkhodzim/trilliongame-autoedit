@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { defaultUploadAccount } from '@/lib/activeAccount'
 import { useMe } from '@/lib/me'
+import { TaskList } from '@/components/tasks/TaskList'
 import { useInputs } from '@/lib/newTakes'
 import { useJobs } from '@/pages/Jobs'
 import { timeAgo, upload, type Job } from '@/lib/api'
@@ -63,6 +64,7 @@ export default function MyTakes() {
     <>
       <PageHeader title={t.takes.title} sub={t.takes.sub} />
       <Page className="grid max-w-2xl gap-4">
+        <TaskList talent />
         <input ref={fileRef} type="file" accept="video/*,.mov,.mp4,.mkv" multiple hidden onChange={(e) => onFiles(e.target.files)} />
         <div className="grid gap-1">
           <span className="text-xs text-muted-foreground">{t.takes.account}</span>

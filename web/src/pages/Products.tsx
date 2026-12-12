@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, CircleAlert, CircleDashed, FileSearch, Loader2, Package, Percent, Plus, RefreshCw, RotateCcw, Search, Sparkles, X, XCircle } from 'lucide-react'
+import { CheckCircle2, CircleAlert, CircleDashed, FileSearch, Loader2, Package, Percent, Plus, RefreshCw, RotateCcw, Search, Sparkles, Telescope, X, XCircle } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Empty, Page, PageHeader } from '@/components/common'
@@ -8,6 +9,7 @@ import { SellersView } from '@/components/products/SellersView'
 import { TitleReview } from '@/components/products/ProductParts'
 import { ProductTable } from '@/components/products/ProductTable'
 import { Button } from '@/components/ui/button'
+import { useMe } from '@/lib/me'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -51,6 +53,7 @@ export default function Products() {
   const qc = useQueryClient()
   const t = useT()
   const canEdit = useCanEditProducts() // uploaders only look at products and links
+  const owner = useMe().data?.role === 'owner'
   const { data: products = [], isLoading } = useProducts()
   // Links are added on the server one by one; this list survives leaving the page.
   const imp = useQuery({
@@ -118,7 +121,15 @@ export default function Products() {
 
   return (
     <>
-      <PageHeader className="max-w-7xl" title={t.products.title} sub={t.products.sub} />
+      <PageHeader className="max-w-7xl" title={t.products.title} sub={t.products.sub}>
+        {owner && (
+          <Button variant="outline" className="max-md:size-11 max-md:px-0" asChild>
+            <Link to="/research" title={t.research.openResearch} aria-label={t.research.openResearch}>
+              <Telescope /> <span className="max-md:hidden">{t.research.openResearch}</span>
+            </Link>
+          </Button>
+        )}
+      </PageHeader>
       <Page className="grid max-w-7xl gap-4">
         {canEdit && <ChromeHelper incomplete={products.filter((p) => p.incomplete).length} />}
         {canEdit && (
