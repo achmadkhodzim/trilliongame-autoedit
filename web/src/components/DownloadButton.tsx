@@ -22,7 +22,7 @@ function plainDownload(name: string, url: string) {
 }
 
 /** Save video: on an iPhone with a secure page the share sheet opens ("Save Video" puts it in Photos);
- * everywhere else (plain http on the Wi-Fi, other devices, files over 100 MB, a failed fetch) it is a plain download.
+ * everywhere else (plain http on the Wi-Fi, other devices, files over 300 MB, a failed fetch) it is a plain download.
  * The server makes the file with the cover on the first click (a few seconds) and keeps it.
  * `onDone` runs once the download has been recorded (the Upload list refreshes), not after sharing. */
 export function DownloadButton({ job, onDone, compact = false, className }: { job: Pick<Job, 'id' | 'status' | 'n_thumbs' | 'download_name'>; onDone?: () => void; compact?: boolean; className?: string }) {

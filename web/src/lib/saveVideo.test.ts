@@ -50,13 +50,18 @@ test('fetchVideoFile reports progress and returns a named mp4 File', async () =>
   assert.equal(file.size, 10)
 })
 
-test('fetchVideoFile refuses files over 100 MB', async () => {
+test('fetchVideoFile keeps a 112.7 MB video for the share sheet (Save to Photos)', async () => {
+  const { fn } = fakeFetch([5], 112_675_973)
+  assert.ok((await fetchVideoFile('/x', 'a.mp4', () => {}, fn)) instanceof File)
+})
+
+test('fetchVideoFile refuses files over 300 MB', async () => {
   const { fn, state } = fakeFetch([5], SHARE_MAX_BYTES + 1)
   assert.equal(await fetchVideoFile('/x', 'a.mp4', () => {}, fn), 'too_big')
   assert.equal(state.cancelled, true)
 })
 
-test('fetchVideoFile refuses over 100 MB without Content-Length', async () => {
+test('fetchVideoFile refuses over 300 MB without Content-Length', async () => {
   const { fn } = fakeFetch([SHARE_MAX_BYTES, 1], null)
   assert.equal(await fetchVideoFile('/x', 'a.mp4', () => {}, fn), 'too_big')
 })

@@ -1,5 +1,5 @@
 /** Files above this are not fetched into memory for the share sheet; the plain download is used instead. */
-export const SHARE_MAX_BYTES = 100 * 1024 * 1024
+export const SHARE_MAX_BYTES = 300 * 1024 * 1024
 
 export function isIOS(nav: { userAgent: string; platform?: string; maxTouchPoints?: number }): boolean {
   if (/iPhone|iPad|iPod/.test(nav.userAgent)) return true
