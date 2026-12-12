@@ -50,6 +50,7 @@ def test_decide_claude_pid_not_candidate():
     r = match.decide({"product": "P1"}, {"product": "P2"},
                      lambda: {"product": "P9", "confidence": "high"}, ["P1", "P2"])
     assert (r["product"], r["decided_by"]) == (None, "ask")
+    assert "P9" not in r["guesses"]
 
 
 def test_decide_claude_exception_asks():
@@ -149,3 +150,35 @@ def test_vision_no_crops(monkeypatch):
                           "detector": "d", "similarity_model": "s"},
                           {"box_threshold": 0.3, "text_threshold": 0.25}, None)
     assert r["product"] is None and r["crops"] == 0
+
+
+def test_match_job_prompt_failure_still_decides(monkeypatch, tmp_path):
+    from autoeditaff.job import Job
+
+    job = Job("j", tmp_path)
+    job.write("transcript.json", TR)
+    job.write("job.json", {"video": "v.mp4"})
+
+    def bad(*a):
+        raise RuntimeError("bad category")
+
+    monkeypatch.setattr(match, "detector_prompt", bad)
+    monkeypatch.setattr(match, "text_pick", lambda *a, **k: {
+        "product": "P1", "confidence": "high", "evidence": "", "error": None})
+    monkeypatch.setattr(gpu, "free", lambda: None)
+    tpl = {"match": {"text_model": "m"}, "llm": {}, "detect": {}, "ai": {"provider": "ollama"}}
+    r = match.match_job(job, PRODS, tpl)
+    assert r["vision"]["error"] and r["decided_by"] == "ask" and job.has("match.json")
+
+
+def test_cli_match_without_transcript(monkeypatch, tmp_path, capsys):
+    from autoeditaff import cli, pipeline
+
+    monkeypatch.setenv("MEDIA_ROOT", str(tmp_path))
+    v = tmp_path / "a.mp4"
+    v.write_bytes(b"x")
+    job = pipeline.create_job(v, "produk", job_id="nojob")
+    assert job.job_id == "nojob"
+    with pytest.raises(SystemExit):
+        cli.main(["match", "--job", "nojob", "--products", "P1"])
+    assert "no transcript yet" in capsys.readouterr().err

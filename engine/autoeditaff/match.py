@@ -131,7 +131,7 @@ def decide(text: dict, vision: dict, ask_claude: Callable[[], dict] | None,
             product, by = claude["product"], "claude"
     guesses: list[str] = []
     for pid in (t, v, (claude or {}).get("product")):
-        if pid and pid not in guesses:
+        if pid and pid in candidates and pid not in guesses:
             guesses.append(pid)
     return {"product": product, "decided_by": by, "text": text, "vision": vision,
             "claude": claude, "guesses": guesses}
@@ -143,8 +143,8 @@ def match_job(job: Job, products: list[dict], tpl: dict) -> dict:
     transcript = job.read("transcript.json")
     local = {**tpl["llm"], "provider": "ollama", "model": mcfg["text_model"], "think": False}
     text = text_pick(transcript, products, local, unload=True)
-    prompt = tpl["detect"].get("prompt") or detector_prompt(products, tpl)
     try:
+        prompt = tpl["detect"].get("prompt") or detector_prompt(products, tpl)
         with gpu.turn():
             vis = vision_pick(Path(job.read("job.json")["video"]), products, prompt, mcfg,
                               tpl["detect"], job.dir / "product_seen.jpg")

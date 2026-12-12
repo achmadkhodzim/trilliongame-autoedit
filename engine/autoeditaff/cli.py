@@ -311,6 +311,8 @@ def main(argv: list[str] | None = None) -> int:
         from . import match
 
         job = open_job(a.job)
+        if not job.has("transcript.json"):
+            ap.error(f"job {a.job} has no transcript yet (run probe,transcribe first)")
         prods = [catalog.get(p, llm.main(tpl)) for p in a.products]
         _print(match.match_job(job, prods, load_template(job.read("job.json").get("template"))))
         return 0

@@ -1,7 +1,6 @@
 """Product catalog under $MEDIA_ROOT/products: name + reference photo per product.
 
-Also matches raw videos to catalog products by comparing detected object crops with each
-product's reference photo (SigLIP 2), so a folder of takes can be sorted automatically.
+Which product a take shows is decided in match.py.
 """
 
 from __future__ import annotations
@@ -19,7 +18,7 @@ from .config import get_settings
 
 
 def catalog_dir() -> Path:
-    """Product photos and last_match.json (the products themselves are in the database)."""
+    """Product photos (the products themselves are in the database)."""
     d = get_settings().media_root / "products"
     d.mkdir(parents=True, exist_ok=True)
     return d
