@@ -101,7 +101,14 @@
     return item
   }
 
-  const api = { TTL_MS, RECENT_MS, mergeRows, applyOffer, expire, getAllTargets, enqueue, toSaveItem, capturedAt, isSaved,
+  // The app makes a group's first item into the new product (its Shopee title becomes the
+  // name, its photo the photo) and links the rest: the chosen item goes first.
+  function leadFirst(items, leadId) {
+    const lead = items.find((x) => x.item_id === leadId)
+    return lead ? [lead, ...items.filter((x) => x !== lead)] : [...items]
+  }
+
+  const api = { TTL_MS, RECENT_MS, mergeRows, applyOffer, expire, getAllTargets, enqueue, toSaveItem, leadFirst, capturedAt, isSaved,
     offerPending, inTable }
   if (typeof module !== 'undefined') module.exports = api
   else root.AffResearch = Object.assign(root.AffResearch || {}, api)

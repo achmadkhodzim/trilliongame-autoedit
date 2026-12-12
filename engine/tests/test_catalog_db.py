@@ -100,3 +100,16 @@ def test_filling_does_not_lock_the_database_while_the_llm_writes(fx, monkeypatch
     monkeypatch.setattr(shopee, "short_name", name_from_llm)
     e = catalog.fill_from_page("333", "9", "Lipcream OMG", None, {})
     assert seen == ["wrote"] and e["name"] == "Lipcream" and e["shop_id"] == "9"
+
+
+def test_extension_names_a_new_product_with_its_shopee_title(fx, monkeypatch):
+    monkeypatch.setattr(shopee, "short_name", lambda cfg, t: pytest.fail("no AI name wanted"))
+    e = catalog.fill_from_page("444", "9", "Lipcream OMG  Matte 01", None, {},
+                               name=" Lipcream OMG  Matte 01 ")
+    assert e["name"] == "Lipcream OMG Matte 01" and e["title"] == "Lipcream OMG Matte 01"
+
+
+def test_extension_name_keeps_a_name_the_product_has(fx):
+    p = product_with_links("Kept", ["555"])
+    e = catalog.fill_from_page("555", "9", "Other title", None, {}, name="Other title")
+    assert e["id"] == p["id"] and e["name"] == "Kept"

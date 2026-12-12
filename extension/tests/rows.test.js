@@ -1,6 +1,6 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { mergeRows, applyOffer, expire, getAllTargets, toSaveItem, TTL_MS, RECENT_MS } = require('../research/rows.js')
+const { mergeRows, applyOffer, expire, getAllTargets, toSaveItem, leadFirst, TTL_MS, RECENT_MS } = require('../research/rows.js')
 
 test('mergeRows keeps ticks and offer data', () => {
   let s = mergeRows({}, [{ item_id: '1', sold_month: 5 }], 1000)
@@ -90,4 +90,11 @@ test('toSaveItem: a group choice carries its key, no product id', () => {
   assert.equal(it.group, 'g1')
   assert.equal(it.product_id, undefined)
   assert.equal(R.toSaveItem({ item_id: '701', shop_id: '9' }, { target: 'new' }).group, undefined)
+})
+
+test('leadFirst sends the chosen item first, so the group takes its title as the product name', () => {
+  const items = [{ item_id: '1' }, { item_id: '2' }, { item_id: '3' }]
+  assert.deepEqual(leadFirst(items, '3').map((x) => x.item_id), ['3', '1', '2'])
+  assert.deepEqual(leadFirst(items, '9').map((x) => x.item_id), ['1', '2', '3'])
+  assert.deepEqual(items.map((x) => x.item_id), ['1', '2', '3'])
 })

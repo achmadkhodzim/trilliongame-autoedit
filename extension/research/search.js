@@ -413,6 +413,7 @@ input[type=checkbox]:disabled { cursor: default; }
 .item.row > input { margin-top: 2px; }
 .item.row > .main { flex: 1; min-width: 0; }
 .grp { color: #b45309; font-weight: 600; }
+.grp label { display: flex; gap: 4px; align-items: center; margin-top: 4px; color: #333; font-weight: 400; cursor: pointer; }
 .foot .status { flex: 1 1 auto; }
 `
 
@@ -816,10 +817,23 @@ input[type=checkbox]:disabled { cursor: default; }
         return p ? el('div', 'info grp', `→ ke ${p.name} · ${p.id}`) : el('div', 'info warn', '→ ke produk yang dipilih di atas')
       }
       const g = grouped(d)
-      if (g.length < 2) return el('div', 'info grp', '→ jadi produk baru')
-      return el('div', 'info grp', g[0] === it
-        ? `→ jadi 1 produk baru (nama & foto dari item ini), bersama ${F.num(g.length - 1)} item lain`
-        : '→ ditautkan ke produk baru dari item centang pertama')
+      if (g.length < 2) return el('div', 'info grp', '→ jadi produk baru, namanya judul Shopee item ini')
+      const lead = leadOf(d)
+      const box = el('div', 'info grp')
+      box.append(el('div', null, lead === it
+        ? `→ jadi 1 produk baru bersama ${F.num(g.length - 1)} item lain, namanya judul Shopee item ini`
+        : '→ ditautkan ke produk baru itu'))
+      box.append(radioOf('lead', it.row.item_id, 'Pakai judul & foto item ini untuk produknya', lead === it, (v) => {
+        d.bulk.lead = v
+        paintAll(d)
+      }))
+      return box
+    }
+
+    // The checked item whose Shopee title names the new product (and whose photo it takes).
+    function leadOf(d) {
+      const g = grouped(d)
+      return g.find((it) => it.row.item_id === d.bulk.lead) || g[0]
     }
 
     function paintItem(d, it) {
@@ -1116,7 +1130,9 @@ input[type=checkbox]:disabled { cursor: default; }
         }
         return !it.known && it.choice === 'existing' ? { target: 'existing', product_id: it.product.id } : { target: 'new' }
       }
-      const items = todo.map((it) => R.toSaveItem(liveRow(it), choiceOf(it))).filter(Boolean)
+      const lead = group.length > 1 && d.bulk.mode === 'new' ? leadOf(d) : null
+      const items = R.leadFirst(todo.map((it) => R.toSaveItem(liveRow(it), choiceOf(it))).filter(Boolean),
+        lead ? lead.row.item_id : null)
       const joined = d.bulk.mode === 'new' && group.length > 1 ? group.length : 0
       if (!items.length) return
       d.phase = 'saving'
