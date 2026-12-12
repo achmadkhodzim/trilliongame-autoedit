@@ -1,5 +1,4 @@
 import io
-import json
 
 import pytest
 
@@ -30,13 +29,18 @@ def test_match_leaves_out_a_product_deleted_after_the_batch(media, monkeypatch):
             return 0
 
     def popen(args, out):
-        seen.append(args)
-        out.write_text(json.dumps([{"video": str(video), "product": "P0052"}]), encoding="utf-8")
+        jdir = media / "work" / "j1"
+        jdir.mkdir(parents=True, exist_ok=True)
+        (jdir / "transcript.json").write_text("{}", encoding="utf-8")
         return Proc()
 
+    def sync(args, timeout=180):
+        seen.append(args)
+        return {"product": "P0052", "decided_by": "agree"}
+
     monkeypatch.setattr(worker, "_popen", popen)
+    monkeypatch.setattr(worker, "run_engine_sync", sync)
     worker.run_match([db.get_job("j1")])
-    args = seen[0]
-    assert args[args.index("--products") + 1:args.index("--crops-dir")] == ["P0052"]
+    assert seen[0] == ["match", "--job", "j1", "--products", "P0052"]
     j = db.get_job("j1")
     assert j["status"] == "queued" and j["product_id"] == "P0052"

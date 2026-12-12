@@ -218,85 +218,91 @@ def sync_from_summary(jid: str, status: str | None = None) -> None:
     db.update_job(jid, **f)
 
 
-def run_match(jobs: list[dict[str, Any]]) -> None:
-    """Assign products to jobs created with several candidate products."""
-    groups: dict[tuple[str, ...], list[dict[str, Any]]] = {}
-    alive: dict[str, bool] = {}
-    for j in jobs:
-        # a product deleted since the batch was made would fail the engine's match for all
-        for pid in j["candidates"]:
-            if pid not in alive:
-                alive[pid] = prod.get(pid) is not None
-        groups.setdefault(tuple(p for p in j["candidates"] if alive[p]), []).append(j)
-    for cands, js in groups.items():
-        if not cands:  # empty library: nothing to match against
-            for j in js:
-                _needs_product(j, None)
-            continue
-        for j in js:
-            db.update_job(j["id"], status="running", step="match", progress=0)
-        out = work_dir() / f"_match_{js[0]['id']}.json"  # per job: matches may overlap
-        crops = work_dir() / "_match_crops"
-        try:
-            proc = _popen(["match", *[j["video"] for j in js], "--products", *cands,
-                           "--crops-dir", str(crops)], out)
-            _procs[js[0]["id"]] = proc
-            assert proc.stderr
-            err = proc.stderr.read()
-            proc.wait()
-            if proc.returncode != 0:
-                raise RuntimeError("\n".join(err.strip().splitlines()[-6:]))
-            res = {str(Path(m["video"]).resolve()): m for m in
-                   json.loads(out.read_text(encoding="utf-8"))}
-        except Exception as e:  # noqa: BLE001
-            for j in js:
-                db.update_job(j["id"], status="failed", step=None, error=f"match: {e}"[:1500])
-                notify.job_finished(db.get_job(j["id"]))
-            continue
-        finally:
-            _procs.pop(js[0]["id"], None)
-            out.unlink(missing_ok=True)
-        for j in js:
-            m = res.get(str(Path(j["video"]).resolve()))
-            if not m or not m.get("product"):
-                _needs_product(j, m)
-                continue
-            p = prod.get(m["product"])
-            db.update_job(j["id"], status="queued", step=None, product_id=m["product"],
-                          product_name=p["name"] if p else m.get("name"), match_info=m)
+def set_meta_product(jid: str, pid: str, name: str, ref_photo: str | None) -> None:
+    """Write a job's product into its job.json (when the job already has one)."""
+    meta_path = work_dir() / jid / "job.json"
+    if meta_path.exists():
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        meta.update(product=name, product_id=pid, ref_photo=ref_photo)
+        meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-def _needs_product(j: dict[str, Any], m: dict[str, Any] | None) -> None:
-    """The video's product is not in the library: transcribe it, guess the product from
-    what is said, and stop at "needs_product" until the user pastes its link."""
+def _transcribe_only(j: dict[str, Any]) -> bool:
+    """Probe + transcribe a job (status running, step transcribe). False when it failed or
+    was canceled; both are already recorded on the job."""
     jid = j["id"]
     jdir = work_dir() / jid
     jdir.mkdir(parents=True, exist_ok=True)
-    if m and m.get("seen") and Path(m["seen"]).exists():
-        os.replace(m["seen"], jdir / "product_seen.jpg")
+    template, bgm = tpl.write_job_template(jdir, j["template"])
+    args = ["run", j["video"], "--product", "produk", "--template", str(template),
+            "--job-id", jid, "--steps", "probe,transcribe"]
+    if bgm:
+        args += ["--bgm", str(bgm)]
+    db.update_job(jid, status="running", step="transcribe", progress=0, error=None)
+    log = jdir / "dashboard.log"
+    log.write_text(f"$ autoeditaff {' '.join(args)}\n", encoding="utf-8")
+    proc = _popen(args, jdir / "dashboard.out.json")
+    _procs[jid] = proc
+    try:
+        tail = _stream(jid, proc, log)
+    finally:
+        _procs.pop(jid, None)
+    if jid in _cancel:
+        _cancel.discard(jid)
+        db.update_job(jid, status="canceled", step=None)
+        return False
+    if proc.returncode != 0:
+        err = "\n".join(t for t in tail if t.strip())[-1500:]
+        db.update_job(jid, status="failed", step=None, error=err or f"exit {proc.returncode}")
+        notify.job_finished(db.get_job(jid))
+        return False
+    return True
+
+
+def run_match(jobs: list[dict[str, Any]]) -> None:
+    """Assign products to jobs created with several candidate products: transcribe, then
+    the engine's matcher (transcript pick + vision pick, Claude when they disagree)."""
+    alive: dict[str, bool] = {}
+    for j in jobs:
+        # a product deleted since the batch was made would fail the engine's match
+        for pid in j["candidates"]:
+            if pid not in alive:
+                alive[pid] = prod.get(pid) is not None
+        cands = [p for p in j["candidates"] if alive[p]]
+        jid = j["id"]
+        if not cands:  # empty library: nothing to match against
+            _needs_product(j, None)
+            continue
+        if not _transcribe_only(j):
+            continue
+        db.update_job(jid, status="running", step="match", progress=0)
+        try:
+            m = run_engine_sync(["match", "--job", jid, "--products", *cands], timeout=900)
+        except Exception as e:  # noqa: BLE001
+            db.update_job(jid, status="failed", step=None, error=f"match: {e}"[:1500])
+            notify.job_finished(db.get_job(jid))
+            continue
+        if not m.get("product"):
+            _needs_product(j, m)
+            continue
+        p = prod.get(m["product"])
+        name = p["name"] if p else m.get("name")
+        set_meta_product(jid, m["product"], name, (p or {}).get("ref_photo"))
+        db.update_job(jid, status="queued", step=None, product_id=m["product"],
+                      product_name=name, match_info=m)
+
+
+def _needs_product(j: dict[str, Any], m: dict[str, Any] | None) -> None:
+    """The video's product is not in the library (or the matcher was not sure): guess the
+    product from what is said and stop at "needs_product" until the owner picks it."""
+    jid = j["id"]
+    jdir = work_dir() / jid
     guess: dict[str, Any] = {}
     try:
-        template, bgm = tpl.write_job_template(jdir, j["template"])
-        args = ["run", j["video"], "--product", "produk", "--template", str(template),
-                "--job-id", jid, "--steps", "probe,transcribe"]
-        if bgm:
-            args += ["--bgm", str(bgm)]
-        db.update_job(jid, status="running", step="transcribe", progress=0, error=None)
-        log = jdir / "dashboard.log"
-        log.write_text(f"$ autoeditaff {' '.join(args)}\n", encoding="utf-8")
-        proc = _popen(args, jdir / "dashboard.out.json")
-        _procs[jid] = proc
-        try:
-            _stream(jid, proc, log)
-        finally:
-            _procs.pop(jid, None)
-        if jid in _cancel:
-            _cancel.discard(jid)
-            db.update_job(jid, status="canceled", step=None)
+        if not (jdir / "transcript.json").exists() and not _transcribe_only(j):
             return
-        if proc.returncode == 0:
-            db.update_job(jid, step="guess")
-            guess = run_engine_sync(["guess-product", "--job", jid], timeout=300)
+        db.update_job(jid, status="running", step="guess")
+        guess = run_engine_sync(["guess-product", "--job", jid], timeout=300)
     except Exception:  # noqa: BLE001 - still ask for the link
         traceback.print_exc()
     info = {**(m or {}), "guess": guess}

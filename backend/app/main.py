@@ -1139,11 +1139,7 @@ def set_job_product(jid: str, body: JobProduct) -> dict[str, Any]:
     if not pid:
         raise errors.http(400, "paste a Shopee product link", "paste_shopee_link")
     p = prod.get(pid) or {}
-    meta_path = work_dir() / jid / "job.json"
-    if meta_path.exists():
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        meta.update(product=name, product_id=pid, ref_photo=p.get("ref_photo"))
-        meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    worker.set_meta_product(jid, pid, name, p.get("ref_photo"))
     worker.set_skip_review(jid, False)
     db.update_job(jid, product_id=pid, product_name=name, status="queued", step=None,
                   error=None, from_step=None, progress=0, file_name=None)
@@ -1179,11 +1175,7 @@ def change_job_product(jid: str, body: JobProduct) -> dict[str, Any]:
         raise errors.http(400, "that is already the product of this edit", "same_product")
     p = prod.get(pid) or {}
     d = work_dir() / jid
-    meta_path = d / "job.json"
-    if meta_path.exists():
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        meta.update(product=name, product_id=pid, ref_photo=p.get("ref_photo"))
-        meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    worker.set_meta_product(jid, pid, name, p.get("ref_photo"))
     # The cover title follows the product. An auto-picked tagline is picked again (it was
     # written with the wrong product's name); one the user typed is kept.
     cov = d / "cover.json"
