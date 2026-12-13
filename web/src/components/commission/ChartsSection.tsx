@@ -16,6 +16,7 @@ export function ChartsSection({
   summary,
   pct,
   channel,
+  l1,
   pickedStore,
   storePanel,
   onPct,
@@ -25,6 +26,7 @@ export function ChartsSection({
   summary: CommissionSummary
   pct?: [number, number]
   channel?: string
+  l1?: string // a picked category: the chart then lists its sub-categories
   pickedStore?: string
   storePanel?: React.ReactNode
   onPct: (p: number) => void
@@ -126,7 +128,7 @@ export function ChartsSection({
         <ChartCard title={t.charts.categoriesTitle} hint={t.charts.categoriesHint}>
           {categoryRows.length || offerRows.length ? (
             <div className="grid gap-3">
-              {categoryRows.length > 0 && <HBars rows={categoryRows} ariaLabel={t.charts.categoriesL1} />}
+              {categoryRows.length > 0 && <HBars rows={categoryRows} ariaLabel={l1 ? t.charts.categoriesL2 : t.charts.categoriesL1} />}
               {offerRows.length > 0 && <HBars rows={offerRows} ariaLabel={t.charts.offersLabel} />}
             </div>
           ) : (

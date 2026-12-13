@@ -152,3 +152,17 @@ def test_scale_guard_100k_lines_summarize_under_two_seconds():
     took = time.perf_counter() - t0
     assert len(out["products"]) == 5000 and len(out["stores"]) == 100
     assert took < 2.0, f"summarize took {took:.1f}s"
+
+
+def test_filters_payload_lists_l2_under_each_l1():
+    f = _counted(_lines())["filters"]
+    assert set(f["l2"]) == set(f["l1"])
+    assert all(v == sorted(v) and v for v in f["l2"].values())
+    assert "Kosmetik" in f["l2"]["Perawatan & Kecantikan"]
+
+
+def test_every_status_filter_summarizes_without_error():
+    for st in ("pending", "completed", "unpaid", "cancelled"):
+        out = _counted(_lines(), cm.Filters(status=st))
+        assert out["tiles"]["orders"] >= 0 and isinstance(out["products"], list)
+    assert _counted(_lines(), cm.Filters(status="unpaid"))["tiles"]["orders"] == 1

@@ -566,6 +566,12 @@ def summarize(lines: list[dict[str, Any]], f: Filters, match: dict[str, dict] | 
             "orders": len({x["order_id"] for x in cl}),
         })
     stores = {x["shop_id"]: x["shop_name"] for x in lines}
+    l2s: dict[str, set[str]] = {}
+    for x in lines:
+        if x["l1"]:
+            kids = l2s.setdefault(x["l1"], set())
+            if x["l2"]:
+                kids.add(x["l2"])
     prev = None
     if covered_prev:
         prev = _tiles([x for x in prev_lines or [] if _keep(x, f, match)], f, match)
@@ -588,6 +594,7 @@ def summarize(lines: list[dict[str, Any]], f: Filters, match: dict[str, dict] | 
         "filters": {
             "stores": [{"shop_id": k, "name": v} for k, v in stores.items()],
             "l1": sorted({x["l1"] for x in lines if x["l1"]}),
+            "l2": {c: sorted(v) for c, v in sorted(l2s.items())},
             "offers": sorted({x["offer"] for x in lines if x["offer"]}),
         },
     }

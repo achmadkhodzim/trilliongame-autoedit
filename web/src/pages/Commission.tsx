@@ -18,7 +18,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useActiveAccount } from '@/lib/activeAccount'
 import { api, ApiError } from '@/lib/api'
 import {
+  l2Options,
   PCT_PRESETS,
+  STATUSES,
   summaryUrl,
   type Channel,
   type CommissionFilters,
@@ -95,6 +97,8 @@ export default function Commission() {
     range,
     shop_id: sp.get('shop_id') || undefined,
     l1: sp.get('l1') || undefined,
+    l2: (sp.get('l1') && sp.get('l2')) || undefined,
+    status: STATUSES.find((s) => s === sp.get('status')),
     offer: sp.get('offer') || undefined,
     buyer,
     channel,
@@ -186,11 +190,13 @@ export default function Commission() {
   const singleDay = !!range && range.to - range.from <= 86400
 
   // ---- filter chips
-  const clearAll = () => patchParams((n) => ['shop_id', 'l1', 'offer', 'buyer', 'channel', 'pct', 'mine', 'store'].forEach((k) => n.delete(k)))
+  const clearAll = () => patchParams((n) => ['shop_id', 'l1', 'l2', 'status', 'offer', 'buyer', 'channel', 'pct', 'mine', 'store'].forEach((k) => n.delete(k)))
   const storeName = data?.filters.stores.find((s) => s.shop_id === filters?.shop_id)?.name ?? filters?.shop_id
   const activeChips: { key: string; label: string; clear: () => void }[] = []
   if (filters?.shop_id) activeChips.push({ key: 'shop_id', label: t.filters.chipStore(storeName ?? ''), clear: () => setParam('shop_id', null) })
-  if (filters?.l1) activeChips.push({ key: 'l1', label: t.filters.chipCategory(filters.l1), clear: () => setParam('l1', null) })
+  if (filters?.l1) activeChips.push({ key: 'l1', label: t.filters.chipCategory(filters.l1), clear: () => patchParams((n) => (n.delete('l1'), n.delete('l2'))) })
+  if (filters?.l2) activeChips.push({ key: 'l2', label: t.filters.chipSubCategory(filters.l2), clear: () => setParam('l2', null) })
+  if (filters?.status) activeChips.push({ key: 'status', label: t.filters.chipStatus(t.filters.status[filters.status]), clear: () => setParam('status', null) })
   if (filters?.offer) activeChips.push({ key: 'offer', label: t.filters.chipOffer(filters.offer), clear: () => setParam('offer', null) })
   if (filters?.buyer) activeChips.push({ key: 'buyer', label: t.buyers[filters.buyer], clear: () => setParam('buyer', null) })
   if (filters?.channel) activeChips.push({ key: 'channel', label: t.filters.chipChannel(t.channels[filters.channel]), clear: () => setParam('channel', null) })
@@ -321,7 +327,13 @@ export default function Commission() {
               </FilterRow>
               <FilterRow label={t.filters.filter}>
                 <FilterSelect value={filters?.shop_id} all={t.filters.allStores} onChange={(v) => setParam('shop_id', v)} options={(data?.filters.stores ?? []).map((s) => ({ value: s.shop_id, label: s.name }))} />
-                <FilterSelect value={filters?.l1} all={t.filters.allCategories} onChange={(v) => setParam('l1', v)} options={(data?.filters.l1 ?? []).map((c) => ({ value: c, label: c }))} />
+                <FilterSelect value={filters?.l1} all={t.filters.allCategories} onChange={(v) => patchParams((n) => {
+                  if (v) n.set('l1', v)
+                  else n.delete('l1')
+                  n.delete('l2') // an L2 belongs to its L1
+                })} options={(data?.filters.l1 ?? []).map((c) => ({ value: c, label: c }))} />
+                {filters?.l1 && <FilterSelect value={filters.l2} all={t.filters.allSubCategories} onChange={(v) => setParam('l2', v)} options={(data ? l2Options(data.filters, filters.l1) : []).map((c) => ({ value: c, label: c }))} />}
+                <FilterSelect value={filters?.status} all={t.filters.allStatuses} onChange={(v) => setParam('status', v)} options={STATUSES.map((s) => ({ value: s, label: t.filters.status[s] }))} />
                 <FilterSelect value={filters?.offer} all={t.filters.allOffers} onChange={(v) => setParam('offer', v)} options={(data?.filters.offers ?? []).map((o) => ({ value: o, label: o }))} />
                 <FilterSelect
                   value={filters?.buyer}
@@ -380,6 +392,7 @@ export default function Commission() {
                   summary={data}
                   pct={pct}
                   channel={channel}
+                  l1={filters?.l1}
                   pickedStore={sp.get('store') || undefined}
                   storePanel={<StorePanel summary={data} picked={sp.get('store') || undefined} filterStore={filters?.shop_id} onFilter={(id) => setParam('shop_id', id)} />}
                   onPct={(p) => setParam('pct', pct && pct[0] === p && pct[1] === p ? null : `${p}-${p}`)}

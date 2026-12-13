@@ -142,6 +142,7 @@ export interface CommissionSummary {
   filters: {
     stores: { shop_id: string; name: string }[]
     l1: string[]
+    l2: Record<string, string[]> // L2 values under each L1
     offers: string[]
   }
   source: {
@@ -155,13 +156,21 @@ export interface CommissionSummary {
   range: { since: string | null; until: string | null }
 }
 
+export const STATUSES = ['pending', 'completed', 'unpaid', 'cancelled'] as const
+export type Status = (typeof STATUSES)[number]
+
+/** The L2 choices under the picked L1; none until an L1 is picked. */
+export function l2Options(f: CommissionSummary['filters'], l1?: string): string[] {
+  return (l1 && f.l2?.[l1]) || []
+}
+
 export interface CommissionFilters {
   source: string
   range: Range | null
   shop_id?: string
   l1?: string
   l2?: string
-  status?: string
+  status?: Status
   offer?: string
   buyer?: 'new' | 'existing'
   pct?: [number, number]

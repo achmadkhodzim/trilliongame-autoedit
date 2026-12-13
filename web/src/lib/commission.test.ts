@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  deltaPct, helperGap, PCT_PRESETS, pctText, productLink, rpShort, searchProducts, searchStores, sortRows, storeProducts, summaryUrl, targetValue,
+  deltaPct, helperGap, l2Options, PCT_PRESETS, pctText, productLink, rpShort, searchProducts, searchStores, sortRows, STATUSES, storeProducts, summaryUrl, targetValue,
   type ProductRow, type StoreRow,
 } from './commission.ts'
 
@@ -91,4 +91,15 @@ test('helperGap: the helper rate when it rounds to something else than the repor
 
 test('productLink: the Shopee product URL that goes to the import queue', () => {
   assert.equal(productLink({ shop_id: '12', item_id: '34' }), 'https://shopee.co.id/product/12/34')
+})
+
+test('STATUSES: the four report statuses', () => {
+  assert.deepEqual([...STATUSES], ['pending', 'completed', 'unpaid', 'cancelled'])
+})
+
+test('l2Options: only under a picked L1, empty when none or unknown', () => {
+  const f = { stores: [], l1: ['A', 'B'], l2: { A: ['a1', 'a2'], B: ['b1'] }, offers: [] }
+  assert.deepEqual(l2Options(f, 'A'), ['a1', 'a2'])
+  assert.deepEqual(l2Options(f, undefined), [])
+  assert.deepEqual(l2Options(f, 'Z'), [])
 })
