@@ -167,3 +167,13 @@ def test_members_cannot_use_commission(media):
     assert c.post("/api/login", json={"username": "admin1", "password": "rahasia123"}
                   ).status_code == 200
     assert c.get("/api/commission/sources").status_code == 403
+
+
+def test_summary_takes_float_pct_filters_and_422_on_junk(api):
+    sid = up(api, "new:Akun Pct").json()["source"]
+    ok = api.get("/api/commission/summary",
+                 params={"source": sid, "pct_min": 0.01, "pct_lt": 10.5, "pct_max": 18.5})
+    assert ok.status_code == 200
+    for k in ("pct_min", "pct_max", "pct_lt"):
+        assert api.get("/api/commission/summary",
+                       params={"source": sid, k: "abc"}).status_code == 422

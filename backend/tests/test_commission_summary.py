@@ -166,3 +166,46 @@ def test_every_status_filter_summarizes_without_error():
         out = _counted(_lines(), cm.Filters(status=st))
         assert out["tiles"]["orders"] >= 0 and isinstance(out["products"], list)
     assert _counted(_lines(), cm.Filters(status="unpaid"))["tiles"]["orders"] == 1
+
+
+def _with_rates(*rates: float) -> list[dict]:
+    base = _lines()[0]
+    return [{**base, "order_id": f"R{i}", "item_id": f"RI{i}", "status": "completed",
+             "pct_shopee": r, "pct_xtra": 0.0, "sales": 1000.0, "commission": 10.0}
+            for i, r in enumerate(rates)]
+
+
+def test_pct_is_exact_not_rounded():
+    out = _counted(_with_rates(2.5, 9.32))["products"]
+    assert {p["item_id"]: p["pct"] for p in out} == {"RI0": 2.5, "RI1": 9.32}
+    assert cm._pct({"pct_shopee": 0.1, "pct_xtra": 0.2}) == 0.3
+
+
+def test_pct_groups_keep_fractions_apart_and_sorted():
+    g = _counted(_with_rates(3, 2.5, 3, 22.01))["pct_groups"]
+    assert [x["pct"] for x in g] == [2.5, 3, 22.01]
+
+
+def test_pct_lt_is_an_exclusive_upper_bound():
+    lines = _with_rates(0, 9.32, 10, 14.99, 15)
+    for f, want in (
+        (cm.Filters(pct_min=0.01, pct_lt=10), 1),
+        (cm.Filters(pct_min=10, pct_lt=15), 2),
+        (cm.Filters(pct_min=15), 1),
+        (cm.Filters(pct_max=0, pct_min=0), 1),
+    ):
+        assert _counted(lines, f)["tiles"]["orders"] == want
+
+
+def test_bar_click_filters_one_exact_rate():
+    lines = _with_rates(2, 2.5, 3, 2.5)
+    t = _counted(lines, cm.Filters(pct_min=2.5, pct_max=2.5))["tiles"]
+    assert t["orders"] == 2
+
+
+def test_unpaid_lines_are_not_in_sales():
+    t = _counted(_lines())["tiles"]
+    unpaid = sum(x["sales"] for x in _lines() if x["status"] == "unpaid")
+    assert unpaid == 8000 and t["unpaid_sales"] == 8000
+    kept = ("pending", "completed")
+    assert t["sales"] == sum(x["sales"] for x in _lines() if x["status"] in kept)

@@ -335,8 +335,9 @@ class Filters:
     status: str | None = None
     offer: str | None = None
     buyer: str | None = None
-    pct_min: int | None = None
-    pct_max: int | None = None
+    pct_min: float | None = None
+    pct_max: float | None = None
+    pct_lt: float | None = None
     channel: str | None = None
     mine: bool = False
 
@@ -352,8 +353,8 @@ def channel_of(platform: str) -> str:
     return "other"
 
 
-def _pct(ln: dict[str, Any]) -> int:
-    return round(ln["pct_shopee"] + ln["pct_xtra"])
+def _pct(ln: dict[str, Any]) -> float:
+    return round(ln["pct_shopee"] + ln["pct_xtra"], 2)
 
 
 def _keep(ln: dict[str, Any], f: Filters, match: dict[str, dict] | None) -> bool:
@@ -372,6 +373,8 @@ def _keep(ln: dict[str, Any], f: Filters, match: dict[str, dict] | None) -> bool
     if f.pct_min is not None and _pct(ln) < f.pct_min:
         return False
     if f.pct_max is not None and _pct(ln) > f.pct_max:
+        return False
+    if f.pct_lt is not None and _pct(ln) >= f.pct_lt:
         return False
     return not (f.mine and match is not None and ln["item_id"] not in match)
 
@@ -493,7 +496,7 @@ def _products(lines: list[dict[str, Any]], cnt: list[dict[str, Any]],
     for iid, al in by_all.items():
         cl = by_cnt.get(iid, [])
         rated = cl or al
-        by_pct: dict[int, float] = {}
+        by_pct: dict[float, float] = {}
         for x in rated:
             by_pct[_pct(x)] = by_pct.get(_pct(x), 0) + x["sales"]
         pct = max(by_pct, key=lambda p: (by_pct[p], p))
@@ -546,7 +549,7 @@ def summarize(lines: list[dict[str, Any]], f: Filters, match: dict[str, dict] | 
     fl = [x for x in lines if _keep(x, f, match)]
     cnt = _counted(fl, f)
     series, heat = _series(cnt, unit)
-    groups: dict[int, dict[str, Any]] = {}
+    groups: dict[float, dict[str, Any]] = {}
     for x in cnt:
         g = groups.setdefault(_pct(x), {"pct": _pct(x), "sales": 0.0, "commission": 0.0,
                                         "items": set(), "stores": set()})

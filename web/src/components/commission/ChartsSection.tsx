@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { heatmapFits, pctText, rpShort, type CommissionSummary } from '@/lib/commission'
+import { heatmapFits, pctText, rpShort, type CommissionSummary, type PctFilter } from '@/lib/commission'
 import { fmtNumber, useLang, useT } from '@/lib/i18n'
 import { CardSwitch, ChartCard, NoData } from './ChartCard'
 import { HBars, type HBarRow } from './HBars'
@@ -24,7 +24,7 @@ export function ChartsSection({
   onStore,
 }: {
   summary: CommissionSummary
-  pct?: [number, number]
+  pct?: PctFilter
   channel?: string
   l1?: string // a picked category: the chart then lists its sub-categories
   pickedStore?: string

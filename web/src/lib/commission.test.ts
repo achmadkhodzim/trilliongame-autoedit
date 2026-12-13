@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  activeFilterCount, bestDay, dateShape, dayChoice, deltaPct, heatmapFits, helperGap, monthBounds, monthDays, monthCells, monthOfCsv, monthStats, shiftMonth, l2Options, PCT_PRESETS, pctText, productLink, rpShort, searchProducts, searchStores, sortRows, STATUSES, storeProducts, summaryUrl, targetValue,
+  activeFilterCount, bestDay, dateShape, dayChoice, deltaPct, heatmapFits, helperGap, monthBounds, monthDays, monthCells, monthOfCsv, monthStats, shiftMonth, l2Options, PCT_PRESETS, pctText, ratePct, pctParam, parsePctParam, productLink, rpShort, searchProducts, searchStores, sortRows, STATUSES, storeProducts, summaryUrl, targetValue,
   type ProductRow, type StoreRow,
 } from './commission.ts'
 
@@ -34,7 +34,9 @@ test('deltaPct: change against the previous period', () => {
 test('summaryUrl: omits empty values, mine only when matched', () => {
   assert.equal(summaryUrl({ source: 'A', range: null, mine: true }, false), '/api/commission/summary?source=A')
   assert.match(summaryUrl({ source: 'A', range: null, mine: true }, true), /mine=1/)
-  assert.match(summaryUrl({ source: 'A', range: null, pct: [15, 100] }, true), /pct_min=15&pct_max=100/)
+  assert.match(summaryUrl({ source: 'A', range: null, pct: { min: 15 } }, true), /pct_min=15$/)
+  assert.match(summaryUrl({ source: 'A', range: null, pct: { min: 0.01, lt: 10 } }, true), /pct_min=0.01&pct_lt=10/)
+  assert.match(summaryUrl({ source: 'A', range: null, pct: { min: 2.5, max: 2.5 } }, true), /pct_min=2.5&pct_max=2.5/)
   assert.match(summaryUrl({ source: 'A', range: { from: 1, to: 2 } }, true), /since=1&until=2/)
   const u = summaryUrl({ source: 'A', range: null, shop_id: '', l1: 'Beauty', channel: 'live', buyer: 'new' }, true)
   assert.doesNotMatch(u, /shop_id/)
@@ -43,8 +45,40 @@ test('summaryUrl: omits empty values, mine only when matched', () => {
   assert.match(u, /buyer=new/)
 })
 
-test('PCT_PRESETS: all plus four bands', () => {
-  assert.deepEqual(PCT_PRESETS.map((p) => p.range), [null, [0, 0], [1, 9], [10, 14], [15, 100]])
+test('PCT_PRESETS: all plus four bands with no gaps', () => {
+  assert.deepEqual(PCT_PRESETS.map((p) => p.key), ['all', 'p0', 'u10', 'p10_15', 'p15'])
+  assert.deepEqual(PCT_PRESETS.map((p) => p.filter), [
+    null, { min: 0, max: 0 }, { min: 0.01, lt: 10 }, { min: 10, lt: 15 }, { min: 15 },
+  ])
+})
+
+test('ratePct: the exact rate, id-ID style, no trailing zeros', () => {
+  assert.equal(ratePct(18, 'id'), '18%')
+  assert.equal(ratePct(2.5, 'id'), '2,5%')
+  assert.equal(ratePct(3.95, 'id'), '3,95%')
+  assert.equal(ratePct(22.01, 'id'), '22,01%')
+  assert.equal(ratePct(10.5, 'id'), '10,5%')
+  assert.equal(ratePct(0, 'id'), '0%')
+  assert.equal(ratePct(2.5, 'en'), '2.5%')
+  assert.equal(ratePct(9.32, 'en'), '9.32%')
+})
+
+test('pctParam and parsePctParam round-trip presets and exact rates', () => {
+  for (const p of PCT_PRESETS) assert.deepEqual(parsePctParam(pctParam(p.filter)), p.filter ?? undefined)
+  assert.equal(pctParam({ min: 2.5, max: 2.5 }), '2.5')
+  assert.deepEqual(parsePctParam('2.5'), { min: 2.5, max: 2.5 })
+  assert.equal(pctParam(null), null)
+  assert.equal(parsePctParam(null), undefined)
+  assert.equal(parsePctParam('junk'), undefined)
+})
+
+test('parsePctParam: old links (a-b) map to the new bands or an exact rate', () => {
+  assert.deepEqual(parsePctParam('0-0'), { min: 0, max: 0 })
+  assert.deepEqual(parsePctParam('1-9'), { min: 0.01, lt: 10 })
+  assert.deepEqual(parsePctParam('10-14'), { min: 10, lt: 15 })
+  assert.deepEqual(parsePctParam('15-100'), { min: 15 })
+  assert.deepEqual(parsePctParam('18-18'), { min: 18, max: 18 })
+  assert.equal(parsePctParam('3-7'), undefined)
 })
 
 const row = (item_id: string, shop_id: string, commission: number) =>
@@ -81,10 +115,11 @@ test('sortRows: numbers and text, either way, ties keep their order, input untou
   assert.deepEqual(sortRows([{ v: null }, { v: 1 }], (x) => x.v, 'desc').map((x) => x.v), [1, null])
 })
 
-test('helperGap: the helper rate when it rounds to something else than the report rate', () => {
+test('helperGap: the helper rate when it differs from the report rate', () => {
   assert.equal(helperGap({ helper_pct: 11 }, 18), 11)
-  assert.equal(helperGap({ helper_pct: 11.4 }, 11), null)
-  assert.equal(helperGap({ helper_pct: 10.6 }, 11), null)
+  assert.equal(helperGap({ helper_pct: 11.4 }, 11), 11.4)
+  assert.equal(helperGap({ helper_pct: 11 }, 11), null)
+  assert.equal(helperGap({ helper_pct: 2.5 }, 2.5), null)
   assert.equal(helperGap({ helper_pct: null }, 11), null)
   assert.equal(helperGap(null, 11), null)
 })
@@ -184,7 +219,7 @@ test('activeFilterCount counts each narrowing filter once (not the source, range
   const base = { source: 's', range: null }
   assert.equal(activeFilterCount(base), 0)
   assert.equal(activeFilterCount({ ...base, unit: 'day' }), 0)
-  assert.equal(activeFilterCount({ ...base, pct: [1, 9], channel: 'live' }), 2)
+  assert.equal(activeFilterCount({ ...base, pct: { min: 0.01, lt: 10 }, channel: 'live' }), 2)
   assert.equal(activeFilterCount({ ...base, l1: 'A', l2: 'B', mine: true }), 3)
   assert.equal(activeFilterCount({ ...base, shop_id: '1', status: 'pending', offer: 'x', buyer: 'new', mine: false }), 4)
 })

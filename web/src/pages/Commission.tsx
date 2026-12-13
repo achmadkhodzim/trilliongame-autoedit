@@ -27,6 +27,10 @@ import {
   monthDays,
   monthOfCsv,
   PCT_PRESETS,
+  parsePctParam,
+  pctParam,
+  pctPresetKey,
+  ratePct,
   STATUSES,
   summaryUrl,
   type Channel,
@@ -94,11 +98,8 @@ export default function Commission() {
     })
   const setParam = (k: string, v: string | null) => patchParams((n) => (v ? n.set(k, v) : n.delete(k)))
 
-  const pctText = sp.get('pct')
-  const pct = useMemo((): [number, number] | undefined => {
-    const m = /^(\d+)-(\d+)$/.exec(pctText ?? '')
-    return m ? [Number(m[1]), Number(m[2])] : undefined
-  }, [pctText])
+  const pctParamText = sp.get('pct')
+  const pct = useMemo(() => parsePctParam(pctParamText), [pctParamText])
   const matched = matchedFor(source)
   const buyer = sp.get('buyer') === 'new' || sp.get('buyer') === 'existing' ? (sp.get('buyer') as 'new' | 'existing') : undefined
   const channel = CHANNELS.find((c) => c === sp.get('channel'))
@@ -222,8 +223,8 @@ export default function Commission() {
   const withOrders = (data?.channels ?? []).filter((c) => c.orders > 0 || channel === c.channel)
   const showChannels = withOrders.length > 1 || !!channel
 
-  const presetOn = (r: [number, number] | null) => (r ? !!pct && pct[0] === r[0] && pct[1] === r[1] : !pct)
-  const exactPct = !!pct && !PCT_PRESETS.some((p) => presetOn(p.range))
+  const presetKey = pctPresetKey(pct)
+  const exactPct = !!pct && presetKey == null
   const filterCount = filters ? activeFilterCount(filters) : 0
   const sm = useIsSm()
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -243,13 +244,13 @@ export default function Commission() {
       )}
       <Gap />
       {PCT_PRESETS.map((p) => (
-        <Chip key={p.key} on={presetOn(p.range)} onClick={() => setParam('pct', p.range ? `${p.range[0]}-${p.range[1]}` : null)}>
+        <Chip key={p.key} on={presetKey === p.key} onClick={() => setParam('pct', pctParam(p.filter))}>
           {t.filters.pctPresets[p.key as keyof typeof t.filters.pctPresets]}
         </Chip>
       ))}
       {exactPct && pct && (
         <Chip on onClick={() => setParam('pct', null)}>
-          {t.filters.chipPct(pct[0], pct[1])}
+          {t.filters.chipPct(ratePct(pct.min ?? 0, lang))}
         </Chip>
       )}
       <Gap />
@@ -445,7 +446,7 @@ export default function Commission() {
                       l1={filters?.l1}
                       pickedStore={sp.get('store') || undefined}
                       storePanel={<StorePanel summary={data} picked={sp.get('store') || undefined} filterStore={filters?.shop_id} onFilter={(id) => setParam('shop_id', id)} />}
-                      onPct={(p) => setParam('pct', pct && pct[0] === p && pct[1] === p ? null : `${p}-${p}`)}
+                      onPct={(p) => setParam('pct', pct && pct.min === p && pct.max === p ? null : pctParam({ min: p, max: p }))}
                       onChannel={(c) => setParam('channel', channel === c ? null : c)}
                       onStore={(id) => setParam('store', sp.get('store') === id ? null : id)}
                     />

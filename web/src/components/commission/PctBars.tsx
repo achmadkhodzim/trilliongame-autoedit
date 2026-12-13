@@ -1,13 +1,13 @@
 import { useState } from 'react'
-import { rpShort, type PctGroup } from '@/lib/commission'
+import { ratePct, rpShort, type PctFilter, type PctGroup } from '@/lib/commission'
 import { useLang, useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { NoData, Tip } from './ChartCard'
 
 const H = 180
 
-/** Sales next to commission for each integer commission %, both in Rp on one axis. Tap a pair to filter that %. */
-export function PctBars({ groups, selected, onPick }: { groups: PctGroup[]; selected?: [number, number]; onPick?: (pct: number) => void }) {
+/** Sales next to commission for each commission rate, both in Rp on one axis. Tap a pair to filter that %. */
+export function PctBars({ groups, selected, onPick }: { groups: PctGroup[]; selected?: PctFilter; onPick?: (pct: number) => void }) {
   const t = useT().commission
   const lang = useLang()
   const [hover, setHover] = useState<number | null>(null)
@@ -16,7 +16,7 @@ export function PctBars({ groups, selected, onPick }: { groups: PctGroup[]; sele
   if (!rows.length || max === 0) return <NoData text={t.states.emptyChart} />
   const describe = (g: PctGroup) => `${t.charts.tipSales(rpShort(g.sales, lang))} · ${t.charts.tipCommission(rpShort(g.commission, lang))} · ${t.charts.pctTipCount(g.items, g.stores)}`
   const h = hover == null ? null : rows[hover]
-  const on = (g: PctGroup) => !!selected && selected[0] === g.pct && selected[1] === g.pct
+  const on = (g: PctGroup) => !!selected && selected.min === g.pct && selected.max === g.pct && selected.lt == null
   return (
     <div className="grid gap-1" role="group" aria-label={t.charts.pctTitle}>
       <div className="relative mt-3" style={{ height: H }}>
@@ -29,7 +29,7 @@ export function PctBars({ groups, selected, onPick }: { groups: PctGroup[]; sele
             <button
               key={g.pct}
               type="button"
-              aria-label={`${t.charts.pctTip(g.pct)}: ${describe(g)}`}
+              aria-label={`${t.charts.pctTip(ratePct(g.pct, lang))}: ${describe(g)}`}
               aria-pressed={on(g)}
               onMouseEnter={() => setHover(i)}
               onMouseLeave={() => setHover(null)}
@@ -46,7 +46,7 @@ export function PctBars({ groups, selected, onPick }: { groups: PctGroup[]; sele
         </div>
         {h && hover != null && (
           <Tip i={hover} n={rows.length}>
-            <p className="font-medium">{t.charts.pctTip(h.pct)}</p>
+            <p className="font-medium">{t.charts.pctTip(ratePct(h.pct, lang))}</p>
             <p className="text-muted-foreground">{t.charts.tipSales(rpShort(h.sales, lang))}</p>
             <p className="text-muted-foreground">{t.charts.tipCommission(rpShort(h.commission, lang))}</p>
             <p className="text-muted-foreground">{t.charts.pctTipCount(h.items, h.stores)}</p>
@@ -56,7 +56,7 @@ export function PctBars({ groups, selected, onPick }: { groups: PctGroup[]; sele
       <div className="flex gap-[2px] text-[11px] text-muted-foreground">
         {rows.map((g) => (
           <span key={g.pct} className="min-w-0 flex-1 truncate text-center">
-            {g.pct}
+            {ratePct(g.pct, lang)}
           </span>
         ))}
       </div>

@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
-import { helperGap, pctText, productLink, rpShort, storeProducts, type CommissionSummary, type ProductRow } from '@/lib/commission'
+import { helperGap, pctText, ratePct, productLink, rpShort, storeProducts, type CommissionSummary, type ProductRow } from '@/lib/commission'
 import { fmtNumber, useLang, useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { ChartCard } from './ChartCard'
@@ -33,8 +33,8 @@ export function AppCell({ row }: { row: ProductRow }) {
           {t.inApp(row.app.videos, row.app.posted)}
         </Link>
         {gap != null && (
-          <span title={t.helperGapTitle(t.account, pctText(gap, lang))} className="rounded-md bg-warn/15 px-1.5 py-px text-[11px] text-warn">
-            {t.helperGap(t.account, pctText(gap, lang))}
+          <span title={t.helperGapTitle(t.account, ratePct(gap, lang))} className="rounded-md bg-warn/15 px-1.5 py-px text-[11px] text-warn">
+            {t.helperGap(t.account, ratePct(gap, lang))}
           </span>
         )}
       </span>
@@ -66,12 +66,13 @@ export function ProductName({ row, withStore }: { row: ProductRow; withStore?: b
 
 export function PctCell({ row }: { row: ProductRow }) {
   const t = useT().commission.table
+  const lang = useLang()
   return (
     <div>
-      <div>{row.pct}%</div>
+      <div>{ratePct(row.pct, lang)}</div>
       {row.pct_lo !== row.pct_hi && (
-        <div className="text-xs text-muted-foreground" title={t.pctRange(row.pct_lo, row.pct_hi)}>
-          {row.pct_lo}–{row.pct_hi}%
+        <div className="text-xs text-muted-foreground" title={t.pctRange(ratePct(row.pct_lo, lang), ratePct(row.pct_hi, lang))}>
+          {ratePct(row.pct_lo, lang)}–{ratePct(row.pct_hi, lang)}
         </div>
       )}
     </div>

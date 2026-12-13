@@ -164,6 +164,13 @@ export function l2Options(f: CommissionSummary['filters'], l1?: string): string[
   return (l1 && f.l2?.[l1]) || []
 }
 
+/** A commission-rate filter: `min`/`max` inclusive, `lt` exclusive. A bar click is min = max. */
+export interface PctFilter {
+  min?: number
+  max?: number
+  lt?: number
+}
+
 export interface CommissionFilters {
   source: string
   range: Range | null
@@ -173,7 +180,7 @@ export interface CommissionFilters {
   status?: Status
   offer?: string
   buyer?: 'new' | 'existing'
-  pct?: [number, number]
+  pct?: PctFilter
   channel?: Channel
   mine?: boolean
   unit?: 'day' // always daily points, even for a single day (the calendar)
@@ -196,8 +203,9 @@ export function summaryUrl(f: CommissionFilters, matched: boolean): string {
     if (v) q.set(k, v)
   }
   if (f.pct) {
-    q.set('pct_min', String(f.pct[0]))
-    q.set('pct_max', String(f.pct[1]))
+    if (f.pct.min != null) q.set('pct_min', String(f.pct.min))
+    if (f.pct.max != null) q.set('pct_max', String(f.pct.max))
+    if (f.pct.lt != null) q.set('pct_lt', String(f.pct.lt))
   }
   if (matched && f.mine) q.set('mine', '1')
   if (f.unit) q.set('unit', f.unit)
@@ -226,6 +234,12 @@ export function rpShort(n: number, lang: Lang): string {
 /** A percentage with at most one decimal: 13,5% (id), 13.5% (en), 18%. */
 export function pctText(n: number, lang: Lang): string {
   return `${oneDecimal(n, lang)}%`
+}
+
+/** The exact commission rate as in the report, no rounding: 18%, 2,5%, 22,01% (id) / 2.5% (en). */
+export function ratePct(n: number, lang: Lang): string {
+  const s = String(Math.round(n * 100) / 100)
+  return `${lang === 'id' ? s.replace('.', ',') : s}%`
 }
 
 /** Change against the previous period in percent; null when there is nothing to compare with. */
@@ -267,10 +281,10 @@ export function sortRows<T>(rows: T[], get: (r: T) => number | string | null, di
     .map((x) => x.r)
 }
 
-/** The helper's rate (rounded) when it differs from the report's rate, else null. */
+/** The helper's rate when it differs from the report's rate, else null. */
 export function helperGap(app: { helper_pct: number | null } | null, pct: number): number | null {
   if (!app || app.helper_pct == null) return null
-  const h = Math.round(app.helper_pct)
+  const h = Math.round(app.helper_pct * 100) / 100
   return h !== pct ? h : null
 }
 
@@ -279,13 +293,46 @@ export function productLink(r: { shop_id: string; item_id: string }): string {
   return `https://shopee.co.id/product/${r.shop_id}/${r.item_id}`
 }
 
-export const PCT_PRESETS: { key: string; range: [number, number] | null }[] = [
-  { key: 'all', range: null },
-  { key: 'p0', range: [0, 0] },
-  { key: 'p1_9', range: [1, 9] },
-  { key: 'p10_14', range: [10, 14] },
-  { key: 'p15', range: [15, 100] },
+export const PCT_PRESETS: { key: string; filter: PctFilter | null }[] = [
+  { key: 'all', filter: null },
+  { key: 'p0', filter: { min: 0, max: 0 } },
+  { key: 'u10', filter: { min: 0.01, lt: 10 } },
+  { key: 'p10_15', filter: { min: 10, lt: 15 } },
+  { key: 'p15', filter: { min: 15 } },
 ]
+
+const same = (a: PctFilter, b: PctFilter) => a.min === b.min && a.max === b.max && a.lt === b.lt
+
+/** The preset a filter equals, if any. */
+export function pctPresetKey(f: PctFilter | undefined): string | null {
+  if (!f) return 'all'
+  return PCT_PRESETS.find((p) => p.filter && same(p.filter, f))?.key ?? null
+}
+
+/** The `pct` URL param: a preset key, or one exact rate ("2.5"); null for no filter. */
+export function pctParam(f: PctFilter | null | undefined): string | null {
+  if (!f) return null
+  const key = pctPresetKey(f)
+  if (key && key !== 'all') return key === 'p0' ? '0' : key
+  return f.min != null && f.min === f.max ? String(f.min) : null
+}
+
+const OLD_PCT: Record<string, PctFilter> = {
+  '1-9': { min: 0.01, lt: 10 },
+  '10-14': { min: 10, lt: 15 },
+  '15-100': { min: 15 },
+}
+
+/** Reads the `pct` URL param, old "a-b" links included. Unknown text means no filter. */
+export function parsePctParam(text: string | null | undefined): PctFilter | undefined {
+  if (!text) return undefined
+  const preset = PCT_PRESETS.find((p) => p.filter && p.key === text)
+  if (preset?.filter) return preset.filter
+  if (/^\d+(\.\d+)?$/.test(text)) return { min: Number(text), max: Number(text) }
+  if (OLD_PCT[text]) return OLD_PCT[text]
+  const m = /^(\d+)-(\d+)$/.exec(text)
+  return m && m[1] === m[2] ? { min: Number(m[1]), max: Number(m[1]) } : undefined
+}
 
 export type UploadTarget =
   | { kind: 'account'; id: string }

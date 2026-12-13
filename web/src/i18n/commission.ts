@@ -65,8 +65,8 @@ const en = {
     newBuyers: 'New buyers',
     existingBuyers: 'Existing buyers',
     mine: 'My products only',
-    pctPresets: { all: 'All %', p0: '0%', p1_9: '1–9%', p10_14: '10–14%', p15: '≥15%' },
-    chipPct: (lo: number, hi: number) => (lo === hi ? `Commission ${lo}%` : hi >= 100 ? `Commission ${lo}%+` : `Commission ${lo}–${hi}%`),
+    pctPresets: { all: 'All %', p0: '0%', u10: '<10%', p10_15: '10–15%', p15: '≥15%' },
+    chipPct: (rate: string) => `Commission ${rate}`,
   },
 
   channels: { live: 'Shopee Live', video: 'Shopee Video', social: 'Social media', other: 'Other' },
@@ -107,7 +107,7 @@ const en = {
 
     pctTitle: 'Per commission %',
     pctInfo: 'Tap a bar to filter to that percent.',
-    pctTip: (k: number) => `Commission ${k}%`,
+    pctTip: (rate: string) => `Commission ${rate}`,
     pctTipCount: (items: number, stores: number) => `${items} products · ${stores} stores`,
 
     storesTitle: 'Top stores',
@@ -156,7 +156,7 @@ const en = {
     colRate: 'Average commission',
     colCancel: 'Cancelled',
     colApp: 'In the app',
-    pctRange: (lo: number, hi: number) => `Rate differs per variant or promo: ${lo}–${hi}%`,
+    pctRange: (lo: string, hi: string) => `Rate differs per variant or promo: ${lo}–${hi}`,
     inApp: (videos: number, posted: number) => `✓ ${videos} video${videos === 1 ? '' : 's'} · ${posted} posted`,
     inAppTitle: (name: string) => `In Products: ${name}`,
     account: 'Account',
@@ -266,8 +266,8 @@ const id: typeof en = {
     newBuyers: 'Pembeli baru',
     existingBuyers: 'Pembeli lama',
     mine: 'Produk saya saja',
-    pctPresets: { all: 'Semua %', p0: '0%', p1_9: '1–9%', p10_14: '10–14%', p15: '≥15%' },
-    chipPct: (lo: number, hi: number) => (lo === hi ? `Komisi ${lo}%` : hi >= 100 ? `Komisi ${lo}%+` : `Komisi ${lo}–${hi}%`),
+    pctPresets: { all: 'Semua %', p0: '0%', u10: '<10%', p10_15: '10–15%', p15: '≥15%' },
+    chipPct: (rate: string) => `Komisi ${rate}`,
   },
 
   channels: { live: 'Shopee Live', video: 'Shopee Video', social: 'Media Sosial', other: 'Lainnya' },
@@ -308,7 +308,7 @@ const id: typeof en = {
 
     pctTitle: 'Per persen komisi',
     pctInfo: 'Ketuk batang untuk filter ke persen itu.',
-    pctTip: (k: number) => `Komisi ${k}%`,
+    pctTip: (rate: string) => `Komisi ${rate}`,
     pctTipCount: (items: number, stores: number) => `${items} produk · ${stores} toko`,
 
     storesTitle: 'Toko teratas',
@@ -357,7 +357,7 @@ const id: typeof en = {
     colRate: 'Komisi rata-rata',
     colCancel: 'Batal',
     colApp: 'Di aplikasi',
-    pctRange: (lo: number, hi: number) => `Rate beda per varian/promo: ${lo}–${hi}%`,
+    pctRange: (lo: string, hi: string) => `Rate beda per varian/promo: ${lo}–${hi}`,
     inApp: (videos: number, posted: number) => `✓ ${videos} video · ${posted} posted`,
     inAppTitle: (name: string) => `Ada di Produk: ${name}`,
     account: 'Akun',
