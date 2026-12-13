@@ -2097,7 +2097,7 @@ def commission_summary(
                 "matched": bool(src["account_id"])}
     times = sorted(x["order_time"] for x in everything if x["order_time"])
     head.update(first=times[0] if times else None, last=times[-1] if times else None)
-    a, b = _local(since), _local(until)
+    a, b = _local(since), _local(None if until is None else until - 1)  # until is exclusive
 
     def within(lo: str | None, hi: str | None) -> list[dict[str, Any]]:
         return [x for x in everything
@@ -2105,8 +2105,8 @@ def commission_summary(
 
     prev_lines: list[dict[str, Any]] | None = None
     covered = False
-    if since is not None and until is not None and until >= since:
-        span = until - since + 1
+    if since is not None and until is not None and until > since:
+        span = until - since
         prev_lines = within(_local(since - span), _local(since - 1))
         covered = _covers(prev_lines, since - span, since - 1)
     matched = head["matched"]

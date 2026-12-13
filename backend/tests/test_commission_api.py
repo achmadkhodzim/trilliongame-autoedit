@@ -1,5 +1,6 @@
 """Komisi routes: sources, upload, summary with product matching (owner only)."""
 
+import time
 from contextlib import closing
 from pathlib import Path
 
@@ -119,6 +120,30 @@ def test_empty_range_summarizes_without_error(api):
                 params={"source": sid, "since": 86400 * 3, "until": 86400 * 4})
     assert r.status_code == 200 and r.json()["products"] == []
     assert r.json()["prev"] is None
+
+
+def _midnight(day: str) -> int:
+    return int(time.mktime(time.strptime(day + " 00:00:00", "%Y-%m-%d %H:%M:%S")))
+
+
+def test_web_style_exclusive_until_compares_with_previous_day(api):
+    sid = up(api, "new:Akun Live").json()["source"]
+    since = _midnight("2026-12-12")
+    s = api.get("/api/commission/summary",
+                params={"source": sid, "since": since, "until": since + 86400}).json()
+    assert s["prev"] is not None and s["prev"]["orders"] == 1  # O7 on 12-11
+    assert s["range"]["until"] == "2026-12-12 23:59:59"
+
+
+def test_order_at_next_midnight_is_outside_the_range(api):
+    assert SAMPLE.count(b"2026-12-11 23:59:00") == 1
+    data = SAMPLE.replace(b"2026-12-11 23:59:00", b"2026-12-13 00:00:00")
+    sid = up(api, "new:Akun Live", data=data).json()["source"]
+    since = _midnight("2026-12-12")
+    s = api.get("/api/commission/summary",
+                params={"source": sid, "since": since, "until": since + 86400}).json()
+    assert s["series"]["unit"] == "hour"
+    assert s["tiles"]["orders"] == 4
 
 
 @pytest.mark.real_auth
