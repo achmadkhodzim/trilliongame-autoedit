@@ -95,6 +95,7 @@ export interface ProductRow {
   shop_id: string
   name: string
   store: string
+  l2: string
   pct: number
   pct_lo: number
   pct_hi: number

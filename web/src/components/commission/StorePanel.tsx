@@ -58,6 +58,7 @@ export function ProductName({ row, withStore }: { row: ProductRow; withStore?: b
           <ExternalLink className="size-3" />
         </a>
       </div>
+      {row.l2 && <div className="truncate text-xs text-muted-foreground">{row.l2}</div>}
       {withStore && <div className="truncate text-xs text-muted-foreground">{row.store}</div>}
     </div>
   )

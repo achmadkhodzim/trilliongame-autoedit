@@ -448,6 +448,12 @@ def _delay(cnt: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [{"bucket": k, "orders": v} for k, v in counts.items()]
 
 
+def _l2(lines: list[dict[str, Any]]) -> str:
+    """The item's L2 category: the one on the line with the most sales, else the first non-empty."""
+    best = max(lines, key=lambda x: x["sales"])
+    return best["l2"] or next((x["l2"] for x in lines if x["l2"]), "")
+
+
 def _products(lines: list[dict[str, Any]], cnt: list[dict[str, Any]],
               match: dict[str, dict] | None) -> list[dict[str, Any]]:
     out = []
@@ -463,7 +469,8 @@ def _products(lines: list[dict[str, Any]], cnt: list[dict[str, Any]],
         com = sum(x["commission"] for x in cl)
         out.append({
             "item_id": iid, "shop_id": al[0]["shop_id"], "name": al[0]["item_name"],
-            "store": al[0]["shop_name"], "pct": pct, "pct_lo": min(by_pct), "pct_hi": max(by_pct),
+            "store": al[0]["shop_name"], "l2": _l2(rated),
+            "pct": pct, "pct_lo": min(by_pct), "pct_hi": max(by_pct),
             "sold": sum(x["qty"] for x in cl), "sales": round(sales), "commission": round(com),
             "rate": _pc(com, sales),
             "cancel_rate": _pc(sum(1 for x in al if x["status"] == "cancelled"), len(al)),

@@ -54,6 +54,20 @@ def test_product_rate_is_the_one_with_most_sales():
     assert p["I2"]["app"] is None
 
 
+def test_product_carries_its_l2_category():
+    lines = _lines()
+    out = {x["item_id"]: x for x in _counted(lines)["products"]}
+    for iid, p in out.items():
+        assert p["l2"] == next(x["l2"] for x in lines if x["item_id"] == iid)
+    assert any(p["l2"] for p in out.values())
+    # lines that disagree: the one with the most sales wins
+    a, b = dict(lines[0]), dict(lines[0])
+    a.update(l2="small", sales=1)
+    b.update(l2="big", sales=999)
+    assert cm._l2([a, b]) == "big"
+    assert cm._l2([{**a, "l2": ""}]) == ""
+
+
 def test_channels_group_platform():
     ch = {c["channel"]: c for c in _counted(_lines())["channels"]}
     assert set(ch) == {"live", "video", "social", "other"}
