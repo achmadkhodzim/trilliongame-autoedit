@@ -247,11 +247,19 @@ export function rateNumber(n: number, lang: Lang): string {
   return lang === 'id' ? s.replace('.', ',') : s
 }
 
-/** Which bars of the % chart get an axis label: all up to 12, else the top 6 by sales plus first and last. */
-export function axisLabelSet(rows: { sales: number }[]): Set<number> {
-  if (rows.length <= 12) return new Set(rows.map((_, i) => i))
-  const top = rows.map((r, i) => ({ i, s: r.sales })).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, 6)
-  return new Set([0, rows.length - 1, ...top.map((x) => x.i)])
+/** Which bars of the % chart get an axis label: first and last, then all (up to 12 bars) or the top 6 by sales; a label is dropped when it would sit within ~28px of a kept one. */
+export function axisLabelSet(rows: { sales: number }[], width = 280): Set<number> {
+  const n = rows.length
+  const order = n <= 12
+    ? [0, n - 1, ...rows.map((_, i) => i)]
+    : [0, n - 1, ...rows.map((r, i) => ({ i, s: r.sales })).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, 6).map((x) => x.i)]
+  const minGap = Math.max(1, Math.ceil((n * 28) / Math.max(width, 1)))
+  const kept: number[] = []
+  for (const i of order) {
+    if (i < 0 || i >= n || kept.includes(i) || kept.some((k) => Math.abs(k - i) < minGap)) continue
+    kept.push(i)
+  }
+  return new Set(kept)
 }
 
 /** Change against the previous period in percent; null when there is nothing to compare with. */

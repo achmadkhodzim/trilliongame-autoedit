@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { axisLabelSet, rateNumber, ratePct, rpShort, type PctFilter, type PctGroup } from '@/lib/commission'
 import { useLang, useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -11,15 +11,25 @@ export function PctBars({ groups, selected, onPick }: { groups: PctGroup[]; sele
   const t = useT().commission
   const lang = useLang()
   const [hover, setHover] = useState<number | null>(null)
+  const [width, setWidth] = useState(0)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = box.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth))
+    ro.observe(el)
+    setWidth(el.clientWidth)
+    return () => ro.disconnect()
+  }, [groups.length])
   const rows = [...groups].sort((a, b) => a.pct - b.pct)
-  const labelled = axisLabelSet(rows)
+  const labelled = axisLabelSet(rows, width || undefined)
   const max = Math.max(0, ...rows.map((g) => Math.max(g.sales, g.commission)))
   if (!rows.length || max === 0) return <NoData text={t.states.emptyChart} />
   const describe = (g: PctGroup) => `${t.charts.tipSales(rpShort(g.sales, lang))} · ${t.charts.tipCommission(rpShort(g.commission, lang))} · ${t.charts.pctTipCount(g.items, g.stores)}`
   const h = hover == null ? null : rows[hover]
   const on = (g: PctGroup) => !!selected && selected.min === g.pct && selected.max === g.pct && selected.lt == null
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-1" role="group" aria-label={t.charts.pctTitle}>
+    <div ref={box} className="grid min-w-0 grid-cols-1 gap-1" role="group" aria-label={t.charts.pctTitle}>
       <div className="relative mt-3" style={{ height: H }}>
         <div className="absolute inset-x-0 top-0 border-t border-border" />
         <div className="absolute inset-x-0 top-1/2 border-t border-border/50" />

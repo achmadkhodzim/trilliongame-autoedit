@@ -71,11 +71,21 @@ test('rateNumber: the rate without the percent sign', () => {
 
 test('axisLabelSet: every bar up to 12, else the top 6 by sales plus first and last', () => {
   const few = Array.from({ length: 12 }, (_, i) => ({ sales: i }))
-  assert.equal(axisLabelSet(few).size, 12)
-  assert.equal(axisLabelSet([]).size, 0)
+  assert.equal(axisLabelSet(few, 1000).size, 12)
+  assert.equal(axisLabelSet([], 1000).size, 0)
   const sales = Array.from({ length: 27 }, (_, i) => (i === 10 ? 1000 : i === 20 ? 900 : i === 5 ? 800 : i === 6 ? 700 : i === 7 ? 600 : i === 8 ? 500 : 1))
-  const got = axisLabelSet(sales.map((s) => ({ sales: s })))
+  const got = axisLabelSet(sales.map((s) => ({ sales: s })), 1000)
   assert.deepEqual([...got].sort((x, y) => x - y), [0, 5, 6, 7, 8, 10, 20, 26])
+})
+
+test('axisLabelSet: no two kept labels are closer than the width allows', () => {
+  const rows = Array.from({ length: 27 }, (_, i) => ({ sales: i === 17 ? 900 : i === 18 ? 800 : i === 19 ? 700 : i === 6 ? 600 : 1 }))
+  for (const w of [300, 200, undefined]) {
+    const got = [...axisLabelSet(rows, w)].sort((a, b) => a - b)
+    const gap = Math.ceil((27 * 28) / (w ?? 280))
+    for (let k = 1; k < got.length; k++) assert.ok(got[k] - got[k - 1] >= gap, `w=${w}: ${got}`)
+    assert.ok(got.includes(0) && got.includes(26) && got.includes(17))
+  }
 })
 
 test('pctParam and parsePctParam round-trip presets and exact rates', () => {
