@@ -23,6 +23,8 @@ const en = {
   close: 'Close',
   deleted: (name: string) => `Deleted ${name}`,
   renamed: 'Renamed',
+  sourceMenu: 'Source options',
+  dropping: 'Drop the CSV here',
 
   upload: {
     title: 'Upload commission report',
@@ -65,6 +67,7 @@ const en = {
     existingBuyers: 'Existing buyers',
     mine: 'My products only',
     all: 'All',
+    remove: (label: string) => `Remove filter: ${label}`,
     pctPresets: { all: 'All', p0: '0%', p1_9: '1–9%', p10_14: '10–14%', p15: '≥15%' },
     chipStore: (n: string) => `Store: ${n}`,
     chipCategory: (n: string) => `Category: ${n}`,
@@ -233,6 +236,8 @@ const id: typeof en = {
   close: 'Tutup',
   deleted: (name: string) => `${name} dihapus`,
   renamed: 'Nama diganti',
+  sourceMenu: 'Pilihan sumber',
+  dropping: 'Lepas file CSV di sini',
 
   upload: {
     title: 'Upload laporan komisi',
@@ -275,6 +280,7 @@ const id: typeof en = {
     existingBuyers: 'Pembeli lama',
     mine: 'Produk saya saja',
     all: 'Semua',
+    remove: (label: string) => `Hapus filter: ${label}`,
     pctPresets: { all: 'Semua', p0: '0%', p1_9: '1–9%', p10_14: '10–14%', p15: '≥15%' },
     chipStore: (n: string) => `Toko: ${n}`,
     chipCategory: (n: string) => `Kategori: ${n}`,

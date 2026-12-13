@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Eye, Loader2, PackageSearch } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Coins, Eye, Loader2, PackageSearch } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ScrollRow } from '@/components/ScrollRow'
@@ -89,6 +89,15 @@ export default function Dashboard() {
     <>
       <PageHeader title={d.title} sub={d.sub} />
       <Page className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        {role === 'owner' && (
+          <Link to="/commission" className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3 transition hover:border-primary/60 md:hidden">
+            <Coins className="size-5 text-muted-foreground" />
+            <span className="grid min-w-0">
+              <span className="text-sm font-medium">{t.shell.nav.commission}</span>
+              <span className="truncate text-xs text-muted-foreground">{t.commission.navHint}</span>
+            </span>
+          </Link>
+        )}
         {book.data && <NowStrip stages={book.data.now} />}
         <TaskList />
         {takes.unedited.length > 0 && <div id="take-queue" className="scroll-mt-4"><TakeQueue takes={takes.unedited} fresh={freshNames} canEdit={canEdit} /></div>}
