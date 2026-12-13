@@ -303,7 +303,7 @@ export default function Commission() {
     >
       <PageHeader title={t.title} sub={sub} className="max-w-7xl max-sm:flex-wrap" titleClassName="sm:min-w-max">
         {/* phones: the controls get their own row under the title; from sm up they sit in the header row */}
-        <div className="flex basis-full items-center gap-2 max-sm:order-last sm:contents">
+        <div className="flex min-w-0 basis-full flex-wrap items-center gap-2 max-sm:order-last sm:contents">
         {source && (
           <div role="group" aria-label={t.view.label} className="inline-flex rounded-xl border p-0.5">
             {([['dash', t.view.dash], ['calendar', t.view.calendar]] as const).map(([v, text]) => (
@@ -321,7 +321,7 @@ export default function Commission() {
         )}
         {list.length > 0 || peekName ? (
           <Select value={source ?? ''} onValueChange={setSource}>
-            <SelectTrigger className="min-w-32 flex-1 sm:w-72 sm:flex-none" aria-label={t.sourceLabel}>
+            <SelectTrigger className="min-w-0 flex-1 basis-32 sm:w-72 sm:flex-none [&_[data-slot=select-value]]:truncate" aria-label={t.sourceLabel}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -404,11 +404,11 @@ export default function Commission() {
             </div>
             <Dialog open={sheetOpen && !sm} onOpenChange={setSheetOpen}>
               <DialogContent
-                className="top-auto bottom-0 left-0 max-h-[85dvh] max-w-none translate-x-0 translate-y-0 content-start overflow-y-auto rounded-b-none pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+                className="top-auto bottom-0 left-0 max-h-[85dvh] max-w-none translate-x-0 translate-y-0 content-start overflow-x-hidden overflow-y-auto rounded-b-none pb-[max(1.5rem,env(safe-area-inset-bottom))]"
                 aria-describedby={undefined}
               >
                 <DialogTitle>{t.filters.sheetTitle}</DialogTitle>
-                <div className="flex flex-wrap items-center gap-1.5 [&_button[role=combobox]]:w-full">{filterControls}</div>
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5 [&_button[role=combobox]]:w-full [&_button[role=combobox]]:max-w-full">{filterControls}</div>
                 <DialogFooter>
                   <Button onClick={() => setSheetOpen(false)}>{t.filters.done}</Button>
                 </DialogFooter>
