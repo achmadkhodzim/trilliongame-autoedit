@@ -450,3 +450,13 @@ def test_not_ok_is_the_reporters_like_any_report(uploader, uploader2, ready_job,
     _reject(uploader, ready_job, "Ada wajah orang lain")
     assert _reject(uploader2, ready_job, "Lain").status_code == 403
     assert uploader2.delete(f"/api/jobs/{ready_job}/posts/tiktok").status_code == 403
+
+
+def test_report_keeps_the_picked_link_order(uploader, ready_job, L):
+    """The numbers ticked in the report are the post's basket order: saved and read back as picked, also after an edit."""
+    _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/abc", ["L9", "L2", "L1"], L)
+    got = uploader.get(f"/api/jobs/{ready_job}/posts").json()["shopee"]["link_ids"]
+    assert got == [L["L9"], L["L2"], L["L1"]]
+    _put(uploader, ready_job, "shopee", "https://shopee.co.id/video/abc", ["L1", "L9"], L)
+    got = uploader.get(f"/api/jobs/{ready_job}/posts").json()["shopee"]["link_ids"]
+    assert got == [L["L1"], L["L9"]]

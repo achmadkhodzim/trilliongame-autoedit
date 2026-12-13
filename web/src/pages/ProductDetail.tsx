@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Empty, jobThumbUrl, Page, PageHeader, Thumb } from '@/components/common'
 import { useLinksByJob, type LinkFilter } from '@/components/products/LinkVideos'
-import { LinksPopover } from '@/components/products/VideoLinks'
+import { JobLinksPopover } from '@/components/products/VideoLinks'
 import { ProductLinks } from '@/components/products/ProductLinks'
 import { CoverTitleEditor, FileNameField, PhotoPreview, photoUrl, productLabel, TitleReview, usePhotoUpload } from '@/components/products/ProductParts'
 import { Button } from '@/components/ui/button'
@@ -342,7 +342,7 @@ function Videos({ product, links, linkFilter, onClearLink }: { product: Product;
       ) : (
         <ul className="flex flex-wrap gap-3">
           {shown.map((j) => (
-            <VideoTile key={j.id} j={j} product={product} links={byJob.get(j.id) ?? []} />
+            <VideoTile key={j.id} j={j} links={byJob.get(j.id) ?? []} />
           ))}
         </ul>
       )}
@@ -355,7 +355,7 @@ function Videos({ product, links, linkFilter, onClearLink }: { product: Product;
   )
 }
 
-function VideoTile({ j, product, links }: { j: Job; product: Product; links: ProductLink[] }) {
+function VideoTile({ j, links }: { j: Job; links: ProductLink[] }) {
   const t = useT()
   const name = j.video_id ?? jobTitle(j)
   return (
@@ -366,12 +366,12 @@ function VideoTile({ j, product, links }: { j: Job; product: Product; links: Pro
         {j.account_name && <span className="truncate text-xs text-muted-foreground">{j.account_name}</span>}
       </Link>
       {links.length > 0 && (
-        <LinksPopover title={t.products.videoLinks(name)} items={links.map((link) => ({ link, product }))}>
+        <JobLinksPopover jobId={j.id} title={t.products.videoLinks(name)}>
           <button type="button" aria-label={t.products.videoLinks(name)} className="flex h-7 w-fit items-center gap-1 rounded-md text-xs text-primary hover:underline">
             <Link2 className="size-3.5 shrink-0" aria-hidden />
             {t.products.nLinks(links.length)}
           </button>
-        </LinksPopover>
+        </JobLinksPopover>
       )}
     </li>
   )
