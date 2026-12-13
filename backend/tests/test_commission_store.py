@@ -92,3 +92,11 @@ def test_peek_expires(media):
     assert got is not None and got[0] == "f.csv" and len(got[1]) == 8
     assert commission.get_peek("U1", 1000 + 7201) is None
     assert commission.get_peek("U2", 1000) is None
+
+
+def test_load_lines_since_inclusive_until_exclusive_and_no_raw(media):
+    sid = commission.create_source("X")["id"]
+    commission.save_lines(sid, lines(), 1.0)
+    got = commission.load_lines(sid, "2026-12-12 00:04:19", "2026-12-12 00:10:00", raw=False)
+    assert [ln["order_id"] for ln in got] == ["O1", "O1"] and "raw" not in got[0]
+    assert commission.source_span(sid) == ("2026-12-11 23:59:00", "2026-12-12 20:00:00")

@@ -2076,38 +2076,47 @@ def commission_summary(
 ) -> dict[str, Any]:
     account_ids: set[str] = set()
     head: dict[str, Any]
+    a, b = _local(since), _local(None if until is None else until - 1)  # until is exclusive
+    span = until - since if since is not None and until is not None and until > since else 0
+    has_prev = span > 0
+    # one window is enough: the previous period of the same length through the range's end
+    lo = _local(since - span) if since is not None and has_prev else a
+    hi = _local(until)
     if source == "peek":
         got = commission.get_peek(request.state.user["id"], time.time())
         if got is None:
             raise errors.http(404, "The quick look expired", "commission_peek_gone")
-        everything = got[1]
+        everything = [x for x in got[1]
+                      if (not lo or x["order_time"] >= lo) and (not hi or x["order_time"] < hi)]
+        times = sorted(x["order_time"] for x in got[1] if x["order_time"])
+        first, last = (times[0], times[-1]) if times else (None, None)
         head = {"id": "peek", "name": got[0], "account_id": None, "matched": False}
     elif source == "all":
-        everything = commission.load_lines("all", None, None)
-        account_ids = {x["account_id"] for x in everything}
+        everything = commission.load_lines("all", lo, hi, raw=False)
+        first, last = commission.source_span("all")
+        account_ids = {s["account_id"] for s in commission.list_sources()
+                       if s["account_id"] and s["lines"]}
         head = {"id": "all", "name": "all", "account_id": None, "matched": True}
     else:
         src = next((s for s in commission.list_sources() if s["id"] == source), None)
         if src is None:
             raise errors.http(404, commission._not_found(source))
-        everything = commission.load_lines(source, None, None)
+        everything = commission.load_lines(source, lo, hi, raw=False)
+        first, last = src["first"], src["last"]
         if src["account_id"]:
             account_ids = {src["account_id"]}
         head = {"id": src["id"], "name": src["name"], "account_id": src["account_id"],
                 "matched": bool(src["account_id"])}
-    times = sorted(x["order_time"] for x in everything if x["order_time"])
-    head.update(first=times[0] if times else None, last=times[-1] if times else None)
-    a, b = _local(since), _local(None if until is None else until - 1)  # until is exclusive
+    head.update(first=first, last=last)
 
-    def within(lo: str | None, hi: str | None) -> list[dict[str, Any]]:
+    def within(lo_: str | None, hi_: str | None) -> list[dict[str, Any]]:
         return [x for x in everything
-                if (not lo or x["order_time"] >= lo) and (not hi or x["order_time"] <= hi)]
+                if (not lo_ or x["order_time"] >= lo_) and (not hi_ or x["order_time"] < hi_)]
 
     prev_lines: list[dict[str, Any]] | None = None
     covered = False
-    if since is not None and until is not None and until > since:
-        span = until - since
-        prev_lines = within(_local(since - span), _local(since - 1))
+    if since is not None and has_prev:
+        prev_lines = within(_local(since - span), _local(since))
         covered = _covers(prev_lines, since - span, since - 1)
     matched = head["matched"]
     match = (commission.match_for({x["item_id"] for x in everything}, account_ids)
@@ -2115,7 +2124,7 @@ def commission_summary(
     f = commission.Filters(since=a, until=b, shop_id=shop_id, l1=l1, l2=l2, status=status,
                            offer=offer, buyer=buyer, pct_min=pct_min, pct_max=pct_max,
                            channel=channel, mine=bool(mine) and matched)
-    out = commission.summarize(within(a, b), f, match, prev_lines, covered)
+    out = commission.summarize(within(a, hi), f, match, prev_lines, covered)
     return {**out, "source": head, "range": {"since": a, "until": b}}
 
 

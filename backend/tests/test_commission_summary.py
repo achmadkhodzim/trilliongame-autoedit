@@ -133,3 +133,22 @@ def test_prev_only_when_covered():
     assert a["prev"] is None
     b = cm.summarize(lines, cm.Filters(), None, lines[:2], True)
     assert set(b["prev"]) == set(b["tiles"]) and b["prev"]["orders"] == 2
+
+
+def test_scale_guard_100k_lines_summarize_under_two_seconds():
+    """SCALE GUARD (timing): summarize must not rescan every line per item or store."""
+    import time
+
+    base = _lines()[0]
+    lines = []
+    for i in range(100_000):
+        lines.append({**base, "order_id": f"O{i}", "item_id": f"I{i % 5000}",
+                      "shop_id": f"S{i % 100}", "shop_name": f"Toko {i % 100}",
+                      "item_name": f"Item {i % 5000}", "status": "pending",
+                      "order_time": f"2026-12-{1 + i % 7:02d} {i % 24:02d}:00:00",
+                      "sales": 1000.0, "commission": 100.0, "qty": 1})
+    t0 = time.perf_counter()
+    out = cm.summarize(lines, cm.Filters(), None, None, False)
+    took = time.perf_counter() - t0
+    assert len(out["products"]) == 5000 and len(out["stores"]) == 100
+    assert took < 2.0, f"summarize took {took:.1f}s"

@@ -249,10 +249,15 @@ def save_lines(sid: str, lines: list[dict[str, Any]], now: float) -> dict[str, i
     return out
 
 
-def load_lines(source: str, since: str | None, until: str | None) -> list[dict[str, Any]]:
-    """Lines of one source, or of every app-account source for "all". Bounds are inclusive
-    local time text."""
-    q = ("SELECT l.*, s.account_id AS account_id FROM commission_lines l "
+def _cols(raw: bool) -> str:
+    return "l.*" if raw else ", ".join(f"l.{f}" for f in _FIELDS if f != "raw")
+
+
+def load_lines(source: str, since: str | None, until: str | None,
+               raw: bool = True) -> list[dict[str, Any]]:
+    """Lines of one source, or of every app-account source for "all". `since` is inclusive and
+    `until` exclusive (local time text). `raw=False` skips the raw row (summaries never read it)."""
+    q = (f"SELECT {_cols(raw)}, s.account_id AS account_id FROM commission_lines l "
          "JOIN commission_sources s ON s.id = l.source_id WHERE ")
     args: list[Any] = []
     if source == "all":
@@ -264,7 +269,7 @@ def load_lines(source: str, since: str | None, until: str | None) -> list[dict[s
         q += " AND l.order_time >= ?"
         args.append(since)
     if until:
-        q += " AND l.order_time <= ?"
+        q += " AND l.order_time < ?"
         args.append(until)
     with db.conn() as c:
         rows = c.execute(q + " ORDER BY l.order_time, l.order_id, l.item_id, l.model_id",
@@ -272,11 +277,27 @@ def load_lines(source: str, since: str | None, until: str | None) -> list[dict[s
     out = []
     for r in rows:
         d = dict(r)
-        d["raw"] = json.loads(d["raw"] or "{}")
+        if raw:
+            d["raw"] = json.loads(d["raw"] or "{}")
         d.pop("imported_at", None)
         d.pop("updated_at", None)
         out.append(d)
     return out
+
+
+def source_span(source: str) -> tuple[str | None, str | None]:
+    """First and last order time of one source (or of every app-account source for "all")."""
+    q = ("SELECT MIN(NULLIF(l.order_time, '')) AS first, MAX(NULLIF(l.order_time, '')) AS last "
+         "FROM commission_lines l JOIN commission_sources s ON s.id = l.source_id WHERE ")
+    args: list[Any] = []
+    if source == "all":
+        q += "s.account_id IS NOT NULL"
+    else:
+        q += "l.source_id = ?"
+        args.append(source)
+    with db.conn() as c:
+        r = c.execute(q, args).fetchone()
+    return r["first"], r["last"]
 
 
 def set_peek(uid: str, name: str, lines: list[dict[str, Any]], now: float) -> None:
@@ -454,12 +475,21 @@ def _l2(lines: list[dict[str, Any]]) -> str:
     return best["l2"] or next((x["l2"] for x in lines if x["l2"]), "")
 
 
+def _by(lines: list[dict[str, Any]], key: str) -> dict[str, list[dict[str, Any]]]:
+    """Group once, keeping first-seen order."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for x in lines:
+        out.setdefault(x[key], []).append(x)
+    return out
+
+
 def _products(lines: list[dict[str, Any]], cnt: list[dict[str, Any]],
               match: dict[str, dict] | None) -> list[dict[str, Any]]:
     out = []
-    for iid in dict.fromkeys(x["item_id"] for x in lines):
-        al = [x for x in lines if x["item_id"] == iid]
-        cl = [x for x in cnt if x["item_id"] == iid]
+    by_all = _by(lines, "item_id")
+    by_cnt = _by(cnt, "item_id")
+    for iid, al in by_all.items():
+        cl = by_cnt.get(iid, [])
         rated = cl or al
         by_pct: dict[int, float] = {}
         for x in rated:
@@ -482,9 +512,9 @@ def _products(lines: list[dict[str, Any]], cnt: list[dict[str, Any]],
 
 def _stores(lines: list[dict[str, Any]], cnt: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out = []
-    for sid in dict.fromkeys(x["shop_id"] for x in lines):
-        al = [x for x in lines if x["shop_id"] == sid]
-        cl = [x for x in cnt if x["shop_id"] == sid]
+    by_cnt = _by(cnt, "shop_id")
+    for sid, al in _by(lines, "shop_id").items():
+        cl = by_cnt.get(sid, [])
         sales = sum(x["sales"] for x in cl)
         com = sum(x["commission"] for x in cl)
         out.append({
