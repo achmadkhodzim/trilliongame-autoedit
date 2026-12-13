@@ -264,7 +264,7 @@ function TableRow({ l, product, shopee, n, disabled, onToggle }: { l: ProductLin
   return (
     <tr className={cn('border-t', n > 0 && 'bg-secondary/40', disabled && 'opacity-50')}>
       <td className={td}>
-        <label htmlFor={id} className={cn('flex min-h-11 items-center justify-center md:min-h-9', disabled ? 'cursor-not-allowed' : 'cursor-pointer')}>
+        <label htmlFor={id} className={cn('relative flex min-h-11 items-center justify-center md:min-h-9', disabled ? 'cursor-not-allowed' : 'cursor-pointer')}>
           <input id={id} type="checkbox" className="peer sr-only" checked={n > 0} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />
           <OrderBox n={n} center />
         </label>

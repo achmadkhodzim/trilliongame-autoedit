@@ -158,7 +158,7 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
           </div>
           {picked.length > 0 && <p className="text-[11px] text-muted-foreground">{u.orderHint(name)}</p>}
           {products.isLoading && <p className="text-xs text-muted-foreground">{t.common.loading}</p>}
-          <div className="grid max-h-[min(28rem,50dvh)] gap-1.5 overflow-y-auto lg:max-h-[min(40rem,62dvh)]">
+          <div className="relative grid max-h-[min(28rem,50dvh)] gap-1.5 overflow-y-auto lg:max-h-[min(40rem,62dvh)]">
             <LinkPicker
               product={product}
               others={blocks.slice(product ? 1 : 0)}
