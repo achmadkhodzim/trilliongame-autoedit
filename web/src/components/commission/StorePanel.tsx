@@ -9,6 +9,7 @@ import { helperGap, pctTier, ratePct, productLink, rpShort, storeProducts, type 
 import { fmtNumber, useLang, useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { ChartCard } from './ChartCard'
+import { PCT_TIER } from '@/components/PctBadge'
 
 const PANEL_ROWS = 8
 
@@ -64,14 +65,12 @@ export function ProductName({ row, withStore }: { row: ProductRow; withStore?: b
   )
 }
 
-const TIER = { bad: 'bg-bad/12 text-bad', warn: 'bg-warn/15 text-warn', ok: 'bg-ok/12 text-ok' } as const
-
 export function PctCell({ row }: { row: ProductRow }) {
   const t = useT().commission.table
   const lang = useLang()
   return (
     <div>
-      <span className={cn('inline-block rounded-md px-1.5 py-0.5 font-medium', TIER[pctTier(row.pct)])}>{ratePct(row.pct, lang)}</span>
+      <span className={cn('inline-block rounded-md px-1.5 py-0.5 font-medium', PCT_TIER[pctTier(row.pct)])}>{ratePct(row.pct, lang)}</span>
       {row.pct_lo !== row.pct_hi && (
         <div className="text-xs text-muted-foreground" title={t.pctRange(ratePct(row.pct_lo, lang), ratePct(row.pct_hi, lang))}>
           {ratePct(row.pct_lo, lang)}–{ratePct(row.pct_hi, lang)}

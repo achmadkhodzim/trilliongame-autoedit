@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ExternalLink, ImageOff, Loader2, MoreHorizontal, Plus, RefreshCw, Trash2 } from 'lucide-react'
-import { Fragment, useState } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Segmented } from '@/components/Segmented'
 import { SortHead } from '@/components/SortHead'
@@ -15,13 +15,14 @@ import { dataFrom, statLine } from '@/lib/linkStats'
 import { accountUseText, linkName, linkPlatform, videoCount } from '@/lib/links'
 import { canReadAgain, DEFAULT_LINK_SORT, nextLinkSort, parseLinkSort, SLIM_COLS, sortLinkRows, type LinkCol, type LinkSortState } from '@/lib/linkTable'
 import { useCanEditProducts } from '@/lib/me'
-import { count, pct, rp, shortUrl } from '@/lib/productTable'
+import { count, rp, shortUrl } from '@/lib/productTable'
 import { useIsMd } from '@/lib/useIsMd'
 import { cn } from '@/lib/utils'
 import { LinkSummary } from './LinkSummary'
 import { LinkVideos, type LinkFilter } from './LinkVideos'
 import { LinkPhoto } from './LinkPhoto'
 import { photoUrl } from './ProductParts'
+import { PctBadge } from '@/components/PctBadge'
 
 const NAMES = { shopee: 'Shopee', tiktok: 'TikTok' } as const
 const SORT_KEY = 'product.links.sort'
@@ -261,7 +262,8 @@ function LinkCard({ link, product, canEdit, targets, onPreview, onSeeAll }: { li
   const s = link.stats ?? {}
   const shopee = link.platform === 'shopee'
   const [open, setOpen] = useState(false)
-  const nums = [shopee ? statLine(s, t) : '', ratingText(link) ?? ''].filter(Boolean).join(' · ')
+  const nums = [shopee ? statLine(s, t, { pct: false }) : '', ratingText(link) ?? ''].filter(Boolean).join(' · ')
+  const pctBadge = shopee && !s.no_offer && s.commission_pct != null ? <PctBadge value={s.commission_pct} /> : null
   const where = [link.seller, s.location, s.price != null ? rp(s.price) : null].filter(Boolean).join(' · ')
   return (
     <div className={cn('grid gap-2 rounded-xl border bg-card p-3', !link.active && 'opacity-60')}>
@@ -292,7 +294,12 @@ function LinkCard({ link, product, canEdit, targets, onPreview, onSeeAll }: { li
         )}
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-        {nums && <span className="tabular-nums">{nums}</span>}
+        {(pctBadge || nums) && (
+          <span className="flex flex-wrap items-center gap-x-1.5 tabular-nums">
+            {pctBadge}
+            {nums}
+          </span>
+        )}
         {link.posts ? (
           <button
             type="button"
@@ -325,13 +332,13 @@ function LinkRow({ link, product, canEdit, targets, open, onToggle, onPreview, o
     <span className="text-xs text-muted-foreground">{t.products.noOfferShort}</span>
   ) : s.commission == null && s.commission_pct == null ? dash : (
     <span className="grid">
-      <span className="font-medium text-ok">{s.commission != null ? rp(s.commission) : pct(s.commission_pct!)}</span>
-      {s.commission != null && s.commission_pct != null && <span className="text-xs text-muted-foreground">{pct(s.commission_pct)}</span>}
+      {s.commission != null ? <span className="font-medium text-ok">{rp(s.commission)}</span> : <PctBadge value={s.commission_pct!} className="justify-self-end" />}
+      {s.commission != null && s.commission_pct != null && <PctBadge value={s.commission_pct} className="mt-0.5 justify-self-end text-xs" />}
     </span>
   )
   const d = t.products.detailLabel
-  const detail: [string, string | null][] = [
-    [d.commission, shopee && !s.no_offer && s.commission != null ? `${rp(s.commission)}${s.commission_pct != null ? ` · ${pct(s.commission_pct)}` : ''}` : null],
+  const detail: [string, ReactNode][] = [
+    [d.commission, shopee && !s.no_offer && s.commission != null ? <>{rp(s.commission)}{s.commission_pct != null && <> · <PctBadge value={s.commission_pct} /></>}</> : null],
     [d.creators, s.creators != null ? count(s.creators) : null],
     [d.sold_total, s.sold_total != null ? count(s.sold_total) : null],
     [d.rating, ratingText(link)],

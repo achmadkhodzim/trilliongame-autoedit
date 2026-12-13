@@ -5,6 +5,7 @@ import { linkName, videoCount } from '@/lib/links'
 import { rp } from '@/lib/productTable'
 import { cn } from '@/lib/utils'
 import { LinkPhoto } from './LinkPhoto'
+import { PctBadge } from '@/components/PctBadge'
 
 /** One link at a glance: photo, listing title, "seller · price", and (unless `compact`) commission,
  *  sold a month, videos and when it was last used. No actions; table rows (compact, the numbers
@@ -14,7 +15,7 @@ export function LinkSummary({ link, product, compact, onPhoto, className }: { li
   const s = link.stats ?? {}
   const sellerPrice = [link.seller, s.price != null ? rp(s.price) : null].filter(Boolean).join(' · ')
   const numbers = [
-    statLine(s, t),
+    statLine(s, t, { pct: false }),
     videoCount(link.videos ?? link.posts, t),
     link.last_post ? fmtDate(link.last_post, { day: 'numeric', month: 'short' }) : t.products.neverUsed,
   ].filter(Boolean)
@@ -35,7 +36,12 @@ export function LinkSummary({ link, product, compact, onPhoto, className }: { li
           {sellerPrice && <span className="truncate">· {sellerPrice}</span>}
           {!link.active && <span className="shrink-0 text-warn">· {t.products.inactive}</span>}
         </span>
-        {!compact && <span className="text-xs text-muted-foreground">{numbers.join(' · ')}</span>}
+        {!compact && (
+          <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+            {link.platform === 'shopee' && !s.no_offer && s.commission_pct != null && <PctBadge value={s.commission_pct} />}
+            {numbers.join(' · ')}
+          </span>
+        )}
       </div>
     </div>
   )

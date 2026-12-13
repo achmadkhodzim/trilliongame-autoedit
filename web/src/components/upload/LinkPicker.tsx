@@ -10,8 +10,9 @@ import { useT } from '@/lib/i18n'
 import { dataFrom } from '@/lib/linkStats'
 import { matchLinks, pageOf, pickedFirst, suggested, suggestedCount } from '@/lib/linkPicker'
 import { accountUseText, defaultLinkSort, linkName, sortLinks, videoCount, type LinkSort } from '@/lib/links'
-import { count, pct, rp, shortUrl } from '@/lib/productTable'
+import { count, rp, shortUrl } from '@/lib/productTable'
 import { cn } from '@/lib/utils'
+import { PctBadge } from '@/components/PctBadge'
 
 /** How many rows a long list shows at first and adds on each "Load more". */
 const STEP = 10
@@ -275,7 +276,7 @@ function TableRow({ l, product, shopee, n, disabled, onToggle }: { l: ProductLin
             <span className="truncate text-sm" title={label}>{label}</span>
             {l.seller && <span className="truncate text-[11px] text-muted-foreground @lg:hidden" title={l.seller}>{l.seller}</span>}
             <span className="truncate text-[11px] text-muted-foreground @sm:hidden">
-              {shopee && !s?.no_offer && s?.commission_pct != null && <span className="font-medium text-ok">{pct(s.commission_pct)} · </span>}
+              {shopee && !s?.no_offer && s?.commission_pct != null && <><PctBadge value={s.commission_pct} className="py-0" /> · </>}
               {shopee && s?.sold_month != null && `${t.products.stats.soldMonth(count(s.sold_month))} · `}
               {videoCount(l.posts, t)}
             </span>
@@ -284,8 +285,8 @@ function TableRow({ l, product, shopee, n, disabled, onToggle }: { l: ProductLin
       </td>
       <td className={cn(td, 'hidden truncate text-muted-foreground @lg:table-cell')} title={l.seller ?? undefined}>{l.seller || '–'}</td>
       {shopee && (
-        <td className={cn(num, 'hidden @sm:table-cell', !s?.no_offer && s?.commission_pct != null && 'font-medium text-ok')}>
-          {s?.no_offer || s?.commission_pct == null ? '–' : pct(s.commission_pct)}
+        <td className={cn(num, 'hidden @sm:table-cell')}>
+          {s?.no_offer || s?.commission_pct == null ? '–' : <PctBadge value={s.commission_pct} />}
           {!s?.no_offer && s?.commission != null && <span className="block text-[11px] font-normal text-muted-foreground">{rp(s.commission)}</span>}
         </td>
       )}
@@ -301,7 +302,8 @@ function CompactRow({ l, product, n, disabled, onToggle }: { l: ProductLink; pro
   const t = useT()
   const label = linkName(l, t)
   const s = l.stats
-  const facts = [s?.commission_pct != null ? pct(s.commission_pct) : '', s?.sold_month != null ? t.products.stats.soldMonth(count(s.sold_month)) : ''].filter(Boolean).join(' · ')
+  const facts = s?.sold_month != null ? t.products.stats.soldMonth(count(s.sold_month)) : ''
+  const factPct = !s?.no_offer && s?.commission_pct != null ? s.commission_pct : null
   return (
     <li>
       <label className={cn('relative flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-2 py-1 text-xs md:min-h-9 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50', n > 0 && 'border-primary/60 bg-secondary/40')}>
@@ -310,6 +312,7 @@ function CompactRow({ l, product, n, disabled, onToggle }: { l: ProductLink; pro
         <LinkPhoto link={l} product={product} className="size-8 shrink-0 rounded" />
         <span className="min-w-0 flex-1 truncate text-sm" title={label}>{label}</span>
         {l.seller && <span className="hidden max-w-[30%] shrink-0 truncate text-muted-foreground sm:inline" title={l.seller}>{l.seller}</span>}
+        {factPct !== null && <PctBadge value={factPct} className="shrink-0" />}
         {facts && <span className="shrink-0 text-muted-foreground">{facts}</span>}
       </label>
     </li>
@@ -334,11 +337,12 @@ function LinkFacts({ link, stats }: { link: ProductLink; stats: LinkStats | null
   if (!stats) return <span className="text-muted-foreground">{t.upload.noNumbers}</span>
   const commission = stats.no_offer
     ? x.noOffer
-    : [stats.commission_pct != null ? pct(stats.commission_pct) : '', stats.commission != null ? x.perSale(count(stats.commission)) : ''].filter(Boolean).join(' · ')
+    : stats.commission != null ? x.perSale(count(stats.commission)) : ''
   return (
     <span className="flex flex-wrap gap-x-2.5 gap-y-0.5 text-muted-foreground">
       {stats.price != null && <span className="font-medium text-foreground">{rp(stats.price)}</span>}
       {stats.location && <span>{stats.location}</span>}
+      {!stats.no_offer && stats.commission_pct != null && <PctBadge value={stats.commission_pct} />}
       {commission && <span className={cn(!stats.no_offer && 'font-medium text-ok')}>{commission}</span>}
       {stats.sold_month != null && <span>{x.soldMonth(count(stats.sold_month))}</span>}
       {stats.creators != null && <span className="text-warn">{x.creators(stats.creators, count(stats.creators))}</span>}

@@ -11,6 +11,7 @@ import { fmtNumber, timeAgo, useLang, useT } from '@/lib/i18n'
 import { linkName } from '@/lib/links'
 import { commissionRp, isStale, potential, SORT_KEYS, trend, type ResearchSort, type SortKey } from '@/lib/research'
 import { cn } from '@/lib/utils'
+import { PctBadge } from '@/components/PctBadge'
 
 // Rupiah and counts group with dots in both languages, as on the Products page.
 const count = (n: number) => fmtNumber(n, undefined, 'id')
@@ -48,7 +49,7 @@ function useCells(l: ResearchLink, now: number) {
     ),
     potential: pot === null ? dash : <span className="font-medium" title={rp(pot)}>Rp{fmtNumber(pot, { notation: 'compact', maximumFractionDigits: 1 }, lang)}</span>,
     commission: s.no_offer ? <span className="text-xs text-muted-foreground">{t.noOffer}</span> : or(commissionRp(l), (n) => <span className="text-ok">{rp(n)}</span>),
-    commission_pct: s.no_offer ? dash : or(s.commission_pct, (n) => `${fmtNumber(n, { maximumFractionDigits: 2 }, lang)}%`),
+    commission_pct: s.no_offer ? dash : or(s.commission_pct, (n) => <PctBadge value={n} />),
     revenue_month: or(s.revenue_month, (n) => `Rp${fmtNumber(n, { notation: 'compact', maximumFractionDigits: 1 }, lang)}`),
     price: or(s.price, rp),
     creators: or(s.creators, count),

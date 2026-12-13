@@ -5,9 +5,10 @@ import { Thumb } from '@/components/common'
 import { SortHead } from '@/components/SortHead'
 import type { Product } from '@/lib/api'
 import { fmtDate, useT } from '@/lib/i18n'
-import { count, pct, rangeText, rp, type ProductSort, type ProductSummary, type SortState } from '@/lib/productTable'
+import { count, rangeText, rp, type ProductSort, type ProductSummary, type SortState } from '@/lib/productTable'
 import { cn } from '@/lib/utils'
 import { photoUrl, productLabel } from './ProductParts'
+import { PctBadge } from '@/components/PctBadge'
 
 export type ProductRow = { p: Product; s: ProductSummary }
 
@@ -79,8 +80,8 @@ export function ProductTable({ rows, sort, onSort, selected, onToggle, canEdit }
                   <Num className="whitespace-nowrap">
                     {s.commission || s.commissionPct ? (
                       <span className="grid">
-                        <span className="font-medium text-ok">{s.commission ? rangeText(s.commission, rp) : rangeText(s.commissionPct!, pct)}</span>
-                        {s.commission && s.commissionPct && <span className="text-xs text-muted-foreground">{rangeText(s.commissionPct, pct)}</span>}
+                        {s.commission ? <span className="font-medium text-ok">{rangeText(s.commission, rp)}</span> : <PctBadge value={s.commissionPct!.lo} hi={s.commissionPct!.hi} className="justify-self-end" />}
+                        {s.commission && s.commissionPct && <PctBadge value={s.commissionPct.lo} hi={s.commissionPct.hi} className="mt-0.5 justify-self-end text-xs" />}
                       </span>
                     ) : s.noOffer ? (
                       <span className="text-xs text-muted-foreground">{t.products.noOfferShort}</span>

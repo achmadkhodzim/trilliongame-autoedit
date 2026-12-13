@@ -1,5 +1,5 @@
 import { ChevronDown, ExternalLink, Search, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Thumb } from '@/components/common'
 import { Input } from '@/components/ui/input'
@@ -11,6 +11,7 @@ import { filterSellers, opportunities, PRODUCTS_SHOWN, SELLERS_SHOWN, sellerRows
 import { cn } from '@/lib/utils'
 import { LinkSummary } from './LinkSummary'
 import { photoUrl, productLabel } from './ProductParts'
+import { PctBadge } from '@/components/PctBadge'
 
 const SORTS: SellerSort[] = ['commission', 'sold', 'videos', 'unused', 'last_used', 'name']
 const DASH = '–'
@@ -259,7 +260,7 @@ function productFacts(sp: SellerProduct, state: CountState, x: ReturnType<typeof
   const last = shortDate(sp.lastPost)
   return {
     commission: hasCommission ? rp(s!.commission as number) : DASH,
-    pct: pctVal !== null ? `${fmtNumber(pctVal, { maximumFractionDigits: 2 })}%` : null,
+    pct: pctVal,
     hasCommission,
     sold: sp.money.sold !== null ? compact(sp.money.sold) : DASH,
     creators: sp.money.creators !== null ? compact(sp.money.creators) : DASH,
@@ -288,7 +289,7 @@ function ProductRow({ sp, state, open, onToggle }: { sp: SellerProduct; state: C
       </td>
       <td className={cn('px-2 text-right whitespace-nowrap tabular-nums', f.hasCommission && 'text-ok')}>
         <b>{f.commission}</b>
-        {f.pct && <span> · {f.pct}</span>}
+        {f.pct !== null && <> · <PctBadge value={f.pct} /></>}
       </td>
       <td className="px-2 text-right whitespace-nowrap tabular-nums">{f.sold}</td>
       <td className="px-2 text-right whitespace-nowrap tabular-nums">{f.creators}</td>
@@ -320,7 +321,7 @@ function ProductCard({ sp, state, open, onToggle }: { sp: SellerProduct; state: 
   const x = t.products.sellers
   const f = productFacts(sp, state, x)
   const name = productLabel(sp.product, t)
-  const cell = (label: string, value: string, tone?: string) => (
+  const cell = (label: string, value: ReactNode, tone?: string) => (
     <div className="min-w-0">
       <div className="text-[11px] text-muted-foreground">{label}</div>
       <div className={cn('text-xs font-semibold break-words tabular-nums', tone)}>{value}</div>
@@ -339,7 +340,7 @@ function ProductCard({ sp, state, open, onToggle }: { sp: SellerProduct; state: 
         </Link>
       </div>
       <div className="mt-2 grid grid-cols-3 gap-2">
-        {cell(x.cols.commission, f.pct ? `${f.commission} · ${f.pct}` : f.commission, f.hasCommission ? 'text-ok' : undefined)}
+        {cell(x.cols.commission, f.pct !== null ? <>{f.commission} · <PctBadge value={f.pct} /></> : f.commission, f.hasCommission ? 'text-ok' : undefined)}
         {cell(x.cols.sold, f.sold)}
         {cell(x.cols.creators, f.creators)}
         {cell(x.cols.price, f.price)}
@@ -371,14 +372,16 @@ function SellerLinks({ sp }: { sp: SellerProduct }) {
     <div className="grid gap-2 pt-1">
       {sp.links.map((l) => {
         const s = l.stats
-        const com = s && !s.no_offer && typeof s.commission === 'number' ? [rp(s.commission), typeof s.commission_pct === 'number' ? `${fmtNumber(s.commission_pct, { maximumFractionDigits: 2 })}%` : null].filter(Boolean).join(' · ') : DASH
+        const com = s && !s.no_offer && typeof s.commission === 'number' ? rp(s.commission) : DASH
+        const comPct = com !== DASH && typeof s?.commission_pct === 'number' ? s.commission_pct : null
         const sold = typeof s?.sold_month === 'number' ? compact(s.sold_month) : DASH
         return (
           <div key={l.id} className="flex items-center gap-2 rounded-lg bg-muted/40 p-2">
             <div className="grid min-w-0 flex-1 gap-1">
               <LinkSummary link={l} product={sp.product} compact />
               <span className="text-xs text-muted-foreground">
-                <span className={com === DASH ? undefined : 'text-ok'}>{com}</span> · {x.soldMonth(sold)} · {x.nPosted(l.posts ?? 0)}
+                <span className={com === DASH ? undefined : 'text-ok'}>{com}</span>
+                {comPct !== null && <> · <PctBadge value={comPct} /></>} · {x.soldMonth(sold)} · {x.nPosted(l.posts ?? 0)}
               </span>
             </div>
             <a href={l.url} target="_blank" rel="noreferrer" aria-label={t.products.openLink} title={t.products.openLink} className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-input hover:bg-foreground/8 md:size-9">

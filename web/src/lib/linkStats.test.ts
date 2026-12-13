@@ -73,3 +73,9 @@ test('needsSales: an active Shopee link without sold numbers', () => {
   assert.equal(needsSales(link('1', null, { active: false })), false)
   assert.equal(needsSales(link('1', null, { platform: 'tiktok' })), false)
 })
+
+test('statLine can leave the commission % out (the caller shows it as a coloured badge)', () => {
+  const line = statLine({ commission_pct: 17, commission: 5185, sold_month: 3497 }, undefined, { pct: false })
+  assert.ok(!line.includes('%'), line)
+  assert.ok(line.includes('5.185') || line.includes('5,185'), line)
+})

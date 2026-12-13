@@ -20,10 +20,11 @@ import { useActiveAccount, useProducts } from '@/lib/activeAccount'
 import { api, jobTitle, type Job, type Product, type ProductLink } from '@/lib/api'
 import { fmtDate, fmtNumber, useT } from '@/lib/i18n'
 import { useCanEditProducts } from '@/lib/me'
-import { count, pct, rangeText, rp, summarize } from '@/lib/productTable'
+import { count, rangeText, rp, summarize } from '@/lib/productTable'
 import { cn } from '@/lib/utils'
 import { inStage, postStats, STAGE_TABS, stageCounts, type StageTab } from '@/lib/videoStage'
 import { useJobs } from '@/pages/Jobs'
+import { PctBadge } from '@/components/PctBadge'
 
 const VIDEOS_SHOWN = 24
 
@@ -139,9 +140,9 @@ function Detail({ p }: { p: Product }) {
                     <Kpi label={t.products.col.price} value={o.price ? rangeText(o.price, rp) : null} />
                     <Kpi
                       label={t.products.col.commission}
-                      value={o.commission ? rangeText(o.commission, rp) : o.commissionPct ? rangeText(o.commissionPct, pct) : o.noOffer ? t.products.noOfferShort : null}
-                      extra={o.commission && o.commissionPct ? rangeText(o.commissionPct, pct) : undefined}
-                      tone={o.commission || o.commissionPct ? 'ok' : undefined}
+                      value={o.commission ? rangeText(o.commission, rp) : o.commissionPct ? <PctBadge value={o.commissionPct.lo} hi={o.commissionPct.hi} /> : o.noOffer ? t.products.noOfferShort : null}
+                      extra={o.commission && o.commissionPct ? <PctBadge value={o.commissionPct.lo} hi={o.commissionPct.hi} className="mt-0.5" /> : undefined}
+                      tone={o.commission ? 'ok' : undefined}
                     />
                     <Kpi label={t.products.col.sold_month} value={o.soldMonth != null ? count(o.soldMonth) : null} />
                     <Kpi label={d.soldTotal} value={o.soldTotal != null ? count(o.soldTotal) : null} />
@@ -214,13 +215,13 @@ function Section({ title, id, children }: { title: string; id?: string; children
   )
 }
 
-function Kpi({ label, value, extra, tone, tip }: { label: string; value: string | null; extra?: string; tone?: 'ok'; tip?: string }) {
+function Kpi({ label, value, extra, tone, tip }: { label: string; value: ReactNode; extra?: ReactNode; tone?: 'ok'; tip?: string }) {
   return (
     <div className="grid content-start gap-0.5 rounded-lg bg-surface-high px-3 py-2.5" title={tip}>
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="grid min-w-0">
         <span className={cn('text-base leading-6 font-medium text-pretty tabular-nums @4xl/main:text-lg', value == null && 'text-muted-foreground/60', tone === 'ok' && 'text-ok')}>{value ?? '–'}</span>
-        {extra && <span className="text-xs text-muted-foreground">{extra}</span>}
+        {extra && <span className="justify-self-start text-xs text-muted-foreground">{extra}</span>}
       </dd>
     </div>
   )
@@ -396,14 +397,20 @@ function VideoLinkCard({ link, product }: { link: ProductLink; product: Product 
   const label = linkName(link, t)
   const s = link.stats ?? {}
   const where = [link.platform === 'shopee' ? 'Shopee' : 'TikTok', link.seller].filter(Boolean).join(' · ')
-  const nums = [s.price != null ? rp(s.price) : '', link.platform === 'shopee' ? statLine(s, t) : ''].filter(Boolean).join(' · ')
+  const nums = [s.price != null ? rp(s.price) : '', link.platform === 'shopee' ? statLine(s, t, { pct: false }) : ''].filter(Boolean).join(' · ')
+  const pctVal = link.platform === 'shopee' && !s.no_offer && s.commission_pct != null ? s.commission_pct : null
   return (
     <li className="flex items-start gap-2.5 py-2.5 first:pt-0 last:pb-0">
       <LinkPhoto link={link} product={product} className="aspect-square size-11 shrink-0 rounded-md" />
       <div className="grid min-w-0 flex-1 gap-0.5">
         <span className="line-clamp-2 text-sm leading-snug font-medium" title={label}>{label}</span>
         <span className="truncate text-xs text-muted-foreground" title={link.url}>{where}</span>
-        {nums && <span className="text-xs text-muted-foreground tabular-nums">{nums}</span>}
+        {(pctVal !== null || nums) && (
+          <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground tabular-nums">
+            {pctVal !== null && <PctBadge value={pctVal} />}
+            {nums}
+          </span>
+        )}
       </div>
       <div className="flex shrink-0 gap-1">
         <Button

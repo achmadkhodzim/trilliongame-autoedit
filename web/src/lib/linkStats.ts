@@ -13,12 +13,12 @@ const has = (n: number | undefined): n is number => typeof n === 'number' && Num
 
 /** "17% · Rp47.464/sale · 2.000 sold/mo · 409 creators": commission, sales and competition, parts
  *  without a value left out. No offer: no commission parts, even if old numbers carry them. */
-export function statLine(s: LinkStats, t: Messages = msgs()): string {
+export function statLine(s: LinkStats, t: Messages = msgs(), opts: { pct?: boolean } = {}): string {
   const x = t.products.stats
   const parts: string[] = []
   if (s.no_offer) parts.push(x.noOffer)
   else {
-    if (has(s.commission_pct)) parts.push(`${fmtNumber(s.commission_pct, { maximumFractionDigits: 2 }, x.lang)}%`)
+    if (opts.pct !== false && has(s.commission_pct)) parts.push(`${fmtNumber(s.commission_pct, { maximumFractionDigits: 2 }, x.lang)}%`)
     if (has(s.commission)) parts.push(x.perSale(num(s.commission)))
   }
   if (has(s.sold_month)) parts.push(x.soldMonth(num(s.sold_month)))
