@@ -22,7 +22,9 @@ def test_tiles_count_pending_and_completed_only():
     assert t["unpaid_sales"] == 8000
     assert t["cancelled_lines"] == 1
     assert t["cancelled_orders"] == 1
-    assert t["cancelled_sales"] == sum(x["sales"] for x in _lines() if x["status"] == "cancelled")
+    # Shopee zeroes Nilai Pembelian on cancelled lines; the refunded amount is their value
+    assert t["cancelled_value"] == sum(x["refund"] for x in _lines() if x["status"] == "cancelled")
+    assert t["cancelled_value"] > 0 and "cancelled_sales" not in t
     assert "cancel_rate" not in t
     assert t["refund"] == 9800
     assert t["new_buyers"] == 1

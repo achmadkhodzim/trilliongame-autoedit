@@ -34,7 +34,7 @@ export interface Tiles {
   new_buyers: number
   cancelled_lines: number
   cancelled_orders: number
-  cancelled_sales: number
+  cancelled_value: number
   refund: number
   unpaid_orders: number
   unpaid_sales: number
