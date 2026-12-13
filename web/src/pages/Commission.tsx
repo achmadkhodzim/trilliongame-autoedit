@@ -301,9 +301,9 @@ export default function Commission() {
         }
       }}
     >
-      <PageHeader title={t.title} sub={sub} className="max-w-7xl max-sm:flex-wrap" titleClassName="sm:min-w-max">
-        {/* phones: the controls get their own row under the title; from sm up they sit in the header row */}
-        <div className="flex min-w-0 basis-full flex-wrap items-center gap-2 max-sm:order-last sm:contents">
+      <PageHeader title={t.title} sub={sub} className="max-w-7xl max-lg:flex-wrap" titleClassName="xl:min-w-max">
+        {/* phones: the controls get their own row under the title; from lg up they sit in the header row */}
+        <div className="flex min-w-0 basis-full flex-wrap items-center gap-2 max-lg:order-last lg:contents">
         {source && (
           <div role="group" aria-label={t.view.label} className="inline-flex rounded-xl border p-0.5">
             {([['dash', t.view.dash], ['calendar', t.view.calendar]] as const).map(([v, text]) => (
@@ -321,7 +321,7 @@ export default function Commission() {
         )}
         {list.length > 0 || peekName ? (
           <Select value={source ?? ''} onValueChange={setSource}>
-            <SelectTrigger className="min-w-0 flex-1 basis-32 sm:w-72 sm:flex-none [&_[data-slot=select-value]]:truncate" aria-label={t.sourceLabel}>
+            <SelectTrigger className="min-w-0 flex-1 basis-32 lg:w-56 lg:flex-none xl:w-72 [&_[data-slot=select-value]]:truncate" aria-label={t.sourceLabel}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
