@@ -1,0 +1,113 @@
+from pathlib import Path
+
+from app import commission as cm
+
+FIX = Path(__file__).parent / "fixtures" / "commission_sample.csv"
+
+
+def _lines() -> list[dict]:
+    return cm.parse_report(FIX.read_bytes())
+
+
+def _counted(lines: list[dict], f: cm.Filters | None = None) -> dict:
+    return cm.summarize(lines, f or cm.Filters(), None, None, False)
+
+
+def test_tiles_count_pending_and_completed_only():
+    t = _counted(_lines())["tiles"]
+    assert t["orders"] == 5
+    assert t["sales"] == 10000 + 20000 + 5000 + 30000 + 10000 + 4000
+    assert t["commission"] == 1800 + 3600 + 150 + 0 + 1800 + 680
+    assert t["unpaid_orders"] == 1
+    assert t["unpaid_sales"] == 8000
+    assert t["cancelled_lines"] == 1
+    assert t["cancel_rate"] == round(1 / 8 * 100, 1)
+    assert t["refund"] == 9800
+    assert t["new_buyers"] == 1
+    assert t["mine_commission"] is None and t["matched_products"] is None
+
+
+def test_rate_is_zero_without_sales():
+    out = _counted([])
+    assert out["tiles"]["rate"] == 0
+    assert out["tiles"]["orders"] == 0 and out["tiles"]["cancel_rate"] == 0
+    for k in ("pct_groups", "stores", "categories", "offers", "products"):
+        assert out[k] == []
+    assert all(c["sales"] == 0 for c in out["channels"])
+    assert all(b["orders"] == 0 for b in out["delay"])
+    assert out["split"] == {"shopee": 0, "xtra": 0}
+    assert out["series"]["unit"] == "hour" and len(out["series"]["points"]) == 24
+
+
+def test_pct_groups_by_integer_rate():
+    g = {x["pct"]: x for x in _counted(_lines())["pct_groups"]}
+    assert sorted(g) == [0, 3, 17, 18]
+    assert g[18]["sales"] == 40000 and g[18]["items"] == 2 and g[18]["stores"] == 1
+    assert g[3]["sales"] == 5000
+    assert g[0]["sales"] == 30000
+    assert g[17]["sales"] == 4000
+
+
+def test_product_rate_is_the_one_with_most_sales():
+    p = {x["item_id"]: x for x in _counted(_lines())["products"]}
+    assert (p["I2"]["pct"], p["I2"]["pct_lo"], p["I2"]["pct_hi"]) == (18, 3, 18)
+    assert p["I2"]["app"] is None
+
+
+def test_channels_group_platform():
+    ch = {c["channel"]: c for c in _counted(_lines())["channels"]}
+    assert set(ch) == {"live", "video", "social", "other"}
+    assert ch["live"]["raw"] == ["Shopeelive-Shopee"]
+    assert ch["video"]["raw"] == ["ShopeeVideo-Shopee"]
+    assert ch["social"]["raw"] == ["Instagram"]
+    assert ch["social"]["sales"] == 4000
+    assert ch["other"]["sales"] == 0 and ch["other"]["raw"] == []
+    assert cm.channel_of("TikTok Shop") == "social" and cm.channel_of("") == "other"
+
+
+def test_series_is_hourly_for_one_day_and_daily_for_more():
+    lines = _lines()
+    day = [x for x in lines if x["order_time"].startswith("2026-12-12")]
+    s = _counted(day)
+    assert s["series"]["unit"] == "hour" and len(s["series"]["points"]) == 24
+    assert s["heatmap"] is None
+    p0 = s["series"]["points"][0]
+    assert p0["key"] == "00" and p0["sales"] == 10000 + 20000 + 4000
+    allx = _counted(lines)
+    assert allx["series"]["unit"] == "day" and len(allx["series"]["points"]) == 2
+    assert allx["heatmap"] is not None
+
+
+def test_delay_buckets_by_order():
+    d = {b["bucket"]: b["orders"] for b in _counted(_lines())["delay"]}
+    assert list(d) == ["1m", "5m", "15m", "1h", "1d", "more"]
+    assert d["1m"] >= 1 and d["1d"] == 1
+    assert sum(d.values()) == 4  # O3 has no click
+
+
+def test_filters_store_pct_channel_and_mine():
+    lines = _lines()
+    assert _counted(lines, cm.Filters(shop_id="S2"))["tiles"]["orders"] == 1
+    t = _counted(lines, cm.Filters(pct_min=17, pct_max=18))["tiles"]
+    assert t["sales"] == 10000 + 20000 + 10000 + 4000
+    t = _counted(lines, cm.Filters(channel="social"))["tiles"]
+    assert t["sales"] == 4000 and t["orders"] == 1
+    match = {"I1": {"product_id": "P1", "name": "x", "videos": 2, "posted": 1, "helper_pct": 5}}
+    out = cm.summarize(lines, cm.Filters(mine=True), match, None, False)
+    assert out["tiles"]["sales"] == 20000
+    assert out["tiles"]["mine_commission"] == 3600 == out["tiles"]["commission"]
+    assert out["tiles"]["matched_products"] == 1
+    assert out["products"][0]["app"]["product_id"] == "P1"
+
+
+def test_status_filter_counts_that_status_only():
+    t = _counted(_lines(), cm.Filters(status="unpaid"))["tiles"]
+    assert t["orders"] == 1 and t["sales"] == 8000
+
+
+def test_prev_only_when_covered():
+    lines = _lines()
+    a = cm.summarize(lines, cm.Filters(), None, lines[:2], False)
+    assert a["prev"] is None
+    b = cm.summarize(lines, cm.Filters(), None, lines[:2], True)
+    assert set(b["prev"]) == set(b["tiles"]) and b["prev"]["orders"] == 2

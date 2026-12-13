@@ -5,8 +5,11 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 import threading
 import time
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Any
 
 from afstore import products as store
@@ -290,3 +293,260 @@ def get_peek(uid: str, now: float) -> tuple[str, list[dict[str, Any]]] | None:
             del _peeks[uid]
             return None
         return got[0], got[1]
+
+
+# ---- summary: pure aggregation -------------------------------------------------------------
+
+COUNTED = ("pending", "completed")
+CHANNELS = ("live", "video", "social", "other")
+_SOCIAL = re.compile(r"facebook|instagram|tiktok|youtube|whatsapp|telegram|twitter|social")
+_DELAY = (("1m", 1), ("5m", 5), ("15m", 15), ("1h", 60), ("1d", 1440))
+_TIME = "%Y-%m-%d %H:%M:%S"
+
+
+@dataclass(frozen=True)
+class Filters:
+    since: str | None = None
+    until: str | None = None
+    shop_id: str | None = None
+    l1: str | None = None
+    l2: str | None = None
+    status: str | None = None
+    offer: str | None = None
+    buyer: str | None = None
+    pct_min: int | None = None
+    pct_max: int | None = None
+    channel: str | None = None
+    mine: bool = False
+
+
+def channel_of(platform: str) -> str:
+    p = (platform or "").lower()
+    if "live" in p:
+        return "live"
+    if "video" in p:
+        return "video"
+    if _SOCIAL.search(p):
+        return "social"
+    return "other"
+
+
+def _pct(ln: dict[str, Any]) -> int:
+    return round(ln["pct_shopee"] + ln["pct_xtra"])
+
+
+def _keep(ln: dict[str, Any], f: Filters, match: dict[str, dict] | None) -> bool:
+    if f.shop_id and ln["shop_id"] != f.shop_id:
+        return False
+    if f.l1 and ln["l1"] != f.l1:
+        return False
+    if f.l2 and ln["l2"] != f.l2:
+        return False
+    if f.offer and ln["offer"] != f.offer:
+        return False
+    if f.buyer and ln["buyer"] != f.buyer:
+        return False
+    if f.channel and channel_of(ln["platform"]) != f.channel:
+        return False
+    if f.pct_min is not None and _pct(ln) < f.pct_min:
+        return False
+    if f.pct_max is not None and _pct(ln) > f.pct_max:
+        return False
+    return not (f.mine and match is not None and ln["item_id"] not in match)
+
+
+def _pc(part: float, whole: float) -> float:
+    return round(part / whole * 100, 1) if whole else 0
+
+
+def _counted(lines: list[dict[str, Any]], f: Filters) -> list[dict[str, Any]]:
+    want = (f.status,) if f.status else COUNTED
+    return [x for x in lines if x["status"] in want]
+
+
+def _tiles(lines: list[dict[str, Any]], f: Filters,
+           match: dict[str, dict] | None) -> dict[str, Any]:
+    cnt = _counted(lines, f)
+    sales = sum(x["sales"] for x in cnt)
+    com = sum(x["commission"] for x in cnt)
+    cancelled = [x for x in lines if x["status"] == "cancelled"]
+    unpaid = [x for x in lines if x["status"] == "unpaid"]
+    mine = None
+    matched = None
+    if match is not None:
+        mine = round(sum(x["commission"] for x in cnt if x["item_id"] in match))
+        matched = len({x["item_id"] for x in lines if x["item_id"] in match})
+    return {
+        "orders": len({x["order_id"] for x in cnt}),
+        "items_sold": sum(x["qty"] for x in cnt),
+        "sales": round(sales),
+        "commission": round(com),
+        "rate": _pc(com, sales),
+        "new_buyers": len({x["order_id"] for x in cnt if x["buyer"] == "new"}),
+        "cancel_rate": _pc(len(cancelled), len(lines)),
+        "cancelled_lines": len(cancelled),
+        "refund": round(sum(x["refund"] for x in lines)),
+        "unpaid_orders": len({x["order_id"] for x in unpaid}),
+        "unpaid_sales": round(sum(x["sales"] for x in unpaid)),
+        "mine_commission": mine,
+        "matched_products": matched,
+    }
+
+
+def _series(cnt: list[dict[str, Any]]) -> tuple[dict[str, Any], list[dict[str, Any]] | None]:
+    days = sorted({x["order_time"][:10] for x in cnt})
+    if len(days) <= 1:
+        keys = [f"{h:02d}" for h in range(24)]
+        of = lambda x: x["order_time"][11:13]  # noqa: E731
+        unit = "hour"
+    else:
+        d0 = datetime.strptime(days[0], "%Y-%m-%d")
+        n = (datetime.strptime(days[-1], "%Y-%m-%d") - d0).days
+        keys = [(d0 + timedelta(days=i)).strftime("%Y-%m-%d") for i in range(n + 1)]
+        of = lambda x: x["order_time"][:10]  # noqa: E731
+        unit = "day"
+    acc = {k: {"key": k, "sales": 0.0, "commission": 0.0, "orders": set()} for k in keys}
+    for x in cnt:
+        a = acc[of(x)]
+        a["sales"] += x["sales"]
+        a["commission"] += x["commission"]
+        a["orders"].add(x["order_id"])
+    points = [{"key": k, "sales": round(a["sales"]), "commission": round(a["commission"]),
+               "orders": len(a["orders"])} for k, a in acc.items()]
+    heat = None
+    if unit == "day":
+        cells: dict[tuple[str, int], set[str]] = {}
+        for x in cnt:
+            cells.setdefault((x["order_time"][:10], int(x["order_time"][11:13])),
+                             set()).add(x["order_id"])
+        heat = [{"day": d, "hour": h, "orders": len(o)} for (d, h), o in sorted(cells.items())]
+    return {"unit": unit, "points": points}, heat
+
+
+def _minutes(ln: dict[str, Any]) -> float | None:
+    if not ln["click_time"]:
+        return None
+    try:
+        a = datetime.strptime(ln["click_time"], _TIME)
+        b = datetime.strptime(ln["order_time"], _TIME)
+    except ValueError:
+        return None
+    return max(0.0, (b - a).total_seconds() / 60)
+
+
+def _delay(cnt: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    counts = {name: 0 for name, _ in _DELAY} | {"more": 0}
+    seen: set[str] = set()
+    for x in cnt:
+        if x["order_id"] in seen:
+            continue
+        m = _minutes(x)
+        if m is None:
+            continue
+        seen.add(x["order_id"])
+        counts[next((n for n, lim in _DELAY if m <= lim), "more")] += 1
+    return [{"bucket": k, "orders": v} for k, v in counts.items()]
+
+
+def _products(lines: list[dict[str, Any]], cnt: list[dict[str, Any]],
+              match: dict[str, dict] | None) -> list[dict[str, Any]]:
+    out = []
+    for iid in dict.fromkeys(x["item_id"] for x in lines):
+        al = [x for x in lines if x["item_id"] == iid]
+        cl = [x for x in cnt if x["item_id"] == iid]
+        rated = cl or al
+        by_pct: dict[int, float] = {}
+        for x in rated:
+            by_pct[_pct(x)] = by_pct.get(_pct(x), 0) + x["sales"]
+        pct = max(by_pct, key=lambda p: (by_pct[p], p))
+        sales = sum(x["sales"] for x in cl)
+        com = sum(x["commission"] for x in cl)
+        out.append({
+            "item_id": iid, "shop_id": al[0]["shop_id"], "name": al[0]["item_name"],
+            "store": al[0]["shop_name"], "pct": pct, "pct_lo": min(by_pct), "pct_hi": max(by_pct),
+            "sold": sum(x["qty"] for x in cl), "sales": round(sales), "commission": round(com),
+            "rate": _pc(com, sales),
+            "cancel_rate": _pc(sum(1 for x in al if x["status"] == "cancelled"), len(al)),
+            "app": match.get(iid) if match else None,
+        })
+    out.sort(key=lambda p: (-p["commission"], -p["sales"], p["item_id"]))
+    return out
+
+
+def _stores(lines: list[dict[str, Any]], cnt: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    out = []
+    for sid in dict.fromkeys(x["shop_id"] for x in lines):
+        al = [x for x in lines if x["shop_id"] == sid]
+        cl = [x for x in cnt if x["shop_id"] == sid]
+        sales = sum(x["sales"] for x in cl)
+        com = sum(x["commission"] for x in cl)
+        out.append({
+            "shop_id": sid, "name": al[0]["shop_name"], "type": al[0]["shop_type"],
+            "products": len({x["item_id"] for x in al}), "sold": sum(x["qty"] for x in cl),
+            "sales": round(sales), "commission": round(com), "rate": _pc(com, sales),
+            "cancel_rate": _pc(sum(1 for x in al if x["status"] == "cancelled"), len(al)),
+        })
+    out.sort(key=lambda s: (-s["commission"], -s["sales"], s["shop_id"]))
+    return out
+
+
+def _group(cnt: list[dict[str, Any]], key: Any, name: str) -> list[dict[str, Any]]:
+    acc: dict[str, list[float]] = {}
+    for x in cnt:
+        a = acc.setdefault(key(x), [0.0, 0.0])
+        a[0] += x["sales"]
+        a[1] += x["commission"]
+    rows = [{name: k, "sales": round(v[0]), "commission": round(v[1])} for k, v in acc.items()]
+    rows.sort(key=lambda r: (-r["commission"], -r["sales"], r[name]))
+    return rows
+
+
+def summarize(lines: list[dict[str, Any]], f: Filters, match: dict[str, dict] | None,
+              prev_lines: list[dict[str, Any]] | None, covered_prev: bool) -> dict[str, Any]:
+    fl = [x for x in lines if _keep(x, f, match)]
+    cnt = _counted(fl, f)
+    series, heat = _series(cnt)
+    groups: dict[int, dict[str, Any]] = {}
+    for x in cnt:
+        g = groups.setdefault(_pct(x), {"pct": _pct(x), "sales": 0.0, "commission": 0.0,
+                                        "items": set(), "stores": set()})
+        g["sales"] += x["sales"]
+        g["commission"] += x["commission"]
+        g["items"].add(x["item_id"])
+        g["stores"].add(x["shop_id"])
+    chans = []
+    for ch in CHANNELS:
+        cl = [x for x in cnt if channel_of(x["platform"]) == ch]
+        chans.append({
+            "channel": ch,
+            "raw": sorted({x["platform"] for x in fl if channel_of(x["platform"]) == ch}),
+            "sales": round(sum(x["sales"] for x in cl)),
+            "commission": round(sum(x["commission"] for x in cl)),
+            "orders": len({x["order_id"] for x in cl}),
+        })
+    stores = {x["shop_id"]: x["shop_name"] for x in lines}
+    prev = None
+    if covered_prev:
+        prev = _tiles([x for x in prev_lines or [] if _keep(x, f, match)], f, match)
+    return {
+        "tiles": _tiles(fl, f, match),
+        "prev": prev,
+        "series": series,
+        "heatmap": heat,
+        "pct_groups": [{"pct": g["pct"], "sales": round(g["sales"]),
+                        "commission": round(g["commission"]), "items": len(g["items"]),
+                        "stores": len(g["stores"])} for _, g in sorted(groups.items())],
+        "channels": chans,
+        "split": {"shopee": round(sum(x["com_shopee"] for x in cnt)),
+                  "xtra": round(sum(x["com_xtra"] for x in cnt))},
+        "stores": _stores(fl, cnt),
+        "categories": _group(cnt, (lambda x: x["l2"]) if f.l1 else (lambda x: x["l1"]), "name"),
+        "offers": _group(cnt, lambda x: x["offer"], "offer"),
+        "delay": _delay(cnt),
+        "products": _products(fl, cnt, match),
+        "filters": {
+            "stores": [{"shop_id": k, "name": v} for k, v in stores.items()],
+            "l1": sorted({x["l1"] for x in lines if x["l1"]}),
+            "offers": sorted({x["offer"] for x in lines if x["offer"]}),
+        },
+    }
