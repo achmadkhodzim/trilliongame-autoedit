@@ -79,6 +79,7 @@ const ERROR_ARGS: Partial<Record<ErrorKey, { name: string; num?: boolean }[]>> =
   unknown_template: [{ name: 'name' }],
   unsupported_file: [{ name: 'name' }],
   commission_csv_bad: [{ name: 'missing' }],
+  source_name_taken: [{ name: 'name' }],
   video_not_found: [{ name: 'name' }],
   download_failed: [{ name: 'error' }],
   video_link_platform: [{ name: 'platform' }],

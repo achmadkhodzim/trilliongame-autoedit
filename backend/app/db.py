@@ -141,6 +141,55 @@ CREATE TABLE IF NOT EXISTS link_tasks (  -- the owner's video targets per seller
   closed_at REAL                 -- set the first time progress reaches the target
 );
 CREATE INDEX IF NOT EXISTS idx_link_tasks_link ON link_tasks(link_id);
+CREATE TABLE IF NOT EXISTS commission_sources (  -- where a Shopee commission report comes from
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  account_id TEXT UNIQUE,        -- an app account's source; null = some other Shopee account
+  created REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS commission_lines (  -- one row per report line; re-uploads upsert
+  source_id TEXT NOT NULL,
+  order_id TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  model_id TEXT NOT NULL,
+  order_time TEXT NOT NULL,      -- the report's local (WIB) text
+  click_time TEXT,
+  status TEXT NOT NULL,
+  status_raw TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  shop_id TEXT NOT NULL DEFAULT '',
+  shop_name TEXT NOT NULL DEFAULT '',
+  shop_type TEXT NOT NULL DEFAULT '',
+  item_name TEXT NOT NULL DEFAULT '',
+  l1 TEXT NOT NULL DEFAULT '',
+  l2 TEXT NOT NULL DEFAULT '',
+  l3 TEXT NOT NULL DEFAULT '',
+  price REAL NOT NULL DEFAULT 0,
+  qty INTEGER NOT NULL DEFAULT 0,
+  offer TEXT NOT NULL DEFAULT '',
+  campaign TEXT NOT NULL DEFAULT '',
+  sales REAL NOT NULL DEFAULT 0,
+  refund REAL NOT NULL DEFAULT 0,
+  pct_shopee REAL NOT NULL DEFAULT 0,
+  pct_xtra REAL NOT NULL DEFAULT 0,
+  com_shopee REAL NOT NULL DEFAULT 0,
+  com_xtra REAL NOT NULL DEFAULT 0,
+  commission REAL NOT NULL DEFAULT 0,
+  net_commission REAL NOT NULL DEFAULT 0,
+  buyer TEXT NOT NULL DEFAULT '',
+  platform TEXT NOT NULL DEFAULT '',
+  content_type TEXT NOT NULL DEFAULT '',
+  tag1 TEXT NOT NULL DEFAULT '',
+  tag2 TEXT NOT NULL DEFAULT '',
+  tag3 TEXT NOT NULL DEFAULT '',
+  tag4 TEXT NOT NULL DEFAULT '',
+  tag5 TEXT NOT NULL DEFAULT '',
+  raw TEXT NOT NULL DEFAULT '{}',  -- JSON of the report's own columns
+  imported_at REAL,
+  updated_at REAL,
+  PRIMARY KEY (source_id, order_id, item_id, model_id)
+);
+CREATE INDEX IF NOT EXISTS idx_commission_lines_time ON commission_lines(source_id, order_time);
 """
 
 JSON_COLS = ("candidates", "thumbnails", "match_info")
