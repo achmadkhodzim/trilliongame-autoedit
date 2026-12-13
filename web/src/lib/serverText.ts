@@ -78,6 +78,7 @@ const ERROR_ARGS: Partial<Record<ErrorKey, { name: string; num?: boolean }[]>> =
   password_short: [{ name: 'min', num: true }],
   unknown_template: [{ name: 'name' }],
   unsupported_file: [{ name: 'name' }],
+  commission_csv_bad: [{ name: 'missing' }],
   video_not_found: [{ name: 'name' }],
   download_failed: [{ name: 'error' }],
   video_link_platform: [{ name: 'platform' }],
