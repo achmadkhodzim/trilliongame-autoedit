@@ -8,6 +8,8 @@ import { useLinksByJob, type LinkFilter } from '@/components/products/LinkVideos
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { copyText } from '@/lib/clipboard'
 import { linkName } from '@/lib/links'
+import { statLine } from '@/lib/linkStats'
+import { LinkPhoto } from '@/components/products/LinkPhoto'
 import { ProductLinks } from '@/components/products/ProductLinks'
 import { CoverTitleEditor, FileNameField, PhotoPreview, photoUrl, productLabel, TitleReview, usePhotoUpload } from '@/components/products/ProductParts'
 import { Button } from '@/components/ui/button'
@@ -177,7 +179,7 @@ function Detail({ p }: { p: Product }) {
         </Card>
 
         <Section id="videos" title={d.videosSection}>
-          <Videos key={linkFilter?.linkId ?? ''} productId={p.id} links={p.links ?? []} linkFilter={linkFilter} onClearLink={() => setLinkFilter(null)} />
+          <Videos key={linkFilter?.linkId ?? ''} product={p} links={p.links ?? []} linkFilter={linkFilter} onClearLink={() => setLinkFilter(null)} />
         </Section>
 
         <Section title={d.coverSection}>
@@ -287,10 +289,10 @@ function Stat({ label, value, className }: { label: string; value: number | stri
 }
 
 /** The edits made with this product: count pills by stage, then a wrapping grid of thumbnails. */
-function Videos({ productId, links, linkFilter, onClearLink }: { productId: string; links: ProductLink[]; linkFilter: LinkFilter | null; onClearLink: () => void }) {
+function Videos({ product, links, linkFilter, onClearLink }: { product: Product; links: ProductLink[]; linkFilter: LinkFilter | null; onClearLink: () => void }) {
   const t = useT()
   const byJob = useLinksByJob(links)
-  const { data: allJobs = [], isLoading } = useJobs(productId)
+  const { data: allJobs = [], isLoading } = useJobs(product.id)
   const jobs = linkFilter ? allJobs.filter((j) => linkFilter.jobIds.has(j.id)) : allJobs
   const counts = stageCounts(jobs)
   const [picked, setPicked] = useState<StageTab | null>(null)
@@ -343,7 +345,7 @@ function Videos({ productId, links, linkFilter, onClearLink }: { productId: stri
       ) : (
         <ul className="flex flex-wrap gap-3">
           {shown.map((j) => (
-            <VideoTile key={j.id} j={j} links={byJob.get(j.id) ?? []} />
+            <VideoTile key={j.id} j={j} product={product} links={byJob.get(j.id) ?? []} />
           ))}
         </ul>
       )}
@@ -356,7 +358,7 @@ function Videos({ productId, links, linkFilter, onClearLink }: { productId: stri
   )
 }
 
-function VideoTile({ j, links }: { j: Job; links: ProductLink[] }) {
+function VideoTile({ j, product, links }: { j: Job; product: Product; links: ProductLink[] }) {
   const t = useT()
   const name = j.video_id ?? jobTitle(j)
   return (
@@ -369,45 +371,61 @@ function VideoTile({ j, links }: { j: Job; links: ProductLink[] }) {
       {links.length > 0 && (
         <Popover>
           <PopoverTrigger asChild>
-            <button
-              type="button"
-              aria-label={t.products.videoLinks(name)}
-              title={links.map((l) => l.url).join('\n')}
-              className="flex h-7 min-w-0 items-center gap-1 rounded-md text-xs text-primary hover:underline"
-            >
+            <button type="button" aria-label={t.products.videoLinks(name)} className="flex h-7 w-fit items-center gap-1 rounded-md text-xs text-primary hover:underline">
               <Link2 className="size-3.5 shrink-0" aria-hidden />
-              <span className="truncate">{links.length > 1 ? `${links.length} link` : linkName(links[0], t)}</span>
+              {t.products.nLinks(links.length)}
             </button>
           </PopoverTrigger>
-          <PopoverContent align="start" className="grid w-80 max-w-[calc(100vw-2rem)] gap-3 p-3">
-            <p className="text-xs font-medium text-muted-foreground">{t.products.videoLinks(name)}</p>
-            {links.map((l) => (
-              <div key={l.id} className="grid gap-1.5">
-                <p className="text-sm font-medium">{linkName(l, t)}</p>
-                <p className="select-all break-all text-xs text-muted-foreground">{l.url}</p>
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={async (e) => {
-                      const ok = await copyText(l.url, e.currentTarget.closest('[data-slot="popover-content"]') as HTMLElement | null)
-                      if (ok) toast.success(t.common.copied)
-                      else toast.error(t.products.linkCopyFailed)
-                    }}
-                  >
-                    <Copy /> {t.common.copy}
-                  </Button>
-                  <Button size="sm" variant="outline" asChild>
-                    <a href={l.url} target="_blank" rel="noreferrer">
-                      <ExternalLink /> {t.common.open}
-                    </a>
-                  </Button>
-                </div>
-              </div>
-            ))}
+          <PopoverContent align="start" className="grid w-96 max-w-[calc(100vw-2rem)] gap-2 p-3">
+            <p className="text-xs text-muted-foreground">{t.products.videoLinks(name)}</p>
+            <ul className="grid divide-y">
+              {links.map((l) => (
+                <VideoLinkCard key={l.id} link={l} product={product} />
+              ))}
+            </ul>
           </PopoverContent>
         </Popover>
       )}
+    </li>
+  )
+}
+
+/** One link in a video's link list: photo, two-line title, seller and price, commission, then copy and open. */
+function VideoLinkCard({ link, product }: { link: ProductLink; product: Product }) {
+  const t = useT()
+  const label = linkName(link, t)
+  const s = link.stats ?? {}
+  const where = [link.platform === 'shopee' ? 'Shopee' : 'TikTok', link.seller].filter(Boolean).join(' · ')
+  const nums = [s.price != null ? rp(s.price) : '', link.platform === 'shopee' ? statLine(s, t) : ''].filter(Boolean).join(' · ')
+  return (
+    <li className="flex items-start gap-2.5 py-2.5 first:pt-0 last:pb-0">
+      <LinkPhoto link={link} product={product} className="aspect-square size-11 shrink-0 rounded-md" />
+      <div className="grid min-w-0 flex-1 gap-0.5">
+        <span className="line-clamp-2 text-sm leading-snug font-medium" title={label}>{label}</span>
+        <span className="truncate text-xs text-muted-foreground" title={link.url}>{where}</span>
+        {nums && <span className="text-xs text-muted-foreground tabular-nums">{nums}</span>}
+      </div>
+      <div className="flex shrink-0 gap-1">
+        <Button
+          size="icon"
+          variant="ghost"
+          className="size-9"
+          aria-label={`${t.common.copy}: ${label}`}
+          title={t.common.copy}
+          onClick={async (e) => {
+            const ok = await copyText(link.url, e.currentTarget.closest('[data-slot="popover-content"]') as HTMLElement | null)
+            if (ok) toast.success(t.common.copied)
+            else toast.error(t.products.linkCopyFailed)
+          }}
+        >
+          <Copy />
+        </Button>
+        <Button size="icon" variant="ghost" className="size-9" asChild>
+          <a href={link.url} target="_blank" rel="noreferrer" aria-label={`${t.common.open}: ${label}`} title={t.common.open}>
+            <ExternalLink />
+          </a>
+        </Button>
+      </div>
     </li>
   )
 }
