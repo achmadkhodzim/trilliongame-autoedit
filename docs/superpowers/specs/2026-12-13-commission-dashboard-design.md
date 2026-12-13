@@ -96,19 +96,24 @@ make better ones". They chose to build it in this app, not as a separate site.
    - **Commission % groups**: for each rate (0%, 1–5%, 6%, 8–12%, 15–17%, 18%, 19%+; groups follow
      the data), show sales next to commission, with item and store counts. Tapping a group sets the
      % filter.
-   - **Product map**: a dot per product, x = sales, y = commission %, dot size = commission. Hover
-     shows the name and numbers; tap filters to that product. It answers "sells a lot but pays
-     little" (bottom right) and "pays well, sells well" (top right).
    - **Shopee vs XTRA**: how much of the commission came from Shopee's % and how much from XTRA/seller
      %.
    - **By store**: top 10 by commission plus "lainnya", replacing Shopee's logo grid with ranks and
-     numbers.
+     numbers. Picking a store shows **its products** in a panel beside it:
+     - rate % (a range when variants or promos differ)
+     - sold, sales, commission, cancel %
+     - the app match
+     A button filters the whole page to that store. The owner dropped the product map and asked for
+     products by store instead.
    - **By category** (L1, drill into L2) and **by offer type**.
    - **Click → order delay**: how many orders came within 1 min, 5 min, 15 min, 1 h, 1 day, longer.
 6. **Tables**, sortable, with search:
    - **Products**: name, store, rate %, sold, sales, commission, effective rate, cancel %. On matched
      sources there is also an app-product column (see 7).
-   - **Stores**: rank, name, type (Mall/Preferred), products, sold, sales, commission, rate.
+   - **Stores**: rank, name, type (Mall/Preferred), products, sold, sales, commission, rate. A store
+     row expands into its products, in the same columns as the store panel.
+   - A product's rate is the rate most of its sales came at. When its lines differ, the range shows
+     under it.
 7. **Matching**, on app-account sources only:
    - **How it matches.** Match `ID Barang` against `product_links.item_id`, then take the product.
    - **The products table** shows for each product:
