@@ -44,6 +44,12 @@ export function Heatmap({ cells }: { cells: HeatCell[] }) {
             })}
           </div>
         ))}
+        <span />
+        {Array.from({ length: 24 }, (_, h) => (
+          <span key={h} aria-hidden className="flex justify-center text-[10px] leading-4 text-muted-foreground">
+            {[0, 6, 12, 18, 23].includes(h) && <span className="whitespace-nowrap">{h}</span>}
+          </span>
+        ))}
       </div>
       <div className="flex items-center gap-1.5 pl-[calc(2rem)] text-[10px] text-muted-foreground">
         <span>0</span>

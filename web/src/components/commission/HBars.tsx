@@ -15,14 +15,14 @@ export function HBars({ rows, selected, onPick, ariaLabel }: { rows: HBarRow[]; 
   const [hover, setHover] = useState<string | null>(null)
   const max = Math.max(0, ...rows.map((r) => r.value))
   return (
-    <div className="grid gap-1" role="group" aria-label={ariaLabel}>
+    <div className="grid gap-1" role={onPick ? 'group' : 'list'} aria-label={ariaLabel}>
       {rows.map((r) => {
         const on = selected === r.key
         const Row = onPick ? 'button' : 'div'
         return (
           <div key={r.key} className="relative">
             <Row
-              {...(onPick ? { type: 'button' as const, onClick: () => onPick(r.key) } : {})}
+              {...(onPick ? { type: 'button' as const, onClick: () => onPick(r.key) } : { role: 'listitem', tabIndex: 0 })}
               aria-label={`${r.name}: ${r.label ?? r.value}${r.tip ? ` · ${r.tip}` : ''}`}
               aria-pressed={onPick ? on : undefined}
               onMouseEnter={() => setHover(r.key)}
