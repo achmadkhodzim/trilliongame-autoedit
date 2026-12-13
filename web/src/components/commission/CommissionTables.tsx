@@ -112,7 +112,7 @@ export function CommissionTables({ summary }: { summary: CommissionSummary }) {
             </thead>
             <tbody>
               {prows.slice(0, showCount).map((r) => (
-                <tr key={r.item_id} className="border-b last:border-b-0 hover:bg-foreground/[0.04]">
+                <tr key={r.item_id} className="even:bg-foreground/[0.04] hover:bg-foreground/[0.08]">
                   <td className="px-2 py-2 align-top"><ProductName row={r} withStore /></td>
                   <td className={TD}><PctCell row={r} /></td>
                   <td className={TD}>{fmtNumber(r.sold)}</td>
@@ -140,11 +140,11 @@ export function CommissionTables({ summary }: { summary: CommissionSummary }) {
               </tr>
             </thead>
             <tbody>
-              {srows.slice(0, showCount).map((s) => {
+              {srows.slice(0, showCount).map((s, i) => {
                 const on = open.has(s.shop_id)
                 return (
                   <Fragment key={s.shop_id}>
-                    <tr className="border-b hover:bg-foreground/[0.04]">
+                    <tr className={cn('hover:bg-foreground/[0.08]', i % 2 === 1 && 'bg-foreground/[0.04]')}>
                       <td className="px-2 py-2 text-left align-top">
                         <button type="button" aria-expanded={on} aria-label={t.table.expand(s.name)} onClick={() => toggle(s.shop_id)} className="flex items-start gap-1 text-left">
                           <ChevronRight className={cn('mt-0.5 size-4 shrink-0 transition-transform', on && 'rotate-90')} />
@@ -160,7 +160,7 @@ export function CommissionTables({ summary }: { summary: CommissionSummary }) {
                       <td className={TD}>{fmtNumber(s.cancelled)}</td>
                     </tr>
                     {on && (
-                      <tr className="border-b bg-foreground/[0.03]">
+                      <tr className="border-y bg-background/40">
                         <td colSpan={8} className="px-3 py-2">
                           <StoreProductsTable rows={storeProducts(summary.products, s.shop_id)} matched={matched} />
                         </td>

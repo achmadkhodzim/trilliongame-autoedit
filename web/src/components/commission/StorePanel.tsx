@@ -105,7 +105,7 @@ export function StoreProductsTable({ rows, matched, limit }: { rows: ProductRow[
         </thead>
         <tbody>
           {shown.map((r) => (
-            <tr key={r.item_id} className="border-b last:border-b-0 hover:bg-foreground/[0.04]">
+            <tr key={r.item_id} className="even:bg-foreground/[0.04] hover:bg-foreground/[0.08]">
               <td className="px-2 py-2 align-top"><ProductName row={r} /></td>
               <td className={TD}><PctCell row={r} /></td>
               <td className={TD}>{fmtNumber(r.sold)}</td>
