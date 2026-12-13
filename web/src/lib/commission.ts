@@ -222,6 +222,46 @@ export function storeProducts(rows: ProductRow[], shopId: string): ProductRow[] 
   return rows.filter((r) => r.shop_id === shopId).sort((a, b) => b.commission - a.commission)
 }
 
+const has = (q: string, ...fields: string[]) => {
+  const n = q.trim().toLowerCase()
+  return !n || fields.some((f) => f.toLowerCase().includes(n))
+}
+
+/** Products whose name or store contains the text (case-insensitive); empty text keeps all. */
+export function searchProducts(rows: ProductRow[], q: string): ProductRow[] {
+  return rows.filter((r) => has(q, r.name, r.store))
+}
+
+/** Stores whose name or type contains the text. */
+export function searchStores(rows: StoreRow[], q: string): StoreRow[] {
+  return rows.filter((r) => has(q, r.name, r.type))
+}
+
+/** A sorted copy. Missing values (null) go last either way; ties keep their order. */
+export function sortRows<T>(rows: T[], get: (r: T) => number | string | null, dir: 'asc' | 'desc'): T[] {
+  const m = dir === 'asc' ? 1 : -1
+  return rows
+    .map((r, i) => ({ r, i, v: get(r) }))
+    .sort((a, b) => {
+      if (a.v == null || b.v == null) return a.v == null ? (b.v == null ? a.i - b.i : 1) : -1
+      const c = typeof a.v === 'string' || typeof b.v === 'string' ? String(a.v).localeCompare(String(b.v)) : a.v - b.v
+      return c ? c * m : a.i - b.i
+    })
+    .map((x) => x.r)
+}
+
+/** The helper's rate (rounded) when it differs from the report's rate, else null. */
+export function helperGap(app: { helper_pct: number | null } | null, pct: number): number | null {
+  if (!app || app.helper_pct == null) return null
+  const h = Math.round(app.helper_pct)
+  return h !== pct ? h : null
+}
+
+/** The link that "Add to Products" sends to the import queue. */
+export function productLink(r: { shop_id: string; item_id: string }): string {
+  return `https://shopee.co.id/product/${r.shop_id}/${r.item_id}`
+}
+
 export const PCT_PRESETS: { key: string; range: [number, number] | null }[] = [
   { key: 'all', range: null },
   { key: 'p0', range: [0, 0] },

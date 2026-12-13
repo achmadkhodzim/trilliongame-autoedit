@@ -13,6 +13,7 @@ export interface HBarRow {
 /** Horizontal bars: a name column, the bar, the value at the tip. When one row is `selected` the rest dim. */
 export function HBars({ rows, selected, onPick, ariaLabel }: { rows: HBarRow[]; selected?: string; onPick?: (key: string) => void; ariaLabel?: string }) {
   const [hover, setHover] = useState<string | null>(null)
+  const dim = !!selected && rows.some((r) => r.key === selected) // a pick that isn't in these rows dims nothing
   const max = Math.max(0, ...rows.map((r) => r.value))
   return (
     <div className="grid gap-1" role={onPick ? 'group' : 'list'} aria-label={ariaLabel}>
@@ -32,7 +33,7 @@ export function HBars({ rows, selected, onPick, ariaLabel }: { rows: HBarRow[]; 
               className={cn(
                 'grid w-full grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)_4.5rem] items-center gap-2 rounded-md px-0.5 py-px text-left text-[12.5px] sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)_4.5rem]',
                 onPick && 'cursor-pointer hover:bg-accent/40',
-                selected && !on && 'opacity-55',
+                dim && !on && 'opacity-55',
               )}
             >
               <span className={cn('truncate', on && 'font-semibold text-primary')}>{r.name}</span>

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { deltaPct, PCT_PRESETS, pctText, rpShort, storeProducts, summaryUrl, targetValue, type ProductRow } from './commission.ts'
+import {
+  deltaPct, helperGap, PCT_PRESETS, pctText, productLink, rpShort, searchProducts, searchStores, sortRows, storeProducts, summaryUrl, targetValue,
+  type ProductRow, type StoreRow,
+} from './commission.ts'
 
 test('rpShort: Indonesian and English short rupiah', () => {
   assert.equal(rpShort(30538180, 'id'), 'Rp30,5 jt')
@@ -58,4 +61,34 @@ test('targetValue: the upload target field', () => {
   assert.equal(targetValue({ kind: 'account', id: 'A1' }), 'account:A1')
   assert.equal(targetValue({ kind: 'source', id: 'CS1' }), 'source:CS1')
   assert.equal(targetValue({ kind: 'peek' }), 'peek')
+})
+
+test('searchProducts / searchStores: case-insensitive on name and store', () => {
+  const p = [{ name: 'Lip Cream', store: 'Wardah' }, { name: 'Foundation', store: 'Heura Shop' }] as ProductRow[]
+  assert.equal(searchProducts(p, '  heura ').length, 1)
+  assert.equal(searchProducts(p, 'LIP').length, 1)
+  assert.equal(searchProducts(p, '').length, 2)
+  const s = [{ name: 'Wardah', type: 'Star' }, { name: 'Heura', type: 'Mall' }] as StoreRow[]
+  assert.deepEqual(searchStores(s, 'mall').map((x) => x.name), ['Heura'])
+})
+
+test('sortRows: numbers and text, either way, ties keep their order, input untouched', () => {
+  const r = [{ n: 'b', v: 2 }, { n: 'a', v: 9 }, { n: 'c', v: 2 }]
+  assert.deepEqual(sortRows(r, (x) => x.v, 'desc').map((x) => x.n), ['a', 'b', 'c'])
+  assert.deepEqual(sortRows(r, (x) => x.v, 'asc').map((x) => x.n), ['b', 'c', 'a'])
+  assert.deepEqual(sortRows(r, (x) => x.n, 'asc').map((x) => x.n), ['a', 'b', 'c'])
+  assert.deepEqual(r.map((x) => x.n), ['b', 'a', 'c'])
+  assert.deepEqual(sortRows([{ v: null }, { v: 1 }], (x) => x.v, 'desc').map((x) => x.v), [1, null])
+})
+
+test('helperGap: the helper rate when it rounds to something else than the report rate', () => {
+  assert.equal(helperGap({ helper_pct: 11 }, 18), 11)
+  assert.equal(helperGap({ helper_pct: 11.4 }, 11), null)
+  assert.equal(helperGap({ helper_pct: 10.6 }, 11), null)
+  assert.equal(helperGap({ helper_pct: null }, 11), null)
+  assert.equal(helperGap(null, 11), null)
+})
+
+test('productLink: the Shopee product URL that goes to the import queue', () => {
+  assert.equal(productLink({ shop_id: '12', item_id: '34' }), 'https://shopee.co.id/product/12/34')
 })

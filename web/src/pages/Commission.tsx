@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { ChartsSection } from '@/components/commission/ChartsSection'
+import { CommissionTables } from '@/components/commission/CommissionTables'
+import { StorePanel } from '@/components/commission/StorePanel'
 import { csvDate, Tiles } from '@/components/commission/Tiles'
 import { UploadDialog } from '@/components/commission/UploadDialog'
 import { Empty, Page, PageHeader } from '@/components/common'
@@ -75,6 +77,7 @@ export default function Commission() {
     patchParams((n) => {
       if (id) n.set('source', id)
       else n.delete('source')
+      n.delete('store') // the tapped store belongs to the old source
       if (!matchedFor(id)) n.delete('mine') // no matching on this source: no stale "my products" filter
     })
   const setParam = (k: string, v: string | null) => patchParams((n) => (v ? n.set(k, v) : n.delete(k)))
@@ -131,6 +134,7 @@ export default function Commission() {
       const n = new URLSearchParams(cur)
       n.set('source', r.source)
       n.delete('mine') // a new source may have no matching until the list reloads
+      n.delete('store')
       return n
     }, { replace: true })
     qc.invalidateQueries({ queryKey: ['commission'] })
@@ -182,7 +186,7 @@ export default function Commission() {
   const singleDay = !!range && range.to - range.from <= 86400
 
   // ---- filter chips
-  const clearAll = () => patchParams((n) => ['shop_id', 'l1', 'offer', 'buyer', 'channel', 'pct', 'mine'].forEach((k) => n.delete(k)))
+  const clearAll = () => patchParams((n) => ['shop_id', 'l1', 'offer', 'buyer', 'channel', 'pct', 'mine', 'store'].forEach((k) => n.delete(k)))
   const storeName = data?.filters.stores.find((s) => s.shop_id === filters?.shop_id)?.name ?? filters?.shop_id
   const activeChips: { key: string; label: string; clear: () => void }[] = []
   if (filters?.shop_id) activeChips.push({ key: 'shop_id', label: t.filters.chipStore(storeName ?? ''), clear: () => setParam('shop_id', null) })
@@ -377,13 +381,12 @@ export default function Commission() {
                   pct={pct}
                   channel={channel}
                   pickedStore={sp.get('store') || undefined}
-                  storePanel={<div data-slot="store-panel" />}
+                  storePanel={<StorePanel summary={data} picked={sp.get('store') || undefined} filterStore={filters?.shop_id} onFilter={(id) => setParam('shop_id', id)} />}
                   onPct={(p) => setParam('pct', pct && pct[0] === p && pct[1] === p ? null : `${p}-${p}`)}
                   onChannel={(c) => setParam('channel', channel === c ? null : c)}
                   onStore={(id) => setParam('store', sp.get('store') === id ? null : id)}
                 />
-                {/* Task 8 slot: products and stores tables */}
-                <div data-slot="commission-tables" />
+                <CommissionTables summary={data} />
               </div>
             )}
           </>

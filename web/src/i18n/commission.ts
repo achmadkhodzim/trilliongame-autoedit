@@ -186,6 +186,7 @@ const en = {
     pctRange: (lo: number, hi: number) => `Rate differs per variant or promo: ${lo}–${hi}%`,
     inApp: (videos: number, posted: number) => `✓ ${videos} video${videos === 1 ? '' : 's'} · ${posted} posted`,
     inAppTitle: (name: string) => `In Products: ${name}`,
+    account: 'Account',
     helperGap: (account: string, pct: string) => `${account} ${pct}`,
     helperGapTitle: (account: string, pct: string) => `The helper read ${pct} for ${account}`,
     addToProducts: '+ Add to Products',
@@ -194,6 +195,9 @@ const en = {
     added: 'Added to Products',
     addFail: 'Could not add it to Products',
     shopeeLink: 'Open on Shopee',
+    searchLabel: 'Search products and stores',
+    expand: (name: string) => `Show products in ${name}`,
+    emptyList: 'Nothing to show',
   },
 
   states: {
@@ -399,6 +403,7 @@ const id: typeof en = {
     pctRange: (lo: number, hi: number) => `Rate beda per varian/promo: ${lo}–${hi}%`,
     inApp: (videos: number, posted: number) => `✓ ${videos} video · ${posted} posted`,
     inAppTitle: (name: string) => `Ada di Produk: ${name}`,
+    account: 'Akun',
     helperGap: (account: string, pct: string) => `${account} ${pct}`,
     helperGapTitle: (account: string, pct: string) => `Helper membaca ${pct} untuk ${account}`,
     addToProducts: '+ Tambah ke Produk',
@@ -407,6 +412,9 @@ const id: typeof en = {
     added: 'Ditambahkan ke Produk',
     addFail: 'Gagal menambahkan ke Produk',
     shopeeLink: 'Buka di Shopee',
+    searchLabel: 'Cari produk dan toko',
+    expand: (name: string) => `Tampilkan produk di ${name}`,
+    emptyList: 'Tidak ada yang ditampilkan',
   },
 
   states: {
