@@ -550,3 +550,45 @@ def summarize(lines: list[dict[str, Any]], f: Filters, match: dict[str, dict] | 
             "offers": sorted({x["offer"] for x in lines if x["offer"]}),
         },
     }
+
+
+# ---- matching against saved products and videos ----------------------------------------------
+
+def match_for(item_ids: set[str], account_ids: set[str]) -> dict[str, dict[str, Any]]:
+    """Per Shopee item id: the saved product it links to, its done videos on these accounts, how
+    many of those are posted, and the helper's last commission %. Items with no saved link are
+    left out. When two products link one item, the lowest product id wins."""
+    if not item_ids:
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    ids = sorted(item_ids)
+    acc = sorted(account_ids)
+    with db.conn() as c:
+        for i in range(0, len(ids), 500):
+            chunk = ids[i:i + 500]
+            marks = ",".join("?" * len(chunk))
+            rows = c.execute(
+                "SELECT l.item_id, p.id AS product_id, p.name, "
+                "json_extract(s.data, '$.commission_pct') AS helper_pct "
+                "FROM product_links l JOIN products p ON p.id = l.product_id "
+                f"LEFT JOIN link_stats s ON s.item_id = l.item_id WHERE l.item_id IN ({marks}) "
+                "ORDER BY p.id", chunk).fetchall()
+            for r in rows:
+                if r["item_id"] in out:
+                    continue
+                out[r["item_id"]] = {"product_id": r["product_id"], "name": r["name"],
+                                     "videos": 0, "posted": 0, "helper_pct": r["helper_pct"]}
+        pids = sorted({m["product_id"] for m in out.values()})
+        by_pid: dict[str, tuple[int, int]] = {}
+        if pids and acc:
+            pm = ",".join("?" * len(pids))
+            am = ",".join("?" * len(acc))
+            for r in c.execute(
+                    "SELECT j.product_id, COUNT(*) AS n, "
+                    "SUM(EXISTS(SELECT 1 FROM posts x WHERE x.job_id = j.id)) AS posted "
+                    f"FROM jobs j WHERE j.status = 'done' AND j.product_id IN ({pm}) "
+                    f"AND j.account_id IN ({am}) GROUP BY j.product_id", [*pids, *acc]):
+                by_pid[r["product_id"]] = (r["n"], r["posted"] or 0)
+    for m in out.values():
+        m["videos"], m["posted"] = by_pid.get(m["product_id"], (0, 0))
+    return out

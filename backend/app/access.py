@@ -56,6 +56,9 @@ _OWNER_ONLY = [
     ("POST", "/api/accounts"), ("PATCH", "/api/accounts/{aid}"),
     ("GET", "/api/research/links"), ("POST", "/api/tasks"), ("PATCH", "/api/tasks/{tid}"),
     ("DELETE", "/api/tasks/{tid}"),
+    ("GET", "/api/commission/sources"), ("POST", "/api/commission/sources"),
+    ("PATCH", "/api/commission/sources/{sid}"), ("DELETE", "/api/commission/sources/{sid}"),
+    ("POST", "/api/commission/upload"), ("GET", "/api/commission/summary"),
 ]
 
 RULES: list[tuple[str, str, frozenset[str]]] = (

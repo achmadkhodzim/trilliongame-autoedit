@@ -16,6 +16,7 @@ import subprocess
 import time
 import unicodedata
 from contextlib import asynccontextmanager
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -32,6 +33,7 @@ from . import (
     access,
     accounts,
     auth,
+    commission,
     cover_more,
     daybook,
     db,
@@ -1970,6 +1972,151 @@ def delete_task(tid: str) -> dict[str, str]:
     except LookupError as e:
         raise errors.http(404, e) from e
     return {"deleted": tid}
+
+
+# ---------- Komisi (owner): Shopee commission reports ----------
+
+class SourceIn(BaseModel):
+    name: str
+
+
+@app.get("/api/commission/sources")
+def commission_sources() -> list[dict[str, Any]]:
+    return commission.list_sources()
+
+
+@app.post("/api/commission/sources")
+def commission_create_source(body: SourceIn) -> dict[str, Any]:
+    try:
+        return commission.create_source(body.name)
+    except ValueError as e:
+        raise errors.http(400, e) from e
+
+
+@app.patch("/api/commission/sources/{sid}")
+def commission_rename_source(sid: str, body: SourceIn) -> dict[str, Any]:
+    try:
+        return commission.rename_source(sid, body.name)
+    except LookupError as e:
+        raise errors.http(404, e) from e
+    except ValueError as e:
+        raise errors.http(400, e) from e
+
+
+@app.delete("/api/commission/sources/{sid}")
+def commission_delete_source(sid: str) -> dict[str, str]:
+    try:
+        commission.delete_source(sid)
+    except LookupError as e:
+        raise errors.http(404, e) from e
+    return {"deleted": sid}
+
+
+@app.post("/api/commission/upload")
+def commission_upload(request: Request, file: UploadFile = File(...),
+                      target: str = Form(...)) -> dict[str, Any]:
+    name = file.filename or "report.csv"
+    if Path(name).suffix.lower() != ".csv":
+        raise errors.http(400, f"{name}: unsupported file type", "unsupported_file", name=name)
+    kind, _, arg = target.partition(":")
+    if target != "peek" and kind not in ("account", "source", "new"):
+        raise errors.http(400, f"bad target: {target}")
+    try:
+        lines = commission.parse_report(file.file.read())
+    except commission.ReportError as e:
+        raise errors.http(400, e) from e
+    now = time.time()
+    try:
+        if target == "peek":
+            sid = "peek"
+            commission.set_peek(request.state.user["id"], name, lines, now)
+            done = {"new": len(lines), "updated": 0, "same": 0}
+        else:
+            if kind == "account":
+                sid = commission.source_for_account(arg)["id"]
+            elif kind == "source":
+                sid = arg
+                if not any(s["id"] == sid for s in commission.list_sources()):
+                    raise commission._not_found(sid)
+            else:
+                sid = commission.create_source(arg)["id"]
+            done = commission.save_lines(sid, lines, now)
+    except LookupError as e:
+        raise errors.http(404, e) from e
+    except ValueError as e:
+        raise errors.http(400, e) from e
+    times = sorted(x["order_time"] for x in lines if x["order_time"])
+    return {"source": sid, **done, "lines": len(lines),
+            "first": times[0] if times else None, "last": times[-1] if times else None}
+
+
+def _local(epoch: int | None) -> str | None:
+    return None if epoch is None else time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(epoch))
+
+
+def _covers(lines: list[dict[str, Any]], a: int, b: int) -> bool:
+    """True when the lines hold at least one order on every local day from a to b."""
+    have = {x["order_time"][:10] for x in lines}
+    d = date.fromisoformat(time.strftime("%Y-%m-%d", time.localtime(a)))
+    last = time.strftime("%Y-%m-%d", time.localtime(b))
+    while d.isoformat() <= last:
+        if d.isoformat() not in have:
+            return False
+        d += timedelta(days=1)
+    return True
+
+
+@app.get("/api/commission/summary")
+def commission_summary(
+    request: Request, source: str, since: int | None = None, until: int | None = None,
+    shop_id: str | None = None, l1: str | None = None, l2: str | None = None,
+    status: str | None = None, offer: str | None = None, buyer: str | None = None,
+    pct_min: int | None = None, pct_max: int | None = None, channel: str | None = None,
+    mine: int = 0,
+) -> dict[str, Any]:
+    account_ids: set[str] = set()
+    head: dict[str, Any]
+    if source == "peek":
+        got = commission.get_peek(request.state.user["id"], time.time())
+        if got is None:
+            raise errors.http(404, "The quick look expired", "commission_peek_gone")
+        everything = got[1]
+        head = {"id": "peek", "name": got[0], "account_id": None, "matched": False}
+    elif source == "all":
+        everything = commission.load_lines("all", None, None)
+        account_ids = {x["account_id"] for x in everything}
+        head = {"id": "all", "name": "all", "account_id": None, "matched": True}
+    else:
+        src = next((s for s in commission.list_sources() if s["id"] == source), None)
+        if src is None:
+            raise errors.http(404, commission._not_found(source))
+        everything = commission.load_lines(source, None, None)
+        if src["account_id"]:
+            account_ids = {src["account_id"]}
+        head = {"id": src["id"], "name": src["name"], "account_id": src["account_id"],
+                "matched": bool(src["account_id"])}
+    times = sorted(x["order_time"] for x in everything if x["order_time"])
+    head.update(first=times[0] if times else None, last=times[-1] if times else None)
+    a, b = _local(since), _local(until)
+
+    def within(lo: str | None, hi: str | None) -> list[dict[str, Any]]:
+        return [x for x in everything
+                if (not lo or x["order_time"] >= lo) and (not hi or x["order_time"] <= hi)]
+
+    prev_lines: list[dict[str, Any]] | None = None
+    covered = False
+    if since is not None and until is not None and until >= since:
+        span = until - since + 1
+        prev_lines = within(_local(since - span), _local(since - 1))
+        covered = _covers(prev_lines, since - span, since - 1)
+    matched = head["matched"]
+    match = (commission.match_for({x["item_id"] for x in everything}, account_ids)
+             if matched else None)
+    f = commission.Filters(since=a, until=b, shop_id=shop_id, l1=l1, l2=l2, status=status,
+                           offer=offer, buyer=buyer, pct_min=pct_min, pct_max=pct_max,
+                           channel=channel, mine=bool(mine) and matched)
+    out = commission.summarize(within(a, b), f, match, prev_lines, covered)
+    return {**out, "source": head, "range": {"since": a, "until": b}}
 
 
 @app.get("/api/products/{pid}/photo")
