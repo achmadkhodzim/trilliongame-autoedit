@@ -1,0 +1,69 @@
+import { useState } from 'react'
+import { rpShort, type PctGroup } from '@/lib/commission'
+import { useLang, useT } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
+import { NoData, Tip } from './ChartCard'
+
+const H = 180
+
+/** Sales next to commission for each integer commission %, both in Rp on one axis. Tap a pair to filter that %. */
+export function PctBars({ groups, selected, onPick }: { groups: PctGroup[]; selected?: [number, number]; onPick?: (pct: number) => void }) {
+  const t = useT().commission
+  const lang = useLang()
+  const [hover, setHover] = useState<number | null>(null)
+  const rows = [...groups].sort((a, b) => a.pct - b.pct)
+  const max = Math.max(0, ...rows.map((g) => Math.max(g.sales, g.commission)))
+  if (!rows.length || max === 0) return <NoData text={t.states.emptyChart} />
+  const describe = (g: PctGroup) => `${t.charts.tipSales(rpShort(g.sales, lang))} · ${t.charts.tipCommission(rpShort(g.commission, lang))} · ${t.charts.pctTipCount(g.items, g.stores)}`
+  const h = hover == null ? null : rows[hover]
+  const on = (g: PctGroup) => !!selected && selected[0] === g.pct && selected[1] === g.pct
+  return (
+    <div className="grid gap-1" role="group" aria-label={t.charts.pctTitle}>
+      <div className="relative mt-3" style={{ height: H }}>
+        <div className="absolute inset-x-0 top-0 border-t border-border" />
+        <div className="absolute inset-x-0 top-1/2 border-t border-border/50" />
+        <span className="absolute -top-2 left-0 bg-card pr-1 font-mono text-[11px] tabular-nums text-muted-foreground">{rpShort(max, lang)}</span>
+        <div className="absolute inset-x-0 bottom-0 border-t border-border" />
+        <div className="absolute inset-0 flex items-end gap-[2px]">
+          {rows.map((g, i) => (
+            <button
+              key={g.pct}
+              type="button"
+              aria-label={`${t.charts.pctTip(g.pct)}: ${describe(g)}`}
+              aria-pressed={on(g)}
+              onMouseEnter={() => setHover(i)}
+              onMouseLeave={() => setHover(null)}
+              onFocus={() => setHover(i)}
+              onBlur={() => setHover(null)}
+              onClick={onPick ? () => onPick(g.pct) : undefined}
+              className={cn('flex h-full min-w-0 flex-1 items-end justify-center gap-[2px] rounded-sm', (hover === i || on(g)) && 'bg-accent/40', on(g) && 'ring-1 ring-primary/60', onPick && 'cursor-pointer')}
+            >
+              {[{ v: g.sales, c: 'var(--chart-sales)' }, { v: g.commission, c: 'var(--chart-shopee)' }].map((b) => (
+                <span key={b.c} className="w-2/5 max-w-3 rounded-t-[4px]" style={{ height: b.v > 0 ? Math.max(2, (b.v / max) * H) : 0, background: b.c }} />
+              ))}
+            </button>
+          ))}
+        </div>
+        {h && hover != null && (
+          <Tip i={hover} n={rows.length}>
+            <p className="font-medium">{t.charts.pctTip(h.pct)}</p>
+            <p className="text-muted-foreground">{t.charts.tipSales(rpShort(h.sales, lang))}</p>
+            <p className="text-muted-foreground">{t.charts.tipCommission(rpShort(h.commission, lang))}</p>
+            <p className="text-muted-foreground">{t.charts.pctTipCount(h.items, h.stores)}</p>
+          </Tip>
+        )}
+      </div>
+      <div className="flex gap-[2px] text-[11px] text-muted-foreground">
+        {rows.map((g) => (
+          <span key={g.pct} className="min-w-0 flex-1 truncate text-center">
+            {g.pct}
+          </span>
+        ))}
+      </div>
+      <div className="flex gap-4 text-xs text-muted-foreground">
+        <span className="flex items-center gap-1.5"><i className="size-2.5 rounded-[3px]" style={{ background: 'var(--chart-sales)' }} />{t.charts.metricSales}</span>
+        <span className="flex items-center gap-1.5"><i className="size-2.5 rounded-[3px]" style={{ background: 'var(--chart-shopee)' }} />{t.charts.metricCommission}</span>
+      </div>
+    </div>
+  )
+}

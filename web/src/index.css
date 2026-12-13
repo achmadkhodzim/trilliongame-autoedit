@@ -96,6 +96,7 @@
   --chart-failed: #a83739;
   --chart-shopee: #d93f21;
   --chart-tiktok: #00968f;
+  --chart-sales: #2f6fe0;
 }
 
 .dark {
@@ -132,6 +133,7 @@
   --chart-failed: #d94a4a;
   --chart-shopee: #f26339;
   --chart-tiktok: #1aa9a5;
+  --chart-sales: #5b8def;
 }
 
 @theme inline {

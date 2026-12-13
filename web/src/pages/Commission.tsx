@@ -4,6 +4,7 @@ import { DropdownMenu } from 'radix-ui'
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
+import { ChartsSection } from '@/components/commission/ChartsSection'
 import { csvDate, Tiles } from '@/components/commission/Tiles'
 import { UploadDialog } from '@/components/commission/UploadDialog'
 import { Empty, Page, PageHeader } from '@/components/common'
@@ -371,8 +372,16 @@ export default function Commission() {
                 <Tiles summary={data} singleDay={singleDay} />
                 {noOrders && <p className="rounded-xl border border-dashed px-4 py-3 text-sm text-muted-foreground">{activeChips.length ? t.states.emptyFilter : t.states.emptyRange}</p>}
 
-                {/* Task 7 slot: charts (sales per hour/day + heatmap, commission % bars, top stores + store products, channels, Shopee vs XTRA, categories, click delay) */}
-                <div data-slot="commission-charts" />
+                <ChartsSection
+                  summary={data}
+                  pct={pct}
+                  channel={channel}
+                  pickedStore={sp.get('store') || undefined}
+                  storePanel={<div data-slot="store-panel" />}
+                  onPct={(p) => setParam('pct', pct && pct[0] === p && pct[1] === p ? null : `${p}-${p}`)}
+                  onChannel={(c) => setParam('channel', channel === c ? null : c)}
+                  onStore={(id) => setParam('store', sp.get('store') === id ? null : id)}
+                />
                 {/* Task 8 slot: products and stores tables */}
                 <div data-slot="commission-tables" />
               </div>
