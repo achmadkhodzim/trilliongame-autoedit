@@ -164,14 +164,17 @@ export default function Commission() {
   const data = summary.data
   const sourceName = source === 'peek' ? t.peekName(peekName ?? '') : source === 'all' ? t.allAccounts : current?.name ?? ''
   const last = data?.source.last ?? current?.last ?? null
-  const lastText = last ? fmtDate(csvDate(last), { day: 'numeric', month: 'short', year: 'numeric' }, lang) : '–'
+  const first = data?.source.first ?? current?.first ?? null
+  const dayText = (v: string | null) => (v ? fmtDate(csvDate(v), { day: 'numeric', month: 'short', year: 'numeric' }, lang) : '–')
+  const firstText = dayText(first)
+  const lastText = dayText(last)
   const sub = !source || !sourceName
     ? undefined
     : source === 'peek'
       ? t.upload.peekNotice
       : current?.updated
-        ? t.sub(sourceName, lastText, timeAgo(current.updated, lang))
-        : t.subNoUpdate(sourceName, lastText)
+        ? t.sub(sourceName, firstText, lastText, timeAgo(current.updated, lang))
+        : t.subNoUpdate(sourceName, firstText, lastText)
 
   const loadingSources = sources.isLoading
   const noSources = !loadingSources && !list.length && !peekName
@@ -294,7 +297,7 @@ export default function Commission() {
                   {t.filters.all}
                 </Chip>
                 {(data?.channels ?? []).map((c) => (
-                  <Chip key={c.channel} on={channel === c.channel} disabled={c.orders === 0} onClick={() => setParam('channel', channel === c.channel ? null : c.channel)}>
+                  <Chip key={c.channel} on={channel === c.channel} disabled={c.orders === 0 && channel !== c.channel} onClick={() => setParam('channel', channel === c.channel ? null : c.channel)}>
                     {t.channels[c.channel]} <span className="tabular-nums opacity-70">{c.orders}</span>
                   </Chip>
                 ))}

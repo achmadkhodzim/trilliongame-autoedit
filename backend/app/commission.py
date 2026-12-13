@@ -8,7 +8,7 @@ import json
 import re
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -514,12 +514,16 @@ def summarize(lines: list[dict[str, Any]], f: Filters, match: dict[str, dict] | 
         g["commission"] += x["commission"]
         g["items"].add(x["item_id"])
         g["stores"].add(x["shop_id"])
+    # every filter but the channel one, so each chip shows the count it would have if picked
+    nf = replace(f, channel=None)
+    fl_ch = [x for x in lines if _keep(x, nf, match)]
+    cnt_ch = _counted(fl_ch, nf)
     chans = []
     for ch in CHANNELS:
-        cl = [x for x in cnt if channel_of(x["platform"]) == ch]
+        cl = [x for x in cnt_ch if channel_of(x["platform"]) == ch]
         chans.append({
             "channel": ch,
-            "raw": sorted({x["platform"] for x in fl if channel_of(x["platform"]) == ch}),
+            "raw": sorted({x["platform"] for x in fl_ch if channel_of(x["platform"]) == ch}),
             "sales": round(sum(x["sales"] for x in cl)),
             "commission": round(sum(x["commission"] for x in cl)),
             "orders": len({x["order_id"] for x in cl}),

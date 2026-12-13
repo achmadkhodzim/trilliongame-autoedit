@@ -65,6 +65,14 @@ def test_channels_group_platform():
     assert cm.channel_of("TikTok Shop") == "social" and cm.channel_of("") == "other"
 
 
+def test_channels_ignore_the_channel_filter_but_tiles_do_not():
+    lines = _lines()
+    base = {c["channel"]: c["orders"] for c in _counted(lines)["channels"]}
+    out = _counted(lines, cm.Filters(channel="social"))
+    assert {c["channel"]: c["orders"] for c in out["channels"]} == base
+    assert out["tiles"]["orders"] == 1 and out["tiles"]["sales"] == 4000
+
+
 def test_series_is_hourly_for_one_day_and_daily_for_more():
     lines = _lines()
     day = [x for x in lines if x["order_time"].startswith("2026-12-12")]
