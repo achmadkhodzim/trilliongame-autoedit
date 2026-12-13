@@ -22,7 +22,7 @@ const PGET: Record<PKey, (r: ProductRow) => number | string | null> = {
   sales: (r) => r.sales,
   commission: (r) => r.commission,
   rate: (r) => r.rate,
-  cancel: (r) => r.cancel_rate,
+  cancel: (r) => r.cancelled,
   app: (r) => r.app?.videos ?? null,
 }
 const SGET: Record<SKey, (r: StoreRow) => number | string> = {
@@ -33,7 +33,7 @@ const SGET: Record<SKey, (r: StoreRow) => number | string> = {
   sales: (r) => r.sales,
   commission: (r) => r.commission,
   rate: (r) => r.rate,
-  cancel: (r) => r.cancel_rate,
+  cancel: (r) => r.cancelled,
 }
 const TEXT_COLS = ['name', 'type']
 
@@ -119,7 +119,7 @@ export function CommissionTables({ summary }: { summary: CommissionSummary }) {
                   <td className={TD}>{rpShort(r.sales, lang)}</td>
                   <td className={TD}>{rpShort(r.commission, lang)}</td>
                   <td className={TD}>{pctText(r.rate, lang)}</td>
-                  <td className={TD}>{pctText(r.cancel_rate, lang)}</td>
+                  <td className={TD}>{fmtNumber(r.cancelled)}</td>
                   {matched && <td className={TD}><AppCell row={r} /></td>}
                 </tr>
               ))}
@@ -157,7 +157,7 @@ export function CommissionTables({ summary }: { summary: CommissionSummary }) {
                       <td className={TD}>{rpShort(s.sales, lang)}</td>
                       <td className={TD}>{rpShort(s.commission, lang)}</td>
                       <td className={TD}>{pctText(s.rate, lang)}</td>
-                      <td className={TD}>{pctText(s.cancel_rate, lang)}</td>
+                      <td className={TD}>{fmtNumber(s.cancelled)}</td>
                     </tr>
                     {on && (
                       <tr className="border-b bg-foreground/[0.03]">

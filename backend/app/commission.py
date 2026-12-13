@@ -407,8 +407,9 @@ def _tiles(lines: list[dict[str, Any]], f: Filters,
         "commission": round(com),
         "rate": _pc(com, sales),
         "new_buyers": len({x["order_id"] for x in cnt if x["buyer"] == "new"}),
-        "cancel_rate": _pc(len(cancelled), len(lines)),
         "cancelled_lines": len(cancelled),
+        "cancelled_orders": len({x["order_id"] for x in cancelled}),
+        "cancelled_sales": round(sum(x["sales"] for x in cancelled)),
         "refund": round(sum(x["refund"] for x in lines)),
         "unpaid_orders": len({x["order_id"] for x in unpaid}),
         "unpaid_sales": round(sum(x["sales"] for x in unpaid)),
@@ -508,7 +509,7 @@ def _products(lines: list[dict[str, Any]], cnt: list[dict[str, Any]],
             "pct": pct, "pct_lo": min(by_pct), "pct_hi": max(by_pct),
             "sold": sum(x["qty"] for x in cl), "sales": round(sales), "commission": round(com),
             "rate": _pc(com, sales),
-            "cancel_rate": _pc(sum(1 for x in al if x["status"] == "cancelled"), len(al)),
+            "cancelled": len({x["order_id"] for x in al if x["status"] == "cancelled"}),
             "app": match.get(iid) if match else None,
         })
     out.sort(key=lambda p: (-p["commission"], -p["sales"], p["item_id"]))
@@ -526,7 +527,7 @@ def _stores(lines: list[dict[str, Any]], cnt: list[dict[str, Any]]) -> list[dict
             "shop_id": sid, "name": al[0]["shop_name"], "type": al[0]["shop_type"],
             "products": len({x["item_id"] for x in al}), "sold": sum(x["qty"] for x in cl),
             "sales": round(sales), "commission": round(com), "rate": _pc(com, sales),
-            "cancel_rate": _pc(sum(1 for x in al if x["status"] == "cancelled"), len(al)),
+            "cancelled": len({x["order_id"] for x in al if x["status"] == "cancelled"}),
         })
     out.sort(key=lambda s: (-s["commission"], -s["sales"], s["shop_id"]))
     return out

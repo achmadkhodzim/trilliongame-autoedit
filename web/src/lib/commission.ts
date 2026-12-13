@@ -32,8 +32,9 @@ export interface Tiles {
   commission: number
   rate: number
   new_buyers: number
-  cancel_rate: number
   cancelled_lines: number
+  cancelled_orders: number
+  cancelled_sales: number
   refund: number
   unpaid_orders: number
   unpaid_sales: number
@@ -79,7 +80,7 @@ export interface StoreRow {
   sales: number
   commission: number
   rate: number
-  cancel_rate: number
+  cancelled: number
 }
 
 export interface AppMatch {
@@ -103,7 +104,7 @@ export interface ProductRow {
   sales: number
   commission: number
   rate: number
-  cancel_rate: number
+  cancelled: number
   app: AppMatch | null
 }
 

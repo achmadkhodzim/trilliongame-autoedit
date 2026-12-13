@@ -21,7 +21,9 @@ def test_tiles_count_pending_and_completed_only():
     assert t["unpaid_orders"] == 1
     assert t["unpaid_sales"] == 8000
     assert t["cancelled_lines"] == 1
-    assert t["cancel_rate"] == round(1 / 8 * 100, 1)
+    assert t["cancelled_orders"] == 1
+    assert t["cancelled_sales"] == sum(x["sales"] for x in _lines() if x["status"] == "cancelled")
+    assert "cancel_rate" not in t
     assert t["refund"] == 9800
     assert t["new_buyers"] == 1
     assert t["mine_commission"] is None and t["matched_products"] is None
@@ -30,7 +32,7 @@ def test_tiles_count_pending_and_completed_only():
 def test_rate_is_zero_without_sales():
     out = _counted([])
     assert out["tiles"]["rate"] == 0
-    assert out["tiles"]["orders"] == 0 and out["tiles"]["cancel_rate"] == 0
+    assert out["tiles"]["orders"] == 0 and out["tiles"]["cancelled_orders"] == 0
     for k in ("pct_groups", "stores", "categories", "offers", "products"):
         assert out[k] == []
     assert all(c["sales"] == 0 for c in out["channels"])
@@ -209,3 +211,16 @@ def test_unpaid_lines_are_not_in_sales():
     assert unpaid == 8000 and t["unpaid_sales"] == 8000
     kept = ("pending", "completed")
     assert t["sales"] == sum(x["sales"] for x in _lines() if x["status"] in kept)
+
+
+def test_products_and_stores_count_cancelled_orders_not_a_percent():
+    lines = _lines()
+    out = _counted(lines)
+    cancelled = [x for x in lines if x["status"] == "cancelled"]
+    for p in out["products"]:
+        want = len({x["order_id"] for x in cancelled if x["item_id"] == p["item_id"]})
+        assert p["cancelled"] == want and "cancel_rate" not in p
+    for s in out["stores"]:
+        want = len({x["order_id"] for x in cancelled if x["shop_id"] == s["shop_id"]})
+        assert s["cancelled"] == want and "cancel_rate" not in s
+    assert sum(p["cancelled"] for p in out["products"]) >= 1

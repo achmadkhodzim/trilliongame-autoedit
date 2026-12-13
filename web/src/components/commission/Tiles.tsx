@@ -62,7 +62,7 @@ export function Tiles({ summary, singleDay }: { summary: CommissionSummary; sing
       </div>
       <p className="flex flex-wrap gap-x-5 gap-y-1 px-0.5 text-[13px] tabular-nums text-muted-foreground">
         <Minor label={t.newBuyers} value={num(now.new_buyers)} />
-        <Minor label={t.cancelled} value={now.cancelled_lines || now.orders ? pctText(now.cancel_rate, lang) : '–'} />
+        <Minor label={t.cancelled} value={`${num(now.cancelled_orders)} · ${rpShort(now.cancelled_sales, lang)}`} />
         <Minor label={t.unpaid} value={`${num(now.unpaid_orders)} · ${rpShort(now.unpaid_sales, lang)}`} />
         {source.matched && now.mine_commission != null && <Minor label={t.mine} value={rpShort(now.mine_commission, lang)} />}
       </p>

@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
-import { helperGap, pctText, ratePct, productLink, rpShort, storeProducts, type CommissionSummary, type ProductRow } from '@/lib/commission'
+import { helperGap, ratePct, productLink, rpShort, storeProducts, type CommissionSummary, type ProductRow } from '@/lib/commission'
 import { fmtNumber, useLang, useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { ChartCard } from './ChartCard'
@@ -111,7 +111,7 @@ export function StoreProductsTable({ rows, matched, limit }: { rows: ProductRow[
               <td className={TD}>{fmtNumber(r.sold)}</td>
               <td className={TD}>{rpShort(r.sales, lang)}</td>
               <td className={TD}>{rpShort(r.commission, lang)}</td>
-              <td className={TD}>{pctText(r.cancel_rate, lang)}</td>
+              <td className={TD}>{fmtNumber(r.cancelled)}</td>
               {matched && <td className={TD}><AppCell row={r} /></td>}
             </tr>
           ))}
