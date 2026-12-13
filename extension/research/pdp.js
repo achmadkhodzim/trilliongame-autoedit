@@ -145,6 +145,10 @@
 .c .lb { color: #777; font-size: 12px; white-space: nowrap; }
 .c .v { margin-left: auto; font-weight: 650; color: #222; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .c .v.k { color: #b45309; }
+.pb { display: inline-block; padding: 0 5px; border-radius: 5px; font-weight: 700; }
+.pb.bad { background: #fde7e7; color: #ba1a1a; }
+.pb.warn { background: #fff1d6; color: #835500; }
+.pb.ok { background: #dcf5ec; color: #006c53; }
 .c .v.dim { color: #999; font-weight: 400; }
 .pick { display: grid; gap: 6px; padding: 10px 14px; border-bottom: 1px solid #eee; }
 .pick input { all: unset; box-sizing: border-box; border: 1px solid #ddd; border-radius: 6px; padding: 6px 8px; font: 13px ${FONT}; background: #fff; }
@@ -228,6 +232,13 @@ button[disabled] { opacity: .5; cursor: default; }
     c.append(el('span', 'lb', label), el('span', `v${cls ? ' ' + cls : ''}`, value))
     return c
   }
+  // Wrap the value of the "Komisi %" cell in the dashboard's coloured band (F.pctTier).
+  const pctCell = (c, tier) => {
+    if (!tier) return c
+    const v = c.querySelector('.v')
+    v.replaceChildren(el('span', `pb ${tier}`, v.textContent))
+    return c
+  }
   const section = (iconName, title, cells) => {
     const s = el('div', 'sec')
     const h = el('h3')
@@ -307,7 +318,7 @@ button[disabled] { opacity: .5; cursor: default; }
         ]),
         section('percent', 'Affiliate', [
           cell('Komisi', offerVal(offer.commission || offer.creators), offer.state === 'read' ? 'k' : 'dim'),
-          cell('Komisi %', offerVal(offer.pct || '–'), offer.state === 'read' ? 'k' : 'dim'),
+          pctCell(cell('Komisi %', offerVal(offer.pct || '–'), offer.state === 'read' ? 'k' : 'dim'), pend ? '' : offer.tier),
           cell('Kreator (7 hari)', offerVal(offer.state === 'read' ? offer.creators : '–'), offer.state === 'read' ? '' : 'dim'),
         ]),
         section('store', 'Toko', [

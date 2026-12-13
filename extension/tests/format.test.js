@@ -1,6 +1,6 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { num, rp, rpShort, pct, dateText, listedText, offerCells } = require('../research/format.js')
+const { num, rp, rpShort, pct, pctTier, dateText, listedText, offerCells } = require('../research/format.js')
 
 // 2023-01-28 10:00 WIB (UTC+7)
 const JAN28_2023 = Date.UTC(2023, 0, 28, 3) / 1000
@@ -54,19 +54,19 @@ test('listedText: whole years, months for younger listings', () => {
 })
 
 test('offerCells: unread, no offer, failed, read', () => {
-  const dash = { state: 'unread', creators: '–', commission: '–', pct: '–' }
+  const dash = { state: 'unread', creators: '–', commission: '–', pct: '–', tier: '' }
   assert.deepEqual(offerCells({ item_id: '1' }), dash)
   assert.deepEqual(offerCells(null), dash)
   assert.deepEqual(offerCells({ offer_at: 5, no_offer: true }),
-    { state: 'none', creators: 'Tidak ada offer', commission: '', pct: '' })
+    { state: 'none', creators: 'Tidak ada offer', commission: '', pct: '', tier: '' })
   assert.deepEqual(offerCells({ offer_failed_at: 9 }),
-    { state: 'failed', creators: 'Gagal dibaca', commission: '', pct: '' })
+    { state: 'failed', creators: 'Gagal dibaca', commission: '', pct: '', tier: '' })
   assert.deepEqual(offerCells({ offer_at: 5, offer_failed_at: 9, creators: 3, commission: 100, commission_pct: 5 }),
-    { state: 'failed', creators: 'Gagal dibaca', commission: '', pct: '' })
+    { state: 'failed', creators: 'Gagal dibaca', commission: '', pct: '', tier: '' })
   assert.deepEqual(offerCells({ offer_at: 9, offer_failed_at: 5, creators: 1200, commission: 47464, commission_pct: 17 }),
-    { state: 'read', creators: '1.200', commission: 'Rp 47.464', pct: '17%' })
+    { state: 'read', creators: '1.200', commission: 'Rp 47.464', pct: '17%', tier: 'ok' })
   assert.deepEqual(offerCells({ offer_at: 9, creators: null, commission: 47464, commission_pct: null }),
-    { state: 'read', creators: '–', commission: 'Rp 47.464', pct: '–' })
+    { state: 'read', creators: '–', commission: 'Rp 47.464', pct: '–', tier: '' })
 })
 
 test('rpShort keeps one decimal and the Indonesian unit', () => {
@@ -82,4 +82,19 @@ test('rpShort keeps one decimal and the Indonesian unit', () => {
   assert.equal(rpShort(500), 'Rp500')
   assert.equal(rpShort(0), 'Rp0')
   assert.equal(rpShort(null), '–')
+})
+
+test('pctTier: the dashboard bands, red under 6%, yellow 6-12%, green above 12%', () => {
+  assert.equal(pctTier(5.99), 'bad')
+  assert.equal(pctTier(6), 'warn')
+  assert.equal(pctTier(12), 'warn')
+  assert.equal(pctTier(12.5), 'ok')
+  assert.equal(pctTier(null), '')
+})
+
+test('offerCells carries the commission band of a read offer', () => {
+  const now = Date.now() / 1000
+  assert.equal(offerCells({ offer_at: now, commission_pct: 17, commission: 5000, creators: 3 }).tier, 'ok')
+  assert.equal(offerCells({ offer_at: now, commission_pct: 4 }).tier, 'bad')
+  assert.equal(offerCells({}).tier, '')
 })

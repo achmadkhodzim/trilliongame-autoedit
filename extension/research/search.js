@@ -56,6 +56,23 @@
   // The note for a message that got no answer.
   const failText = () => orphaned ? RELOADED : `Helper tidak menjawab (${lastFail}). Coba lagi; kalau tetap gagal, muat ulang halaman ini.`
 
+  // The commission % as a coloured badge in the dashboard's bands (F.pctTier).
+  function pctBadge(o) {
+    return o.tier ? el('span', `pb ${o.tier}`, o.pct) : document.createTextNode(o.pct)
+  }
+  // A card's "Komisi" line: the % badge, then the rupiah.
+  function pctLine(d, o) {
+    const v = d.querySelector('.v')
+    v.replaceChildren(pctBadge(o), document.createTextNode(` · ${o.commission}`))
+    return d
+  }
+  // The table's Komisi % cell.
+  function pctCell(o) {
+    const td = el('td', o.state === 'read' ? 'k' : null)
+    td.append(pctBadge(o))
+    return td
+  }
+
   function el(tag, cls, text) {
     const n = document.createElement(tag)
     if (cls) n.className = cls
@@ -107,6 +124,10 @@
 .r .v.wait { font-size: 11px; font-weight: 400; color: #999; }
 .r .v.warn { font-size: 11px; font-weight: 500; color: #c2410c; }
 .r.k, .r.k .i, .r.k .v { color: #b45309; }
+.pb { display: inline-block; padding: 0 5px; border-radius: 5px; font-weight: 700; }
+.pb.bad { background: #fde7e7; color: #ba1a1a; }
+.pb.warn { background: #fff1d6; color: #835500; }
+.pb.ok { background: #dcf5ec; color: #006c53; }
 .acts { display: flex; gap: 4px; margin-top: 7px; }
 button { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 3px;
   font: 600 11px/1 ${FONT}; padding: 4px 6px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
@@ -215,7 +236,7 @@ button:focus-visible { outline: 2px solid #ff7700; outline-offset: 1px; }
     }
     const o = F.offerCells(row)
     const offer = o.state === 'read'
-      ? [line('percent', 'Komisi', `${o.pct} · ${o.commission}`, '', 'k'), line('users', 'Creator', o.creators)]
+      ? [pctLine(line('percent', 'Komisi', `${o.pct} · ${o.commission}`, '', 'k'), o), line('users', 'Creator', o.creators)]
       : o.state === 'unread'
         ? [line('percent', 'Komisi', 'belum dibaca', 'wait'), line('users', 'Creator', 'belum dibaca', 'wait')]
         : [line('percent', 'Komisi', o.creators, 'warn'), line('users', 'Creator', '–', 'wait')] // no offer / failed
@@ -541,7 +562,7 @@ input[type=checkbox]:disabled { cursor: default; }
         td.colSpan = 3
         tr.append(td)
       } else tr.append(el('td', null, o.creators), el('td', o.state === 'read' ? 'k' : null, o.commission),
-        el('td', o.state === 'read' ? 'k' : null, o.pct))
+        pctCell(o))
       tr.append(el('td', 't ok', R.isSaved(r) ? '✓' : '')) // a newer read than the save clears it
       const tdX = el('td', 't')
       const x = el('button', 'x', '✕')

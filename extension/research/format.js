@@ -31,6 +31,12 @@
     return String(Math.round(n * 100) / 100).replace('.', ',') + '%'
   }
 
+  // The owner's commission bands, the same as the dashboard: bad under 6%, warn 6-12%, ok above 12%.
+  function pctTier(n) {
+    if (!isNum(n)) return ''
+    return n < 6 ? 'bad' : n <= 12 ? 'warn' : 'ok'
+  }
+
   // y, m (0-11), d of a ms time as a calendar date in WIB.
   function wib(ms) {
     const d = new Date(ms + WIB_MS)
@@ -63,14 +69,14 @@
     const r = row || {}
     const readAt = isNum(r.offer_at) ? r.offer_at : 0
     if (isNum(r.offer_failed_at) && r.offer_failed_at > readAt) {
-      return { state: 'failed', creators: 'Gagal dibaca', commission: '', pct: '' }
+      return { state: 'failed', creators: 'Gagal dibaca', commission: '', pct: '', tier: '' }
     }
-    if (!readAt) return { state: 'unread', creators: DASH, commission: DASH, pct: DASH }
-    if (r.no_offer) return { state: 'none', creators: 'Tidak ada offer', commission: '', pct: '' }
-    return { state: 'read', creators: num(r.creators), commission: rp(r.commission), pct: pct(r.commission_pct) }
+    if (!readAt) return { state: 'unread', creators: DASH, commission: DASH, pct: DASH, tier: '' }
+    if (r.no_offer) return { state: 'none', creators: 'Tidak ada offer', commission: '', pct: '', tier: '' }
+    return { state: 'read', creators: num(r.creators), commission: rp(r.commission), pct: pct(r.commission_pct), tier: pctTier(r.commission_pct) }
   }
 
-  const api = { num, rp, rpShort, pct, dateText, listedText, offerCells }
+  const api = { num, rp, rpShort, pct, pctTier, dateText, listedText, offerCells }
   if (typeof module !== 'undefined') module.exports = api
   else root.AffResearch = Object.assign(root.AffResearch || {}, { format: api })
 })(globalThis)
