@@ -125,6 +125,7 @@ export default function Commission() {
     channel,
     pct,
     mine: matched && sp.get('mine') === '1',
+    unit: calendar ? 'day' : undefined,
   }
   const url = filters ? summaryUrl(filters, matched) : ''
   const summary = useQuery({
@@ -399,7 +400,7 @@ export default function Commission() {
             {data && (
               <div className={cn('grid gap-4 transition-opacity', summary.isFetching && summary.isPlaceholderData && 'opacity-60')}>
                 {calendar ? (
-                  <Calendar month={month} points={monthDays(data, [data.source.last, data.source.first], month)} onMonth={(m) => setParam('month', `${m.year}-${String(m.month + 1).padStart(2, '0')}`)} onDay={pickDay} />
+                  <Calendar month={month} points={monthDays(data, month)} onMonth={(m) => setParam('month', `${m.year}-${String(m.month + 1).padStart(2, '0')}`)} onDay={pickDay} />
                 ) : (
                   <>
                     <Tiles summary={data} singleDay={singleDay} />

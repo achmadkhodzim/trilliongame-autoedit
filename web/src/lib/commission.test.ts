@@ -163,13 +163,19 @@ test('hasHeatmap: only for 2 to 31 days', () => {
   assert.equal(heatmapFits(32), false)
 })
 
-test('monthDays: day series as is; a single active day (hour series) lands on the first guess inside the month', () => {
+test('monthDays: the daily points of the month, a single active day keeps its own date', () => {
   const dec = { year: 2026, month: 11 }
   const tiles = { orders: 7, sales: 70, commission: 7 }
   const days = { unit: 'day' as const, points: [pt('2026-12-01', 1, 1), pt('2026-12-02', 2, 2)] }
-  assert.equal(monthDays({ series: days, tiles }, [], dec).length, 2)
-  const hours = { unit: 'hour' as const, points: [] }
-  assert.deepEqual(monthDays({ series: hours, tiles }, ['2026-11-30 10:00:00', '2026-12-12 23:00:00'], dec).map((p) => [p.key, p.commission, p.orders]), [['2026-12-12', 7, 7]])
-  assert.deepEqual(monthDays({ series: hours, tiles }, [null, '2026-11-02'], dec), [])
-  assert.deepEqual(monthDays({ series: hours, tiles: { orders: 0, sales: 0, commission: 0 } }, ['2026-12-12'], dec), [])
+  assert.equal(monthDays({ series: days }, dec).length, 2)
+  // one active day that is neither the source's first nor last day
+  const one = { unit: 'day' as const, points: [pt('2026-12-09', 7, 7)] }
+  assert.deepEqual(monthDays({ series: one }, dec).map((p) => [p.key, p.commission, p.orders]), [['2026-12-09', 7, 7]])
+  assert.deepEqual(monthDays({ series: { unit: 'day', points: [] } }, dec), [])
+  assert.deepEqual(monthDays({ series: one }, { year: 2026, month: 10 }), [])
+})
+
+test('summaryUrl asks for daily points only when told to', () => {
+  assert.ok(summaryUrl({ source: 's', range: null, unit: 'day' }, false).includes('unit=day'))
+  assert.ok(!summaryUrl({ source: 's', range: null }, false).includes('unit'))
 })

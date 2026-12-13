@@ -414,16 +414,18 @@ def _tiles(lines: list[dict[str, Any]], f: Filters,
     }
 
 
-def _series(cnt: list[dict[str, Any]]) -> tuple[dict[str, Any], list[dict[str, Any]] | None]:
+def _series(cnt: list[dict[str, Any]],
+            force: str | None = None) -> tuple[dict[str, Any], list[dict[str, Any]] | None]:
+    """Hourly points when at most one day has orders, else daily; `force="day"` keeps them daily."""
     days = sorted({x["order_time"][:10] for x in cnt})
-    if len(days) <= 1:
+    if force != "day" and len(days) <= 1:
         keys = [f"{h:02d}" for h in range(24)]
         of = lambda x: x["order_time"][11:13]  # noqa: E731
         unit = "hour"
     else:
-        d0 = datetime.strptime(days[0], "%Y-%m-%d")
-        n = (datetime.strptime(days[-1], "%Y-%m-%d") - d0).days
-        keys = [(d0 + timedelta(days=i)).strftime("%Y-%m-%d") for i in range(n + 1)]
+        d0 = datetime.strptime(days[0], "%Y-%m-%d") if days else None
+        n = (datetime.strptime(days[-1], "%Y-%m-%d") - d0).days if d0 else -1
+        keys = [(d0 + timedelta(days=i)).strftime("%Y-%m-%d") for i in range(n + 1)] if d0 else []
         of = lambda x: x["order_time"][:10]  # noqa: E731
         unit = "day"
     acc = {k: {"key": k, "sales": 0.0, "commission": 0.0, "orders": set()} for k in keys}
@@ -539,10 +541,11 @@ def _group(cnt: list[dict[str, Any]], key: Any, name: str) -> list[dict[str, Any
 
 
 def summarize(lines: list[dict[str, Any]], f: Filters, match: dict[str, dict] | None,
-              prev_lines: list[dict[str, Any]] | None, covered_prev: bool) -> dict[str, Any]:
+              prev_lines: list[dict[str, Any]] | None, covered_prev: bool,
+              unit: str | None = None) -> dict[str, Any]:
     fl = [x for x in lines if _keep(x, f, match)]
     cnt = _counted(fl, f)
-    series, heat = _series(cnt)
+    series, heat = _series(cnt, unit)
     groups: dict[int, dict[str, Any]] = {}
     for x in cnt:
         g = groups.setdefault(_pct(x), {"pct": _pct(x), "sales": 0.0, "commission": 0.0,

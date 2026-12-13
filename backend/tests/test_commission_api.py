@@ -146,6 +146,20 @@ def test_order_at_next_midnight_is_outside_the_range(api):
     assert s["tiles"]["orders"] == 4
 
 
+def test_unit_day_keeps_the_date_of_a_single_order_day(api):
+    sid = up(api, "new:Akun Live").json()["source"]
+    since = _midnight("2026-12-12")
+    q = {"source": sid, "since": since, "until": since + 86400}
+    assert api.get("/api/commission/summary", params=q).json()["series"]["unit"] == "hour"
+    s = api.get("/api/commission/summary", params={**q, "unit": "day"}).json()
+    assert s["series"]["unit"] == "day"
+    assert [p["key"] for p in s["series"]["points"]] == ["2026-12-12"]
+    assert s["series"]["points"][0]["orders"] == s["tiles"]["orders"]
+    other = {**q, "since": 86400 * 3, "until": 86400 * 4, "unit": "day"}
+    none = api.get("/api/commission/summary", params=other).json()
+    assert none["series"] == {"unit": "day", "points": []}
+
+
 @pytest.mark.real_auth
 def test_members_cannot_use_commission(media):
     users.create_user("admin1", "rahasia123", "admin")

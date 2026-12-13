@@ -2072,7 +2072,7 @@ def commission_summary(
     shop_id: str | None = None, l1: str | None = None, l2: str | None = None,
     status: str | None = None, offer: str | None = None, buyer: str | None = None,
     pct_min: int | None = None, pct_max: int | None = None, channel: str | None = None,
-    mine: int = 0,
+    mine: int = 0, unit: str | None = None,
 ) -> dict[str, Any]:
     account_ids: set[str] = set()
     head: dict[str, Any]
@@ -2124,7 +2124,7 @@ def commission_summary(
     f = commission.Filters(since=a, until=b, shop_id=shop_id, l1=l1, l2=l2, status=status,
                            offer=offer, buyer=buyer, pct_min=pct_min, pct_max=pct_max,
                            channel=channel, mine=bool(mine) and matched)
-    out = commission.summarize(within(a, hi), f, match, prev_lines, covered)
+    out = commission.summarize(within(a, hi), f, match, prev_lines, covered, unit)
     return {**out, "source": head, "range": {"since": a, "until": b}}
 
 

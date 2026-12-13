@@ -176,6 +176,7 @@ export interface CommissionFilters {
   pct?: [number, number]
   channel?: Channel
   mine?: boolean
+  unit?: 'day' // always daily points, even for a single day (the calendar)
 }
 
 /** The summary request. Empty values are left out; `mine` goes only for a source that has matching. */
@@ -194,6 +195,7 @@ export function summaryUrl(f: CommissionFilters, matched: boolean): string {
     q.set('pct_max', String(f.pct[1]))
   }
   if (matched && f.mine) q.set('mine', '1')
+  if (f.unit) q.set('unit', f.unit)
   return `/api/commission/summary?${q.toString()}`
 }
 
@@ -352,17 +354,8 @@ export function heatmapFits(days: number): boolean {
   return days >= 2 && days <= 31
 }
 
-/**
- * The days of a month for the calendar. The summary's series is per day only when orders fall on 2+ days; with
- * exactly one active day it is per hour, and the day is then taken from the first of `guesses` that lies in the month.
- */
-export function monthDays(
-  s: { series: CommissionSummary['series']; tiles: Pick<Tiles, 'orders' | 'sales' | 'commission'> },
-  guesses: (string | null | undefined)[],
-  ym: YearMonth,
-): SeriesPoint[] {
+/** The calendar's days: the daily points (the request asks for `unit=day`) that fall in the month. */
+export function monthDays(s: { series: CommissionSummary['series'] }, ym: YearMonth): SeriesPoint[] {
   const prefix = `${ym.year}-${String(ym.month + 1).padStart(2, '0')}-`
-  if (s.series.unit === 'day') return s.series.points.filter((p) => p.key.startsWith(prefix))
-  const day = guesses.map((g) => g?.slice(0, 10)).find((g) => g?.startsWith(prefix))
-  return day && s.tiles.orders > 0 ? [{ key: day, sales: s.tiles.sales, commission: s.tiles.commission, orders: s.tiles.orders }] : []
+  return s.series.unit === 'day' ? s.series.points.filter((p) => p.key.startsWith(prefix)) : []
 }
