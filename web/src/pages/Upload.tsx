@@ -53,12 +53,23 @@ export default function Upload() {
   const t = useT()
   const qc = useQueryClient()
   const [account, setAccount] = usePageAccount()
-  const [product, setProduct] = useState('all')
-  const [params] = useSearchParams()
-  const [state, setState] = useState<StateTab>(() => {
-    const q = params.get('state')
-    return isStateTab(q) ? q : 'ready'
-  })
+  // the pill and the product live in the URL, so going back from a video lands on the same pill
+  const [params, setParams] = useSearchParams()
+  const q0 = params.get('state')
+  const state: StateTab = isStateTab(q0) ? q0 : 'ready'
+  const product = params.get('product') || 'all'
+  const setParam = (key: string, value: string, fallback: string) =>
+    setParams(
+      (cur) => {
+        const n = new URLSearchParams(cur)
+        if (value === fallback) n.delete(key)
+        else n.set(key, value)
+        return n
+      },
+      { replace: true },
+    )
+  const setState = (v: StateTab) => setParam('state', v, 'ready')
+  const setProduct = (v: string) => setParam('product', v, 'all')
   const [view, setViewState] = useState<UploadView>(savedView)
   const [search, setSearch] = useState('')
   const [rangeChoice, setRangeChoice] = useRangeChoice('upload-range', { fallback: { preset: 'all' }, presets: LIST_PRESETS })
