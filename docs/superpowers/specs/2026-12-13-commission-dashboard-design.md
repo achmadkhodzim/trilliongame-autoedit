@@ -43,6 +43,8 @@ make better ones". They chose to build it in this app, not as a separate site.
   `L1/L2/L3 Kategori Global`, `Harga(Rp)`, `Jumlah`, `Tipe Penawaran`, `Nilai Pembelian(Rp)`,
   `Jumlah Pengembalian Dana(Rp)`, `Status Pemebelian` (`Baru` = new buyer, `Ada` = existing),
   `Platform`.
+- `Platform` is the sales channel. In the sample it is `Shopeelive-Shopee` on every line (it's the
+  live account).
 - Columns that are always empty for this owner today: `Tag_link1..5` (Sub IDs) and `Content Type`.
 
 **What the CSV cannot give.** Say these plainly on the page; don't make them up:
@@ -70,6 +72,17 @@ make better ones". They chose to build it in this app, not as a separate site.
      custom.
    - **Source**: one app account, all app accounts together, another saved source, or the peek.
      It starts on the sidebar's active account.
+   - **Channel**, from the `Platform` column, like the Semua / Shopee Video / Media Sosial tabs on
+     Shopee's own report. The raw value is kept and grouped as:
+     - Shopee Live (contains "live")
+     - Shopee Video (contains "video")
+     - Media Sosial (Facebook, Instagram, TikTok, YouTube, WhatsApp, Telegram and the like)
+     - Lainnya
+
+     The groups show their order counts, and empty ones are greyed out. The sample only has
+     `Shopeelive-Shopee`. The exact strings of the other channels are unknown until a video-account
+     file comes in, so the grouping must be easy to extend, and an unknown value shows under its raw
+     name rather than vanishing. `Content Type` is stored too; it is empty in the sample.
    - **Store**, **category** (L1, then L2), **status** and **offer type**.
    - **Buyer**: new or existing.
    - **Commission %** range.
@@ -96,6 +109,7 @@ make better ones". They chose to build it in this app, not as a separate site.
    - **Commission % groups**: for each rate (0%, 1–5%, 6%, 8–12%, 15–17%, 18%, 19%+; groups follow
      the data), show sales next to commission, with item and store counts. Tapping a group sets the
      % filter.
+   - **Per channel**: commission, sales and orders per channel group. Tapping a channel filters to it.
    - **Shopee vs XTRA**: how much of the commission came from Shopee's % and how much from XTRA/seller
      %.
    - **By store**: top 10 by commission plus "lainnya", replacing Shopee's logo grid with ranks and
