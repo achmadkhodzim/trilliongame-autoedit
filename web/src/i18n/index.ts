@@ -1,6 +1,7 @@
 // Every UI string, by namespace. English is the shape; each `id` matches it key for key.
 import accounts from './accounts.ts'
 import common from './common.ts'
+import commission from './commission.ts'
 import dashboard from './dashboard.ts'
 import errors from './errors.ts'
 import events from './events.ts'
@@ -22,7 +23,7 @@ import templates from './templates.ts'
 import timeline from './timeline.ts'
 import upload from './upload.ts'
 
-const NS = { accounts, common, dashboard, errors, events, files, jobDetail, jobs, matchPicks, members, newJob, products, research, settings, shell, stages, steps, takes, tasks, templates, timeline, upload }
+const NS = { accounts, commission, common, dashboard, errors, events, files, jobDetail, jobs, matchPicks, members, newJob, products, research, settings, shell, stages, steps, takes, tasks, templates, timeline, upload }
 
 type Ns = typeof NS
 export type Messages = { [K in keyof Ns]: Ns[K]['en'] }
