@@ -1,10 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Camera, CircleAlert, ExternalLink, Loader2, PackageSearch, Pencil, Trash2 } from 'lucide-react'
+import { ArrowLeft, Camera, CircleAlert, Copy, ExternalLink, Link2, Loader2, PackageSearch, Pencil, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Empty, jobThumbUrl, Page, PageHeader, Thumb } from '@/components/common'
-import type { LinkFilter } from '@/components/products/LinkVideos'
+import { useLinksByJob, type LinkFilter } from '@/components/products/LinkVideos'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { copyText } from '@/lib/clipboard'
+import { linkName } from '@/lib/links'
 import { ProductLinks } from '@/components/products/ProductLinks'
 import { CoverTitleEditor, FileNameField, PhotoPreview, photoUrl, productLabel, TitleReview, usePhotoUpload } from '@/components/products/ProductParts'
 import { Button } from '@/components/ui/button'
@@ -12,7 +15,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { ScrollRow } from '@/components/ScrollRow'
 import { useActiveAccount, useProducts } from '@/lib/activeAccount'
-import { api, jobTitle, type Job, type Product } from '@/lib/api'
+import { api, jobTitle, type Job, type Product, type ProductLink } from '@/lib/api'
 import { fmtDate, fmtNumber, useT } from '@/lib/i18n'
 import { useCanEditProducts } from '@/lib/me'
 import { count, pct, rangeText, rp, summarize } from '@/lib/productTable'
@@ -174,7 +177,7 @@ function Detail({ p }: { p: Product }) {
         </Card>
 
         <Section id="videos" title={d.videosSection}>
-          <Videos key={linkFilter?.linkId ?? ''} productId={p.id} linkFilter={linkFilter} onClearLink={() => setLinkFilter(null)} />
+          <Videos key={linkFilter?.linkId ?? ''} productId={p.id} links={p.links ?? []} linkFilter={linkFilter} onClearLink={() => setLinkFilter(null)} />
         </Section>
 
         <Section title={d.coverSection}>
@@ -284,8 +287,9 @@ function Stat({ label, value, className }: { label: string; value: number | stri
 }
 
 /** The edits made with this product: count pills by stage, then a wrapping grid of thumbnails. */
-function Videos({ productId, linkFilter, onClearLink }: { productId: string; linkFilter: LinkFilter | null; onClearLink: () => void }) {
+function Videos({ productId, links, linkFilter, onClearLink }: { productId: string; links: ProductLink[]; linkFilter: LinkFilter | null; onClearLink: () => void }) {
   const t = useT()
+  const byJob = useLinksByJob(links)
   const { data: allJobs = [], isLoading } = useJobs(productId)
   const jobs = linkFilter ? allJobs.filter((j) => linkFilter.jobIds.has(j.id)) : allJobs
   const counts = stageCounts(jobs)
@@ -339,7 +343,7 @@ function Videos({ productId, linkFilter, onClearLink }: { productId: string; lin
       ) : (
         <ul className="flex flex-wrap gap-3">
           {shown.map((j) => (
-            <VideoTile key={j.id} j={j} />
+            <VideoTile key={j.id} j={j} links={byJob.get(j.id) ?? []} />
           ))}
         </ul>
       )}
@@ -352,14 +356,58 @@ function Videos({ productId, linkFilter, onClearLink }: { productId: string; lin
   )
 }
 
-function VideoTile({ j }: { j: Job }) {
+function VideoTile({ j, links }: { j: Job; links: ProductLink[] }) {
+  const t = useT()
+  const name = j.video_id ?? jobTitle(j)
   return (
-    <li className="w-20 md:w-24">
+    <li className="grid w-20 content-start gap-1 md:w-24">
       <Link to={`/jobs/${j.id}`} className="grid gap-1 rounded-lg hover:text-primary">
         <Thumb src={jobThumbUrl(j)} className="aspect-[9/16] w-full rounded-md" />
-        <span className="truncate text-xs font-medium">{j.video_id ?? jobTitle(j)}</span>
+        <span className="truncate text-xs font-medium">{name}</span>
         {j.account_name && <span className="truncate text-xs text-muted-foreground">{j.account_name}</span>}
       </Link>
+      {links.length > 0 && (
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label={t.products.videoLinks(name)}
+              title={links.map((l) => l.url).join('\n')}
+              className="flex h-7 min-w-0 items-center gap-1 rounded-md text-xs text-primary hover:underline"
+            >
+              <Link2 className="size-3.5 shrink-0" aria-hidden />
+              <span className="truncate">{links.length > 1 ? `${links.length} link` : linkName(links[0], t)}</span>
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="grid w-80 max-w-[calc(100vw-2rem)] gap-3 p-3">
+            <p className="text-xs font-medium text-muted-foreground">{t.products.videoLinks(name)}</p>
+            {links.map((l) => (
+              <div key={l.id} className="grid gap-1.5">
+                <p className="text-sm font-medium">{linkName(l, t)}</p>
+                <p className="select-all break-all text-xs text-muted-foreground">{l.url}</p>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={async (e) => {
+                      const ok = await copyText(l.url, e.currentTarget.closest('[data-slot="popover-content"]') as HTMLElement | null)
+                      if (ok) toast.success(t.common.copied)
+                      else toast.error(t.products.linkCopyFailed)
+                    }}
+                  >
+                    <Copy /> {t.common.copy}
+                  </Button>
+                  <Button size="sm" variant="outline" asChild>
+                    <a href={l.url} target="_blank" rel="noreferrer">
+                      <ExternalLink /> {t.common.open}
+                    </a>
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </PopoverContent>
+        </Popover>
+      )}
     </li>
   )
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { effectiveLinkView, filterLinkList, jobsOfLink, newestVideos, savedLinkView } from './linkList.ts'
+import { effectiveLinkView, filterLinkList, jobsOfLink, linksByJob, newestVideos, savedLinkView } from './linkList.ts'
 import type { LinkVideo, ProductLink } from './api.ts'
 
 const vid = (job_id: string, platform = 'shopee') => ({ job_id, platform }) as unknown as LinkVideo
@@ -39,4 +39,18 @@ test('never chip keeps active links with no posts', () => {
   assert.deepEqual(filterLinkList(links, 'never').map((l) => l.id), ['c', 'd'])
   assert.equal(filterLinkList(links, 'all').length, 4)
   assert.deepEqual(filterLinkList([link('s', true, 1, 'shopee'), link('t', true, 1, 'tiktok')], 'tiktok').map((l) => l.id), ['t'])
+})
+
+test('linksByJob: each video lists the links it was posted with, once each, in link order', () => {
+  const a = link('L1', true)
+  const b = link('L2', true)
+  const m = linksByJob([a, b], [[vid('J1'), vid('J2'), vid('J1', 'tiktok')], [vid('J2')]])
+  assert.deepEqual(m.get('J1')?.map((l) => l.id), ['L1'])
+  assert.deepEqual(m.get('J2')?.map((l) => l.id), ['L1', 'L2'])
+  assert.equal(m.get('J3'), undefined)
+})
+
+test('linksByJob: a link whose videos have not loaded yet is skipped', () => {
+  const m = linksByJob([link('L1', true), link('L2', true)], [undefined, [vid('J9')]])
+  assert.deepEqual(m.get('J9')?.map((l) => l.id), ['L2'])
 })

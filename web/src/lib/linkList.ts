@@ -48,6 +48,20 @@ export function jobsOfLink(videos: LinkVideo[]): Set<string> {
   return new Set(videos.map((v) => v.job_id))
 }
 
+/** Which of the product's links each video was posted with, keyed by job id. `videos[i]` is
+ *  links[i]'s posted videos (undefined while loading); a link is listed once per job. */
+export function linksByJob(links: ProductLink[], videos: (LinkVideo[] | undefined)[]): Map<string, ProductLink[]> {
+  const out = new Map<string, ProductLink[]>()
+  links.forEach((link, i) => {
+    for (const job of jobsOfLink(videos[i] ?? [])) {
+      const have = out.get(job)
+      if (!have) out.set(job, [link])
+      else if (!have.includes(link)) have.push(link)
+    }
+  })
+  return out
+}
+
 export function filterLinkList(links: ProductLink[], chip: LinkFilterChip): ProductLink[] {
   if (chip === 'all') return links
   if (chip === 'never') return links.filter((l) => l.active && (l.posts ?? 0) === 0)

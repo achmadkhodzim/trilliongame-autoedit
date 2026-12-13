@@ -1,10 +1,10 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { jobThumbUrl, Thumb } from '@/components/common'
 import { accountParam, useActiveAccount } from '@/lib/activeAccount'
 import { api, type LinkVideo, type ProductLink } from '@/lib/api'
 import { useT } from '@/lib/i18n'
-import { jobsOfLink, newestVideos } from '@/lib/linkList'
+import { jobsOfLink, linksByJob, newestVideos } from '@/lib/linkList'
 import { linkName } from '@/lib/links'
 import { useMe } from '@/lib/me'
 import { canOpen } from '@/lib/roles'
@@ -26,6 +26,20 @@ export function useLinkVideos(linkId: string, enabled: boolean) {
     queryFn: () => api.get<LinkVideo[]>(`/api/links/${linkId}/videos${account ? `?account=${encodeURIComponent(account)}` : ''}`),
     enabled,
   })
+}
+
+/** Which of these links each video was posted with (job id -> links), sharing the cache with useLinkVideos. */
+export function useLinksByJob(all: ProductLink[]) {
+  const links = all.filter((l) => l.videos !== 0) // only links some video was posted with
+  const [active] = useActiveAccount()
+  const account = accountParam(active)
+  const qs = useQueries({
+    queries: links.map((l) => ({
+      queryKey: ['link-videos', l.id, account],
+      queryFn: () => api.get<LinkVideo[]>(`/api/links/${l.id}/videos${account ? `?account=${encodeURIComponent(account)}` : ''}`),
+    })),
+  })
+  return linksByJob(links, qs.map((q) => q.data))
 }
 
 /** A link's newest videos as one row of 9:16 thumbnails, with "See all n" when there are more. */
