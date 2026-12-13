@@ -52,13 +52,13 @@ export function ProductName({ row, withStore }: { row: ProductRow; withStore?: b
   const t = useT().commission.table
   return (
     <div className="min-w-0 max-w-[22rem] text-left">
-      <div className="flex items-start gap-1">
-        <span className="line-clamp-2 break-words">{row.name}</span>
-        <a href={productLink(row)} target="_blank" rel="noreferrer" aria-label={t.shopeeLink} title={t.shopeeLink} className="mt-0.5 shrink-0 text-muted-foreground hover:text-foreground">
+      <div className="flex items-center gap-1">
+        <span className="truncate" title={row.name}>{row.name}</span>
+        <a href={productLink(row)} target="_blank" rel="noreferrer" aria-label={t.shopeeLink} title={t.shopeeLink} className="shrink-0 text-muted-foreground hover:text-foreground">
           <ExternalLink className="size-3" />
         </a>
       </div>
-      {row.l2 && <div className="truncate text-xs text-muted-foreground">{row.l2}</div>}
+      {row.l2 && !withStore && <div className="truncate text-xs text-muted-foreground">{row.l2}</div>}
       {withStore && <div className="truncate text-xs text-muted-foreground">{row.store}</div>}
     </div>
   )
@@ -137,7 +137,7 @@ export function StorePanel({ summary, picked, filterStore, onFilter }: { summary
   return (
     <ChartCard
       title={t.storeProductsTitle(store.name)}
-      hint={t.storeProductsHint(store.type, store.products, rpShort(store.commission, lang), rpShort(store.sales, lang), pctText(store.rate, lang))}
+      sub={t.storeProductsSub(store.products, rpShort(store.commission, lang))}
       right={
         <button
           type="button"

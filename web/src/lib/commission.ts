@@ -1,5 +1,5 @@
 // Komisi page helpers and the types of GET /api/commission/summary (see backend/app/commission.py).
-import type { Range } from './dateRange.ts'
+import { dayKey, type Range, type RangeChoice } from './dateRange.ts'
 
 export type Channel = 'live' | 'video' | 'social' | 'other'
 export type Lang = 'en' | 'id'
@@ -289,4 +289,80 @@ export type UploadTarget =
 /** The `target` form field of POST /api/commission/upload. */
 export function targetValue(t: UploadTarget): string {
   return t.kind === 'peek' ? 'peek' : t.kind === 'new' ? `new:${t.name}` : `${t.kind}:${t.id}`
+}
+
+// ---- calendar (Kalender) month logic
+
+export interface YearMonth {
+  year: number
+  month: number // 0-11
+}
+
+/** A month's request bounds, epoch seconds: `since` is its first midnight, `until` the next month's (exclusive, like the page range). */
+export function monthBounds(year: number, month: number): { since: number; until: number } {
+  return { since: new Date(year, month, 1).getTime() / 1000, until: new Date(year, month + 1, 1).getTime() / 1000 }
+}
+
+/** The days of a month as YYYY-MM-DD, and how many empty cells come first in a Monday-first week. */
+export function monthCells(year: number, month: number): { blanks: number; days: string[] } {
+  const n = new Date(year, month + 1, 0).getDate()
+  const days = Array.from({ length: n }, (_, i) => dayKey(new Date(year, month, i + 1)))
+  return { blanks: (new Date(year, month, 1).getDay() + 6) % 7, days }
+}
+
+export function shiftMonth(m: YearMonth, by: number): YearMonth {
+  const d = new Date(m.year, m.month + by, 1)
+  return { year: d.getFullYear(), month: d.getMonth() }
+}
+
+/** The month of a CSV local time "YYYY-MM-DD HH:MM:SS"; null when there is none. */
+export function monthOfCsv(s: string | null | undefined): YearMonth | null {
+  const m = /^(\d{4})-(\d{2})-/.exec(s ?? '')
+  return m ? { year: +m[1], month: +m[2] - 1 } : null
+}
+
+/** The day with the most commission; null when no day has any. */
+export function bestDay(points: SeriesPoint[]): SeriesPoint | null {
+  let best: SeriesPoint | null = null
+  for (const p of points) if (p.commission > (best?.commission ?? 0)) best = p
+  return best
+}
+
+/** Month totals; the per-day average counts only days that had orders. */
+export function monthStats(points: SeriesPoint[]): { commission: number; orders: number; activeDays: number; perDay: number } {
+  const commission = points.reduce((a, p) => a + p.commission, 0)
+  const orders = points.reduce((a, p) => a + p.orders, 0)
+  const activeDays = points.filter((p) => p.orders > 0).length
+  return { commission, orders, activeDays, perDay: activeDays ? commission / activeDays : 0 }
+}
+
+/** A single day as the page's custom date range. */
+export function dayChoice(key: string): RangeChoice {
+  return { preset: 'custom', start: key, end: key }
+}
+
+/** One date, a span inside one month, or a span across months (for the header line). */
+export function dateShape(a: Date, b: Date): 'day' | 'month' | 'span' {
+  if (a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth()) return a.getDate() === b.getDate() ? 'day' : 'month'
+  return 'span'
+}
+
+/** The day x hour heatmap is only readable for 2 to 31 days. */
+export function heatmapFits(days: number): boolean {
+  return days >= 2 && days <= 31
+}
+
+/**
+ * The days of a month for the calendar. The summary's series is per day only when orders fall on 2+ days; with
+ * exactly one active day it is per hour, and the day is then taken from the first of `guesses` that lies in the month.
+ */
+export function monthDays(
+  s: { series: CommissionSummary['series']; tiles: Pick<Tiles, 'orders' | 'sales' | 'commission'> },
+  guesses: (string | null | undefined)[],
+  ym: YearMonth,
+): SeriesPoint[] {
+  const prefix = `${ym.year}-${String(ym.month + 1).padStart(2, '0')}-`
+  if (s.series.unit === 'day') return s.series.points.filter((p) => p.key.startsWith(prefix))
+  const day = guesses.map((g) => g?.slice(0, 10)).find((g) => g?.startsWith(prefix))
+  return day && s.tiles.orders > 0 ? [{ key: day, sales: s.tiles.sales, commission: s.tiles.commission, orders: s.tiles.orders }] : []
 }

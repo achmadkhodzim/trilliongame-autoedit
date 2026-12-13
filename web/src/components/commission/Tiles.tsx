@@ -1,75 +1,71 @@
-import { fmtDate, fmtNumber, useLang, useT } from '@/lib/i18n'
+import { Info } from 'lucide-react'
+import { fmtNumber, useLang, useT } from '@/lib/i18n'
 import { deltaPct, pctText, rpShort, type CommissionSummary, type Tiles as TileData } from '@/lib/commission'
-import { cn } from '@/lib/utils'
 
 /** A CSV local time "YYYY-MM-DD HH:MM:SS" as a Date in this browser's zone. */
 export function csvDate(s: string): Date {
   return new Date(s.replace(' ', 'T'))
 }
 
-interface TileProps {
-  label: string
-  value: string
-  hint?: string
-  delta?: Delta | null // undefined: no comparison line (the Klik tile)
-  highlight?: boolean
-}
-type Delta = { text: string; tone: 'up' | 'down' | 'flat' } | { none: string; title?: string }
-
-function Tile({ label, value, hint, delta, highlight }: TileProps) {
+function Tile({ label, value, delta, title, info }: { label: string; value: string; delta?: string | null; title?: string; info?: string }) {
   return (
-    <div className={cn('min-w-0 rounded-xl border bg-card px-4 py-3', highlight && 'border-[color-mix(in_oklab,var(--chart-shopee)_45%,transparent)] bg-[linear-gradient(180deg,color-mix(in_oklab,var(--chart-shopee)_10%,transparent),transparent)]')}>
-      <p className="truncate text-xs text-muted-foreground">{label}</p>
-      <p className="mt-0.5 truncate font-mono text-2xl font-semibold tabular-nums">{value}</p>
-      {hint && <p className="truncate text-xs text-muted-foreground">{hint}</p>}
-      {delta && 'text' in delta && (
-        <p className={cn('truncate text-xs tabular-nums', delta.tone === 'up' && 'text-ok', delta.tone === 'down' && 'text-bad', delta.tone === 'flat' && 'text-muted-foreground')}>{delta.text}</p>
-      )}
-      {delta && 'none' in delta && (
-        <p className="truncate text-xs text-muted-foreground" title={delta.title}>
-          {delta.none}
+    <div className="min-w-0 rounded-xl border bg-card px-4 py-3">
+      <p className="flex items-center gap-1 truncate text-xs text-muted-foreground">
+        {label}
+        {info && (
+          <span title={info} aria-label={info} tabIndex={0} className="inline-flex cursor-help text-muted-foreground/80 hover:text-foreground">
+            <Info className="size-3.5" aria-hidden />
+          </span>
+        )}
+      </p>
+      <p className="mt-0.5 truncate text-2xl font-semibold tabular-nums">{value}</p>
+      {delta && (
+        <p className="truncate text-xs tabular-nums text-muted-foreground" title={title}>
+          {delta}
         </p>
       )}
     </div>
   )
 }
 
-/** The 8 summary tiles; each compares with the previous period when the data has it. */
+function Minor({ label, value }: { label: string; value: string }) {
+  return (
+    <span className="whitespace-nowrap">
+      {label} <b className="ml-1 font-semibold text-foreground">{value}</b>
+    </span>
+  )
+}
+
+/** The four main tiles with a change chip (only when the previous period is in the data) and one quiet line of the rest. */
 export function Tiles({ summary, singleDay }: { summary: CommissionSummary; singleDay: boolean }) {
   const t = useT().commission.tiles
   const lang = useLang()
   const { tiles: now, prev, source } = summary
   const label = singleDay ? t.prevDay : t.prevPeriod
   const num = (n: number) => fmtNumber(Math.round(n), undefined, lang)
-  const since = summary.range.since ? csvDate(summary.range.since) : null
-  const missingDay = since ? fmtDate(new Date(since.getFullYear(), since.getMonth(), since.getDate() - 1), { day: 'numeric', month: 'short' }, lang) : undefined
 
-  /** `worseWhenUp`: more cancelled / unpaid is bad news. */
-  const vs = (k: keyof TileData, worseWhenUp = false): Delta => {
+  const vs = (k: keyof TileData): string | null => {
     const d = prev ? deltaPct(now[k] as number, prev[k] as number | null) : null
-    if (d == null) return { none: t.vsNone(label), title: prev ? undefined : missingDay && t.noPrevTitle(missingDay) }
+    if (d == null) return null
     const rounded = Math.round(d * 10) / 10
-    const sign = rounded > 0 ? '+' : rounded < 0 ? '−' : ''
-    const tone = rounded === 0 ? 'flat' : (rounded > 0) !== worseWhenUp ? 'up' : 'down'
-    return { text: t.vsPrev(label, `${sign}${pctText(Math.abs(rounded), lang)}`), tone }
+    return `${rounded > 0 ? '▲ ' : rounded < 0 ? '▼ ' : ''}${pctText(Math.abs(rounded), lang)}`
   }
+  const title = t.vsTitle(label)
 
-  const newPct = now.orders ? pctText((now.new_buyers / now.orders) * 100, lang) : pctText(0, lang)
-  const minePct = now.commission ? pctText(((now.mine_commission ?? 0) / now.commission) * 100, lang) : pctText(0, lang)
   return (
-    <div className="grid grid-cols-2 gap-2.5 @3xl/main:grid-cols-4">
-      <Tile highlight label={t.commission} value={rpShort(now.commission, lang)} delta={vs('commission')} />
-      <Tile label={t.sales} value={rpShort(now.sales, lang)} delta={vs('sales')} />
-      <Tile label={t.rate} value={now.sales ? pctText(now.rate, lang) : '–'} hint={t.rateHint} delta={vs('rate')} />
-      <Tile label={t.orders} value={num(now.orders)} hint={t.itemsSold(num(now.items_sold))} delta={vs('orders')} />
-      <Tile label={t.newBuyers} value={num(now.new_buyers)} hint={t.newBuyersHint(newPct)} delta={vs('new_buyers')} />
-      <Tile label={t.cancelled} value={now.cancelled_lines || now.orders ? pctText(now.cancel_rate, lang) : '–'} hint={t.cancelledHint(num(now.cancelled_lines), rpShort(now.refund, lang))} delta={vs('cancel_rate', true)} />
-      <Tile label={t.unpaid} value={num(now.unpaid_orders)} hint={t.unpaidHint(rpShort(now.unpaid_sales, lang))} delta={vs('unpaid_orders', true)} />
-      {source.matched && now.mine_commission != null ? (
-        <Tile label={t.mine} value={rpShort(now.mine_commission, lang)} hint={t.mineHint(minePct, now.matched_products ?? 0)} delta={vs('mine_commission')} />
-      ) : (
-        <Tile label={t.clicks} value="—" hint={t.clicksNone} />
-      )}
+    <div className="grid gap-2.5">
+      <div className="grid grid-cols-2 gap-2.5 @3xl/main:grid-cols-4">
+        <Tile label={t.commission} value={rpShort(now.commission, lang)} delta={vs('commission')} title={title} />
+        <Tile label={t.sales} value={rpShort(now.sales, lang)} delta={vs('sales')} title={title} />
+        <Tile label={t.orders} value={num(now.orders)} delta={vs('orders')} title={title} />
+        <Tile label={t.rate} value={now.sales ? pctText(now.rate, lang) : '–'} delta={vs('rate')} title={title} info={t.rateTip} />
+      </div>
+      <p className="flex flex-wrap gap-x-5 gap-y-1 px-0.5 text-[13px] tabular-nums text-muted-foreground">
+        <Minor label={t.newBuyers} value={num(now.new_buyers)} />
+        <Minor label={t.cancelled} value={now.cancelled_lines || now.orders ? pctText(now.cancel_rate, lang) : '–'} />
+        <Minor label={t.unpaid} value={`${num(now.unpaid_orders)} · ${rpShort(now.unpaid_sales, lang)}`} />
+        {source.matched && now.mine_commission != null && <Minor label={t.mine} value={rpShort(now.mine_commission, lang)} />}
+      </p>
     </div>
   )
 }

@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Coins, Loader2, MoreVertical, Pencil, Trash2, Upload, X } from 'lucide-react'
+import { Coins, Loader2, MoreVertical, Pencil, Trash2, Upload } from 'lucide-react'
 import { DropdownMenu } from 'radix-ui'
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
+import { Calendar } from '@/components/commission/Calendar'
 import { ChartsSection } from '@/components/commission/ChartsSection'
 import { CommissionTables } from '@/components/commission/CommissionTables'
 import { StorePanel } from '@/components/commission/StorePanel'
@@ -18,7 +19,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useActiveAccount } from '@/lib/activeAccount'
 import { api, ApiError } from '@/lib/api'
 import {
+  dateShape,
+  dayChoice,
   l2Options,
+  monthBounds,
+  monthDays,
+  monthOfCsv,
   PCT_PRESETS,
   STATUSES,
   summaryUrl,
@@ -27,6 +33,7 @@ import {
   type CommissionSource,
   type CommissionSummary,
   type UploadResult,
+  type YearMonth,
 } from '@/lib/commission'
 import { listRange, LIST_PRESETS } from '@/lib/dateRange'
 import { fmtDate, timeAgo, useLang, useT } from '@/lib/i18n'
@@ -55,7 +62,7 @@ export default function Commission() {
   const [sp, setSp] = useSearchParams()
   const [active] = useActiveAccount()
   const [rangeChoice, setRangeChoice] = useRangeChoice('commission-range', { fallback: { preset: 'all' }, presets: LIST_PRESETS })
-  const range = listRange(rangeChoice, Date.now() / 1000)
+  const listedRange = listRange(rangeChoice, Date.now() / 1000)
 
   const sources = useQuery({ queryKey: ['commission', 'sources'], queryFn: () => api.get<CommissionSource[]>('/api/commission/sources') })
   const list = sources.data ?? []
@@ -67,6 +74,7 @@ export default function Commission() {
   const known = (id: string | null) => !!id && (list.some((s) => s.id === id) || (id === 'all' && hasAccountSource) || (id === 'peek' && !!peekName))
   const fallback = (list.find((s) => s.account_id && s.account_id === active) ?? list[0])?.id ?? (peekName ? 'peek' : null)
   const source = known(urlSource) ? urlSource! : fallback
+  const current = list.find((s) => s.id === source)
   const matchedFor = (id: string | null) => id === 'all' ? hasAccountSource : !!list.find((s) => s.id === id)?.account_id
 
   const patchParams = (fn: (n: URLSearchParams) => void) =>
@@ -92,6 +100,19 @@ export default function Commission() {
   const matched = matchedFor(source)
   const buyer = sp.get('buyer') === 'new' || sp.get('buyer') === 'existing' ? (sp.get('buyer') as 'new' | 'existing') : undefined
   const channel = CHANNELS.find((c) => c === sp.get('channel'))
+
+  // the calendar: the month replaces the date range (until is the first second of the next month, exclusive)
+  const calendar = sp.get('view') === 'calendar'
+  const monthText = /^(\d{4})-(\d{2})$/.exec(sp.get('month') ?? '')
+  const lastGuess = source === 'all' ? list.map((s) => s.last ?? '').sort().pop() || null : current?.last ?? null
+  const month: YearMonth = monthText && +monthText[2] >= 1 && +monthText[2] <= 12
+    ? { year: +monthText[1], month: +monthText[2] - 1 }
+    : monthOfCsv(lastGuess) ?? { year: new Date().getFullYear(), month: new Date().getMonth() }
+  const monthRange = (() => {
+    const b = monthBounds(month.year, month.month)
+    return { from: b.since, to: b.until }
+  })()
+  const range = calendar ? monthRange : listedRange
   const filters: CommissionFilters | null = !source ? null : {
     source,
     range,
@@ -145,7 +166,6 @@ export default function Commission() {
   }
 
   // ---- source menu
-  const current = list.find((s) => s.id === source)
   const [renaming, setRenaming] = useState(false)
   const [newName, setNewName] = useState('')
   const [deleting, setDeleting] = useState(false)
@@ -174,34 +194,30 @@ export default function Commission() {
   const sourceName = source === 'peek' ? t.peekName(peekName ?? '') : source === 'all' ? t.allAccounts : current?.name ?? ''
   const last = data?.source.last ?? current?.last ?? null
   const first = data?.source.first ?? current?.first ?? null
-  const dayText = (v: string | null) => (v ? fmtDate(csvDate(v), { day: 'numeric', month: 'short', year: 'numeric' }, lang) : '–')
-  const firstText = dayText(first)
-  const lastText = dayText(last)
-  const sub = !source || !sourceName
-    ? undefined
-    : source === 'peek'
-      ? t.upload.peekNotice
-      : current?.updated
-        ? t.sub(sourceName, firstText, lastText, timeAgo(current.updated, lang))
-        : t.subNoUpdate(sourceName, firstText, lastText)
+  const span = (() => {
+    if (!first || !last) return ''
+    const [a, b] = [csvDate(first), csvDate(last)]
+    const full = fmtDate(b, { day: 'numeric', month: 'short', year: 'numeric' }, lang)
+    const shape = dateShape(a, b)
+    return shape === 'day' ? full : shape === 'month' ? `${a.getDate()}–${full}` : `${fmtDate(a, { day: 'numeric', month: 'short' }, lang)} – ${full}`
+  })()
+  const sub = !source || !sourceName ? undefined : span ? t.sub(sourceName, span) : sourceName
 
   const loadingSources = sources.isLoading
   const noSources = !loadingSources && !list.length && !peekName
   const singleDay = !!range && range.to - range.from <= 86400
+  const setView = (v: 'dash' | 'calendar') => setParam('view', v === 'calendar' ? 'calendar' : null)
+  const pickDay = (key: string) => {
+    setRangeChoice(dayChoice(key))
+    setParam('view', null)
+  }
 
-  // ---- filter chips
+  // ---- filters
+  const anyFilter = !!(filters?.shop_id || filters?.l1 || filters?.l2 || filters?.status || filters?.offer || filters?.buyer || filters?.channel || filters?.pct || filters?.mine)
   const clearAll = () => patchParams((n) => ['shop_id', 'l1', 'l2', 'status', 'offer', 'buyer', 'channel', 'pct', 'mine', 'store'].forEach((k) => n.delete(k)))
-  const storeName = data?.filters.stores.find((s) => s.shop_id === filters?.shop_id)?.name ?? filters?.shop_id
-  const activeChips: { key: string; label: string; clear: () => void }[] = []
-  if (filters?.shop_id) activeChips.push({ key: 'shop_id', label: t.filters.chipStore(storeName ?? ''), clear: () => setParam('shop_id', null) })
-  if (filters?.l1) activeChips.push({ key: 'l1', label: t.filters.chipCategory(filters.l1), clear: () => patchParams((n) => (n.delete('l1'), n.delete('l2'))) })
-  if (filters?.l2) activeChips.push({ key: 'l2', label: t.filters.chipSubCategory(filters.l2), clear: () => setParam('l2', null) })
-  if (filters?.status) activeChips.push({ key: 'status', label: t.filters.chipStatus(t.filters.status[filters.status]), clear: () => setParam('status', null) })
-  if (filters?.offer) activeChips.push({ key: 'offer', label: t.filters.chipOffer(filters.offer), clear: () => setParam('offer', null) })
-  if (filters?.buyer) activeChips.push({ key: 'buyer', label: t.buyers[filters.buyer], clear: () => setParam('buyer', null) })
-  if (filters?.channel) activeChips.push({ key: 'channel', label: t.filters.chipChannel(t.channels[filters.channel]), clear: () => setParam('channel', null) })
-  if (filters?.pct) activeChips.push({ key: 'pct', label: t.filters.chipPct(filters.pct[0], filters.pct[1]), clear: () => setParam('pct', null) })
-  if (filters?.mine) activeChips.push({ key: 'mine', label: t.filters.mine, clear: () => setParam('mine', null) })
+  // channels with orders only; the whole group stays hidden while at most one channel has orders and none is picked
+  const withOrders = (data?.channels ?? []).filter((c) => c.orders > 0 || channel === c.channel)
+  const showChannels = withOrders.length > 1 || !!channel
 
   const presetOn = (r: [number, number] | null) => (r ? !!pct && pct[0] === r[0] && pct[1] === r[1] : !pct)
   const exactPct = !!pct && !PCT_PRESETS.some((p) => presetOn(p.range))
@@ -228,6 +244,21 @@ export default function Commission() {
       }}
     >
       <PageHeader title={t.title} sub={sub} className="max-w-7xl">
+        {source && (
+          <div role="group" aria-label={t.view.label} className="inline-flex rounded-xl border p-0.5">
+            {([['dash', t.view.dash], ['calendar', t.view.calendar]] as const).map(([v, text]) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={(v === 'calendar') === calendar}
+                onClick={() => setView(v)}
+                className={cn('rounded-[10px] px-3 py-1 text-sm text-muted-foreground', (v === 'calendar') === calendar && 'bg-accent font-medium text-foreground')}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+        )}
         {list.length > 0 || peekName ? (
           <Select value={source ?? ''} onValueChange={setSource}>
             <SelectTrigger className="w-44 sm:w-72" aria-label={t.sourceLabel}>
@@ -258,6 +289,7 @@ export default function Commission() {
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
               <DropdownMenu.Content align="end" sideOffset={4} className="z-50 min-w-48 rounded-md border bg-popover p-1 text-popover-foreground shadow-m1">
+                {current.updated && <DropdownMenu.Label className="px-2 py-1.5 text-xs text-muted-foreground">{t.uploadedAt(timeAgo(current.updated, lang))}</DropdownMenu.Label>}
                 {[
                   { icon: Pencil, label: t.rename, run: () => (setNewName(current.name), setRenaming(true)) },
                   { icon: Trash2, label: t.delete, run: () => setDeleting(true) },
@@ -298,74 +330,55 @@ export default function Commission() {
 
         {source && (
           <>
-            {/* filters */}
-            <div className="grid gap-2">
-              <FilterRow label={t.filters.date}>
-                <DateRangePicker value={rangeChoice} onChange={setRangeChoice} presets={LIST_PRESETS} />
-              </FilterRow>
-              <FilterRow label={t.filters.channel}>
-                <Chip on={!channel} onClick={() => setParam('channel', null)}>
-                  {t.filters.all}
-                </Chip>
-                {(data?.channels ?? []).map((c) => (
-                  <Chip key={c.channel} on={channel === c.channel} disabled={c.orders === 0 && channel !== c.channel} onClick={() => setParam('channel', channel === c.channel ? null : c.channel)}>
-                    {t.channels[c.channel]} <span className="tabular-nums opacity-70">{c.orders}</span>
-                  </Chip>
-                ))}
-              </FilterRow>
-              <FilterRow label={t.filters.pct}>
-                {PCT_PRESETS.map((p) => (
-                  <Chip key={p.key} on={presetOn(p.range)} onClick={() => setParam('pct', p.range ? `${p.range[0]}-${p.range[1]}` : null)}>
-                    {t.filters.pctPresets[p.key as keyof typeof t.filters.pctPresets]}
-                  </Chip>
-                ))}
-                {exactPct && pct && (
-                  <Chip on onClick={() => setParam('pct', null)}>
-                    {t.filters.chipPct(pct[0], pct[1])}
-                  </Chip>
-                )}
-              </FilterRow>
-              <FilterRow label={t.filters.filter}>
-                <FilterSelect value={filters?.shop_id} all={t.filters.allStores} onChange={(v) => setParam('shop_id', v)} options={(data?.filters.stores ?? []).map((s) => ({ value: s.shop_id, label: s.name }))} />
-                <FilterSelect value={filters?.l1} all={t.filters.allCategories} onChange={(v) => patchParams((n) => {
-                  if (v) n.set('l1', v)
-                  else n.delete('l1')
-                  n.delete('l2') // an L2 belongs to its L1
-                })} options={(data?.filters.l1 ?? []).map((c) => ({ value: c, label: c }))} />
-                {filters?.l1 && <FilterSelect value={filters.l2} all={t.filters.allSubCategories} onChange={(v) => setParam('l2', v)} options={(data ? l2Options(data.filters, filters.l1) : []).map((c) => ({ value: c, label: c }))} />}
-                <FilterSelect value={filters?.status} all={t.filters.allStatuses} onChange={(v) => setParam('status', v)} options={STATUSES.map((s) => ({ value: s, label: t.filters.status[s] }))} />
-                <FilterSelect value={filters?.offer} all={t.filters.allOffers} onChange={(v) => setParam('offer', v)} options={(data?.filters.offers ?? []).map((o) => ({ value: o, label: o }))} />
-                <FilterSelect
-                  value={filters?.buyer}
-                  all={t.filters.allBuyers}
-                  onChange={(v) => setParam('buyer', v)}
-                  options={[{ value: 'new', label: t.filters.newBuyers }, { value: 'existing', label: t.filters.existingBuyers }]}
-                />
-                {(data ? data.source.matched : matched) && (
-                  <Chip on={!!filters?.mine} onClick={() => setParam('mine', filters?.mine ? null : '1')}>
-                    {t.filters.mine}
-                  </Chip>
-                )}
-              </FilterRow>
-              {activeChips.length > 0 && (
-                <FilterRow label={t.filters.active}>
-                  {activeChips.map((c) => (
-                    <button
-                      key={c.key}
-                      type="button"
-                      onClick={c.clear}
-                      aria-label={t.filters.remove(c.label)}
-                      className="inline-flex items-center gap-1 rounded-full bg-secondary px-3 py-1 text-sm text-secondary-foreground hover:bg-secondary/80"
-                    >
-                      {c.label} <X className="size-3.5" />
-                    </button>
+            {/* filters: one wrapping row */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {!calendar && <DateRangePicker value={rangeChoice} onChange={setRangeChoice} presets={LIST_PRESETS} />}
+              {showChannels && (
+                <>
+                  <Gap />
+                  {withOrders.map((c) => (
+                    <Chip key={c.channel} on={channel === c.channel} onClick={() => setParam('channel', channel === c.channel ? null : c.channel)}>
+                      {t.channels[c.channel]}
+                    </Chip>
                   ))}
-                  {activeChips.length >= 2 && (
-                    <Button variant="ghost" size="sm" onClick={clearAll}>
-                      {t.filters.clearAll}
-                    </Button>
-                  )}
-                </FilterRow>
+                </>
+              )}
+              <Gap />
+              {PCT_PRESETS.map((p) => (
+                <Chip key={p.key} on={presetOn(p.range)} onClick={() => setParam('pct', p.range ? `${p.range[0]}-${p.range[1]}` : null)}>
+                  {t.filters.pctPresets[p.key as keyof typeof t.filters.pctPresets]}
+                </Chip>
+              ))}
+              {exactPct && pct && (
+                <Chip on onClick={() => setParam('pct', null)}>
+                  {t.filters.chipPct(pct[0], pct[1])}
+                </Chip>
+              )}
+              <Gap />
+              <FilterSelect value={filters?.shop_id} all={t.filters.allStores} onChange={(v) => setParam('shop_id', v)} options={(data?.filters.stores ?? []).map((s) => ({ value: s.shop_id, label: s.name }))} />
+              <FilterSelect value={filters?.l1} all={t.filters.allCategories} onChange={(v) => patchParams((n) => {
+                if (v) n.set('l1', v)
+                else n.delete('l1')
+                n.delete('l2') // an L2 belongs to its L1
+              })} options={(data?.filters.l1 ?? []).map((c) => ({ value: c, label: c }))} />
+              {filters?.l1 && <FilterSelect value={filters.l2} all={t.filters.allSubCategories} onChange={(v) => setParam('l2', v)} options={(data ? l2Options(data.filters, filters.l1) : []).map((c) => ({ value: c, label: c }))} />}
+              <FilterSelect value={filters?.status} all={t.filters.allStatuses} onChange={(v) => setParam('status', v)} options={STATUSES.map((s) => ({ value: s, label: t.filters.status[s] }))} />
+              <FilterSelect value={filters?.offer} all={t.filters.allOffers} onChange={(v) => setParam('offer', v)} options={(data?.filters.offers ?? []).map((o) => ({ value: o, label: o }))} />
+              <FilterSelect
+                value={filters?.buyer}
+                all={t.filters.allBuyers}
+                onChange={(v) => setParam('buyer', v)}
+                options={[{ value: 'new', label: t.filters.newBuyers }, { value: 'existing', label: t.filters.existingBuyers }]}
+              />
+              {(data ? data.source.matched : matched) && (
+                <Chip on={!!filters?.mine} onClick={() => setParam('mine', filters?.mine ? null : '1')}>
+                  {t.filters.mine}
+                </Chip>
+              )}
+              {anyFilter && (
+                <Button variant="ghost" size="sm" onClick={clearAll}>
+                  {t.filters.clearAll}
+                </Button>
               )}
             </div>
 
@@ -385,21 +398,27 @@ export default function Commission() {
 
             {data && (
               <div className={cn('grid gap-4 transition-opacity', summary.isFetching && summary.isPlaceholderData && 'opacity-60')}>
-                <Tiles summary={data} singleDay={singleDay} />
-                {noOrders && <p className="rounded-xl border border-dashed px-4 py-3 text-sm text-muted-foreground">{activeChips.length ? t.states.emptyFilter : t.states.emptyRange}</p>}
+                {calendar ? (
+                  <Calendar month={month} points={monthDays(data, [data.source.last, data.source.first], month)} onMonth={(m) => setParam('month', `${m.year}-${String(m.month + 1).padStart(2, '0')}`)} onDay={pickDay} />
+                ) : (
+                  <>
+                    <Tiles summary={data} singleDay={singleDay} />
+                    {noOrders && <p className="rounded-xl border border-dashed px-4 py-3 text-sm text-muted-foreground">{anyFilter ? t.states.emptyFilter : t.states.emptyRange}</p>}
 
-                <ChartsSection
-                  summary={data}
-                  pct={pct}
-                  channel={channel}
-                  l1={filters?.l1}
-                  pickedStore={sp.get('store') || undefined}
-                  storePanel={<StorePanel summary={data} picked={sp.get('store') || undefined} filterStore={filters?.shop_id} onFilter={(id) => setParam('shop_id', id)} />}
-                  onPct={(p) => setParam('pct', pct && pct[0] === p && pct[1] === p ? null : `${p}-${p}`)}
-                  onChannel={(c) => setParam('channel', channel === c ? null : c)}
-                  onStore={(id) => setParam('store', sp.get('store') === id ? null : id)}
-                />
-                <CommissionTables summary={data} />
+                    <ChartsSection
+                      summary={data}
+                      pct={pct}
+                      channel={channel}
+                      l1={filters?.l1}
+                      pickedStore={sp.get('store') || undefined}
+                      storePanel={<StorePanel summary={data} picked={sp.get('store') || undefined} filterStore={filters?.shop_id} onFilter={(id) => setParam('shop_id', id)} />}
+                      onPct={(p) => setParam('pct', pct && pct[0] === p && pct[1] === p ? null : `${p}-${p}`)}
+                      onChannel={(c) => setParam('channel', channel === c ? null : c)}
+                      onStore={(id) => setParam('store', sp.get('store') === id ? null : id)}
+                    />
+                    <CommissionTables summary={data} />
+                  </>
+                )}
               </div>
             )}
           </>
@@ -454,13 +473,8 @@ export default function Commission() {
   )
 }
 
-function FilterRow({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-      <span className="w-20 shrink-0 text-[11px] uppercase tracking-wide text-muted-foreground">{label}</span>
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5">{children}</div>
-    </div>
-  )
+function Gap() {
+  return <span aria-hidden className="w-1.5" />
 }
 
 function Chip({ on, disabled, onClick, children }: { on?: boolean; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
@@ -483,7 +497,7 @@ function Chip({ on, disabled, onClick, children }: { on?: boolean; disabled?: bo
 function FilterSelect({ value, all, options, onChange }: { value?: string; all: string; options: { value: string; label: string }[]; onChange: (v: string | null) => void }) {
   return (
     <Select value={value || ALL} onValueChange={(v) => onChange(v === ALL ? null : v)}>
-      <SelectTrigger className="h-9 w-44" aria-label={all}>
+      <SelectTrigger className="h-9 w-40" aria-label={all}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

@@ -29,7 +29,7 @@ export function MetricSwitch({ value, onChange }: { value: Metric; onChange: (m:
   )
 }
 
-/** Columns per hour (24) or per day, for one metric. The peak is labelled. */
+/** Columns per hour (24) or per day, for one metric. */
 export function SeriesBars({ unit, points, metric }: { unit: 'hour' | 'day'; points: SeriesPoint[]; metric: Metric }) {
   const t = useT().commission
   const lang = useLang()
@@ -47,17 +47,13 @@ export function SeriesBars({ unit, points, metric }: { unit: 'hour' | 'day'; poi
 
   const max = Math.max(0, ...rows.map((p) => p[metric]))
   if (!rows.length || max === 0) return <NoData text={t.states.emptyChart} />
-  const peak = rows.findIndex((p) => p[metric] === max)
   const h = hover == null ? null : rows[hover]
   return (
     <div className="grid gap-1" role="group" aria-label={unit === 'hour' ? t.charts.hourly : t.charts.daily}>
-      <p className="text-xs text-muted-foreground">
-        {t.charts.peak}: <span className="font-mono font-medium tabular-nums text-foreground">{fmt(max)}</span> · {label(rows[peak])}
-      </p>
       <div className="relative mt-3" style={{ height: H }}>
         <div className="absolute inset-x-0 top-0 border-t border-border" />
         <div className="absolute inset-x-0 top-1/2 border-t border-border/50" />
-        <span className="absolute -top-2 left-0 bg-card pr-1 font-mono text-[11px] tabular-nums text-muted-foreground">{fmt(max)}</span>
+        <span className="absolute -top-2 left-0 bg-card pr-1 text-[11px] tabular-nums text-muted-foreground">{fmt(max)}</span>
         <div className="absolute inset-x-0 bottom-0 border-t border-border" />
         <div className="absolute inset-0 flex items-end gap-[2px]">
           {rows.map((p, i) => (
@@ -81,7 +77,7 @@ export function SeriesBars({ unit, points, metric }: { unit: 'hour' | 'day'; poi
         {h && hover != null && (
           <Tip i={hover} n={rows.length}>
             <p className="font-medium">{label(h)}</p>
-            <p className="font-mono tabular-nums">{fmt(h[metric])}</p>
+            <p className="tabular-nums">{fmt(h[metric])}</p>
             <p className="text-muted-foreground">{describe(h)}</p>
           </Tip>
         )}

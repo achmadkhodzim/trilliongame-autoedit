@@ -19,7 +19,7 @@ export function Heatmap({ cells }: { cells: HeatCell[] }) {
     <div className="grid gap-1.5" role="group" aria-label={t.charts.heatmap}>
       <p className="flex items-baseline gap-2 text-xs text-muted-foreground">
         <span className="font-semibold text-foreground">{t.charts.heatmap}</span>
-        <span className="min-h-4 font-mono tabular-nums">{hover ? read(hover) : t.charts.heatmapHint}</span>
+        <span className="min-h-4 tabular-nums">{hover ? read(hover) : ''}</span>
       </p>
       <div className="grid gap-[2px]" style={{ gridTemplateColumns: 'auto repeat(24, minmax(0, 1fr))' }}>
         {days.map((d, r) => (

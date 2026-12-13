@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { pctText, rpShort, type CommissionSummary } from '@/lib/commission'
+import { heatmapFits, pctText, rpShort, type CommissionSummary } from '@/lib/commission'
 import { fmtNumber, useLang, useT } from '@/lib/i18n'
-import { ChartCard, NoData } from './ChartCard'
+import { CardSwitch, ChartCard, NoData } from './ChartCard'
 import { HBars, type HBarRow } from './HBars'
 import { Heatmap } from './Heatmap'
 import { PctBars } from './PctBars'
@@ -36,6 +36,7 @@ export function ChartsSection({
   const t = useT().commission
   const lang = useLang()
   const [metric, setMetric] = useState<Metric>('sales')
+  const [catView, setCatView] = useState<'categories' | 'offers'>('categories')
   const { series, heatmap } = summary
   const empty = t.states.emptyChart
 
@@ -54,7 +55,8 @@ export function ChartsSection({
       : []),
   ]
 
-  const channelRows: HBarRow[] = summary.channels.map((c) => ({
+  const withOrders = summary.channels.filter((c) => c.orders > 0)
+  const channelRows: HBarRow[] = withOrders.map((c) => ({
     key: c.channel,
     name: t.channels[c.channel],
     value: c.commission,
@@ -62,7 +64,7 @@ export function ChartsSection({
     tip: t.charts.channelTip(rpShort(c.commission, lang), rpShort(c.sales, lang), c.orders),
     color: 'var(--chart-tiktok)',
   }))
-  const raw = [...new Set(summary.channels.flatMap((c) => c.raw))].filter(Boolean)
+  const showChannels = withOrders.length > 1 // one channel is already told by the filter chips
 
   const categoryRows: HBarRow[] = [...summary.categories]
     .sort((a, b) => b.commission - a.commission)
@@ -87,55 +89,57 @@ export function ChartsSection({
     color: 'var(--chart-tiktok)',
   }))
   const hasDelay = delayRows.some((r) => r.value > 0)
-  const total = summary.tiles.sales
+  const tiles = summary.tiles
+  const showHeat = !!heatmap && series.unit === 'day' && heatmapFits(series.points.length)
+  const splitInfo = tiles.sales > 0 ? t.charts.splitInfo(pctText((summary.split.shopee / tiles.sales) * 100, lang), pctText((summary.split.xtra / tiles.sales) * 100, lang)) : undefined
 
   return (
     <div className="grid gap-3">
       <div className="grid gap-3 min-[1100px]:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <ChartCard
           title={series.unit === 'hour' ? t.charts.hourly : t.charts.daily}
-          hint={series.unit === 'hour' ? t.charts.hourlyHint : t.charts.dailyHint}
           right={<MetricSwitch value={metric} onChange={setMetric} />}
         >
           <SeriesBars unit={series.unit} points={series.points} metric={metric} />
-          {heatmap && (
+          {showHeat && heatmap && (
             <div className="mt-4 border-t pt-3">
               <Heatmap cells={heatmap} />
             </div>
           )}
         </ChartCard>
-        <ChartCard title={t.charts.pctTitle} hint={t.charts.pctHint}>
+        <ChartCard title={t.charts.pctTitle} info={t.charts.pctInfo}>
           <PctBars groups={summary.pct_groups} selected={pct} onPick={onPct} />
         </ChartCard>
       </div>
 
       <div className="grid gap-3 min-[1100px]:grid-cols-[minmax(0,0.8fr)_minmax(0,1.5fr)]">
-        <ChartCard title={t.charts.storesTitle} hint={t.charts.storesHint}>
+        <ChartCard title={t.charts.storesTitle}>
           {storeRows.length ? <HBars rows={storeRows} selected={pickedStore} onPick={(k) => k !== '__others__' && onStore(k)} ariaLabel={t.charts.storesTitle} /> : <NoData text={empty} className="min-h-24" />}
         </ChartCard>
         <div className="min-w-0 empty:hidden">{storePanel}</div>
       </div>
 
-      <div className="grid gap-3 min-[1100px]:grid-cols-2 min-[1400px]:grid-cols-4">
-        <ChartCard title={t.charts.channelsTitle} hint={t.charts.channelsHint}>
-          {/* the counts ignore the channel filter, so all four stay and the picked one is highlighted */}
-          <HBars rows={channelRows} selected={channel} onPick={onChannel} ariaLabel={t.charts.channelsTitle} />
-          {raw.length > 0 && <p className="mt-2.5 text-xs text-muted-foreground">{t.charts.channelsNote(raw.join(', '))}</p>}
+      <div className={showChannels ? 'grid gap-3 min-[1100px]:grid-cols-2 min-[1400px]:grid-cols-4' : 'grid gap-3 min-[1100px]:grid-cols-3'}>
+        {showChannels && (
+          <ChartCard title={t.charts.channelsTitle}>
+            {/* the counts ignore the channel filter, so the picked one is highlighted */}
+            <HBars rows={channelRows} selected={channel} onPick={onChannel} ariaLabel={t.charts.channelsTitle} />
+          </ChartCard>
+        )}
+        <ChartCard title={t.charts.splitTitle} info={splitInfo}>
+          <Split shopee={summary.split.shopee} xtra={summary.split.xtra} />
         </ChartCard>
-        <ChartCard title={t.charts.splitTitle} hint={t.charts.splitHint}>
-          <Split shopee={summary.split.shopee} xtra={summary.split.xtra} sales={total} />
-        </ChartCard>
-        <ChartCard title={t.charts.categoriesTitle} hint={t.charts.categoriesHint}>
-          {categoryRows.length || offerRows.length ? (
-            <div className="grid gap-3">
-              {categoryRows.length > 0 && <HBars rows={categoryRows} ariaLabel={l1 ? t.charts.categoriesL2 : t.charts.categoriesL1} />}
-              {offerRows.length > 0 && <HBars rows={offerRows} ariaLabel={t.charts.offersLabel} />}
-            </div>
+        <ChartCard
+          title={t.charts.categoriesTitle}
+          right={<CardSwitch label={t.charts.categoriesTitle} value={catView} onChange={setCatView} items={[['categories', l1 ? t.charts.categoriesL2 : t.charts.categoriesL1], ['offers', t.charts.offersLabel]]} />}
+        >
+          {(catView === 'categories' ? categoryRows : offerRows).length ? (
+            <HBars rows={catView === 'categories' ? categoryRows : offerRows} ariaLabel={catView === 'categories' ? (l1 ? t.charts.categoriesL2 : t.charts.categoriesL1) : t.charts.offersLabel} />
           ) : (
             <NoData text={empty} className="min-h-24" />
           )}
         </ChartCard>
-        <ChartCard title={t.charts.delayTitle} hint={t.charts.delayHint}>
+        <ChartCard title={t.charts.delayTitle} info={t.charts.delayInfo}>
           {hasDelay ? <HBars rows={delayRows} ariaLabel={t.charts.delayTitle} /> : <NoData text={empty} className="min-h-24" />}
         </ChartCard>
       </div>

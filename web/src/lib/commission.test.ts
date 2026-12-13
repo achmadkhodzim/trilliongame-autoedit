@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  deltaPct, helperGap, l2Options, PCT_PRESETS, pctText, productLink, rpShort, searchProducts, searchStores, sortRows, STATUSES, storeProducts, summaryUrl, targetValue,
+  bestDay, dateShape, dayChoice, deltaPct, heatmapFits, helperGap, monthBounds, monthDays, monthCells, monthOfCsv, monthStats, shiftMonth, l2Options, PCT_PRESETS, pctText, productLink, rpShort, searchProducts, searchStores, sortRows, STATUSES, storeProducts, summaryUrl, targetValue,
   type ProductRow, type StoreRow,
 } from './commission.ts'
 
@@ -102,4 +102,74 @@ test('l2Options: only under a picked L1, empty when none or unknown', () => {
   assert.deepEqual(l2Options(f, 'A'), ['a1', 'a2'])
   assert.deepEqual(l2Options(f, undefined), [])
   assert.deepEqual(l2Options(f, 'Z'), [])
+})
+
+test('monthBounds: since is the first midnight, until the first second of the next month (exclusive)', () => {
+  const dec = monthBounds(2026, 11)
+  assert.equal(dec.since, new Date(2026, 11, 1).getTime() / 1000)
+  assert.equal(dec.until, new Date(2027, 0, 1).getTime() / 1000)
+  const feb = monthBounds(2027, 1)
+  assert.equal(feb.since, new Date(2027, 1, 1).getTime() / 1000)
+  assert.equal(feb.until, new Date(2027, 2, 1).getTime() / 1000)
+})
+
+test('monthCells: Monday-first grid with leading blanks', () => {
+  const dec = monthCells(2026, 11) // 1 Dec 2026 is a Tuesday
+  assert.equal(dec.blanks, 1)
+  assert.equal(dec.days.length, 31)
+  assert.equal(dec.days[0], '2026-12-01')
+  assert.equal(dec.days[30], '2026-12-31')
+  assert.equal(monthCells(2027, 1).days.length, 28)
+  assert.equal(monthCells(2027, 1).blanks, 0) // 1 Feb 2027 is a Monday
+  assert.equal(monthCells(2026, 9).blanks, 3) // 1 Oct 2026 is a Thursday
+  assert.equal(monthCells(2027, 7).blanks, 6) // 1 Aug 2027 is a Sunday
+})
+
+test('shiftMonth wraps the year; monthOfDate reads a CSV time', () => {
+  assert.deepEqual(shiftMonth({ year: 2026, month: 11 }, 1), { year: 2027, month: 0 })
+  assert.deepEqual(shiftMonth({ year: 2026, month: 0 }, -1), { year: 2025, month: 11 })
+  assert.deepEqual(monthOfCsv('2026-12-12 23:59:59'), { year: 2026, month: 11 })
+  assert.equal(monthOfCsv(null), null)
+})
+
+const pt = (key: string, commission: number, orders: number) => ({ key, sales: commission * 10, commission, orders })
+
+test('bestDay: the day with the most commission, null when no day has orders', () => {
+  assert.equal(bestDay([pt('2026-12-01', 5, 1), pt('2026-12-02', 9, 2), pt('2026-12-03', 0, 0)])?.key, '2026-12-02')
+  assert.equal(bestDay([pt('2026-12-01', 0, 0)]), null)
+  assert.equal(bestDay([]), null)
+})
+
+test('monthStats: totals, and the average skips days without orders', () => {
+  const s = monthStats([pt('2026-12-01', 6, 2), pt('2026-12-02', 0, 0), pt('2026-12-03', 12, 3)])
+  assert.equal(s.commission, 18)
+  assert.equal(s.orders, 5)
+  assert.equal(s.activeDays, 2)
+  assert.equal(s.perDay, 9)
+  assert.equal(monthStats([]).perDay, 0)
+})
+
+test('daySlug: a single day as a custom range choice; dateShape tells day, month or span', () => {
+  assert.deepEqual(dayChoice('2026-12-05'), { preset: 'custom', start: '2026-12-05', end: '2026-12-05' })
+  assert.equal(dateShape(new Date(2026, 11, 12), new Date(2026, 11, 12)), 'day')
+  assert.equal(dateShape(new Date(2026, 11, 1), new Date(2026, 11, 12)), 'month')
+  assert.equal(dateShape(new Date(2026, 10, 28), new Date(2026, 11, 3)), 'span')
+})
+
+test('hasHeatmap: only for 2 to 31 days', () => {
+  assert.equal(heatmapFits(1), false)
+  assert.equal(heatmapFits(2), true)
+  assert.equal(heatmapFits(31), true)
+  assert.equal(heatmapFits(32), false)
+})
+
+test('monthDays: day series as is; a single active day (hour series) lands on the first guess inside the month', () => {
+  const dec = { year: 2026, month: 11 }
+  const tiles = { orders: 7, sales: 70, commission: 7 }
+  const days = { unit: 'day' as const, points: [pt('2026-12-01', 1, 1), pt('2026-12-02', 2, 2)] }
+  assert.equal(monthDays({ series: days, tiles }, [], dec).length, 2)
+  const hours = { unit: 'hour' as const, points: [] }
+  assert.deepEqual(monthDays({ series: hours, tiles }, ['2026-11-30 10:00:00', '2026-12-12 23:00:00'], dec).map((p) => [p.key, p.commission, p.orders]), [['2026-12-12', 7, 7]])
+  assert.deepEqual(monthDays({ series: hours, tiles }, [null, '2026-11-02'], dec), [])
+  assert.deepEqual(monthDays({ series: hours, tiles: { orders: 0, sales: 0, commission: 0 } }, ['2026-12-12'], dec), [])
 })

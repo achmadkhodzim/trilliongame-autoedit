@@ -40,7 +40,7 @@ export function HBars({ rows, selected, onPick, ariaLabel }: { rows: HBarRow[]; 
               <span className="block h-3.5">
                 <span className="block h-full min-w-[2px] rounded-r-[4px]" style={{ width: max > 0 ? `${(r.value / max) * 100}%` : 0, background: r.color ?? 'var(--chart-shopee)' }} />
               </span>
-              <span className="text-right font-mono tabular-nums text-muted-foreground">{r.label ?? r.value}</span>
+              <span className="text-right tabular-nums text-muted-foreground">{r.label ?? r.value}</span>
             </Row>
             {hover === r.key && r.tip && (
               <div className="pointer-events-none absolute right-0 top-full z-10 -mt-px max-w-full rounded-md border bg-popover px-2 py-1 text-xs shadow-m1">

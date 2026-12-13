@@ -22,7 +22,7 @@ export function PctBars({ groups, selected, onPick }: { groups: PctGroup[]; sele
       <div className="relative mt-3" style={{ height: H }}>
         <div className="absolute inset-x-0 top-0 border-t border-border" />
         <div className="absolute inset-x-0 top-1/2 border-t border-border/50" />
-        <span className="absolute -top-2 left-0 bg-card pr-1 font-mono text-[11px] tabular-nums text-muted-foreground">{rpShort(max, lang)}</span>
+        <span className="absolute -top-2 left-0 bg-card pr-1 text-[11px] tabular-nums text-muted-foreground">{rpShort(max, lang)}</span>
         <div className="absolute inset-x-0 bottom-0 border-t border-border" />
         <div className="absolute inset-0 flex items-end gap-[2px]">
           {rows.map((g, i) => (

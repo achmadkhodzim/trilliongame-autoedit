@@ -1,15 +1,26 @@
+import { Info } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-/** A chart card: title, optional right-side control, a hint line, then the chart. */
-export function ChartCard({ title, hint, right, className, children }: { title: string; hint?: string; right?: React.ReactNode; className?: string; children: React.ReactNode }) {
+/** A small (i) with the explanation in a tooltip, for the few cards that need one. */
+export function InfoDot({ text }: { text: string }) {
+  return (
+    <span title={text} aria-label={text} tabIndex={0} className="inline-flex cursor-help text-muted-foreground/80 hover:text-foreground">
+      <Info className="size-3.5" aria-hidden />
+    </span>
+  )
+}
+
+/** A chart card: the title (with an optional (i) tooltip), an optional right-side control, then the chart. */
+export function ChartCard({ title, info, sub, right, className, children }: { title: string; info?: string; sub?: string; right?: React.ReactNode; className?: string; children: React.ReactNode }) {
   return (
     <section className={cn('min-w-0 rounded-xl border bg-card p-3.5', className)}>
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-sm font-semibold">{title}</h3>
+        {info && <InfoDot text={info} />}
+        {sub && <span className="text-xs text-muted-foreground">{sub}</span>}
         {right && <div className="ml-auto">{right}</div>}
       </div>
-      {hint && <p className="mb-2.5 mt-0.5 text-xs text-muted-foreground">{hint}</p>}
-      {!hint && <div className="h-2.5" />}
+      <div className="h-2.5" />
       {children}
     </section>
   )
@@ -30,4 +41,23 @@ export function Tip({ i, n, children }: { i: number; n: number; children: React.
 
 export function NoData({ text, className }: { text: string; className?: string }) {
   return <p className={cn('flex min-h-[180px] items-center justify-center text-sm text-muted-foreground', className)}>{text}</p>
+}
+
+/** A small segmented switch for a card (two or three views of the same card). */
+export function CardSwitch<T extends string>({ value, items, onChange, label }: { value: T; items: [T, string][]; onChange: (v: T) => void; label?: string }) {
+  return (
+    <div role="group" aria-label={label} className="inline-flex rounded-lg border p-0.5">
+      {items.map(([k, text]) => (
+        <button
+          key={k}
+          type="button"
+          aria-pressed={value === k}
+          onClick={() => onChange(k)}
+          className={cn('rounded-md px-2.5 py-1 text-xs text-muted-foreground', value === k && 'bg-accent font-medium text-foreground')}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  )
 }
