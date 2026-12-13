@@ -1,4 +1,5 @@
-import { Ban, Check, CheckCheck, ExternalLink } from 'lucide-react'
+import { Ban, Check, CheckCheck, ExternalLink, Link2 } from 'lucide-react'
+import { PostLinksPopover } from '@/components/products/VideoLinks'
 import { PLATFORMS } from '@/components/upload/ReportButtons'
 import { Badge } from '@/components/ui/badge'
 import { fmtSec, PLATFORM_NAMES, type Platform, type UploadVideo } from '@/lib/api'
@@ -62,16 +63,26 @@ ${t.upload.reportedBy(r.reported_by_name, when(r.reported_at))}`}
       )
     }
     return (
-      <a
-        key={p}
-        href={r.video_url}
-        target="_blank"
-        rel="noreferrer"
-        className={cn('inline-flex w-fit items-center gap-1 rounded-full border px-2 py-0.5 text-xs whitespace-nowrap hover:border-primary hover:text-primary', TINT[p])}
-        title={t.upload.reportedBy(r.reported_by_name, when(r.reported_at))}
-      >
-        {PLATFORM_NAMES[p]} · {t.upload.nLinks(r.link_ids.length)} <ExternalLink className="size-3" />
-      </a>
+      <span key={p} className={cn('inline-flex w-fit items-center rounded-full border text-xs whitespace-nowrap', TINT[p])}>
+        <a
+          href={r.video_url}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 rounded-l-full py-0.5 pr-1.5 pl-2 hover:text-primary"
+          title={t.upload.reportedBy(r.reported_by_name, when(r.reported_at))}
+        >
+          {PLATFORM_NAMES[p]} <ExternalLink className="size-3" />
+        </a>
+        {r.link_ids.length > 0 ? (
+          <PostLinksPopover title={t.upload.postLinks(PLATFORM_NAMES[p])} linkIds={r.link_ids}>
+            <button type="button" className="inline-flex items-center gap-1 rounded-r-full border-l border-current/25 py-0.5 pr-2 pl-1.5 hover:text-primary" aria-label={t.upload.postLinks(PLATFORM_NAMES[p])}>
+              <Link2 className="size-3" aria-hidden /> {t.upload.nLinks(r.link_ids.length)}
+            </button>
+          </PostLinksPopover>
+        ) : (
+          <span className="border-l border-current/25 py-0.5 pr-2 pl-1.5">{t.upload.nLinks(0)}</span>
+        )}
+      </span>
     )
   })
 }

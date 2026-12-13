@@ -1,15 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Camera, CircleAlert, Copy, ExternalLink, Link2, Loader2, PackageSearch, Pencil, Trash2 } from 'lucide-react'
+import { ArrowLeft, Camera, CircleAlert, ExternalLink, Link2, Loader2, PackageSearch, Pencil, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Empty, jobThumbUrl, Page, PageHeader, Thumb } from '@/components/common'
 import { useLinksByJob, type LinkFilter } from '@/components/products/LinkVideos'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { copyText } from '@/lib/clipboard'
-import { linkName } from '@/lib/links'
-import { statLine } from '@/lib/linkStats'
-import { LinkPhoto } from '@/components/products/LinkPhoto'
+import { LinksPopover } from '@/components/products/VideoLinks'
 import { ProductLinks } from '@/components/products/ProductLinks'
 import { CoverTitleEditor, FileNameField, PhotoPreview, photoUrl, productLabel, TitleReview, usePhotoUpload } from '@/components/products/ProductParts'
 import { Button } from '@/components/ui/button'
@@ -370,69 +366,13 @@ function VideoTile({ j, product, links }: { j: Job; product: Product; links: Pro
         {j.account_name && <span className="truncate text-xs text-muted-foreground">{j.account_name}</span>}
       </Link>
       {links.length > 0 && (
-        <Popover>
-          <PopoverTrigger asChild>
-            <button type="button" aria-label={t.products.videoLinks(name)} className="flex h-7 w-fit items-center gap-1 rounded-md text-xs text-primary hover:underline">
-              <Link2 className="size-3.5 shrink-0" aria-hidden />
-              {t.products.nLinks(links.length)}
-            </button>
-          </PopoverTrigger>
-          <PopoverContent align="start" className="grid w-96 max-w-[calc(100vw-2rem)] gap-2 p-3">
-            <p className="text-xs text-muted-foreground">{t.products.videoLinks(name)}</p>
-            <ul className="grid divide-y">
-              {links.map((l) => (
-                <VideoLinkCard key={l.id} link={l} product={product} />
-              ))}
-            </ul>
-          </PopoverContent>
-        </Popover>
+        <LinksPopover title={t.products.videoLinks(name)} items={links.map((link) => ({ link, product }))}>
+          <button type="button" aria-label={t.products.videoLinks(name)} className="flex h-7 w-fit items-center gap-1 rounded-md text-xs text-primary hover:underline">
+            <Link2 className="size-3.5 shrink-0" aria-hidden />
+            {t.products.nLinks(links.length)}
+          </button>
+        </LinksPopover>
       )}
-    </li>
-  )
-}
-
-/** One link in a video's link list: photo, two-line title, seller and price, commission, then copy and open. */
-function VideoLinkCard({ link, product }: { link: ProductLink; product: Product }) {
-  const t = useT()
-  const label = linkName(link, t)
-  const s = link.stats ?? {}
-  const where = [link.platform === 'shopee' ? 'Shopee' : 'TikTok', link.seller].filter(Boolean).join(' · ')
-  const nums = [s.price != null ? rp(s.price) : '', link.platform === 'shopee' ? statLine(s, t, { pct: false }) : ''].filter(Boolean).join(' · ')
-  const pctVal = link.platform === 'shopee' && !s.no_offer && s.commission_pct != null ? s.commission_pct : null
-  return (
-    <li className="flex items-start gap-2.5 py-2.5 first:pt-0 last:pb-0">
-      <LinkPhoto link={link} product={product} className="aspect-square size-11 shrink-0 rounded-md" />
-      <div className="grid min-w-0 flex-1 gap-0.5">
-        <span className="line-clamp-2 text-sm leading-snug font-medium" title={label}>{label}</span>
-        <span className="truncate text-xs text-muted-foreground" title={link.url}>{where}</span>
-        {(pctVal !== null || nums) && (
-          <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground tabular-nums">
-            {pctVal !== null && <PctBadge value={pctVal} />}
-            {nums}
-          </span>
-        )}
-      </div>
-      <div className="flex shrink-0 gap-1">
-        <Button
-          size="icon"
-          variant="ghost"
-          className="size-9"
-          aria-label={`${t.common.copy}: ${label}`}
-          title={t.common.copy}
-          onClick={async (e) => {
-            const ok = await copyText(link.url, e.currentTarget.closest('[data-slot="popover-content"]') as HTMLElement | null)
-            if (ok) toast.success(t.common.copied)
-            else toast.error(t.products.linkCopyFailed)
-          }}
-        >
-          <Copy />
-        </Button>
-        <Button size="icon" variant="ghost" className="size-9" asChild>
-          <a href={link.url} target="_blank" rel="noreferrer" aria-label={`${t.common.open}: ${label}`} title={t.common.open}>
-            <ExternalLink />
-          </a>
-        </Button>
-      </div>
     </li>
   )
 }
