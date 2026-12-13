@@ -17,6 +17,34 @@ export function jobMatches(j: Job, f: JobFilter): boolean {
   }
 }
 
+/** The tab named by the page's `?filter=`; old links say "attention" for "failed". */
+export function filterFromUrl(v: string | null): JobFilter {
+  if (v === 'attention') return 'failed'
+  return (JOB_FILTERS as readonly string[]).includes(v ?? '') ? (v as JobFilter) : 'all'
+}
+
+export type ProductGroup = { id: string | null; name: string | null; jobs: Job[] }
+
+/** The edits per product, in the order the list shows them (newest product first);
+ *  edits with no product come last. */
+export function groupByProduct(jobs: Job[]): ProductGroup[] {
+  const byId = new Map<string, ProductGroup>()
+  const none: ProductGroup = { id: null, name: null, jobs: [] }
+  for (const j of jobs) {
+    if (!j.product_id) {
+      none.jobs.push(j)
+      continue
+    }
+    let g = byId.get(j.product_id)
+    if (!g) byId.set(j.product_id, (g = { id: j.product_id, name: j.product_name, jobs: [] }))
+    g.name ||= j.product_name
+    g.jobs.push(j)
+  }
+  const out = [...byId.values()]
+  if (none.jobs.length) out.push(none)
+  return out
+}
+
 export function tabCounts(jobs: Job[]): Record<JobFilter, number> {
   const out = {} as Record<JobFilter, number>
   for (const f of JOB_FILTERS) out[f] = jobs.filter((j) => jobMatches(j, f)).length

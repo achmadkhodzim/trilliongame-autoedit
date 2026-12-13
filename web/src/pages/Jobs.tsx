@@ -21,7 +21,7 @@ import { api, fmtSec, jobTitle, timeAgo, type Job, type Template } from '@/lib/a
 import { listRange, LIST_PRESETS, type Range } from '@/lib/dateRange'
 import { useT, type Messages } from '@/lib/i18n'
 import { accountTargets } from '@/lib/jobAccounts'
-import { JOB_FILTERS, jobMatches, jobsQuery, tabCounts, type JobFilter } from '@/lib/jobFilters'
+import { filterFromUrl, groupByProduct, JOB_FILTERS, jobMatches, jobsQuery, tabCounts, type JobFilter } from '@/lib/jobFilters'
 import { useMe } from '@/lib/me'
 import { cn } from '@/lib/utils'
 
@@ -97,21 +97,27 @@ export default function Jobs() {
       else n.delete('product')
       return n
     })
-  const fromUrl = (): JobFilter => {
-    const v = sp.get('filter')
-    return v === 'attention' ? 'failed' : v === 'done' || v === 'review' || v === 'ready' || v === 'active' ? v : 'all'
-  }
-  const [f, setF] = useState(fromUrl)
-  // follow the URL when it changes (e.g. the Jobs menu item after ?filter=attention)
-  const [urlFilter, setUrlFilter] = useState(sp.get('filter'))
-  if (sp.get('filter') !== urlFilter) {
-    setUrlFilter(sp.get('filter'))
-    setF(fromUrl())
-  }
+  // the tab lives in the URL, so going back from an edit lands on the same tab
+  const f = filterFromUrl(sp.get('filter'))
+  const setF = (k: JobFilter) =>
+    setSp(
+      (cur) => {
+        const n = new URLSearchParams(cur)
+        if (k === 'all') n.delete('filter')
+        else n.set('filter', k)
+        return n
+      },
+      { replace: true },
+    )
   const [view, setViewState] = useState<'grid' | 'list'>(() => (localStorage.getItem('jobs-view') === 'grid' ? 'grid' : 'list'))
   const setView = (v: 'grid' | 'list') => {
     localStorage.setItem('jobs-view', v)
     setViewState(v)
+  }
+  const [grouped, setGroupedState] = useState(() => localStorage.getItem('jobs-group') === 'product')
+  const setGrouped = (on: boolean) => {
+    localStorage.setItem('jobs-group', on ? 'product' : '')
+    setGroupedState(on)
   }
   const nav = useNavigate()
   const active = jobs.filter((j) => j.status === 'running' || j.status === 'queued')
@@ -184,6 +190,17 @@ export default function Jobs() {
           ))}
         </ScrollRow>
           <AccountFilter value={acct} onChange={setAcct} label={t.jobs.account} className="w-36 shrink-0" />
+          {!product && (
+            <button
+              onClick={() => setGrouped(!grouped)}
+              aria-pressed={grouped}
+              aria-label={t.jobs.groupByProduct}
+              title={t.jobs.groupByProduct}
+              className={cn('shrink-0 rounded-md border p-2 text-muted-foreground', grouped && 'border-primary bg-primary/10 text-foreground')}
+            >
+              <Package className="size-4" />
+            </button>
+          )}
           <div className="flex shrink-0 rounded-md border p-0.5">
             {(['list', 'grid'] as const).map((v) => (
               <button
@@ -229,34 +246,62 @@ export default function Jobs() {
           </Empty>
         )}
 
-        {view === 'grid' ? (
-          <div className="grid grid-cols-2 gap-3 @2xl/main:grid-cols-3 @5xl/main:grid-cols-4">
-            {shown.map((j) => (
-              <JobCard key={j.id} job={j} readOnly={readOnly} pick={pickOf(j)} />
+        {grouped && !product ? (
+          <div className="grid gap-6">
+            {groupByProduct(shown).map((g) => (
+              <section key={g.id ?? ''} aria-label={g.name || t.jobs.noProduct}>
+                <div className="mb-2 flex items-center gap-2 text-sm">
+                  <Package className="size-4 shrink-0 text-muted-foreground" />
+                  {g.id ? (
+                    <button type="button" onClick={() => setProduct(g.id)} className="truncate font-semibold hover:text-primary" title={t.jobs.onlyThisProduct}>
+                      {g.name || g.id}
+                    </button>
+                  ) : (
+                    <span className="truncate font-semibold text-muted-foreground">{t.jobs.noProduct}</span>
+                  )}
+                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{t.jobs.groupCount(g.jobs.length)}</span>
+                </div>
+                <JobList jobs={g.jobs} view={view} readOnly={readOnly} pickOf={pickOf} />
+              </section>
             ))}
           </div>
         ) : (
-          shown.length > 0 && (
-            <div className="overflow-hidden rounded-xl border bg-card">
-              <div className="hidden grid-cols-[48px_minmax(0,1fr)_120px_110px_70px_70px_80px_36px] gap-3 border-b px-3 py-2 text-xs text-muted-foreground @5xl/main:grid">
-                <span />
-                <span>{t.jobs.col.video}</span>
-                <span>{t.jobs.col.status}</span>
-                <span>{t.jobs.col.length}</span>
-                <span>{t.jobs.col.cut}</span>
-                <span>{t.jobs.col.size}</span>
-                <span className="text-right">{t.jobs.col.created}</span>
-              </div>
-              <ul className="divide-y">
-                {shown.map((j) => (
-                  <JobRow key={j.id} job={j} readOnly={readOnly} pick={pickOf(j)} />
-                ))}
-              </ul>
-            </div>
-          )
+          <JobList jobs={shown} view={view} readOnly={readOnly} pickOf={pickOf} />
         )}
       </Page>
     </>
+  )
+}
+
+/** The edits as cards or as table rows. */
+function JobList({ jobs, view, readOnly, pickOf }: { jobs: Job[]; view: 'grid' | 'list'; readOnly: boolean; pickOf: (j: Job) => Pick | undefined }) {
+  const t = useT()
+  if (view === 'grid')
+    return (
+      <div className="grid grid-cols-2 gap-3 @2xl/main:grid-cols-3 @5xl/main:grid-cols-4">
+        {jobs.map((j) => (
+          <JobCard key={j.id} job={j} readOnly={readOnly} pick={pickOf(j)} />
+        ))}
+      </div>
+    )
+  if (!jobs.length) return null
+  return (
+    <div className="overflow-hidden rounded-xl border bg-card">
+      <div className="hidden grid-cols-[48px_minmax(0,1fr)_120px_110px_70px_70px_80px_36px] gap-3 border-b px-3 py-2 text-xs text-muted-foreground @5xl/main:grid">
+        <span />
+        <span>{t.jobs.col.video}</span>
+        <span>{t.jobs.col.status}</span>
+        <span>{t.jobs.col.length}</span>
+        <span>{t.jobs.col.cut}</span>
+        <span>{t.jobs.col.size}</span>
+        <span className="text-right">{t.jobs.col.created}</span>
+      </div>
+      <ul className="divide-y">
+        {jobs.map((j) => (
+          <JobRow key={j.id} job={j} readOnly={readOnly} pick={pickOf(j)} />
+        ))}
+      </ul>
+    </div>
   )
 }
 

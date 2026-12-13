@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Job } from './api.ts'
-import { jobMatches, jobsQuery, tabCounts } from './jobFilters.ts'
+import { filterFromUrl, groupByProduct, jobMatches, jobsQuery, tabCounts } from './jobFilters.ts'
 
 const J = (status: string, ready = false) => ({ id: status + ready, status, ready }) as unknown as Job
 const jobs = [J('running'), J('queued'), J('done'), J('done', true), J('failed'), J('canceled'), J('needs_product')]
@@ -40,4 +40,26 @@ test('review leaves out videos that were posted without being marked ready', () 
   const unposted = { ...J('done'), upload_state: 'ready' } as unknown as Job
   assert.equal(jobMatches(posted, 'review'), false)
   assert.equal(jobMatches(unposted, 'review'), true)
+})
+
+test('filterFromUrl keeps every tab, maps the old "attention" link, and falls back to all', () => {
+  assert.equal(filterFromUrl('review'), 'review')
+  assert.equal(filterFromUrl('failed'), 'failed')
+  assert.equal(filterFromUrl('attention'), 'failed')
+  assert.equal(filterFromUrl(null), 'all')
+  assert.equal(filterFromUrl('nope'), 'all')
+})
+
+test('groupByProduct keeps the list order and puts edits with no product last', () => {
+  const P = (id: string, product_id: string | null, product_name: string | null = null) =>
+    ({ id, product_id, product_name }) as unknown as Job
+  const groups = groupByProduct([P('1', 'a', 'Parfum A'), P('2', null), P('3', 'b', 'Serum B'), P('4', 'a', 'Parfum A')])
+  assert.deepEqual(
+    groups.map((g) => [g.id, g.name, g.jobs.map((j) => j.id)]),
+    [
+      ['a', 'Parfum A', ['1', '4']],
+      ['b', 'Serum B', ['3']],
+      [null, null, ['2']],
+    ],
+  )
 })
