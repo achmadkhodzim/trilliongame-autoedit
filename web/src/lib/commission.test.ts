@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  activeFilterCount, bestDay, dateShape, dayChoice, deltaPct, heatmapFits, helperGap, monthBounds, monthDays, monthCells, monthOfCsv, monthStats, shiftMonth, l2Options, PCT_PRESETS, pctText, ratePct, rateNumber, axisLabelSet, pctParam, parsePctParam, productLink, rpShort, searchProducts, searchStores, sortRows, STATUSES, storeProducts, summaryUrl, targetValue,
+  activeFilterCount, bestDay, pctTier, dateShape, dayChoice, deltaPct, heatmapFits, helperGap, monthBounds, monthDays, monthCells, monthOfCsv, monthStats, shiftMonth, l2Options, PCT_PRESETS, pctText, ratePct, rateNumber, axisLabelSet, pctParam, parsePctParam, productLink, rpShort, searchProducts, searchStores, sortRows, STATUSES, storeProducts, summaryUrl, targetValue,
   type ProductRow, type StoreRow,
 } from './commission.ts'
 
@@ -247,4 +247,15 @@ test('activeFilterCount counts each narrowing filter once (not the source, range
   assert.equal(activeFilterCount({ ...base, pct: { min: 0.01, lt: 10 }, channel: 'live' }), 2)
   assert.equal(activeFilterCount({ ...base, l1: 'A', l2: 'B', mine: true }), 3)
   assert.equal(activeFilterCount({ ...base, shop_id: '1', status: 'pending', offer: 'x', buyer: 'new', mine: false }), 4)
+})
+
+test('pctTier: red under 6%, yellow 6-12%, green above 12%', () => {
+  assert.equal(pctTier(0), 'bad')
+  assert.equal(pctTier(5), 'bad')
+  assert.equal(pctTier(5.3), 'bad')
+  assert.equal(pctTier(6), 'warn')
+  assert.equal(pctTier(9.32), 'warn')
+  assert.equal(pctTier(12), 'warn')
+  assert.equal(pctTier(12.01), 'ok')
+  assert.equal(pctTier(22.01), 'ok')
 })

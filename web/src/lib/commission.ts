@@ -238,6 +238,13 @@ export function pctText(n: number, lang: Lang): string {
 }
 
 /** The exact commission rate as in the report, no rounding: 18%, 2,5%, 22,01% (id) / 2.5% (en). */
+/** Owner's commission bands: red under 6%, yellow 6–12%, green above 12%. */
+export function pctTier(rate: number): 'bad' | 'warn' | 'ok' {
+  if (rate < 6) return 'bad'
+  if (rate <= 12) return 'warn'
+  return 'ok'
+}
+
 export function ratePct(n: number, lang: Lang): string {
   return `${rateNumber(n, lang)}%`
 }
