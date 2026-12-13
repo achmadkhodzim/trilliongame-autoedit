@@ -12,16 +12,16 @@ import { useMe } from '@/lib/me'
 import { SidebarCollapsed } from '@/lib/sidebar'
 import { cn } from '@/lib/utils'
 
-export function PageHeader({ title, sub, children, className }: { title: string; sub?: ReactNode; children?: ReactNode; className?: string }) {
+export function PageHeader({ title, sub, children, className, titleClassName }: { title: string; sub?: ReactNode; children?: ReactNode; className?: string; titleClassName?: string }) {
   const role = useMe().data?.role
   const collapsed = useContext(SidebarCollapsed)
   const feed = role === 'owner' || role === 'uploader' // other roles get 403 on the event feed
   return (
     <header className="sticky top-0 z-30 bg-background/95 backdrop-blur pt-[env(safe-area-inset-top)]">
       <div className={cn('mx-auto flex max-w-5xl items-center gap-3 px-4 py-3 md:px-6', className)}>
-        <div className="min-w-16 flex-1">
+        <div className={cn('min-w-16 flex-1', titleClassName)}>
           <h1 className="truncate text-[1.375rem] leading-7 font-medium">{title}</h1>
-          {sub && <p className="truncate text-xs text-muted-foreground">{sub}</p>}
+          {sub && <p className="truncate text-xs text-muted-foreground" title={typeof sub === 'string' ? sub : undefined}>{sub}</p>}
         </div>
         {children}
         {role && collapsed && <AccountPicker className="hidden w-44 md:flex" />}

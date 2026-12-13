@@ -50,6 +50,10 @@ const en = {
   },
 
   filters: {
+    button: 'Filter',
+    buttonCount: (n: number) => `Filter · ${n}`,
+    sheetTitle: 'Filters',
+    done: 'Done',
     clearAll: 'Clear all',
     allStores: 'All stores',
     allCategories: 'All categories',
@@ -173,7 +177,7 @@ const en = {
     prev: 'Previous month',
     next: 'Next month',
     perDay: 'Average / day',
-    orders: (n: number) => `${n} orders`,
+    orders: (n: string) => `${n} orders`,
     empty: 'No data this month yet',
     open: (day: string) => `Show ${day} on the dashboard`,
     best: 'Best day',
@@ -247,6 +251,10 @@ const id: typeof en = {
   },
 
   filters: {
+    button: 'Filter',
+    buttonCount: (n: number) => `Filter · ${n}`,
+    sheetTitle: 'Filter',
+    done: 'Selesai',
     clearAll: 'Hapus semua',
     allStores: 'Semua toko',
     allCategories: 'Semua kategori',
@@ -370,7 +378,7 @@ const id: typeof en = {
     prev: 'Bulan sebelumnya',
     next: 'Bulan berikutnya',
     perDay: 'Rata-rata / hari',
-    orders: (n: number) => `${n} pesanan`,
+    orders: (n: string) => `${n} pesanan`,
     empty: 'Belum ada data di bulan ini',
     open: (day: string) => `Lihat ${day} di dasbor`,
     best: 'Hari terbaik',

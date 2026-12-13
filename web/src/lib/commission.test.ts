@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  bestDay, dateShape, dayChoice, deltaPct, heatmapFits, helperGap, monthBounds, monthDays, monthCells, monthOfCsv, monthStats, shiftMonth, l2Options, PCT_PRESETS, pctText, productLink, rpShort, searchProducts, searchStores, sortRows, STATUSES, storeProducts, summaryUrl, targetValue,
+  activeFilterCount, bestDay, dateShape, dayChoice, deltaPct, heatmapFits, helperGap, monthBounds, monthDays, monthCells, monthOfCsv, monthStats, shiftMonth, l2Options, PCT_PRESETS, pctText, productLink, rpShort, searchProducts, searchStores, sortRows, STATUSES, storeProducts, summaryUrl, targetValue,
   type ProductRow, type StoreRow,
 } from './commission.ts'
 
@@ -178,4 +178,13 @@ test('monthDays: the daily points of the month, a single active day keeps its ow
 test('summaryUrl asks for daily points only when told to', () => {
   assert.ok(summaryUrl({ source: 's', range: null, unit: 'day' }, false).includes('unit=day'))
   assert.ok(!summaryUrl({ source: 's', range: null }, false).includes('unit'))
+})
+
+test('activeFilterCount counts each narrowing filter once (not the source, range or unit)', () => {
+  const base = { source: 's', range: null }
+  assert.equal(activeFilterCount(base), 0)
+  assert.equal(activeFilterCount({ ...base, unit: 'day' }), 0)
+  assert.equal(activeFilterCount({ ...base, pct: [1, 9], channel: 'live' }), 2)
+  assert.equal(activeFilterCount({ ...base, l1: 'A', l2: 'B', mine: true }), 3)
+  assert.equal(activeFilterCount({ ...base, shop_id: '1', status: 'pending', offer: 'x', buyer: 'new', mine: false }), 4)
 })

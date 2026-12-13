@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Coins, Loader2, MoreVertical, Pencil, Trash2, Upload } from 'lucide-react'
+import { Coins, Loader2, MoreVertical, Pencil, SlidersHorizontal, Trash2, Upload } from 'lucide-react'
 import { DropdownMenu } from 'radix-ui'
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -19,6 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useActiveAccount } from '@/lib/activeAccount'
 import { api, ApiError } from '@/lib/api'
 import {
+  activeFilterCount,
   dateShape,
   dayChoice,
   l2Options,
@@ -37,6 +38,7 @@ import {
 } from '@/lib/commission'
 import { listRange, LIST_PRESETS } from '@/lib/dateRange'
 import { fmtDate, timeAgo, useLang, useT } from '@/lib/i18n'
+import { useIsSm } from '@/lib/useIsSm'
 import { cn } from '@/lib/utils'
 
 const PEEK_KEY = 'commission-peek'
@@ -222,7 +224,62 @@ export default function Commission() {
 
   const presetOn = (r: [number, number] | null) => (r ? !!pct && pct[0] === r[0] && pct[1] === r[1] : !pct)
   const exactPct = !!pct && !PCT_PRESETS.some((p) => presetOn(p.range))
+  const filterCount = filters ? activeFilterCount(filters) : 0
+  const sm = useIsSm()
+  const [sheetOpen, setSheetOpen] = useState(false)
   const noOrders = !!data && data.tiles.orders === 0 && data.tiles.cancelled_lines === 0
+
+  const filterControls = (
+    <>
+      {showChannels && (
+        <>
+          <Gap />
+          {withOrders.map((c) => (
+            <Chip key={c.channel} on={channel === c.channel} onClick={() => setParam('channel', channel === c.channel ? null : c.channel)}>
+              {t.channels[c.channel]}
+            </Chip>
+          ))}
+        </>
+      )}
+      <Gap />
+      {PCT_PRESETS.map((p) => (
+        <Chip key={p.key} on={presetOn(p.range)} onClick={() => setParam('pct', p.range ? `${p.range[0]}-${p.range[1]}` : null)}>
+          {t.filters.pctPresets[p.key as keyof typeof t.filters.pctPresets]}
+        </Chip>
+      ))}
+      {exactPct && pct && (
+        <Chip on onClick={() => setParam('pct', null)}>
+          {t.filters.chipPct(pct[0], pct[1])}
+        </Chip>
+      )}
+      <Gap />
+      <FilterSelect value={filters?.shop_id} all={t.filters.allStores} onChange={(v) => setParam('shop_id', v)} options={(data?.filters.stores ?? []).map((s) => ({ value: s.shop_id, label: s.name }))} />
+      <FilterSelect value={filters?.l1} all={t.filters.allCategories} onChange={(v) => patchParams((n) => {
+        if (v) n.set('l1', v)
+        else n.delete('l1')
+        n.delete('l2') // an L2 belongs to its L1
+      })} options={(data?.filters.l1 ?? []).map((c) => ({ value: c, label: c }))} />
+      {filters?.l1 && <FilterSelect value={filters.l2} all={t.filters.allSubCategories} onChange={(v) => setParam('l2', v)} options={(data ? l2Options(data.filters, filters.l1) : []).map((c) => ({ value: c, label: c }))} />}
+      <FilterSelect value={filters?.status} all={t.filters.allStatuses} onChange={(v) => setParam('status', v)} options={STATUSES.map((s) => ({ value: s, label: t.filters.status[s] }))} />
+      <FilterSelect value={filters?.offer} all={t.filters.allOffers} onChange={(v) => setParam('offer', v)} options={(data?.filters.offers ?? []).map((o) => ({ value: o, label: o }))} />
+      <FilterSelect
+        value={filters?.buyer}
+        all={t.filters.allBuyers}
+        onChange={(v) => setParam('buyer', v)}
+        options={[{ value: 'new', label: t.filters.newBuyers }, { value: 'existing', label: t.filters.existingBuyers }]}
+      />
+      {(data ? data.source.matched : matched) && (
+        <Chip on={!!filters?.mine} onClick={() => setParam('mine', filters?.mine ? null : '1')}>
+          {t.filters.mine}
+        </Chip>
+      )}
+      {anyFilter && (
+        <Button variant="ghost" size="sm" onClick={clearAll}>
+          {t.filters.clearAll}
+        </Button>
+      )}
+    </>
+  )
 
   return (
     <div
@@ -244,7 +301,9 @@ export default function Commission() {
         }
       }}
     >
-      <PageHeader title={t.title} sub={sub} className="max-w-7xl">
+      <PageHeader title={t.title} sub={sub} className="max-w-7xl max-sm:flex-wrap" titleClassName="sm:min-w-max">
+        {/* phones: the controls get their own row under the title; from sm up they sit in the header row */}
+        <div className="flex basis-full items-center gap-2 max-sm:order-last sm:contents">
         {source && (
           <div role="group" aria-label={t.view.label} className="inline-flex rounded-xl border p-0.5">
             {([['dash', t.view.dash], ['calendar', t.view.calendar]] as const).map(([v, text]) => (
@@ -262,7 +321,7 @@ export default function Commission() {
         )}
         {list.length > 0 || peekName ? (
           <Select value={source ?? ''} onValueChange={setSource}>
-            <SelectTrigger className="w-44 sm:w-72" aria-label={t.sourceLabel}>
+            <SelectTrigger className="min-w-32 flex-1 sm:w-72 sm:flex-none" aria-label={t.sourceLabel}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -303,9 +362,10 @@ export default function Commission() {
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
         )}
-        <Button onClick={() => (setFile(null), setUploadOpen(true))}>
-          <Upload /> {t.uploadBtn}
+        <Button className="max-sm:size-9 max-sm:px-0" aria-label={t.uploadBtn} onClick={() => (setFile(null), setUploadOpen(true))}>
+          <Upload /> <span className="max-sm:hidden">{t.uploadBtn}</span>
         </Button>
+        </div>
       </PageHeader>
 
       {dragging && (
@@ -331,57 +391,29 @@ export default function Commission() {
 
         {source && (
           <>
-            {/* filters: one wrapping row */}
+            {/* filters: one wrapping row; on phones the date picker and a Filter button, the rest in a sheet */}
             <div className="flex flex-wrap items-center gap-1.5">
               {!calendar && <DateRangePicker value={rangeChoice} onChange={setRangeChoice} presets={LIST_PRESETS} />}
-              {showChannels && (
-                <>
-                  <Gap />
-                  {withOrders.map((c) => (
-                    <Chip key={c.channel} on={channel === c.channel} onClick={() => setParam('channel', channel === c.channel ? null : c.channel)}>
-                      {t.channels[c.channel]}
-                    </Chip>
-                  ))}
-                </>
-              )}
-              <Gap />
-              {PCT_PRESETS.map((p) => (
-                <Chip key={p.key} on={presetOn(p.range)} onClick={() => setParam('pct', p.range ? `${p.range[0]}-${p.range[1]}` : null)}>
-                  {t.filters.pctPresets[p.key as keyof typeof t.filters.pctPresets]}
-                </Chip>
-              ))}
-              {exactPct && pct && (
-                <Chip on onClick={() => setParam('pct', null)}>
-                  {t.filters.chipPct(pct[0], pct[1])}
-                </Chip>
-              )}
-              <Gap />
-              <FilterSelect value={filters?.shop_id} all={t.filters.allStores} onChange={(v) => setParam('shop_id', v)} options={(data?.filters.stores ?? []).map((s) => ({ value: s.shop_id, label: s.name }))} />
-              <FilterSelect value={filters?.l1} all={t.filters.allCategories} onChange={(v) => patchParams((n) => {
-                if (v) n.set('l1', v)
-                else n.delete('l1')
-                n.delete('l2') // an L2 belongs to its L1
-              })} options={(data?.filters.l1 ?? []).map((c) => ({ value: c, label: c }))} />
-              {filters?.l1 && <FilterSelect value={filters.l2} all={t.filters.allSubCategories} onChange={(v) => setParam('l2', v)} options={(data ? l2Options(data.filters, filters.l1) : []).map((c) => ({ value: c, label: c }))} />}
-              <FilterSelect value={filters?.status} all={t.filters.allStatuses} onChange={(v) => setParam('status', v)} options={STATUSES.map((s) => ({ value: s, label: t.filters.status[s] }))} />
-              <FilterSelect value={filters?.offer} all={t.filters.allOffers} onChange={(v) => setParam('offer', v)} options={(data?.filters.offers ?? []).map((o) => ({ value: o, label: o }))} />
-              <FilterSelect
-                value={filters?.buyer}
-                all={t.filters.allBuyers}
-                onChange={(v) => setParam('buyer', v)}
-                options={[{ value: 'new', label: t.filters.newBuyers }, { value: 'existing', label: t.filters.existingBuyers }]}
-              />
-              {(data ? data.source.matched : matched) && (
-                <Chip on={!!filters?.mine} onClick={() => setParam('mine', filters?.mine ? null : '1')}>
-                  {t.filters.mine}
-                </Chip>
-              )}
-              {anyFilter && (
-                <Button variant="ghost" size="sm" onClick={clearAll}>
-                  {t.filters.clearAll}
+              {sm ? (
+                filterControls
+              ) : (
+                <Button variant={filterCount ? 'secondary' : 'outline'} className="h-9" aria-haspopup="dialog" onClick={() => setSheetOpen(true)}>
+                  <SlidersHorizontal /> {filterCount ? t.filters.buttonCount(filterCount) : t.filters.button}
                 </Button>
               )}
             </div>
+            <Dialog open={sheetOpen && !sm} onOpenChange={setSheetOpen}>
+              <DialogContent
+                className="top-auto bottom-0 left-0 max-h-[85dvh] max-w-none translate-x-0 translate-y-0 content-start overflow-y-auto rounded-b-none pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+                aria-describedby={undefined}
+              >
+                <DialogTitle>{t.filters.sheetTitle}</DialogTitle>
+                <div className="flex flex-wrap items-center gap-1.5 [&_button[role=combobox]]:w-full">{filterControls}</div>
+                <DialogFooter>
+                  <Button onClick={() => setSheetOpen(false)}>{t.filters.done}</Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
 
             {summary.isError && !(err instanceof ApiError && err.code === 'commission_peek_gone') && (
               <div className="flex flex-wrap items-center gap-3 rounded-xl border border-bad/40 px-4 py-3 text-sm">

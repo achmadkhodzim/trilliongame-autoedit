@@ -179,6 +179,11 @@ export interface CommissionFilters {
   unit?: 'day' // always daily points, even for a single day (the calendar)
 }
 
+/** How many narrowing filters are on (the badge on the phone's Filter button). */
+export function activeFilterCount(f: CommissionFilters): number {
+  return [f.shop_id, f.l1, f.l2, f.status, f.offer, f.buyer, f.channel, f.pct, f.mine].filter(Boolean).length
+}
+
 /** The summary request. Empty values are left out; `mine` goes only for a source that has matching. */
 export function summaryUrl(f: CommissionFilters, matched: boolean): string {
   const q = new URLSearchParams({ source: f.source })

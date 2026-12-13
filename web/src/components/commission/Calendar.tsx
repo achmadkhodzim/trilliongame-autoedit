@@ -21,9 +21,10 @@ export function Calendar({ month, points, onMonth, onDay }: { month: YearMonth; 
   const weekdays = Array.from({ length: 7 }, (_, i) => fmtDate(new Date(2026, 11, 7 + i), { weekday: 'short' }, lang)) // 7 Dec 2026 is a Monday
   const dayNum = (k: string) => Number(k.slice(8))
   const dayText = (k: string) => fmtDate(new Date(`${k}T00:00:00`), { weekday: 'long', day: 'numeric', month: 'long' }, lang)
+  const num = (n: number) => fmtNumber(Math.round(n), undefined, lang)
   const rp = (n: number) => `Rp${fmtNumber(Math.round(n), undefined, lang)}`
   const width = (p: SeriesPoint) => `${max > 0 ? Math.max(3, (p.commission / max) * 100) : 0}%`
-  const aria = (k: string, p: SeriesPoint) => `${dayText(k)}: ${t.tiles.commission} ${rp(p.commission)}, ${t.calendar.orders(p.orders)}. ${t.calendar.open(dayText(k))}`
+  const aria = (k: string, p: SeriesPoint) => `${dayText(k)}: ${t.tiles.commission} ${rp(p.commission)}, ${t.calendar.orders(num(p.orders))}. ${t.calendar.open(dayText(k))}`
   const listDays = days.filter((k) => (by.get(k)?.orders ?? 0) > 0 || k === today).reverse()
 
   return (
@@ -41,7 +42,7 @@ export function Calendar({ month, points, onMonth, onDay }: { month: YearMonth; 
         <dl className="ml-auto flex gap-6 tabular-nums sm:gap-7">
           {[
             [t.tiles.commission, rpShort(stats.commission, lang)],
-            [t.tiles.orders, fmtNumber(stats.orders)],
+            [t.tiles.orders, num(stats.orders)],
             [t.calendar.perDay, rpShort(stats.perDay, lang)],
           ].map(([k, v]) => (
             <div key={k}>
@@ -89,7 +90,7 @@ export function Calendar({ month, points, onMonth, onDay }: { month: YearMonth; 
                       {k === best && <i className="size-1.5 rounded-full" style={{ background: 'var(--chart-shopee)' }} title={t.calendar.best} />}
                     </span>
                     <span className="mt-auto truncate text-[17px] font-semibold">{rpShort(p.commission, lang)}</span>
-                    <span className="truncate text-xs text-muted-foreground">{t.calendar.orders(p.orders)}</span>
+                    <span className="truncate text-xs text-muted-foreground">{t.calendar.orders(num(p.orders))}</span>
                     <span className={cn(BAR, 'mt-2 block')}>
                       <i className="block h-full rounded-full" style={{ width: width(p), background: 'var(--chart-shopee)' }} />
                     </span>
@@ -102,7 +103,7 @@ export function Calendar({ month, points, onMonth, onDay }: { month: YearMonth; 
                         [t.tiles.commission, rp(p.commission)],
                         [t.tiles.sales, rp(p.sales)],
                         [t.tiles.rate, p.sales ? pctText((p.commission / p.sales) * 100, lang) : '–'],
-                        [t.tiles.orders, fmtNumber(p.orders)],
+                        [t.tiles.orders, num(p.orders)],
                       ].map(([a, b]) => (
                         <span key={a} className="flex justify-between gap-4">
                           <span className="text-muted-foreground">{a}</span>
@@ -137,7 +138,7 @@ export function Calendar({ month, points, onMonth, onDay }: { month: YearMonth; 
                           {k === best && <i className="size-1.5 rounded-full" style={{ background: 'var(--chart-shopee)' }} />}
                           {rpShort(p.commission, lang)}
                         </span>
-                        <span className="block text-xs text-muted-foreground">{t.calendar.orders(p.orders)}</span>
+                        <span className="block text-xs text-muted-foreground">{t.calendar.orders(num(p.orders))}</span>
                       </span>
                     </>
                   ) : (
