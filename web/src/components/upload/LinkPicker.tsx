@@ -270,7 +270,8 @@ function TableRow({ l, product, shopee, n, disabled, onToggle }: { l: ProductLin
         </label>
       </td>
       <td className={td}>
-        <label htmlFor={id} className={cn('flex min-w-0 items-center gap-2', disabled ? 'cursor-not-allowed' : 'cursor-pointer')}>
+        <div className="flex min-w-0 items-center gap-1">
+        <label htmlFor={id} className={cn('flex min-w-0 flex-1 items-center gap-2', disabled ? 'cursor-not-allowed' : 'cursor-pointer')}>
           <LinkPhoto link={l} product={product} className="size-8 shrink-0 rounded" />
           <span className="grid min-w-0">
             <span className="truncate text-sm" title={label}>{label}</span>
@@ -282,6 +283,8 @@ function TableRow({ l, product, shopee, n, disabled, onToggle }: { l: ProductLin
             </span>
           </span>
         </label>
+        <OpenLink l={l} label={label} />
+        </div>
       </td>
       <td className={cn(td, 'hidden truncate text-muted-foreground @lg:table-cell')} title={l.seller ?? undefined}>{l.seller || '–'}</td>
       {shopee && (
@@ -297,6 +300,16 @@ function TableRow({ l, product, shopee, n, disabled, onToggle }: { l: ProductLin
   )
 }
 
+/** Opens a seller link in a new tab, beside its tick row (the row itself toggles the pick). */
+function OpenLink({ l, label }: { l: ProductLink; label: string }) {
+  const u = useT().upload
+  return (
+    <a href={l.url} target="_blank" rel="noreferrer" aria-label={u.openName(label)} title={u.openName(label)} className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/8 hover:text-primary md:size-8">
+      <ExternalLink className="size-4" />
+    </a>
+  )
+}
+
 /** A one-line seller link: tick, small photo, listing title, seller and commission · sold a month. */
 function CompactRow({ l, product, n, disabled, onToggle }: { l: ProductLink; product: Product; n: number; disabled: boolean; onToggle: (on: boolean) => void }) {
   const t = useT()
@@ -305,8 +318,8 @@ function CompactRow({ l, product, n, disabled, onToggle }: { l: ProductLink; pro
   const facts = s?.sold_month != null ? t.products.stats.soldMonth(count(s.sold_month)) : ''
   const factPct = !s?.no_offer && s?.commission_pct != null ? s.commission_pct : null
   return (
-    <li>
-      <label className={cn('relative flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-2 py-1 text-xs md:min-h-9 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50', n > 0 && 'border-primary/60 bg-secondary/40')}>
+    <li className="flex items-center gap-1">
+      <label className={cn('relative flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md border px-2 py-1 text-xs md:min-h-9 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50', n > 0 && 'border-primary/60 bg-secondary/40')}>
         <input type="checkbox" className="peer sr-only" checked={n > 0} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />
         <OrderBox n={n} center />
         <LinkPhoto link={l} product={product} className="size-8 shrink-0 rounded" />
@@ -315,6 +328,7 @@ function CompactRow({ l, product, n, disabled, onToggle }: { l: ProductLink; pro
         {factPct !== null && <PctBadge value={factPct} className="shrink-0" />}
         {facts && <span className="shrink-0 text-muted-foreground">{facts}</span>}
       </label>
+      <OpenLink l={l} label={label} />
     </li>
   )
 }
