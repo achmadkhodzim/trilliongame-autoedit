@@ -238,8 +238,20 @@ export function pctText(n: number, lang: Lang): string {
 
 /** The exact commission rate as in the report, no rounding: 18%, 2,5%, 22,01% (id) / 2.5% (en). */
 export function ratePct(n: number, lang: Lang): string {
+  return `${rateNumber(n, lang)}%`
+}
+
+/** The exact rate without the percent sign (chart axis labels). */
+export function rateNumber(n: number, lang: Lang): string {
   const s = String(Math.round(n * 100) / 100)
-  return `${lang === 'id' ? s.replace('.', ',') : s}%`
+  return lang === 'id' ? s.replace('.', ',') : s
+}
+
+/** Which bars of the % chart get an axis label: all up to 12, else the top 6 by sales plus first and last. */
+export function axisLabelSet(rows: { sales: number }[]): Set<number> {
+  if (rows.length <= 12) return new Set(rows.map((_, i) => i))
+  const top = rows.map((r, i) => ({ i, s: r.sales })).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, 6)
+  return new Set([0, rows.length - 1, ...top.map((x) => x.i)])
 }
 
 /** Change against the previous period in percent; null when there is nothing to compare with. */

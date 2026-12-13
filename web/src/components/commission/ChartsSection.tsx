@@ -94,8 +94,8 @@ export function ChartsSection({
   const splitInfo = tiles.sales > 0 ? t.charts.splitInfo(pctText((summary.split.shopee / tiles.sales) * 100, lang), pctText((summary.split.xtra / tiles.sales) * 100, lang)) : undefined
 
   return (
-    <div className="grid gap-3">
-      <div className="grid gap-3 min-[1100px]:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-3">
+      <div className="grid grid-cols-1 gap-3 min-[1100px]:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <ChartCard
           title={series.unit === 'hour' ? t.charts.hourly : t.charts.daily}
           right={<MetricSwitch value={metric} onChange={setMetric} />}

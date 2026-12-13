@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  activeFilterCount, bestDay, dateShape, dayChoice, deltaPct, heatmapFits, helperGap, monthBounds, monthDays, monthCells, monthOfCsv, monthStats, shiftMonth, l2Options, PCT_PRESETS, pctText, ratePct, pctParam, parsePctParam, productLink, rpShort, searchProducts, searchStores, sortRows, STATUSES, storeProducts, summaryUrl, targetValue,
+  activeFilterCount, bestDay, dateShape, dayChoice, deltaPct, heatmapFits, helperGap, monthBounds, monthDays, monthCells, monthOfCsv, monthStats, shiftMonth, l2Options, PCT_PRESETS, pctText, ratePct, rateNumber, axisLabelSet, pctParam, parsePctParam, productLink, rpShort, searchProducts, searchStores, sortRows, STATUSES, storeProducts, summaryUrl, targetValue,
   type ProductRow, type StoreRow,
 } from './commission.ts'
 
@@ -61,6 +61,21 @@ test('ratePct: the exact rate, id-ID style, no trailing zeros', () => {
   assert.equal(ratePct(0, 'id'), '0%')
   assert.equal(ratePct(2.5, 'en'), '2.5%')
   assert.equal(ratePct(9.32, 'en'), '9.32%')
+})
+
+test('rateNumber: the rate without the percent sign', () => {
+  assert.equal(rateNumber(2.5, 'id'), '2,5')
+  assert.equal(rateNumber(22.01, 'id'), '22,01')
+  assert.equal(rateNumber(18, 'en'), '18')
+})
+
+test('axisLabelSet: every bar up to 12, else the top 6 by sales plus first and last', () => {
+  const few = Array.from({ length: 12 }, (_, i) => ({ sales: i }))
+  assert.equal(axisLabelSet(few).size, 12)
+  assert.equal(axisLabelSet([]).size, 0)
+  const sales = Array.from({ length: 27 }, (_, i) => (i === 10 ? 1000 : i === 20 ? 900 : i === 5 ? 800 : i === 6 ? 700 : i === 7 ? 600 : i === 8 ? 500 : 1))
+  const got = axisLabelSet(sales.map((s) => ({ sales: s })))
+  assert.deepEqual([...got].sort((x, y) => x - y), [0, 5, 6, 7, 8, 10, 20, 26])
 })
 
 test('pctParam and parsePctParam round-trip presets and exact rates', () => {

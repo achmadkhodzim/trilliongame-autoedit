@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ratePct, rpShort, type PctFilter, type PctGroup } from '@/lib/commission'
+import { axisLabelSet, rateNumber, ratePct, rpShort, type PctFilter, type PctGroup } from '@/lib/commission'
 import { useLang, useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { NoData, Tip } from './ChartCard'
@@ -12,13 +12,14 @@ export function PctBars({ groups, selected, onPick }: { groups: PctGroup[]; sele
   const lang = useLang()
   const [hover, setHover] = useState<number | null>(null)
   const rows = [...groups].sort((a, b) => a.pct - b.pct)
+  const labelled = axisLabelSet(rows)
   const max = Math.max(0, ...rows.map((g) => Math.max(g.sales, g.commission)))
   if (!rows.length || max === 0) return <NoData text={t.states.emptyChart} />
   const describe = (g: PctGroup) => `${t.charts.tipSales(rpShort(g.sales, lang))} · ${t.charts.tipCommission(rpShort(g.commission, lang))} · ${t.charts.pctTipCount(g.items, g.stores)}`
   const h = hover == null ? null : rows[hover]
   const on = (g: PctGroup) => !!selected && selected.min === g.pct && selected.max === g.pct && selected.lt == null
   return (
-    <div className="grid gap-1" role="group" aria-label={t.charts.pctTitle}>
+    <div className="grid min-w-0 grid-cols-1 gap-1" role="group" aria-label={t.charts.pctTitle}>
       <div className="relative mt-3" style={{ height: H }}>
         <div className="absolute inset-x-0 top-0 border-t border-border" />
         <div className="absolute inset-x-0 top-1/2 border-t border-border/50" />
@@ -53,10 +54,10 @@ export function PctBars({ groups, selected, onPick }: { groups: PctGroup[]; sele
           </Tip>
         )}
       </div>
-      <div className="flex gap-[2px] text-[11px] text-muted-foreground">
-        {rows.map((g) => (
-          <span key={g.pct} className="min-w-0 flex-1 truncate text-center">
-            {ratePct(g.pct, lang)}
+      <div className="flex h-4 gap-[2px] text-[11px] text-muted-foreground">
+        {rows.map((g, i) => (
+          <span key={g.pct} className="relative min-w-0 flex-1">
+            {labelled.has(i) && <span className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap">{rateNumber(g.pct, lang)}</span>}
           </span>
         ))}
       </div>
