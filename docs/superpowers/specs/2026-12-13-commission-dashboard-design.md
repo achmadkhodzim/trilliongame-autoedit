@@ -54,8 +54,11 @@ make better ones". They chose to build it in this app, not as a separate site.
 ## Goals
 
 1. **Upload a CSV** on the Komisi page (drag-drop or pick a file) and choose where it goes:
-   - **An existing report source**, e.g. "Akun video" or "Akun Live". The lines are saved.
-   - **A new source**: give it a name and tick "match with my products" if it is the video account.
+   - **One of the app's accounts** (Accounts page; today only "Akun UTAMA"). These are the video
+     accounts. The lines are saved and matched with that account's products, videos and helper
+     readings (see 7 and 10). There will be more than one video account later. Each has its own
+     Shopee affiliate account and its own invite-based commission rates.
+   - **Another saved source**, by name, e.g. "Akun Live". The lines are saved, with no matching.
    - **Just look**: the page shows the file, nothing is saved. A peek stays available until the
      backend restarts or for 2 hours, so filters keep working while the owner looks.
 2. **Saving is idempotent.** Re-uploading an overlapping or newer export upserts on
@@ -65,7 +68,8 @@ make better ones". They chose to build it in this app, not as a separate site.
 3. **Filters**, which every number, chart and table follows:
    - **Date range** of order time: the app's DateRangePicker with Kemarin / 7 hari / 30 hari /
      custom.
-   - **Source**, including a peek.
+   - **Source**: one app account, all app accounts together, another saved source, or the peek.
+     It starts on the sidebar's active account.
    - **Store**, **category** (L1, then L2), **status** and **offer type**.
    - **Buyer**: new or existing.
    - **Commission %** range.
@@ -105,12 +109,14 @@ make better ones". They chose to build it in this app, not as a separate site.
    - **Products**: name, store, rate %, sold, sales, commission, effective rate, cancel %. On matched
      sources there is also an app-product column (see 7).
    - **Stores**: rank, name, type (Mall/Preferred), products, sold, sales, commission, rate.
-7. **Matching**, on sources with "match with my products" only:
+7. **Matching**, on app-account sources only:
    - **How it matches.** Match `ID Barang` against `product_links.item_id`, then take the product.
    - **The products table** shows for each product:
      - the app product's name, linked to its page
-     - its done videos
-     - its posted videos
+     - its done videos and posted videos **made for that account** (jobs with that `account_id`)
+     - **report rate vs helper rate**: the % in the CSV next to the % the Chrome helper last read
+       for the same item *while logged in as that account* (see 10). A difference gets a mark, e.g.
+       "18% here, helper saw 11%". Rates are invite-based and differ per account.
    - **Not in Products yet.** A product with no match gets a "Tambah ke Produk" button. It adds
      `https://shopee.co.id/product/<ID Shop>/<ID Barang>` through the existing add-links flow
      (`imports.py`).
@@ -121,6 +127,25 @@ make better ones". They chose to build it in this app, not as a separate site.
    - Desktop: a sidebar item.
    - Phones: a "Komisi" card on the Dashboard links to it, because the bottom bar is full. *My call.*
 9. **Both languages**, `en` and `id`, like every page.
+10. **The helper records which Shopee account it read each commission with.** The owner asked for this:
+    the scraped commission differs per account because some rates come by invite.
+    - **The account in the browser.** The helper learns which app account its browser is logged
+      into on Shopee:
+      - It reads the logged-in Shopee username from an answer the Shopee or affiliate page itself
+        loads, and matches it to `accounts.shopee_username`.
+      - If it can't find one, it uses an account picked in the helper's settings.
+      - If neither is known, it doesn't send commission readings and says why in its popup.
+    - **Readings saved per item and account.** Commission readings (`commission`, `commission_pct`,
+      `no_offer`) are stored per (item, account), not per item as in `link_stats` today. Public
+      numbers (sold, price, rating, creators) stay per item; they are the same whoever looks.
+    - **Old readings go to Akun UTAMA.** The 366 readings saved so far all came from it, the only
+      account today.
+    - **Where commission shows.** Research, Products and Toko show the commission of the sidebar's
+      active account. When that account has no reading for an item but another account does, they
+      show the other one, labelled with its account name. A new account's numbers never silently
+      pass as another's.
+    - **Asking the helper.** "Ask the helper for commission" (the offers queue) asks for the active
+      account. The helper only answers when its browser is logged into that account.
 
 ## Non-goals (for now)
 
@@ -136,8 +161,9 @@ make better ones". They chose to build it in this app, not as a separate site.
 
 - A peek must never end up in saved data. A file saved into one source must never show up in another.
 - An order counted twice after uploading overlapping files.
-- Matching shown on a source that isn't the video account. Item ids can match by chance, and the owner
-  said only the video account should be matched.
+- Matching shown on a source that isn't an app account. Item ids can match by chance, and the owner
+  said only video accounts should be matched.
+- One account's commission rate shown as another account's.
 - Made-up numbers for things the CSV doesn't have (clicks, buyers).
 
 ## Approaches
@@ -153,7 +179,9 @@ The owner picked where it lives:
 How the work is split (*my call*):
 - **The backend parses and stores.** A new module `backend/app/commission.py` parses the CSV and
   upserts into two new tables:
-  - `commission_sources` (id, name, match_products, created)
+  - `commission_sources` (id, name, account_id: the app account, or null for other sources, created)
+  - `link_offers` (item_id, account_id, commission, commission_pct, no_offer, at), replacing the
+    commission keys of `link_stats` (goal 10)
   - `commission_lines`: typed columns for everything in "Columns we use", the 5 tag columns, the
     raw status/note text, `imported_at`, `updated_at`, and the whole row as JSON, so new uses don't
     need a re-upload.
@@ -170,9 +198,9 @@ How the work is split (*my call*):
 
 - **Video and posted counts are per app product.** Count the product's jobs with status done, and how
   many of those have a row in `posts`. Two links of one product both point to the same counts.
-- **At most one matched source.** Ticking "match with my products" on a source turns it off on the
-  one that had it, after a confirm. There is one video account, and matching two sources would count
-  shared item ids twice.
+- **One source per app account, matched per account.** "All app accounts" adds up their lines. Each line
+  matches against its own account's videos and helper rates, so nothing is counted twice. This replaces
+  the earlier "one matched source" call: the owner said there will be several video accounts.
 - **Change vs the previous period** shows only when the source has lines on every day of that
   previous window. Otherwise the tile shows no change rather than a misleading one.
 - **Times are WIB, stored as given.** Keep the CSV's local time as text `YYYY-MM-DD HH:MM:SS` (it sorts
