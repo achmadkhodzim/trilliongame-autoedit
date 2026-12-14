@@ -67,6 +67,10 @@ const en = {
     mine: 'My products only',
     pctPresets: { all: 'All %', p0: '0%', u10: '<10%', p10_15: '10–15%', p15: '≥15%' },
     chipPct: (rate: string) => `Commission ${rate}`,
+    fields: { pct: 'Commission %', store: 'Store', category: 'Category', subCategory: 'Sub-category', status: 'Status', offer: 'Offer type', buyer: 'Buyer', channel: 'Channel' },
+    allChannels: 'All channels',
+    storeChip: (name: string) => `Store: ${name}`,
+    remove: (what: string) => `Remove filter ${what}`,
   },
 
   channels: { live: 'Shopee Live', video: 'Shopee Video', social: 'Social media', other: 'Other' },
@@ -291,6 +295,10 @@ const id: typeof en = {
     mine: 'Produk saya saja',
     pctPresets: { all: 'Semua %', p0: '0%', u10: '<10%', p10_15: '10–15%', p15: '≥15%' },
     chipPct: (rate: string) => `Komisi ${rate}`,
+    fields: { pct: 'Komisi %', store: 'Toko', category: 'Kategori', subCategory: 'Sub-kategori', status: 'Status', offer: 'Tipe penawaran', buyer: 'Pembeli', channel: 'Saluran' },
+    allChannels: 'Semua saluran',
+    storeChip: (name: string) => `Toko: ${name}`,
+    remove: (what: string) => `Hapus filter ${what}`,
   },
 
   channels: { live: 'Shopee Live', video: 'Shopee Video', social: 'Media Sosial', other: 'Lainnya' },

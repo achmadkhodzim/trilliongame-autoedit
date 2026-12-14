@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Coins, Loader2, MoreVertical, Pencil, SlidersHorizontal, Trash2, Upload } from 'lucide-react'
+import { Coins, Loader2, MoreVertical, Pencil, SlidersHorizontal, Trash2, Upload, X } from 'lucide-react'
 import { DropdownMenu } from 'radix-ui'
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -15,6 +15,7 @@ import { PeriodPicker } from '@/components/commission/PeriodPicker'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useActiveAccount } from '@/lib/activeAccount'
 import { api, ApiError } from '@/lib/api'
@@ -257,56 +258,86 @@ export default function Commission() {
   const [sheetOpen, setSheetOpen] = useState(false)
   const noOrders = !!data && data.tiles.orders === 0 && data.tiles.cancelled_lines === 0
 
-  const filterControls = (
-    <>
-      {showChannels && (
-        <>
-          <Gap />
-          {withOrders.map((c) => (
-            <Chip key={c.channel} on={channel === c.channel} onClick={() => setParam('channel', channel === c.channel ? null : c.channel)}>
-              {t.channels[c.channel]}
+  const setCategory = (v: string | null) =>
+    patchParams((n) => {
+      if (v) n.set('l1', v)
+      else n.delete('l1')
+      n.delete('l2') // an L2 belongs to its L1
+    })
+  const showMine = data ? data.source.matched : matched
+  const storeName = (id: string) => data?.filters.stores.find((s) => s.shop_id === id)?.name ?? id
+  const pctLabel = !pct ? null : presetKey ? t.filters.pctPresets[presetKey as keyof typeof t.filters.pctPresets] : t.filters.chipPct(ratePct(pct.min ?? 0, lang))
+
+  // every filter in one panel, grouped and labelled: a popover on wide screens, a bottom sheet on phones
+  const filterPanel = (
+    <div className="grid gap-4">
+      <Field label={t.filters.fields.pct}>
+        <div className="flex flex-wrap gap-1.5">
+          {PCT_PRESETS.map((p) => (
+            <Chip key={p.key} on={presetKey === p.key} onClick={() => setParam('pct', pctParam(p.filter))}>
+              {p.key === 'all' ? t.period.presets.all : t.filters.pctPresets[p.key as keyof typeof t.filters.pctPresets]}
             </Chip>
           ))}
-        </>
-      )}
-      <Gap />
-      {PCT_PRESETS.map((p) => (
-        <Chip key={p.key} on={presetKey === p.key} onClick={() => setParam('pct', pctParam(p.filter))}>
-          {t.filters.pctPresets[p.key as keyof typeof t.filters.pctPresets]}
-        </Chip>
-      ))}
-      {exactPct && pct && (
-        <Chip on onClick={() => setParam('pct', null)}>
-          {t.filters.chipPct(ratePct(pct.min ?? 0, lang))}
-        </Chip>
-      )}
-      <Gap />
-      <FilterSelect value={filters?.shop_id} all={t.filters.allStores} onChange={(v) => setParam('shop_id', v)} options={(data?.filters.stores ?? []).map((s) => ({ value: s.shop_id, label: s.name }))} />
-      <FilterSelect value={filters?.l1} all={t.filters.allCategories} onChange={(v) => patchParams((n) => {
-        if (v) n.set('l1', v)
-        else n.delete('l1')
-        n.delete('l2') // an L2 belongs to its L1
-      })} options={(data?.filters.l1 ?? []).map((c) => ({ value: c, label: c }))} />
-      {filters?.l1 && <FilterSelect value={filters.l2} all={t.filters.allSubCategories} onChange={(v) => setParam('l2', v)} options={(data ? l2Options(data.filters, filters.l1) : []).map((c) => ({ value: c, label: c }))} />}
-      <FilterSelect value={filters?.status} all={t.filters.allStatuses} onChange={(v) => setParam('status', v)} options={STATUSES.map((s) => ({ value: s, label: t.filters.status[s] }))} />
-      <FilterSelect value={filters?.offer} all={t.filters.allOffers} onChange={(v) => setParam('offer', v)} options={(data?.filters.offers ?? []).map((o) => ({ value: o, label: o }))} />
-      <FilterSelect
-        value={filters?.buyer}
-        all={t.filters.allBuyers}
-        onChange={(v) => setParam('buyer', v)}
-        options={[{ value: 'new', label: t.filters.newBuyers }, { value: 'existing', label: t.filters.existingBuyers }]}
-      />
-      {(data ? data.source.matched : matched) && (
-        <Chip on={!!filters?.mine} onClick={() => setParam('mine', filters?.mine ? null : '1')}>
+          {exactPct && pct && (
+            <Chip on onClick={() => setParam('pct', null)}>
+              {t.filters.chipPct(ratePct(pct.min ?? 0, lang))}
+            </Chip>
+          )}
+        </div>
+      </Field>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label={t.filters.fields.store}>
+          <FilterSelect value={filters?.shop_id} all={t.filters.allStores} onChange={(v) => setParam('shop_id', v)} options={(data?.filters.stores ?? []).map((s) => ({ value: s.shop_id, label: s.name }))} />
+        </Field>
+        <Field label={t.filters.fields.category}>
+          <FilterSelect value={filters?.l1} all={t.filters.allCategories} onChange={setCategory} options={(data?.filters.l1 ?? []).map((c) => ({ value: c, label: c }))} />
+        </Field>
+        {filters?.l1 && (
+          <Field label={t.filters.fields.subCategory}>
+            <FilterSelect value={filters.l2} all={t.filters.allSubCategories} onChange={(v) => setParam('l2', v)} options={(data ? l2Options(data.filters, filters.l1) : []).map((c) => ({ value: c, label: c }))} />
+          </Field>
+        )}
+        <Field label={t.filters.fields.status}>
+          <FilterSelect value={filters?.status} all={t.filters.allStatuses} onChange={(v) => setParam('status', v)} options={STATUSES.map((s) => ({ value: s, label: t.filters.status[s] }))} />
+        </Field>
+        <Field label={t.filters.fields.offer}>
+          <FilterSelect value={filters?.offer} all={t.filters.allOffers} onChange={(v) => setParam('offer', v)} options={(data?.filters.offers ?? []).map((o) => ({ value: o, label: o }))} />
+        </Field>
+        <Field label={t.filters.fields.buyer}>
+          <FilterSelect value={filters?.buyer} all={t.filters.allBuyers} onChange={(v) => setParam('buyer', v)} options={[{ value: 'new', label: t.filters.newBuyers }, { value: 'existing', label: t.filters.existingBuyers }]} />
+        </Field>
+        {showChannels && (
+          <Field label={t.filters.fields.channel}>
+            <FilterSelect value={channel} all={t.filters.allChannels} onChange={(v) => setParam('channel', v)} options={withOrders.map((c) => ({ value: c.channel, label: t.channels[c.channel] }))} />
+          </Field>
+        )}
+      </div>
+      {showMine && (
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" className="size-4 accent-primary" checked={!!filters?.mine} onChange={() => setParam('mine', filters?.mine ? null : '1')} />
           {t.filters.mine}
-        </Chip>
+        </label>
       )}
-      {anyFilter && (
-        <Button variant="ghost" size="sm" onClick={clearAll}>
-          {t.filters.clearAll}
-        </Button>
-      )}
-    </>
+    </div>
+  )
+
+  // the filters in use, each one removable
+  const inUse: { key: string; label: string; clear: () => void }[] = []
+  if (pctLabel) inUse.push({ key: 'pct', label: pctLabel, clear: () => setParam('pct', null) })
+  if (filters?.shop_id) inUse.push({ key: 'store', label: t.filters.storeChip(storeName(filters.shop_id)), clear: () => setParam('shop_id', null) })
+  if (filters?.l1) inUse.push({ key: 'l1', label: filters.l1, clear: () => setCategory(null) })
+  if (filters?.l2) inUse.push({ key: 'l2', label: filters.l2, clear: () => setParam('l2', null) })
+  if (filters?.status) inUse.push({ key: 'status', label: t.filters.status[filters.status], clear: () => setParam('status', null) })
+  if (filters?.offer) inUse.push({ key: 'offer', label: filters.offer, clear: () => setParam('offer', null) })
+  if (filters?.buyer) inUse.push({ key: 'buyer', label: filters.buyer === 'new' ? t.filters.newBuyers : t.filters.existingBuyers, clear: () => setParam('buyer', null) })
+  if (channel) inUse.push({ key: 'channel', label: t.channels[channel], clear: () => setParam('channel', null) })
+  if (filters?.mine) inUse.push({ key: 'mine', label: t.filters.mine, clear: () => setParam('mine', null) })
+
+  const filterButton = (
+    <Button variant={filterCount ? 'secondary' : 'outline'} className="h-9" aria-haspopup="dialog" onClick={sm ? undefined : () => setSheetOpen(true)}>
+      <SlidersHorizontal /> {t.filters.button}
+      {filterCount > 0 && <span className="rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground tabular-nums">{filterCount}</span>}
+    </Button>
   )
 
   return (
@@ -419,7 +450,7 @@ export default function Commission() {
 
         {source && (
           <>
-            {/* filters: one wrapping row; on phones the date picker and a Filter button, the rest in a sheet */}
+            {/* filters: the period, one Filter button (a popover, a bottom sheet on phones) and the filters in use as chips */}
             <div className="flex flex-wrap items-center gap-1.5">
               {!calendar && (
                 <span className="flex items-center gap-2 text-sm">
@@ -428,10 +459,30 @@ export default function Commission() {
                 </span>
               )}
               {sm ? (
-                filterControls
+                <Popover open={sheetOpen} onOpenChange={setSheetOpen}>
+                  <PopoverTrigger asChild>{filterButton}</PopoverTrigger>
+                  <PopoverContent align="start" className="w-[30rem] max-w-[calc(100vw-2rem)] p-4">
+                    {filterPanel}
+                    <div className="mt-4 flex items-center justify-between border-t pt-3">
+                      {anyFilter ? <Button variant="ghost" size="sm" onClick={clearAll}>{t.filters.clearAll}</Button> : <span />}
+                      <Button size="sm" onClick={() => setSheetOpen(false)}>{t.filters.done}</Button>
+                    </div>
+                  </PopoverContent>
+                </Popover>
               ) : (
-                <Button variant={filterCount ? 'secondary' : 'outline'} className="h-9" aria-haspopup="dialog" onClick={() => setSheetOpen(true)}>
-                  <SlidersHorizontal /> {filterCount ? t.filters.buttonCount(filterCount) : t.filters.button}
+                filterButton
+              )}
+              {inUse.map((a) => (
+                <span key={a.key} className="inline-flex max-w-64 items-center gap-1 rounded-full bg-primary/15 py-1 pr-1 pl-3 text-sm">
+                  <span className="truncate">{a.label}</span>
+                  <button type="button" onClick={a.clear} aria-label={t.filters.remove(a.label)} className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground">
+                    <X className="size-3.5" />
+                  </button>
+                </span>
+              ))}
+              {inUse.length > 1 && (
+                <Button variant="ghost" size="sm" onClick={clearAll}>
+                  {t.filters.clearAll}
                 </Button>
               )}
               {last && (
@@ -446,8 +497,9 @@ export default function Commission() {
                 aria-describedby={undefined}
               >
                 <DialogTitle>{t.filters.sheetTitle}</DialogTitle>
-                <div className="flex min-w-0 flex-wrap items-center gap-1.5 [&_button[role=combobox]]:w-full [&_button[role=combobox]]:max-w-full">{filterControls}</div>
-                <DialogFooter>
+                <div className="min-w-0">{filterPanel}</div>
+                <DialogFooter className="flex-row justify-between">
+                  {anyFilter ? <Button variant="ghost" onClick={clearAll}>{t.filters.clearAll}</Button> : <span />}
                   <Button onClick={() => setSheetOpen(false)}>{t.filters.done}</Button>
                 </DialogFooter>
               </DialogContent>
@@ -544,8 +596,13 @@ export default function Commission() {
   )
 }
 
-function Gap() {
-  return <span aria-hidden className="w-1.5" />
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid min-w-0 gap-1.5">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      {children}
+    </div>
+  )
 }
 
 function Chip({ on, disabled, onClick, children }: { on?: boolean; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
@@ -568,7 +625,7 @@ function Chip({ on, disabled, onClick, children }: { on?: boolean; disabled?: bo
 function FilterSelect({ value, all, options, onChange }: { value?: string; all: string; options: { value: string; label: string }[]; onChange: (v: string | null) => void }) {
   return (
     <Select value={value || ALL} onValueChange={(v) => onChange(v === ALL ? null : v)}>
-      <SelectTrigger className="h-9 w-40" aria-label={all}>
+      <SelectTrigger className="h-9 w-full min-w-0 [&_[data-slot=select-value]]:truncate" aria-label={all}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
