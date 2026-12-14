@@ -453,6 +453,16 @@ export interface Period {
   end?: string
 }
 export const PERIOD_PRESETS: PeriodPreset[] = ['last', '7d', '15d', '30d']
+/** The longest span the picker allows: longer ones made the summary slow and the daily chart unreadable. */
+export const MAX_SPAN_DAYS = 90
+const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
+
+/** After the first tap, the days that may end the span: up to 90 days either way, never past the file. */
+export function spanWindow(first: string, lastDay: string): { min: string; max: string } {
+  const f = dayOf(first) ?? new Date()
+  const max = dayKey(addDays(f, MAX_SPAN_DAYS - 1))
+  return { min: dayKey(addDays(f, -(MAX_SPAN_DAYS - 1))), max: max < lastDay ? max : lastDay }
+}
 const DEFAULT_PERIOD: Period = { preset: '30d' }
 
 /** The period saved on this device; anything else (nothing, junk, the old "all") opens the last 30 days. */
@@ -478,7 +488,8 @@ export function periodDays(p: Period, lastDay: string): { start: string; end: st
     let b = dayOf(p.end) ?? a
     if (!a || !b) return { start: dayKey(last), end: dayKey(last) }
     if (a > b) [a, b] = [b, a]
-    return { start: dayKey(a), end: dayKey(b) }
+    const earliest = addDays(b, -(MAX_SPAN_DAYS - 1))
+    return { start: dayKey(a < earliest ? earliest : a), end: dayKey(b) }
   }
   const n = PRESET_DAYS[p.preset] ?? 1
   return { start: dayKey(new Date(last.getFullYear(), last.getMonth(), last.getDate() - (n - 1))), end: dayKey(last) }

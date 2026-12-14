@@ -1,7 +1,7 @@
 import { CalendarDays, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react'
 import { useState } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { monthSpan, PERIOD_PRESETS, periodDays, shiftMonth, spanMonth, type Period, type YearMonth } from '@/lib/commission'
+import { MAX_SPAN_DAYS, monthSpan, PERIOD_PRESETS, periodDays, shiftMonth, spanMonth, spanWindow, type Period, type YearMonth } from '@/lib/commission'
 import { dayKey } from '@/lib/dateRange'
 import { fmtDate, useLang, useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -49,7 +49,8 @@ export function PeriodPicker({ value, onChange, lastDay, firstDay }: { value: Pe
   const [a, b] = first ? [first, hover ?? first].sort() : [days.start, days.end]
   const oneDay = days.start === days.end
   const shown = oneDay ? dmy(days.start) : `${dmy(days.start)} ~ ${dmy(days.end)}`
-  const head = first ? `${dmy(first)} ~ ${t.pickEnd}` : shown
+  const head = first ? `${dmy(first)} ~ ${t.pickEnd(MAX_SPAN_DAYS)}` : shown
+  const win = first ? spanWindow(first, lastDay) : null
 
   const month = (m: YearMonth, nav: 'left' | 'right') => {
     const lead = new Date(m.year, m.month, 1).getDay() // Sunday first, like Shopee
@@ -81,7 +82,7 @@ export function PeriodPicker({ value, onChange, lastDay, firstDay }: { value: Pe
         <div className="grid grid-cols-7 gap-y-1" onMouseLeave={() => setHover(null)}>
           {Array.from({ length: lead }, (_, i) => <span key={`b${i}`} />)}
           {keys.map((k) => {
-            const late = k > lastDay
+            const late = k > lastDay || (!!win && (k < win.min || k > win.max))
             const end = k === a || k === b
             const inside = k > a && k < b
             return (

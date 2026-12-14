@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  activeFilterCount, bestDay, busiestHours, monthSpan, pctBands, PERIOD_PRESETS, rankRates, readPeriod, spanMonth, dayRange, hourStats, periodDays, shortNum, signedPct, pctTier, dateShape, dayChoice, deltaPct, heatmapFits, helperGap, monthBounds, monthDays, monthCells, monthOfCsv, monthStats, shiftMonth, l2Options, PCT_PRESETS, pctText, ratePct, rateNumber, axisLabelSet, pctParam, parsePctParam, productLink, rpShort, searchProducts, searchStores, sortRows, STATUSES, storeProducts, summaryUrl, targetValue,
+  activeFilterCount, bestDay, busiestHours, monthSpan, pctBands, PERIOD_PRESETS, rankRates, readPeriod, spanMonth, spanWindow, MAX_SPAN_DAYS, dayRange, hourStats, periodDays, shortNum, signedPct, pctTier, dateShape, dayChoice, deltaPct, heatmapFits, helperGap, monthBounds, monthDays, monthCells, monthOfCsv, monthStats, shiftMonth, l2Options, PCT_PRESETS, pctText, ratePct, rateNumber, axisLabelSet, pctParam, parsePctParam, productLink, rpShort, searchProducts, searchStores, sortRows, STATUSES, storeProducts, summaryUrl, targetValue,
   type ProductRow, type StoreRow,
 } from './commission.ts'
 
@@ -368,4 +368,14 @@ test('spanMonth: which month a span is, if it is exactly one', () => {
   assert.deepEqual(spanMonth({ start: '2026-12-01', end: '2026-12-13' }, '2026-12-13'), { year: 2026, month: 11 })
   assert.equal(spanMonth({ start: '2026-11-02', end: '2026-11-30' }, '2026-12-13'), null)
   assert.equal(spanMonth({ start: '2026-12-01', end: '2026-12-10' }, '2026-12-13'), null)
+})
+
+test('spanWindow: after the first tap only 90 days either way (and not past the file) can end the span', () => {
+  assert.deepEqual(spanWindow('2026-12-13', '2026-12-13'), { min: '2026-09-15', max: '2026-12-13' })
+  assert.deepEqual(spanWindow('2026-06-01', '2026-12-13'), { min: '2026-03-04', max: '2026-08-29' })
+})
+
+test('periodDays: a saved span longer than 90 days keeps its last 90', () => {
+  assert.deepEqual(periodDays({ preset: 'custom', start: '2024-01-01', end: '2026-12-13' }, '2026-12-13'), { start: '2026-09-15', end: '2026-12-13' })
+  assert.deepEqual(periodDays({ preset: 'custom', start: '2026-09-15', end: '2026-12-13' }, '2026-12-13'), { start: '2026-09-15', end: '2026-12-13' })
 })
