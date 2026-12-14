@@ -40,7 +40,9 @@ export function PeriodPicker({ value, onChange, lastDay, firstDay }: { value: Pe
 
   // the span drawn: the picked one, or while picking, from the first tap to the hovered day
   const [a, b] = first ? [first, hover ?? first].sort() : [days.start, days.end]
-  const head = first ? `${dmy(first)} ~ ${t.pickEnd}` : `${dmy(days.start)} ~ ${dmy(days.end)}`
+  const oneDay = days.start === days.end
+  const shown = oneDay ? dmy(days.start) : `${dmy(days.start)} ~ ${dmy(days.end)}`
+  const head = first ? `${dmy(first)} ~ ${t.pickEnd}` : shown
 
   const month = (m: YearMonth, nav: 'left' | 'right') => {
     const lead = new Date(m.year, m.month, 1).getDay() // Sunday first, like Shopee
@@ -105,10 +107,14 @@ export function PeriodPicker({ value, onChange, lastDay, firstDay }: { value: Pe
   return (
     <Popover open={open} onOpenChange={openChange}>
       <PopoverTrigger asChild>
-        <button type="button" aria-label={`${t.aria}: ${dmy(days.start)} – ${dmy(days.end)}`} className="flex h-9 items-center gap-3 rounded-md border bg-background px-3 text-sm tabular-nums hover:bg-foreground/5">
+        <button type="button" aria-label={`${t.aria}: ${shown}`} className="flex h-9 items-center gap-3 rounded-md border bg-background px-3 text-sm tabular-nums hover:bg-foreground/5">
           <span>{dmy(days.start)}</span>
-          <span className="text-muted-foreground">~</span>
-          <span>{dmy(days.end)}</span>
+          {!oneDay && (
+            <>
+              <span className="text-muted-foreground">~</span>
+              <span>{dmy(days.end)}</span>
+            </>
+          )}
           <CalendarDays className="size-4 text-muted-foreground" />
         </button>
       </PopoverTrigger>
