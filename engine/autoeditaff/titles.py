@@ -305,7 +305,8 @@ PITCH_SYSTEM = (
     "- If the product has a brand, the brand name is in it.\n"
     "- It is clear what the product is (its type in everyday words).\n"
     "- 2 to 7 words. It may add one detail a buyer cares about from the listing (for whom, "
-    "variant, size, packaging) or a light hook word like 'viral'.\n"
+    "variant, size, packaging).\n"
+    "- Never use the word 'viral'.\n"
     "- Never claim anything the listing does not say: no prices, discounts, 'no.1', "
     "'terbaik', BPOM, halal or original unless the listing says it.\n"
     "- Every detail comes from the listing; never add one it does not have (no 'kemasan "
@@ -313,7 +314,7 @@ PITCH_SYSTEM = (
     "never translate them ('Serum Burst' stays 'Serum Burst', not 'serum tabur').\n"
     "- No emoji, hashtags or quotes.\n"
     "Vary the style between options. Examples of the style the user likes: "
-    "'Rider singlet cowok viral', 'Imboost suplemen tulang gigi', 'Body gel booster dari "
+    "'Rider singlet cowok hitam', 'Imboost suplemen tulang gigi', 'Body gel booster dari "
     "Dabe', 'Shampoo Sunsilk kemasan pouch', 'Serum eksfo bibir dari Autumn'."
 )
 PITCH_SCHEMA = {
@@ -324,6 +325,7 @@ PITCH_SCHEMA = {
 # Claims a title may only make when the listing makes them.
 CLAIMS = {"NO.1", "NO1", "TERBAIK", "TERMURAH", "MURAH", "DISKON", "PROMO", "GRATIS", "BPOM",
           "HALAL", "ORIGINAL", "ORI", "ASLI", "100%", "TERLARIS", "SALE", "COD"}
+BANNED = re.compile(r"VIRAL")  # the owner never wants it on a cover, even when the listing says it
 
 
 def _tidy(text: str) -> str:
@@ -333,11 +335,11 @@ def _tidy(text: str) -> str:
 
 def check_pitch(cand: str, brand: str, sources: list[str]) -> tuple[str, int] | None:
     """(title, font px) when a free-written title is usable on the cover, else None:
-    the brand (if any) is in it, 2-8 words, no claim the listing does not make, and it
+    the brand (if any) is in it, 2-8 words, not BANNED, no claim the listing does not make, and it
     fits the cover frame in 2 lines."""
     t = _tidy(cand)
     words = t.split()
-    if not 2 <= len(words) <= 8:
+    if not 2 <= len(words) <= 8 or BANNED.search(t):
         return None
     toks = set(_tokens(t))
     source = {w for s in sources for w in _tokens(abbreviate(s))}
@@ -374,7 +376,7 @@ def pitch(parts: dict[str, Any], name: str, title: str, llm_cfg: dict[str, Any],
             big = [t for t, px in ok if px >= COMFORT_PX]
             return big + [t for t, px in ok if px < COMFORT_PX]
         user += ("\nThe last options broke the rules (brand missing, a claim the listing "
-                 "does not make, or too long). Try again.")
+                 "does not make, the word 'viral', or too long). Try again.")
     return []
 
 

@@ -200,22 +200,33 @@ RIDER = "Rider Vest - Singlet Pria R224BWH Warna Hitam isi 1 Pc"
 
 
 def test_check_pitch_keeps_the_brand_and_the_listings_facts():
-    assert titles.check_pitch("Rider singlet cowok viral", "Rider", [RIDER]) == (
-        "RIDER SINGLET COWOK VIRAL", titles.fit_px("RIDER SINGLET COWOK VIRAL"))
-    assert titles.check_pitch("Singlet cowok viral", "Rider", [RIDER]) is None  # no brand
+    assert titles.check_pitch("Rider singlet cowok hitam", "Rider", [RIDER]) == (
+        "RIDER SINGLET COWOK HITAM", titles.fit_px("RIDER SINGLET COWOK HITAM"))
+    assert titles.check_pitch("Singlet cowok hitam", "Rider", [RIDER]) is None  # no brand
     assert titles.check_pitch("Rider singlet terbaik no.1", "Rider", [RIDER]) is None  # claim
     assert titles.check_pitch("Rider 🔥", "Rider", [RIDER]) is None  # one word left
     long = "Rider singlet cowok hitam paling nyaman buat sehari hari"
     assert titles.check_pitch(long, "Rider", [RIDER]) is None
 
 
+def test_a_cover_title_never_says_viral():
+    # the owner's rule, also when the Shopee title itself says it
+    listing = RIDER + " VIRAL"
+    for t in ("Rider singlet cowok viral", "Rider singlet VIRAL nih", "Rider singlet viralnya",
+              "Rider singlet ter-viral", "Rider singlet #viral"):
+        assert titles.check_pitch(t, "Rider", [listing]) is None, t
+    assert "VIRAL" not in titles.rule_title("Rider Vest Viral", listing)
+    assert "viral" not in titles.PITCH_SYSTEM.lower().replace("'viral'", "", 1)  # only the ban
+
+
 def test_suggest_writes_catchy_options_from_the_parts(monkeypatch):
     answers = iter([
         {"brand": "Rider", "product_name": "Vest", "product_type": "Singlet",
          "short_type": "Singlet", "key_spec": "isi 1 Pc"},
-        {"titles": ["Singlet cowok viral", "Rider singlet cowok viral", "Rider vest hitam"]},
+        {"titles": ["Singlet cowok viral", "Rider singlet cowok viral", "Rider singlet cowok",
+                    "Rider vest hitam"]},
     ])
     monkeypatch.setattr(titles.llm, "chat_json", lambda *a, **k: next(answers))
     r = titles.suggest("Rider Vest Singlet", RIDER, {"model": "x"})
-    assert r["title"] == "RIDER SINGLET COWOK VIRAL" and r["source"] == "llm"
-    assert r["options"] == ["RIDER SINGLET COWOK VIRAL", "RIDER VEST HITAM", "RIDER VEST SINGLET"]
+    assert r["title"] == "RIDER SINGLET COWOK" and r["source"] == "llm"
+    assert r["options"] == ["RIDER SINGLET COWOK", "RIDER VEST HITAM", "RIDER VEST SINGLET"]
