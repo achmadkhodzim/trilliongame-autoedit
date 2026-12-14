@@ -11,7 +11,7 @@ import { StorePanel } from '@/components/commission/StorePanel'
 import { csvDate, Tiles } from '@/components/commission/Tiles'
 import { UploadDialog } from '@/components/commission/UploadDialog'
 import { Empty, Page, PageHeader } from '@/components/common'
-import { DateRangePicker, useRangeChoice } from '@/components/DateRangePicker'
+import { PeriodPicker } from '@/components/commission/PeriodPicker'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -21,7 +21,7 @@ import { api, ApiError } from '@/lib/api'
 import {
   activeFilterCount,
   dateShape,
-  dayChoice,
+  dayRange,
   l2Options,
   monthBounds,
   monthDays,
@@ -30,6 +30,7 @@ import {
   parsePctParam,
   pctParam,
   pctPresetKey,
+  periodDays,
   ratePct,
   STATUSES,
   summaryUrl,
@@ -37,10 +38,11 @@ import {
   type CommissionFilters,
   type CommissionSource,
   type CommissionSummary,
+  type Period,
   type UploadResult,
   type YearMonth,
 } from '@/lib/commission'
-import { listRange, LIST_PRESETS } from '@/lib/dateRange'
+import { dayKey } from '@/lib/dateRange'
 import { fmtDate, timeAgo, useLang, useT } from '@/lib/i18n'
 import { useIsSm } from '@/lib/useIsSm'
 import { cn } from '@/lib/utils'
@@ -60,6 +62,23 @@ function readPeek(): string | null {
 }
 
 const CHANNELS: Channel[] = ['live', 'video', 'social', 'other']
+const PERIOD_KEY = 'commission-period'
+
+/** The picked period, kept in this browser; All by default. */
+function usePeriod(): [Period, (p: Period) => void] {
+  const [p, setP] = useState<Period>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(PERIOD_KEY) ?? '') as Period
+      if (['last', '7d', '15d', '30d', 'all', 'custom'].includes(saved.preset)) return saved
+    } catch { /* none saved */ }
+    return { preset: 'all' }
+  })
+  const set = (next: Period) => {
+    setP(next)
+    localStorage.setItem(PERIOD_KEY, JSON.stringify(next))
+  }
+  return [p, set]
+}
 
 export default function Commission() {
   const t = useT().commission
@@ -67,8 +86,7 @@ export default function Commission() {
   const qc = useQueryClient()
   const [sp, setSp] = useSearchParams()
   const [active] = useActiveAccount()
-  const [rangeChoice, setRangeChoice] = useRangeChoice('commission-range', { fallback: { preset: 'all' }, presets: LIST_PRESETS })
-  const listedRange = listRange(rangeChoice, Date.now() / 1000)
+  const [period, setPeriod] = usePeriod()
 
   const sources = useQuery({ queryKey: ['commission', 'sources'], queryFn: () => api.get<CommissionSource[]>('/api/commission/sources') })
   const list = sources.data ?? []
@@ -107,6 +125,7 @@ export default function Commission() {
   // the calendar: the month replaces the date range (until is the first second of the next month, exclusive)
   const calendar = sp.get('view') === 'calendar'
   const monthText = /^(\d{4})-(\d{2})$/.exec(sp.get('month') ?? '')
+  const [peekLast, setPeekLast] = useState<string | null>(null)
   const lastGuess = source === 'all' ? list.map((s) => s.last ?? '').sort().pop() || null : current?.last ?? null
   const month: YearMonth = monthText && +monthText[2] >= 1 && +monthText[2] <= 12
     ? { year: +monthText[1], month: +monthText[2] - 1 }
@@ -115,7 +134,11 @@ export default function Commission() {
     const b = monthBounds(month.year, month.month)
     return { from: b.since, to: b.until }
   })()
-  const range = calendar ? monthRange : listedRange
+  // the presets count back from the last day in the file (a quick look learns it from its first summary)
+  const lastDay = (lastGuess ?? peekLast)?.slice(0, 10) ?? dayKey(new Date())
+  const firstDay = (source === 'all' ? list.map((s) => s.first ?? '').filter(Boolean).sort()[0] : current?.first)?.slice(0, 10)
+  const pickedDays = periodDays(period, lastDay)
+  const range = calendar ? monthRange : pickedDays && dayRange(pickedDays)
   const filters: CommissionFilters | null = !source ? null : {
     source,
     range,
@@ -195,6 +218,10 @@ export default function Commission() {
 
   // ---- header
   const data = summary.data
+  const dataLast = data?.source.last ?? null
+  useEffect(() => {
+    if (source === 'peek' && dataLast && dataLast !== peekLast) setPeekLast(dataLast)
+  }, [source, dataLast])
   const sourceName = source === 'peek' ? t.peekName(peekName ?? '') : source === 'all' ? t.allAccounts : current?.name ?? ''
   const last = data?.source.last ?? current?.last ?? null
   const first = data?.source.first ?? current?.first ?? null
@@ -212,7 +239,7 @@ export default function Commission() {
   const singleDay = !!range && range.to - range.from <= 86400
   const setView = (v: 'dash' | 'calendar') => setParam('view', v === 'calendar' ? 'calendar' : null)
   const pickDay = (key: string) => {
-    setRangeChoice(dayChoice(key))
+    setPeriod({ preset: 'custom', start: key, end: key })
     setParam('view', null)
   }
 
@@ -394,13 +421,23 @@ export default function Commission() {
           <>
             {/* filters: one wrapping row; on phones the date picker and a Filter button, the rest in a sheet */}
             <div className="flex flex-wrap items-center gap-1.5">
-              {!calendar && <DateRangePicker value={rangeChoice} onChange={setRangeChoice} presets={LIST_PRESETS} />}
+              {!calendar && (
+                <span className="flex items-center gap-2 text-sm">
+                  <span className="hidden text-muted-foreground sm:inline">{t.period.label}</span>
+                  <PeriodPicker value={period} onChange={setPeriod} lastDay={lastDay} firstDay={firstDay} />
+                </span>
+              )}
               {sm ? (
                 filterControls
               ) : (
                 <Button variant={filterCount ? 'secondary' : 'outline'} className="h-9" aria-haspopup="dialog" onClick={() => setSheetOpen(true)}>
                   <SlidersHorizontal /> {filterCount ? t.filters.buttonCount(filterCount) : t.filters.button}
                 </Button>
+              )}
+              {last && (
+                <span className="ml-auto hidden text-xs text-muted-foreground sm:inline">
+                  {t.period.dataUntil(fmtDate(csvDate(last), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }, lang))}
+                </span>
               )}
             </div>
             <Dialog open={sheetOpen && !sm} onOpenChange={setSheetOpen}>

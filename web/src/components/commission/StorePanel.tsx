@@ -83,7 +83,8 @@ export function PctCell({ row }: { row: ProductRow }) {
 const TH = 'px-2 py-2 text-right font-medium whitespace-nowrap'
 const TD = 'px-2 py-2 text-right tabular-nums whitespace-nowrap align-top'
 
-/** One store's products: the panel and the expanded Toko row share it. `limit` cuts the list with a "+ n more" button. */
+/** One store's products: the panel and the expanded Toko row share it. `limit` cuts the list with a "+ n more" button;
+ *  the whole list then scrolls in a box of its own. */
 export function StoreProductsTable({ rows, matched, limit }: { rows: ProductRow[]; matched: boolean; limit?: number }) {
   const t = useT().commission
   const lang = useLang()
@@ -91,9 +92,10 @@ export function StoreProductsTable({ rows, matched, limit }: { rows: ProductRow[
   const shown = limit && !all ? rows.slice(0, limit) : rows
   const more = rows.length - shown.length
   return (
-    <div className="overflow-x-auto">
+    // opened in full, the list scrolls inside its own box (header stays put) instead of stretching the page
+    <div className={cn('overflow-x-auto', all && 'max-h-[26rem] overflow-y-auto overscroll-contain rounded-md border')}>
       <table className="w-full min-w-[34rem] border-collapse text-sm">
-        <thead>
+        <thead className={cn(all && '[&_th]:sticky [&_th]:top-0 [&_th]:z-[1] [&_th]:bg-card')}>
           <tr className="border-b text-xs text-muted-foreground">
             <th scope="col" className={cn(TH, 'text-left')}>{t.table.colProduct}</th>
             <th scope="col" className={TH}>{t.table.colPct}</th>

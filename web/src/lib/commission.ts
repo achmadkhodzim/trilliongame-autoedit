@@ -439,3 +439,57 @@ export function monthDays(s: { series: CommissionSummary['series'] }, ym: YearMo
   const prefix = `${ym.year}-${String(ym.month + 1).padStart(2, '0')}-`
   return s.series.unit === 'day' ? s.series.points.filter((p) => p.key.startsWith(prefix)) : []
 }
+
+/** The Komisi period, Shopee style: presets count back from the last day in the file (not today), so an
+ *  older upload never opens empty; "custom" is a picked span of days (YYYY-MM-DD, both included). */
+export type PeriodPreset = 'last' | '7d' | '15d' | '30d' | 'all' | 'custom'
+export interface Period {
+  preset: PeriodPreset
+  start?: string
+  end?: string
+}
+export const PERIOD_PRESETS: PeriodPreset[] = ['last', '7d', '15d', '30d', 'all']
+const PRESET_DAYS: Partial<Record<PeriodPreset, number>> = { last: 1, '7d': 7, '15d': 15, '30d': 30 }
+
+function dayOf(s?: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s ?? '')
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null
+}
+
+/** The first and last day a period covers; null means no date limit. */
+export function periodDays(p: Period, lastDay: string): { start: string; end: string } | null {
+  if (p.preset === 'all') return null
+  const last = dayOf(lastDay) ?? new Date()
+  if (p.preset === 'custom') {
+    let a = dayOf(p.start)
+    let b = dayOf(p.end) ?? a
+    if (!a || !b) return { start: dayKey(last), end: dayKey(last) }
+    if (a > b) [a, b] = [b, a]
+    return { start: dayKey(a), end: dayKey(b) }
+  }
+  const n = PRESET_DAYS[p.preset] ?? 1
+  return { start: dayKey(new Date(last.getFullYear(), last.getMonth(), last.getDate() - (n - 1))), end: dayKey(last) }
+}
+
+/** Those days as epoch seconds: from the first midnight to the one after the last day. */
+export function dayRange(d: { start: string; end: string }): Range {
+  const a = dayOf(d.start)!
+  const b = dayOf(d.end)!
+  return { from: a.getTime() / 1000, to: new Date(b.getFullYear(), b.getMonth(), b.getDate() + 1).getTime() / 1000 }
+}
+
+/** Short numbers as Shopee writes them: 479, 15,8RB, 58,1JT, 1,2M (id) / 15.8K, 58.1M, 1.2B (en). */
+export function shortNum(n: number, lang: Lang): string {
+  const a = Math.abs(n)
+  const sign = n < 0 ? '-' : ''
+  const units: [number, string][] = lang === 'id' ? [[1e9, 'M'], [1e6, 'JT'], [1e3, 'RB']] : [[1e9, 'B'], [1e6, 'M'], [1e3, 'K']]
+  for (const [lim, suffix] of units) if (a >= lim) return `${sign}${oneDecimal(a / lim, lang)}${suffix}`
+  return `${sign}${Math.round(a)}`
+}
+
+/** A change in percent with two decimals and its sign: -66,13% / +15.97%. */
+export function signedPct(d: number, lang: Lang): string {
+  const s = Math.abs(d).toFixed(2)
+  const r = Number(s) === 0 ? '' : d > 0 ? '+' : '-'
+  return `${r}${lang === 'id' ? s.replace('.', ',') : s}%`
+}

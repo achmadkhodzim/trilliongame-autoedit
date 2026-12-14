@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  activeFilterCount, bestDay, pctTier, dateShape, dayChoice, deltaPct, heatmapFits, helperGap, monthBounds, monthDays, monthCells, monthOfCsv, monthStats, shiftMonth, l2Options, PCT_PRESETS, pctText, ratePct, rateNumber, axisLabelSet, pctParam, parsePctParam, productLink, rpShort, searchProducts, searchStores, sortRows, STATUSES, storeProducts, summaryUrl, targetValue,
+  activeFilterCount, bestDay, dayRange, periodDays, shortNum, signedPct, pctTier, dateShape, dayChoice, deltaPct, heatmapFits, helperGap, monthBounds, monthDays, monthCells, monthOfCsv, monthStats, shiftMonth, l2Options, PCT_PRESETS, pctText, ratePct, rateNumber, axisLabelSet, pctParam, parsePctParam, productLink, rpShort, searchProducts, searchStores, sortRows, STATUSES, storeProducts, summaryUrl, targetValue,
   type ProductRow, type StoreRow,
 } from './commission.ts'
 
@@ -258,4 +258,38 @@ test('pctTier: red under 6%, yellow 6-12%, green above 12%', () => {
   assert.equal(pctTier(12), 'warn')
   assert.equal(pctTier(12.01), 'ok')
   assert.equal(pctTier(22.01), 'ok')
+})
+
+test('periodDays: presets count back from the last day in the file', () => {
+  const last = '2026-12-13'
+  assert.deepEqual(periodDays({ preset: 'last' }, last), { start: '2026-12-13', end: '2026-12-13' })
+  assert.deepEqual(periodDays({ preset: '7d' }, last), { start: '2026-12-07', end: '2026-12-13' })
+  assert.deepEqual(periodDays({ preset: '15d' }, last), { start: '2026-11-29', end: '2026-12-13' })
+  assert.deepEqual(periodDays({ preset: '30d' }, last), { start: '2026-11-14', end: '2026-12-13' })
+  assert.equal(periodDays({ preset: 'all' }, last), null)
+})
+
+test('periodDays: a picked span keeps its days, swapped when picked backwards', () => {
+  assert.deepEqual(periodDays({ preset: 'custom', start: '2026-11-30', end: '2026-11-12' }, '2026-12-13'), { start: '2026-11-12', end: '2026-11-30' })
+  assert.deepEqual(periodDays({ preset: 'custom', start: 'nope' }, '2026-12-13'), { start: '2026-12-13', end: '2026-12-13' })
+})
+
+test('dayRange: whole local days, the end day included', () => {
+  const r = dayRange({ start: '2026-12-12', end: '2026-12-13' })
+  assert.equal(r.from, new Date(2026, 11, 12).getTime() / 1000)
+  assert.equal(r.to, new Date(2026, 11, 14).getTime() / 1000)
+})
+
+test('shortNum: Shopee-style short numbers', () => {
+  assert.equal(shortNum(479, 'id'), '479')
+  assert.equal(shortNum(15800, 'id'), '15,8RB')
+  assert.equal(shortNum(58100000, 'id'), '58,1JT')
+  assert.equal(shortNum(1200000000, 'id'), '1,2M')
+  assert.equal(shortNum(416700, 'en'), '416.7K')
+})
+
+test('signedPct: change with two decimals and a sign', () => {
+  assert.equal(signedPct(-66.1342, 'id'), '-66,13%')
+  assert.equal(signedPct(15.97, 'en'), '+15.97%')
+  assert.equal(signedPct(0, 'id'), '0,00%')
 })
