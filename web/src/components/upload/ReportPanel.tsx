@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ban, Check, Copy, Loader2, Plus, Search, X } from 'lucide-react'
+import { Ban, Check, Copy, ExternalLink, Loader2, Pencil, Plus, Search, X } from 'lucide-react'
 import { useState, type MouseEvent } from 'react'
 import { toast } from 'sonner'
 import { CaptionPanel } from '@/components/upload/CaptionPanel'
@@ -31,6 +31,8 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
   const [ok, setOk] = useState<boolean | null>(askOk ? (existing ? existing.ok !== false : null) : true)
   const [reason, setReason] = useState(existing?.reason ?? '')
   const [url, setUrl] = useState(existing?.video_url ?? '')
+  const savedUrl = existing?.ok !== false ? existing?.video_url?.trim() || null : null
+  const [editingUrl, setEditingUrl] = useState(false)
   const [picked, setPicked] = useState<string[]>(existing?.link_ids ?? [])
   const [error, setError] = useState('')
   // Search hits carry no links, so the product comes from the full list (cached, shared with Products).
@@ -107,18 +109,34 @@ export function ReportPanel({ video, platform, limit, onClose, onSaved }: { vide
         {ok === true && (
         // desktop: the caption and video link on the left, the seller links beside them
         <div className="grid gap-3 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:gap-6">
-        <div className="grid content-start gap-3">
+        <div className="grid min-w-0 content-start gap-3">
         {video.social && (
           <section className="grid gap-1.5" aria-label={u.caption.of(name)}>
             <p className="text-sm">{u.caption.of(name)}</p>
             <CaptionPanel v={video} only={platform} />
           </section>
         )}
+        {savedUrl && !editingUrl ? (
+          // a reported link opens; "Change link" swaps it for the input
+          <div className="grid min-w-0 gap-1 text-sm">
+            {u.videoLink}
+            <div className="flex min-w-0 items-center gap-2">
+              <a href={savedUrl} target="_blank" rel="noreferrer" title={u.openVideo(name)} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md border px-3 text-primary hover:bg-foreground/5 md:min-h-9">
+                <ExternalLink className="size-4 shrink-0" />
+                <span className="truncate underline-offset-2 hover:underline">{savedUrl}</span>
+              </a>
+              <Button variant="outline" className="min-h-11 shrink-0 md:min-h-9" disabled={busy} onClick={() => setEditingUrl(true)}>
+                <Pencil /> {u.changeVideoLink}
+              </Button>
+            </div>
+          </div>
+        ) : (
         <label className="grid gap-1 text-sm">
           {u.videoLink}
           <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder={u.pasteVideoLink(name)} inputMode="url" autoFocus={!askOk || !!existing} />
           {url.trim() !== '' && !urlOk && <span className="text-xs text-bad">{u.notPlatformLink(name)}</span>}
         </label>
+        )}
         </div>
         <div className="grid gap-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">

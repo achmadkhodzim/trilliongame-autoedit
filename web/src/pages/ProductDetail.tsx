@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Camera, CircleAlert, ExternalLink, Link2, Loader2, PackageSearch, Pencil, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -13,12 +13,12 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { ScrollRow } from '@/components/ScrollRow'
 import { useActiveAccount, useProducts } from '@/lib/activeAccount'
-import { api, jobTitle, type Job, type Product, type ProductLink } from '@/lib/api'
+import { api, jobTitle, PLATFORM_NAMES, type Job, type Platform, type PostReport, type Product, type ProductLink } from '@/lib/api'
 import { fmtDate, fmtNumber, useT } from '@/lib/i18n'
 import { useCanEditProducts } from '@/lib/me'
 import { count, rangeText, rp, summarize } from '@/lib/productTable'
 import { cn } from '@/lib/utils'
-import { inStage, postStats, STAGE_TABS, stageCounts, type StageTab } from '@/lib/videoStage'
+import { inStage, postedVideos, postStats, STAGE_TABS, stageCounts, videoStage, type StageTab } from '@/lib/videoStage'
 import { useJobs } from '@/pages/Jobs'
 import { PctBadge } from '@/components/PctBadge'
 
@@ -358,6 +358,12 @@ function Videos({ product, links, linkFilter, onClearLink }: { product: Product;
 function VideoTile({ j, links }: { j: Job; links: ProductLink[] }) {
   const t = useT()
   const name = j.video_id ?? jobTitle(j)
+  // posted videos only; the same query as the video page's "posted with", so it is shared
+  const posts = useQuery({
+    queryKey: ['job-posts', j.id],
+    queryFn: () => api.get<Partial<Record<Platform, PostReport>>>(`/api/jobs/${j.id}/posts`),
+    enabled: videoStage(j) === 'posted',
+  })
   return (
     <li className="grid w-20 content-start gap-1 md:w-24">
       <Link to={`/jobs/${j.id}`} className="grid gap-1 rounded-lg hover:text-primary">
@@ -365,6 +371,12 @@ function VideoTile({ j, links }: { j: Job; links: ProductLink[] }) {
         <span className="truncate text-xs font-medium">{name}</span>
         {j.account_name && <span className="truncate text-xs text-muted-foreground">{j.account_name}</span>}
       </Link>
+      {postedVideos(posts.data).map((v) => (
+        <a key={v.platform} href={v.url} target="_blank" rel="noreferrer" title={t.upload.openVideo(PLATFORM_NAMES[v.platform])} className="flex min-h-9 items-center justify-center gap-1 rounded-md border px-1.5 text-xs font-medium hover:bg-foreground/5 hover:text-primary">
+          <ExternalLink className="size-3.5 shrink-0" aria-hidden />
+          <span className="truncate">{PLATFORM_NAMES[v.platform]}</span>
+        </a>
+      ))}
       {links.length > 0 && (
         <JobLinksPopover jobId={j.id} title={t.products.videoLinks(name)}>
           <button type="button" aria-label={t.products.videoLinks(name)} className="flex h-7 w-fit items-center gap-1 rounded-md text-xs text-primary hover:underline">

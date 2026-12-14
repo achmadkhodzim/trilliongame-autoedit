@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Ban, ExternalLink } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { api, PLATFORM_NAMES, type Platform, type PostReport, type Product, type ProductLink } from '@/lib/api'
 import { fmtDate, useT } from '@/lib/i18n'
@@ -41,9 +42,11 @@ export function JobPosts({ jobId, productId }: { jobId: string; productId: strin
                 {j.postedOn(PLATFORM_NAMES[platform], r.account_name)}
                 <span className="font-normal text-muted-foreground"> · {r.reported_by_name} · {fmtDate(r.reported_at)}</span>
               </p>
-              <a href={r.video_url} target="_blank" rel="noreferrer" aria-label={j.openPost} title={j.openPost} className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/8 hover:text-primary">
-                <ExternalLink className="size-4" />
-              </a>
+              <Button asChild variant="outline" className="min-h-11 shrink-0 md:min-h-9">
+                <a href={r.video_url} target="_blank" rel="noreferrer">
+                  <ExternalLink /> {t.upload.openVideo(PLATFORM_NAMES[platform])}
+                </a>
+              </Button>
             </div>
             {r.link_ids.length === 0 && <p className="text-xs text-muted-foreground">{j.noLinksInPost}</p>}
             {r.link_ids.length > 0 && (

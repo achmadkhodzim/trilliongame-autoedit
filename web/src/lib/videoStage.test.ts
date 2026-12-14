@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { inStage, postStats, stageCounts, videoStage } from './videoStage.ts'
+import { inStage, postedVideos, postStats, stageCounts, videoStage } from './videoStage.ts'
 
 const j = (status: string, ready: number | null, upload_state?: 'ready' | 'shopee' | 'tiktok' | 'both') => ({ status, ready, upload_state }) as never
 
@@ -39,4 +39,14 @@ test('post stats ignore posted state of a job that is not done (re-edit)', () =>
 test('post stats count each platform and what is left to post', () => {
   const rows = [j('done', 1, 'both'), j('done', 1, 'shopee'), j('done', 1, 'ready'), j('done', null, 'ready'), j('running', null)]
   assert.deepEqual(postStats(rows), { videos: 4, shopee: 2, tiktok: 1, toPost: 1 })
+})
+
+test('posted video links: Shopee first, skips not-OK reports and empty links', () => {
+  const r = (video_url: string, ok = true) => ({ video_url, ok }) as never
+  assert.deepEqual(postedVideos({ tiktok: r('https://vt.tiktok.com/a'), shopee: r('https://id.shp.ee/b') }), [
+    { platform: 'shopee', url: 'https://id.shp.ee/b' },
+    { platform: 'tiktok', url: 'https://vt.tiktok.com/a' },
+  ])
+  assert.deepEqual(postedVideos({ tiktok: r('', false), shopee: r('  ') }), [])
+  assert.deepEqual(postedVideos(undefined), [])
 })

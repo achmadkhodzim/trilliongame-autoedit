@@ -1,4 +1,4 @@
-import type { Job } from './api.ts'
+import type { Job, Platform, PostReport } from './api.ts'
 
 // Where a video is in its life: being edited, waiting for review, ready to post, or posted.
 // Jobs that failed, were canceled or need a product have no stage (null) and only count in "all".
@@ -44,4 +44,14 @@ export function postStats(jobs: StageInput[]): { videos: number; shopee: number;
     if (videoStage(j) === 'ready') toPost += 1
   }
   return { videos, shopee, tiktok, toPost }
+}
+
+/** A video's post links to open, Shopee first; "not OK" TikTok reports and blank links have none. */
+export function postedVideos(posts: Partial<Record<Platform, Pick<PostReport, 'video_url' | 'ok'>>> | undefined): { platform: Platform; url: string }[] {
+  const out: { platform: Platform; url: string }[] = []
+  for (const platform of ['shopee', 'tiktok'] as const) {
+    const r = posts?.[platform]
+    if (r && r.ok !== false && r.video_url?.trim()) out.push({ platform, url: r.video_url.trim() })
+  }
+  return out
 }
