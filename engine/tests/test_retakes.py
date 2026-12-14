@@ -37,8 +37,8 @@ def test_restart_with_paused_prefix_drops_the_prefix_too():
 
 def test_clean_restart_keeps_repeated_prefix():
     spec = [("kalian", 1.0, 1.2, 0.9), ("bisa", 1.2, 1.4, 0.9), ("sniff", 1.4, 1.7, 0.9),
-            ("kalian", 1.9, 2.1, 0.9), ("bisa", 2.1, 2.3, 0.9), ("cium", 2.3, 2.6, 0.9),
-            ("aja.", 2.6, 2.9, 0.9)]
+            ("kalian", 2.1, 2.3, 0.9), ("bisa", 2.3, 2.5, 0.9), ("cium", 2.5, 2.8, 0.9),
+            ("aja.", 2.8, 3.1, 0.9)]
     r = restarts(_w(spec))
     assert (r[0]["i0"], r[0]["i1"]) == (0, 2)
 
@@ -465,7 +465,7 @@ def test_multi_word_blooper_after_a_long_pause_still_leads_a_restart():
 
 
 def test_restart_whose_first_try_ends_on_a_comma_is_still_a_restart():
-    words = _w(_spec("kalian bisa sniff aja, kalian bisa cium aja dari part", 1.0))
+    words = _w(_spec("kalian bisa sniff aja,", 1.0) + _spec("kalian bisa cium aja dari part", 2.6))
     r = restarts(words)
     assert len(r) == 1 and (r[0]["i0"], r[0]["i1"]) == (0, 3)
 
@@ -500,7 +500,8 @@ def test_min_content_of_a_half_length_repeat_comes_from_the_caller():
 def test_first_try_said_again_whole_on_a_comma_is_a_restart_not_a_list():
     # list items differ after the shared opening (IMG_6311 "mau kulitnya kuning langsat, mau
     # kulitnya sawo matang,"); a first try said again whole and then finished is a restart
-    words = _w(_spec("jadi teksturnya ringan, teksturnya ringan banget, enak dipakai.", 1.0))
+    words = _w(_spec("jadi teksturnya ringan,", 1.0)
+               + _spec("teksturnya ringan banget, enak dipakai.", 2.4))
     r = restarts(words)
     assert len(r) == 1 and (r[0]["i0"], r[0]["i1"]) == (1, 2)
 

@@ -19,7 +19,7 @@ from .llm import LLMError, chat_json
 from .trim import all_words
 
 _PUNCT = re.compile(r"[.,!?]$")
-_SENT_END = re.compile(r"[.!?]$")
+_SENT_END = re.compile(r"(?<!\.\.)[.!?]$")  # "meng..." trails off: not an end
 _BLOOPER = re.compile(r"\b(eh|eeh|ehh|bentar|sebentar|ulang|ulangi|sorry|sori|"
                       r"wkwk\w*|haha\w*|hehe\w*|astaga|aduh|mana sih|kok gak|"
                       r"gak keliatan|nggak keliatan|gimana ya|apa ya)\b", re.I)
@@ -30,9 +30,18 @@ _SOFT_BLOOPER = re.compile(r"\b(salah|maaf|lupa)\b", re.I)
 _THINKING = re.compile(r"^\W*(apa sih|apa lagi ya|apalagi ya|apa namanya)\W*$", re.I)
 _STOP = {"yang", "ini", "itu", "aku", "kalian", "tuh", "nih", "dan", "di", "ke", "dari", "ya",
          "jadi", "terus", "tapi", "kan", "sih", "deh", "gitu", "juga", "banget", "untuk", "buat"}
+# small words a tongue trips over ("aku aku", "kalau kalau"), besides the ones in _ENDERS
+_SMALL = (_STOP | {"kalau", "kalo", "bisa", "mau", "sampai", "lagi", "sudah", "udah", "cocok",
+                   "karena", "kayak", "ada", "pa", "sama", "dengan", "atau", "lebih"})
 # words that carry nothing when they open a line after a pause ("oke kalian bisa cium ...")
 _FILLER = {"oke", "okay", "ok", "nah", "hmm", "hm", "em", "emm", "ya"}
 _CLOSING = {"sekarang", "checkout"}
+# words that end a clause in speech: said twice in a row, the first ends one line and the second
+# opens or colours the next ("... yang satu ini | ini linknya", "enak banget | banget enaknya")
+_ENDERS = {"ini", "itu", "banget", "juga", "gitu", "deh", "ya", "nih", "sih", "kan", "tuh", "aja",
+           "sekali"}
+_TAILS = _ENDERS - {"ini", "itu"}  # ... and that never open one
+_SALAH = re.compile(r"^(salah|alah|eh|aduh)\b", re.I)  # "salah": the talent calls a try off
 _CTA = re.compile(r"\b(beli|keranjang|checkout|amankan|link\w*|promo\w*|diskon|cek|klik)\b",
                   re.I)
 
@@ -96,6 +105,9 @@ def clauses(words: list[dict[str, Any]], pause: float = 0.35,
             for k, c in enumerate(out)]
 
 
+STUTTER_PAUSE = 0.35  # s; GUESS: a shorter gap is the normal seam between two words
+
+
 def stutters(words: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Word indexes to drop: immediate repeats and cut-off fragments of the next word."""
     drops = []
@@ -106,11 +118,16 @@ def stutters(words: list[dict[str, Any]]) -> list[dict[str, Any]]:
         gap = words[i + 1]["s"] - words[i]["e"]
         if i + 2 < len(words) and _n(words[i + 2]["w"]) in ("nya", "-nya"):
             continue  # reduplication whisper split up: "creamy creamy nya" = creamy-creamy-nya
-        # a repeat across a pause is a restart too ("sekali jadi ... jadi kesannya"), unless
-        # the first one ends a sentence
-        if a == b and (gap < 1.0 or (gap < 3.0 and not _SENT_END.search(words[i]["w"]))):
+        # a repeat after a pause is a second try ("ketemu sama aroma | aroma mawar"), also
+        # across 3 s unless the first one ends a sentence. Without a pause only a small
+        # word is stuttered ("aku aku"): "botolan botolan", "cantik, cantik" are meant, and a
+        # word that ends a clause ("ini. Ini linknya") belongs to two lines. Of the repeats
+        # the user put back by hand, every one was of these two sorts.
+        if a == b and a not in _ENDERS and not _SENT_END.search(words[i]["w"]) and (
+                STUTTER_PAUSE <= gap < 3.0 or (gap < STUTTER_PAUSE and a in _SMALL)):
             drops.append({"i": i, "kind": "repeat", "text": words[i]["w"]})
-        elif 1 <= len(a) <= 4 and len(b) > len(a) + 1 and b.startswith(a) and gap < 0.6:
+        elif 1 <= len(a) <= 4 and len(b) > len(a) + 1 and b.startswith(a) and gap < 0.6 \
+                and not _SENT_END.search(words[i]["w"]):
             drops.append({"i": i, "kind": "fragment", "text": words[i]["w"]})
     return drops
 
@@ -140,7 +157,12 @@ def _list_items(words: list[dict[str, Any]], span: list[int], i: int, j: int, m:
     """"mau kulitnya kuning langsat, mau kulitnya yang sawo matang,": list items, when the
     retry's item also ends on a comma within about the same length and differs after the
     opening ("teksturnya ringan, teksturnya ringan banget," is the first try said again
-    whole: a restart)."""
+    whole: a restart). Also when both name a number and not the same one ("ada yang 25 mili |
+    ada yang 40 mili")."""
+    first = [d for k in span for d in _digits(words[k]["w"])]
+    again = [d for w in words[j:j + len(span)] for d in _digits(w["w"])]
+    if first and again and first[:1] != again[:1]:
+        return True
     return (words[span[-1]]["w"].rstrip().endswith(",") and i + m < j
             and any(words[k]["w"].rstrip().endswith(",")
                     for k in range(j, min(len(words), j + len(span) + 1))))
@@ -199,6 +221,22 @@ def _mumbled_retry(words: list[dict[str, Any]], i: int, j: int, m: int, pause: f
     return min(words[k].get("p", 1.0) for k in opening) < mumble_p
 
 
+def _broke_off(words: list[dict[str, Any]], span: list[int], j: int, m: int,
+               mumble_p: float) -> bool:
+    """A sign that the first try was given up: a pause before the second try, a longer one
+    inside either opening, "salah", a mumbled word, or a first try of 4 words or more said
+    again. Without one the phrases are parallel: "jangan sampai kehabisan, jangan sampai
+    kelewatan", "ada yang panjang dan ada yang pendek". Of the restarts the user judged right
+    3 in 50 had no such sign, of the ones put back by hand 10 in 13."""
+    def gap(k: int) -> float:
+        return words[k]["s"] - words[k - 1]["e"] if k < len(words) else 0.0
+
+    return (gap(span[-1] + 1) >= 0.35 or any(gap(k) >= 0.55 for k in (*span[1:], j, j + 1, j + 2))
+            or any(_SALAH.search(words[k]["w"]) for k in span)
+            or m >= max(4, len(span) - 1)
+            or min(words[k].get("p", 1.0) for k in (*span, j, j + 1)) < mumble_p)
+
+
 def restarts(words: list[dict[str, Any]], window: int = 10, pause: float = 0.7,
              mumble_p: float = 0.15, late_pause: float = 1.5,
              min_content: int = 3) -> list[dict[str, Any]]:
@@ -224,6 +262,10 @@ def restarts(words: list[dict[str, Any]], window: int = 10, pause: float = 0.7,
             if any(_SENT_END.search(words[k]["w"]) for k in span):
                 break  # a finished sentence in between: new sentence, not a restart
             m = _shared_len(norm, i, j)
+            if set(norm[i:j]) == set(big) and words[j]["s"] - words[j - 1]["e"] < STUTTER_PAUSE:
+                break  # "makin enak makin enak": said for effect
+            if not _broke_off(words, span, j, m, mumble_p):
+                break
             if (_list_items(words, span, i, j, m) or taken.intersection(span)
                     or _finished_line(words, norm, span, i, m, late_pause)):
                 break
@@ -255,13 +297,33 @@ def _retried(c: dict[str, Any], later: list[dict[str, Any]]) -> bool:
     return any(mine & set(_content(x["text"])) for x in later)
 
 
+def _digits(text: str) -> list[str]:
+    return re.findall(r"\d+", text)
+
+
+def _other_item(cl: list[dict[str, Any]], i: int, j: int) -> bool:
+    """Clauses i and j are two items of a list, not two tries: "Ada yang 25 mili | Ada yang 40
+    mili" (other numbers), "nggak bikin kering, nggak bikin berminyak" (a comma, no pause,
+    another end). Not when the talent trailed off or called it off in between ("PA-nya... |
+    ulangin")."""
+    a, b = cl[i], cl[j]
+    if any(c["text"].rstrip().endswith("..") or _is_blooper(c["text"])
+           or any(_SALAH.search(x) for x in c["text"].split()) for c in cl[i:j]):
+        return False
+    na, nb = _digits(a["text"]), _digits(b["text"])
+    if na and nb:
+        return na != nb
+    ea, eb = (_n(x["text"].split()[-1]) for x in (a, b))
+    return a["text"].rstrip().endswith(",") and b["start"] - a["end"] < 0.35 and ea != eb
+
+
 def retake_hints(cl: list[dict[str, Any]], look: int = 4) -> list[dict[str, Any]]:
     hints = []
     for i, a in enumerate(cl):
         ca = _content(a["text"])
         if not ca:
             continue
-        for b in cl[i + 1:i + 1 + look]:
+        for j, b in enumerate(cl[i + 1:i + 1 + look], i + 1):
             cb = _content(b["text"])
             if not cb:
                 continue
@@ -275,7 +337,7 @@ def retake_hints(cl: list[dict[str, Any]], look: int = 4) -> list[dict[str, Any]
                 # Strong: restarts with the same two opening words right after (CapCut ref:
                 # "Mumpung harganya lagi promo nih. / Mumpung harganya lagi turun ...").
                 strong = (len(ra) == 2 and ra == rb and b["start"] - a["end"] < 4.0
-                          and any(t not in _STOP for t in ra))
+                          and any(t not in _STOP for t in ra) and not _other_item(cl, i, j))
                 hints.append({"earlier": a["id"], "later": b["id"], "ratio": round(ratio, 2),
                               "strong": strong})
                 break
@@ -310,6 +372,8 @@ def reopenings(cl: list[dict[str, Any]], min_words: int = 4,
             while m < min(len(wa), len(wb)) and _same(wa[m], wb[m]):
                 m += 1
             if m >= min_words and sum(t not in _STOP for t in wa[:m]) >= 2:
+                if _other_item(cl, i, j):
+                    continue
                 # the earlier line was finished and the new one goes on about something else
                 # ("Ini aku lagi mau pakai L'Oreal ... tahan lama. | Nih aku lagi mau pakai
                 # Dishes nomor 601"): a new sentence with the same opening, not a retake. A
@@ -322,6 +386,30 @@ def reopenings(cl: list[dict[str, Any]], min_words: int = 4,
                 out.append({"earlier": a["id"], "later": b["id"], "words": m})
                 break
     return out
+
+
+def called_off(words: list[dict[str, Any]], first: int, last: int, pause: float = 2.0,
+               look: int = 12, skip: int = 2) -> list[int]:
+    """The try right before a lone "salah" (words first..last), when it is said again right
+    after it: "biasanya maskara itu... | Salah. | Kalau biasanya mascara tuh cuma ...". The
+    new try may open with `skip` other words; at least two words in a row must come back, with
+    two content words or the whole try. Indices to cut."""
+    lo = first
+    while lo > 0 and first - lo < look and words[lo]["s"] - words[lo - 1]["e"] < pause:
+        lo -= 1
+    if words[first]["s"] - words[first - 1]["e"] >= pause or lo == first:
+        return []
+    old = [_n(w["w"]) for w in words[:first]]
+    new = [_n(w["w"]) for w in words[last + 1:last + 1 + skip + look]]
+    for p in range(lo, first - 1):
+        for o in range(min(skip + 1, len(new))):
+            m = 0
+            while p + m < first and o + m < len(new) and _same(old[p + m], new[o + m]):
+                m += 1
+            content = sum(t not in _STOP for t in old[p:p + m])
+            if m >= 2 and (content >= 2 or (content and p + m == first)):
+                return list(range(p, first))
+    return []
 
 
 SYSTEM = ("Kamu editor video affiliate TikTok/Shopee berbahasa Indonesia yang merapikan "
@@ -341,6 +429,19 @@ Buang:
 - repeat: frasa yang terucap dua kali berturut-turut tanpa menambah info.
 Jangan buang kalimat yang hanya mirip tapi menambah informasi baru. Jangan buang klausa
 penutup (CTA) yang lengkap. Kalau ragu, simpan.
+
+Pelajaran dari koreksi editor (potongan seperti ini dulu salah dan dikembalikan):
+- Retake hampir selalu ada tandanya: jeda sebelum diulang, kalimat menggantung, atau "salah"
+  / "eh". Kalimat yang nyambung tanpa jeda bukan retake.
+- Kalimat sejajar itu daftar, simpan semua: "nggak bikin kering, nggak bikin berminyak",
+  "ada yang panjang dan ada yang pendek", "jangan sampai kehabisan, jangan sampai kelewatan".
+- Ukuran, nomor shade dan harga yang berbeda itu isi baru: "ada yang 25 mili / ada yang 40
+  mili", "ini nomor 14", atau angka yang berdiri sendiri saat shade ditunjukkan.
+- Kata penutup lalu kalimat baru bukan pengulangan: "... yang satu ini. Ini linknya ...".
+- "nah", "tuh", "gitu", "ini" yang berdiri sendiri bukan blooper. Buang hanya kalau kalimatnya
+  memang diulang sesudahnya.
+- Ajakan beli yang diucapkan lagi dengan kata lain di akhir video itu penegasan, simpan.
+- Sesudah "salah", "eh salah" atau "ulangin", buang juga percobaan tepat sebelumnya.
 
 Petunjuk otomatis (kemungkinan retake, belum pasti): {hints}
 
@@ -506,6 +607,20 @@ def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any]
                     and not _SENT_END.search(c["text"])
                     and not set(_content(c["text"])) & opening):
                 last = c["id"]
+        # a finished line said after a long pause between the two tries is its own line
+        # ("Karena dia tuh sudah bisa meng... | 7 s | Kalau punya wajah kering, wajib cobain
+        # yang ini. Karena dia tuh sudah bisa ..."): it stays when it shares nothing with them
+        if last - r["earlier"] >= 2 and _SENT_END.search(byid[last - 1]["text"]):
+            k = last - 1
+            while k > r["earlier"] + 1 and byid[k]["start"] - byid[k - 1]["end"] < \
+                    cfg.get("lead_in_pause", 2.0):
+                k -= 1
+            opening = {_n(w["w"]) for w in words[b["w0"]:b["w0"] + m]} - _STOP
+            own = {t for cid in range(k, last) for t in _content(byid[cid]["text"])}
+            n_words = sum(len(byid[cid]["text"].split()) for cid in range(k, last))
+            if (byid[k]["start"] - byid[k - 1]["end"] >= cfg.get("lead_in_pause", 2.0)
+                    and n_words >= 5 and not own & opening):
+                last = k
         for cid in range(r["earlier"], last):
             if cid not in done:
                 done.add(cid)
@@ -515,8 +630,9 @@ def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any]
                               "reason": f"rule: same opening tried again in clause {r['later']}"})
                 have.add(cid)
     result["reopenings"] = reop
+    gone = {d["id"] for d in drops}
     for k, c in enumerate(cl):
-        if c["id"] in have:
+        if c["id"] in gone:
             continue
         nwords = len(c["text"].split())
         nxt = cl[k + 1] if k + 1 < len(cl) else None
@@ -528,8 +644,11 @@ def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any]
         kind = None
         if nwords <= 6 and _is_blooper(c["text"]):
             kind, why = "blooper", "rule: blooper words"
-        elif (nwords <= 2 and standalone and gap_after >= cfg.get("dangling_gap", 2.0)
+        elif (c["id"] not in have and nwords <= 2 and standalone
+              and gap_after >= cfg.get("dangling_gap", 2.0)
               and not _SENT_END.search(c["text"]) and not c["text"].rstrip().endswith(",")
+              # "ke wajah | tuh |" ends the line before; "16 |" is a shade held up
+              and not all(_n(x) in _TAILS or x.isdigit() for x in c["text"].split())
               and nxt is not None
               and _retried(c, cl[k + 1:k + 1 + cfg.get("dangling_look", 3)])):
             kind, why = "false_start", "rule: dangling words before a long pause"
@@ -537,6 +656,11 @@ def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any]
             have.add(c["id"])
             drops.append({**{x: c[x] for x in ("id", "start", "end", "text")},
                           "kind": kind, "reason": why})
+    out = {i for d in drops for i in range(byid[d["id"]]["w0"], byid[d["id"]]["w1"] + 1)}
+    for d in drops:
+        c = byid[d["id"]]
+        if _SALAH.search(d["text"]) and len(d["text"].split()) <= 3:
+            word_drops |= set(called_off(words, c["w0"], c["w1"])) - out
     tail = after_closing(words, cfg.get("end_gap", 2.5), cfg.get("end_words", 12))
     if tail:
         result["after_closing"] = " ".join(words[i]["w"] for i in tail)

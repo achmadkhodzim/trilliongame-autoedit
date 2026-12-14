@@ -23,6 +23,8 @@ from . import gpu
 MODEL_ID = "MahmoudAshraf/mms-300m-1130-forced-aligner"
 SR = 16000
 PAD = 0.35  # seconds of audio around a segment
+FRAME = 0.02  # s per step: wav2vec2, 320 samples at 16 kHz
+NO_FIT = -1e30
 
 _ONES = ["", "satu", "dua", "tiga", "empat", "lima", "enam", "tujuh", "delapan", "sembilan"]
 
@@ -94,6 +96,27 @@ def viterbi(logp: np.ndarray, tokens: list[int], blank: int = 0) -> list[tuple[i
     return spans
 
 
+def ctc_score(logp: np.ndarray, tokens: list[int], blank: int = 0) -> float:
+    """Log probability that the audio says exactly `tokens` (CTC, all alignments summed):
+    two readings of the same stretch compare by their scores."""
+    s = 2 * len(tokens) + 1
+    if not len(logp):
+        return 0.0 if not tokens else NO_FIT
+    lab = np.full(s, blank)
+    lab[1::2] = tokens
+    dp = np.full(s, NO_FIT)
+    dp[0] = logp[0, blank]
+    if tokens:
+        dp[1] = logp[0, lab[1]]
+    skip = np.zeros(s, dtype=bool)
+    skip[3::2] = lab[3::2] != lab[1:-2:2]
+    for t in range(1, len(logp)):
+        one = np.concatenate(([NO_FIT], dp[:-1]))
+        two = np.where(skip, np.concatenate(([NO_FIT, NO_FIT], dp[:-2]))[:s], NO_FIT)
+        dp = np.logaddexp(np.logaddexp(dp, one), two) + logp[t, lab]
+    return float(np.logaddexp(dp[-1], dp[-2]) if tokens else dp[-1])
+
+
 class Aligner:
     def __init__(self, device: str | None = None) -> None:
         import torch
@@ -108,7 +131,7 @@ class Aligner:
         self.dtype = dtype
         self.vocab = self.tok.get_vocab()
         self.blank = self.vocab.get("<blank>", 0)
-        self.frame = 0.02  # wav2vec2: 320 samples at 16 kHz
+        self.frame = FRAME
 
     def log_probs(self, audio: np.ndarray) -> np.ndarray:
         torch = self.torch
@@ -144,43 +167,38 @@ class Aligner:
             self.torch.cuda.empty_cache()
 
 
-@gpu.turn()
-def align_transcript(transcript: dict[str, Any], wav: Path,
-                     aligner: Aligner | None = None, chunk: float = 30.0) -> dict[str, Any]:
-    """The transcript with aligned word times (whisper's kept as ws/we), `aligned: True`.
-    One monotonic alignment over the whole file: words keep their order and can never
-    share audio (whisper's duplicated "lain lain" squeezes into its real place).
-    Re-aligning starts from whisper's times again."""
-    from .transcribe import _load_wav
+class Sound:
+    """What the aligner hears in one file, computed once: aligning a transcript and asking
+    how well words fit a stretch then need no model."""
 
-    audio = _load_wav(wav)
-    own = aligner is None
-    al = aligner or Aligner()
-    try:
-        # emissions in chunks with 1 s of context on each side
-        ctx = 1.0
-        parts = []
-        t = 0.0
-        dur = len(audio) / SR
-        while t < dur:
-            a, b = max(0.0, t - ctx), min(dur, t + chunk + ctx)
-            lp = al.log_probs(audio[int(a * SR):int(b * SR)])
-            f0 = round((t - a) / al.frame)
-            f1 = f0 + round((min(dur, t + chunk) - t) / al.frame)
-            parts.append(lp[f0:f1])
-            t += chunk
-        logp = np.concatenate(parts)
+    def __init__(self, logp: np.ndarray, vocab: dict[str, int], blank: int = 0) -> None:
+        self.logp, self.vocab, self.blank = logp, vocab, blank
+
+    def _tokens(self, words: list[dict[str, Any]]) -> tuple[list[int], list[int]]:
+        tokens, owner = [], []
+        for k, w in enumerate(words):
+            for ch in letters(w["w"], self.vocab):
+                tokens.append(self.vocab[ch])
+                owner.append(k)
+        return tokens, owner
+
+    def fit(self, words: list[dict[str, Any]], a: float, b: float) -> float:
+        """How well a-b s fits being exactly these words (log, higher is better)."""
+        part = self.logp[max(0, round(a / FRAME)):max(0, round(b / FRAME))]
+        return ctc_score(part, self._tokens(words)[0], self.blank)
+
+    def align(self, transcript: dict[str, Any]) -> dict[str, Any]:
+        """The transcript with aligned word times (whisper's kept as ws/we), `aligned: True`.
+        One monotonic alignment over the whole file: words keep their order and can never
+        share audio (whisper's duplicated "lain lain" squeezes into its real place).
+        Re-aligning starts from whisper's times again."""
         flat = [(si, wi, w) for si, seg in enumerate(transcript["segments"])
                 for wi, w in enumerate(seg.get("words", []))]
-        tokens, owner = [], []
-        for k, (_, _, w) in enumerate(flat):
-            for ch in letters(w["w"], al.vocab):
-                tokens.append(al.vocab[ch])
-                owner.append(k)
-        spans = viterbi(logp, tokens, al.blank)
+        tokens, owner = self._tokens([w for _, _, w in flat])
+        spans = viterbi(self.logp, tokens, self.blank)
         got: list[tuple[float, float] | None] = [None] * len(flat)
         for (f, last), k in zip(spans, owner, strict=False):
-            s, e = f * al.frame, (last + 1) * al.frame
+            s, e = f * FRAME, (last + 1) * FRAME
             cur = got[k]
             got[k] = (s, e) if cur is None else (min(cur[0], s), max(cur[1], e))
         segs = [{**seg, "words": list(seg.get("words", []))} for seg in transcript["segments"]]
@@ -195,6 +213,35 @@ def align_transcript(transcript: dict[str, Any], wav: Path,
                                      "ws": ws, "we": we}
         return {**transcript, "segments": segs, "aligned": True,
                 "align": {"model": MODEL_ID, "words": len(flat), "aligned_words": n_ok}}
+
+
+@gpu.turn()
+def listen(wav: Path, aligner: Aligner | None = None, chunk: float = 30.0) -> Sound:
+    """The aligner's view of the whole file, in chunks with 1 s of context on each side."""
+    from .transcribe import _load_wav
+
+    audio = _load_wav(wav)
+    own = aligner is None
+    al = aligner or Aligner()
+    try:
+        ctx = 1.0
+        parts = []
+        t = 0.0
+        dur = len(audio) / SR
+        while t < dur:
+            a, b = max(0.0, t - ctx), min(dur, t + chunk + ctx)
+            lp = al.log_probs(audio[int(a * SR):int(b * SR)])
+            f0 = round((t - a) / al.frame)
+            f1 = f0 + round((min(dur, t + chunk) - t) / al.frame)
+            parts.append(lp[f0:f1])
+            t += chunk
+        return Sound(np.concatenate(parts), al.vocab, al.blank)
     finally:
         if own:
             al.close()
+
+
+def align_transcript(transcript: dict[str, Any], wav: Path,
+                     aligner: Aligner | None = None, chunk: float = 30.0) -> dict[str, Any]:
+    """The transcript with aligned word times (Sound.align) for a file not listened to yet."""
+    return listen(wav, aligner, chunk).align(transcript)

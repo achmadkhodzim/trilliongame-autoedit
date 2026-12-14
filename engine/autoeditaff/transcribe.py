@@ -110,8 +110,8 @@ class Listener:
             vad_filter=self.cfg.get("relisten", {}).get("vad", True),
             condition_on_previous_text=False,
         )
-        return [{"w": w.word.strip(), "s": round(a + w.start, 3), "e": round(a + w.end, 3),
-                 "p": round(w.probability, 3)}
+        return [{"w": w.word.strip(), "s": round(float(a + w.start), 3),
+                 "e": round(float(a + w.end), 3), "p": round(float(w.probability), 3)}
                 for s in segments for w in (s.words or []) if w.word.strip()]
 
     def close(self) -> None:
@@ -122,30 +122,59 @@ class Listener:
 
 def hear(wav: Path, cfg: dict[str, Any], product: str | None = None,
          silence_db: float | None = None) -> dict[str, Any]:
-    """Transcribe, align the words, and hear stretched words again (cfg `relisten`): what
-    turned up there goes into the transcript (`relistened` says what) and it is aligned
-    again. With `silence_db`, words still stretched move to their longest sound (`refit`)."""
+    """Transcribe, align the words and set right what Whisper gets wrong in a take (cfg
+    `relisten`; the transcript says what was changed): speech hidden in a stretched word
+    (`relistened`), with `silence_db` also words stretched over a pause (`refit`), speech
+    without any word (`filled`) and words made up over silence (`ghosts`), and words written
+    twice but said once or a drawn-out word cut in two (`echoes`)."""
     from . import align, media, relisten
 
     t = transcribe(wav, cfg, product)
     if not cfg.get("align", True):
         return t
-    t = align.align_transcript(t, wav)
+    sound = align.listen(wav)
+    t = sound.align(t)
     rc = cfg.get("relisten")
     if not rc:
         return t
+    levels = media.audio_levels(wav) if silence_db is not None else None
+    db = silence_db or 0.0
+    moved: list[dict[str, Any]] = []
+    filled: list[dict[str, Any]] = []
+    ghosts: list[dict[str, Any]] = []
+
+    def placed(t: dict[str, Any], again: bool) -> dict[str, Any]:
+        """Words at their exact times; aligned `again` only after words came or went."""
+        nonlocal moved
+        if again:
+            t = sound.align(t)
+        if levels is not None:
+            t, moved = relisten.fit_to_sound(t, levels, 0.05, db, rc["min_word"])
+        return t
+
     lis = Listener(wav, cfg)
     try:
         with gpu.turn():
-            t, report = relisten.relisten(t, lis, rc)
+            t, heard = relisten.relisten(t, lis, rc, levels, 0.05, db, sound.fit)
+            t = placed(t, bool(heard))
+            t, echoes = relisten.drop_echoes(
+                t, sound, lis, said_twice=[(r["s"], r["e"]) for r in heard if r.get("both")])
+            if echoes:
+                t = placed(t, True)
+            # words made up over silence ("Hai", a closing "Terima kasih.") go
+            if levels is not None:
+                t, ghosts = relisten.drop_ghosts(t, levels, 0.05, db)
+            # last: a word dropped above that was said after all comes back here
+            if levels is not None:
+                t, filled = relisten.fill_holes(t, lis, levels, 0.05, db)
+            if filled or ghosts:
+                t = placed(t, True)
     finally:
         lis.close()
-    if report:
-        print(f"[transcribe] heard again: {'; '.join(r['heard'] for r in report)}"[:300])
-        t = align.align_transcript(t, wav)
-    t = {**t, "relistened": report}
-    if silence_db is not None:
-        t, moved = relisten.fit_to_sound(t, media.audio_levels(wav), 0.05, silence_db,
-                                         rc["min_word"])
-        t = {**t, "refit": moved}
-    return t
+    for what, found in (("heard again", [r["heard"] for r in heard + filled]),
+                        ("said once", [r["text"] for r in echoes]),
+                        ("never said", [r["text"] for r in ghosts])):
+        if found:
+            print(f"[transcribe] {what}: {'; '.join(found)}"[:300])
+    t = {**t, "relistened": heard, "echoes": echoes}
+    return {**t, "refit": moved, "filled": filled, "ghosts": ghosts} if levels is not None else t

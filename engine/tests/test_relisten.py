@@ -102,13 +102,128 @@ def test_a_neighbour_heard_again_at_the_edge_is_not_doubled():
     assert flat(out)[-3:] == ["cocok", "banget", "kalau"]
 
 
+# IMG_6440: "Sebelum 2026 | 1.5 s | Sebelum 2026 mau berakhir": Whisper writes the phrase
+# once, "2026" spreads over the pause, and hearing the whole stretch again still joins the
+# two tries ("2026 mau berakhir, mau berakhir"). Only the part after the pause, heard on its
+# own, has the second try, and only the part before it shows how far the first one went.
+IMG_6440 = take(w("Sebelum", 0.6, 0.9), w("2026", 0.94, 4.22), w("mau", 4.24, 4.34),
+                w("berakhir", 4.36, 4.72), w("aku", 4.78, 4.9))
+WHOLE_6440 = [w("Sebelum", 0.5, 0.9), w("2026", 0.9, 1.7), w("mau", 3.3, 3.9),
+              w("berakhir,", 3.9, 4.2), w("aku", 4.8, 4.9)]
+BEFORE_6440 = [w("Sebelum", 0.5, 0.95), w("2026", 0.95, 1.7)]
+AFTER_6440 = [w("Sebelum", 2.8, 3.55), w("2026", 3.55, 4.08), w("mau", 4.2, 4.34),
+              w("berakhir", 4.34, 4.7)]
+
+
+def sound(*parts: tuple[float, float], until: float = 8.0) -> list[float]:
+    """Levels per 0.05 s: loud inside the parts, quiet elsewhere."""
+    return [-20.0 if any(a <= k * 0.05 < b for a, b in parts) else -60.0
+            for k in range(round(until / 0.05))]
+
+
+def by_window(whole: list[dict], before: list[dict], after: list[dict],
+              calls: list | None = None, mid: float = 2.5):
+    """Listening to one side of the pause (at `mid`) hears something else than to all of it."""
+    def listen(a: float, b: float) -> list[dict]:
+        if calls is not None:
+            calls.append((a, b))
+        return before if b < mid + 0.7 else after if a > mid - 0.7 else whole
+    return listen
+
+
+def test_a_second_try_behind_a_pause_is_heard_on_its_own():
+    levels = sound((0.6, 1.7), (2.45, 2.6), (3.25, 6.0))  # a click in the middle of the pause
+    out, report = relisten(IMG_6440, by_window(WHOLE_6440, BEFORE_6440, AFTER_6440), CFG,
+                           levels, 0.05, -40.0)
+    assert flat(out) == ["Sebelum", "2026", "Sebelum", "2026", "mau", "berakhir", "aku"]
+    assert report[0]["heard"] == "2026 Sebelum 2026"
+
+
+def test_the_first_try_is_written_the_way_it_fits_the_sound_best():
+    # IMG_6371: cut off at the pause Whisper mishears the end ("papanan sinamat"); hearing it
+    # all it gets it right. In IMG_6440 it is the other way round.
+    t = take(w("melindungi", 34.2, 34.7), w("wajah", 34.78, 38.62), w("dari", 38.7, 38.8))
+    whole = [w("melindungi", 34.2, 34.7), w("wajah", 34.7, 35.1), w("sinar", 35.5, 35.8),
+             w("matahari", 35.8, 36.2)]
+    before = [w("melindungi", 34.2, 34.7), w("wajah", 34.7, 35.1), w("sinamat", 35.5, 36.0)]
+    after = [w("Kalau", 37.6, 37.8), w("wajah", 38.4, 38.6), w("dari", 38.65, 38.8)]
+    levels = sound((34.0, 35.95), (37.65, 40.0), until=40.0)
+    listen = by_window(whole, before, after, mid=36.8)
+
+    def fit(words, a, b):
+        return -1.0 if [x["w"] for x in words] == ["wajah", "sinar", "matahari"] else -9.0
+
+    out, report = relisten(t, listen, CFG, levels, 0.05, -40.0, fit)
+    assert flat(out) == ["melindungi", "wajah", "sinar", "matahari", "Kalau", "wajah", "dari"]
+    assert report[0]["both"] is True
+
+
+def test_a_word_said_once_after_a_noise_is_not_doubled():
+    # IMG_6391: a blip, a pause, then "03": nothing was said before the pause
+    t = take(w("nomor", 61.0, 61.5), w("03", 61.84, 64.7), w("ini", 64.8, 65.0))
+    heard = [w("nomor", 61.0, 61.5), w("03", 64.05, 64.6), w("ini", 64.8, 65.0)]
+    levels = sound((61.0, 61.5), (61.7, 62.0), (64.05, 65.0), until=68.0)
+    listen = by_window(heard, heard[:1], heard[1:], mid=63)
+    out, report = relisten(t, listen, CFG, levels, 0.05, -40.0)
+    assert out == t and report == []
+
+
+def test_the_word_after_the_pause_is_not_written_twice():
+    # IMG_6383: "untuk | 2 s | Nah yang aku pakai": hearing it all, "Nah" starts right before
+    # the pause and ends behind it; heard from the pause on it is there again
+    t = take(w("aku", 8.7, 8.9), w("pakai,", 8.98, 13.44), w("ini", 13.6, 13.7))
+    whole = [w("aku", 8.7, 8.9), w("pakai", 8.95, 9.2), w("ini", 9.2, 9.4), w("untuk", 10.0, 10.5),
+             w("Nah", 10.5, 12.9), w("yang", 12.9, 13.0), w("pakai", 13.2, 13.4),
+             w("ini", 13.6, 13.7)]
+    after = [w("Nah", 12.6, 12.9), w("yang", 12.9, 13.0), w("pakai", 13.1, 13.4),
+             w("ini", 13.6, 13.7)]
+    levels = sound((8.0, 10.65), (12.9, 16.0), until=16.0)
+    out, _ = relisten(t, by_window(whole, whole[:4], after, mid=11.8), CFG, levels, 0.05, -40.0)
+    assert flat(out) == ["aku", "pakai", "ini", "untuk", "Nah", "yang", "pakai", "ini"]
+
+
+def test_a_word_heard_across_the_pause_was_said_once():
+    # IMG_6380: "Blossom Veil | 16 Peony Glam", "16" written right after "Veil"
+    t = take(w("Veil", 191.7, 192.0), w("16", 192.1, 199.04), w("Peony", 199.1, 199.4))
+    whole = [w("Veil", 191.7, 192.0), w("16.", 192.1, 198.6), w("Peony", 199.0, 199.4)]
+    after = [w("16.", 198.1, 198.9), w("Peony", 199.0, 199.4)]
+    levels = sound((191.0, 192.2), (198.4, 201.0), until=202.0)
+    out, report = relisten(t, by_window(whole, whole[:1], after, mid=195.3), CFG,
+                           levels, 0.05, -40.0)
+    assert out == t and report == []
+
+
+def test_what_is_made_up_after_the_pause_changes_nothing():
+    made_up = [w("Terima", 3.3, 3.6), w("kasih", 3.6, 4.0)]
+    levels = sound((0.6, 1.7), (3.25, 6.0))
+    out, _ = relisten(IMG_6440, by_window(WHOLE_6440, BEFORE_6440, made_up), CFG,
+                      levels, 0.05, -40.0)
+    assert "Terima" not in flat(out)
+
+
+def test_a_stretch_without_a_pause_is_heard_once():
+    calls: list = []
+    relisten(IMG_6440, by_window(WHOLE_6440, BEFORE_6440, AFTER_6440, calls), CFG,
+             sound((0.0, 8.0)), 0.05,
+             -40.0)
+    assert len(calls) == 1
+
+
 def fake_steps(monkeypatch, heard: list[dict]):
     from autoeditaff import align, transcribe
 
     aligned: list = []
     monkeypatch.setattr(transcribe, "transcribe", lambda wav, cfg, product=None: IMG_6375)
-    monkeypatch.setattr(align, "align_transcript",
-                        lambda t, wav: aligned.append(flat(t)) or {**t, "aligned": True})
+
+    class Sound:
+        def align(self, t):
+            aligned.append(flat(t))
+            return {**t, "aligned": True}
+
+        def fit(self, words, a, b):  # what is written is what the sound says
+            return float(len(words))
+
+    monkeypatch.setattr(align, "listen", lambda wav: Sound())
 
     class Fake:
         closed = False
@@ -209,3 +324,35 @@ def test_a_click_is_not_mistaken_for_the_word():
     assert fit_to_sound(t, levels([(68.3, 68.35)]), HOP, -35, 1.5) == (t, [])
     t = take(w("Eh,", 23.62, 26.0))  # sound only right at its end: no 0-length word
     assert fit_to_sound(t, levels([(25.95, 27.0)]), HOP, -35, 1.5) == (t, [])
+
+
+# IMG_6442: "kalau misalnya sudah dipakai sudah tebel (salah) | 0.9 s | Nah kalau sudah dipakai
+# dan kelihatannya": Whisper joined the two tries, "misalnya" is only in the first one.
+IMG_6442 = take(w("kalau", 54.4, 54.76), w("misalnya", 54.76, 57.82), w("sudah", 57.94, 58.1),
+                w("dipakai", 58.12, 58.48))
+HEARD_6442 = [w("kalau", 54.3, 54.4), w("misalnya", 54.4, 54.6), w("sudah", 54.6, 54.8),
+              w("dipakai", 54.8, 55.5), w("sudah", 55.5, 55.8), w("tebel", 55.8, 56.4),
+              w("Nah", 56.8, 57.7), w("kalau", 57.7, 57.8), w("sudah", 57.8, 58.0),
+              w("dipakai", 58.0, 58.5)]
+
+
+def likes(best: str):
+    def fit(words, a, b):
+        return -1.0 if " ".join(x["w"] for x in words) == best else -9.0
+    return fit
+
+
+def test_two_tries_joined_into_one_line_are_both_written():
+    fit = likes("kalau misalnya sudah dipakai sudah tebel Nah kalau sudah")
+    levels = sound((54.2, 56.7), (57.65, 60.0), until=62.0)
+    out, report = relisten(IMG_6442, listener(HEARD_6442), CFG, levels, 0.05, -40.0, fit)
+    assert " ".join(flat(out)) == \
+        "kalau misalnya sudah dipakai sudah tebel Nah kalau sudah dipakai"
+    assert report[0]["heard"] == "misalnya sudah dipakai sudah tebel Nah kalau"
+
+
+def test_joined_tries_that_do_not_fit_the_sound_change_nothing():
+    levels = sound((54.2, 56.7), (57.65, 60.0), until=62.0)
+    out, report = relisten(IMG_6442, listener(HEARD_6442), CFG, levels, 0.05, -40.0,
+                           likes("kalau misalnya sudah"))
+    assert out == IMG_6442 and report == []
