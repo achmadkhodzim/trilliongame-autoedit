@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  activeFilterCount, bestDay, busiestHours, monthSpan, pctBands, rankRates, spanMonth, dayRange, hourStats, periodDays, shortNum, signedPct, pctTier, dateShape, dayChoice, deltaPct, heatmapFits, helperGap, monthBounds, monthDays, monthCells, monthOfCsv, monthStats, shiftMonth, l2Options, PCT_PRESETS, pctText, ratePct, rateNumber, axisLabelSet, pctParam, parsePctParam, productLink, rpShort, searchProducts, searchStores, sortRows, STATUSES, storeProducts, summaryUrl, targetValue,
+  activeFilterCount, bestDay, busiestHours, monthSpan, pctBands, PERIOD_PRESETS, rankRates, readPeriod, spanMonth, dayRange, hourStats, periodDays, shortNum, signedPct, pctTier, dateShape, dayChoice, deltaPct, heatmapFits, helperGap, monthBounds, monthDays, monthCells, monthOfCsv, monthStats, shiftMonth, l2Options, PCT_PRESETS, pctText, ratePct, rateNumber, axisLabelSet, pctParam, parsePctParam, productLink, rpShort, searchProducts, searchStores, sortRows, STATUSES, storeProducts, summaryUrl, targetValue,
   type ProductRow, type StoreRow,
 } from './commission.ts'
 
@@ -265,7 +265,15 @@ test('periodDays: presets count back from the last day in the file', () => {
   assert.deepEqual(periodDays({ preset: '7d' }, last), { start: '2026-12-07', end: '2026-12-13' })
   assert.deepEqual(periodDays({ preset: '15d' }, last), { start: '2026-11-29', end: '2026-12-13' })
   assert.deepEqual(periodDays({ preset: '30d' }, last), { start: '2026-11-14', end: '2026-12-13' })
-  assert.equal(periodDays({ preset: 'all' }, last), null)
+})
+
+test('readPeriod: a saved period comes back; nothing, junk or the old "all" open 30 days', () => {
+  assert.deepEqual(readPeriod('{"preset":"7d"}'), { preset: '7d' })
+  assert.deepEqual(readPeriod('{"preset":"custom","start":"2026-11-01","end":"2026-11-30"}'), { preset: 'custom', start: '2026-11-01', end: '2026-11-30' })
+  assert.deepEqual(readPeriod('{"preset":"all"}'), { preset: '30d' })
+  assert.deepEqual(readPeriod(null), { preset: '30d' })
+  assert.deepEqual(readPeriod('nope'), { preset: '30d' })
+  assert.equal(PERIOD_PRESETS.includes('all' as never), false)
 })
 
 test('periodDays: a picked span keeps its days, swapped when picked backwards', () => {

@@ -446,13 +446,23 @@ export function monthDays(s: { series: CommissionSummary['series'] }, ym: YearMo
 
 /** The Komisi period, Shopee style: presets count back from the last day in the file (not today), so an
  *  older upload never opens empty; "custom" is a picked span of days (YYYY-MM-DD, both included). */
-export type PeriodPreset = 'last' | '7d' | '15d' | '30d' | 'all' | 'custom'
+export type PeriodPreset = 'last' | '7d' | '15d' | '30d' | 'custom'
 export interface Period {
   preset: PeriodPreset
   start?: string
   end?: string
 }
-export const PERIOD_PRESETS: PeriodPreset[] = ['last', '7d', '15d', '30d', 'all']
+export const PERIOD_PRESETS: PeriodPreset[] = ['last', '7d', '15d', '30d']
+const DEFAULT_PERIOD: Period = { preset: '30d' }
+
+/** The period saved on this device; anything else (nothing, junk, the old "all") opens the last 30 days. */
+export function readPeriod(raw: string | null): Period {
+  try {
+    const p = JSON.parse(raw ?? '') as Period
+    if (p && ([...PERIOD_PRESETS, 'custom'] as string[]).includes(p.preset)) return p
+  } catch { /* nothing saved */ }
+  return { ...DEFAULT_PERIOD }
+}
 const PRESET_DAYS: Partial<Record<PeriodPreset, number>> = { last: 1, '7d': 7, '15d': 15, '30d': 30 }
 
 function dayOf(s?: string): Date | null {
@@ -460,9 +470,8 @@ function dayOf(s?: string): Date | null {
   return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null
 }
 
-/** The first and last day a period covers; null means no date limit. */
-export function periodDays(p: Period, lastDay: string): { start: string; end: string } | null {
-  if (p.preset === 'all') return null
+/** The first and last day a period covers. */
+export function periodDays(p: Period, lastDay: string): { start: string; end: string } {
   const last = dayOf(lastDay) ?? new Date()
   if (p.preset === 'custom') {
     let a = dayOf(p.start)

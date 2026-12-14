@@ -43,6 +43,7 @@ import {
   type Period,
   type UploadResult,
   type YearMonth,
+  readPeriod,
 } from '@/lib/commission'
 import { dayKey } from '@/lib/dateRange'
 import { fmtDate, timeAgo, useLang, useT } from '@/lib/i18n'
@@ -68,13 +69,7 @@ const PERIOD_KEY = 'commission-period'
 
 /** The picked period, kept in this browser; All by default. */
 function usePeriod(): [Period, (p: Period) => void] {
-  const [p, setP] = useState<Period>(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(PERIOD_KEY) ?? '') as Period
-      if (['last', '7d', '15d', '30d', 'all', 'custom'].includes(saved.preset)) return saved
-    } catch { /* none saved */ }
-    return { preset: 'all' }
-  })
+  const [p, setP] = useState<Period>(() => readPeriod(localStorage.getItem(PERIOD_KEY)))
   const set = (next: Period) => {
     setP(next)
     localStorage.setItem(PERIOD_KEY, JSON.stringify(next))
@@ -140,7 +135,7 @@ export default function Commission() {
   const lastDay = (lastGuess ?? peekLast)?.slice(0, 10) ?? dayKey(new Date())
   const firstDay = (source === 'all' ? list.map((s) => s.first ?? '').filter(Boolean).sort()[0] : current?.first)?.slice(0, 10)
   const pickedDays = periodDays(period, lastDay)
-  const range = calendar ? monthRange : pickedDays && dayRange(pickedDays)
+  const range = calendar ? monthRange : dayRange(pickedDays)
   const filters: CommissionFilters | null = !source ? null : {
     source,
     range,
