@@ -32,7 +32,7 @@ def replay_job(job_dir: Path, tpl: dict[str, Any]) -> dict[str, Any]:
     saved = _read(job_dir, "retakes.json")
     info = _read(job_dir, "probe.json")
     plan = retakes.plan_rules(tr, "", {}, {**tpl["retakes"], "use_llm": True},
-                              llm_answer=saved_llm_answer(saved))
+                              llm_answer=saved_llm_answer(saved), llm_by=saved.get("llm"))
     drops = retakes.cut_intervals(plan, tr)
     c = tpl["trim"]
     wav = job_dir / "audio16k.wav"

@@ -491,7 +491,10 @@ def plan_retakes(transcript: dict[str, Any], product: str, llm_cfg: dict[str, An
 
 def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any],
                cfg: dict[str, Any],
-               llm_answer: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+               llm_answer: list[dict[str, Any]] | None = None,
+               llm_by: str | None = None) -> dict[str, Any]:
+    """Clause drops: rule-based (stutters, restarts, ...) plus the LLM's. `llm_answer`: a
+    saved answer to replay instead of asking; `llm_by`: who gave it (retakes.json "llm")."""
     words = all_words(transcript)
     cl = clauses(words, cfg.get("pause", 0.35), cfg.get("max_words", 14))
     st = stutters(words) if cfg.get("stutters", True) else []
@@ -522,12 +525,18 @@ def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any]
         except LLMError as e:
             result["note"] = f"LLM unavailable, only rule-based cuts: {e}"[:200]
     byid = {c["id"]: c for c in cl}
+    # Claude's cuts stand on their own: on hand-fixed jobs the user cut 111 of the 121 it
+    # wanted that the evidence rule below held back, and judged all 58 they rated right
+    # (2026-12-15). The local model (also Claude's fallback) still needs the evidence.
+    by = llm_by if llm_answer is not None else result.get("llm")
+    trusted = cfg.get("trust_claude", True) and str(by or "").startswith("claude")
     # A weak hint (only loosely similar wording) is not enough evidence on its own.
     min_ratio = cfg.get("hint_ratio", 0.6)
     hinted = {h["earlier"] for h in hints if h["strong"] or h["ratio"] >= min_ratio}
     seen = set()
     drops = []
     rejected = []
+    evidenced = set()  # drops the local model's rule would have made too
     for d in llm_drops:
         c = byid.get(d.get("id"))
         if c is None or c["id"] in seen:
@@ -542,7 +551,9 @@ def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any]
         standalone = prev is None or bool(_PUNCT.search(prev["text"]))
         tiny = len(c["text"].split()) <= cfg.get("tiny_clause", 2) and standalone
         paused = prev is not None and c["start"] - prev["end"] >= cfg.get("held_pause", 3.0)
-        if not (c["id"] in hinted or _is_blooper(c["text"]) or tiny or paused):
+        if c["id"] in hinted or _is_blooper(c["text"]) or tiny or paused:
+            evidenced.add(c["id"])
+        elif not trusted:
             rejected.append({"id": c["id"], "kind": d.get("kind"), "text": c["text"][:60],
                              **{k: c[k] for k in ("start", "end", "w0", "w1")},
                              "reason": str(d.get("reason", ""))[:80]})
@@ -551,11 +562,21 @@ def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any]
                       "kind": d.get("kind"), "reason": str(d.get("reason", ""))[:80]})
     # Safety: never let the LLM delete more than max_drop_share of the speech.
     total = sum(c["end"] - c["start"] for c in cl) or 1.0
-    dropped = sum(d["end"] - d["start"] for d in drops)
-    if dropped / total > cfg.get("max_drop_share", 0.3):
-        result["note"] = (f"LLM wanted to drop {dropped / total:.0%} of speech; kept only "
-                          "drops backed by a retake hint")
-        drops = [d for d in drops if d["id"] in hinted]
+    cap = cfg.get("max_drop_share", 0.3)
+
+    def share(ds: list[dict[str, Any]]) -> float:
+        return sum(d["end"] - d["start"] for d in ds) / total
+
+    if share(drops) > cap:
+        wanted = share(drops)
+        drops = [d for d in drops if d["id"] in evidenced]
+        if share(drops) <= cap and trusted:
+            result["note"] = (f"LLM wanted to drop {wanted:.0%} of speech; kept only drops "
+                              "with other evidence")
+        else:
+            result["note"] = (f"LLM wanted to drop {wanted:.0%} of speech; kept only drops "
+                              "backed by a retake hint")
+            drops = [d for d in drops if d["id"] in hinted]
     have = {d["id"] for d in drops}
     for h in hints:
         if h["strong"] and h["earlier"] not in have:

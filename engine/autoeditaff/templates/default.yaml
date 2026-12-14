@@ -42,7 +42,8 @@ trim:
 retakes:                    # remove retakes, false starts, stutters, bloopers
   enabled: true
   use_llm: true
-  think: true               # let qwen3 reason before answering (slower, better)
+  think: true               # let the local model reason before answering (slower, better)
+  trust_claude: true        # Claude's cuts need no other evidence (the local model's still do)
   stutters: true            # rule-based: 'aku aku', 'pa parfum'
   restarts: true            # rule-based: 'kalian bisa sniff.. kalian bisa cium' drops the first try
   mumble_p: 0.15            # GUESS: a repeated opening word below this whisper confidence counts as mumbling (real mumble 0.06; unsure brand names 0.25-0.27). After a pause the first word counts only when the retry goes on differently: a first try said again whole ('ini(p .05) adalah cushion yang') is not a mumble
@@ -110,7 +111,7 @@ ai:                         # who answers the AI questions: cut review, product 
 
 llm:                        # the local model: used when ai.provider is local, and as Claude's fallback
   provider: ollama          # ollama (local) | openai (any OpenAI-compatible API)
-  model: qwen3:8b           # with openai: e.g. gpt-4.1, gpt-4.1-mini
+  model: qwen3.5:9b         # with openai: e.g. gpt-4.1, gpt-4.1-mini
   url: http://127.0.0.1:11434
   # base_url: https://api.openai.com/v1   # openai only
   # api_key_env: OPENAI_API_KEY           # put the key in .env, never in a template

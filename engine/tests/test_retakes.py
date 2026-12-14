@@ -562,3 +562,63 @@ def test_the_first_clause_needs_more_than_a_late_start():
     plan = _held(_spec("halo semuanya ketemu lagi.", 5.0) + _spec("ini serum bagus.", 7.0),
                  [{"id": 0, "kind": "blooper", "reason": "r"}])
     assert plan["drops"] == []
+
+
+# On hand-fixed jobs the user cut 111 of the 121 cuts Claude wanted that the evidence rule
+# held back, and judged all 58 "AI ragu" they rated right (2026-12-15). The rule was made for
+# qwen3:8b, which cut calls to action; Claude's cuts stand on their own.
+NO_EVIDENCE = (_spec("ini serum yang bagus banget.", 1.0)
+               + _spec("teksturnya ringan dan cepat meresap.", 4.0)
+               + _spec("aku pakai tiap pagi sebelum makeup biar kulit lembap seharian.", 8.0)
+               + _spec("kalian bisa checkout di keranjang kuning ya guys.", 14.0))
+CUT_1 = [{"id": 1, "kind": "repeat", "reason": "r"}]
+
+
+def test_a_cut_claude_wants_is_made_without_other_evidence():
+    from autoeditaff import retakes
+
+    plan = retakes.plan_rules(_tr(_w(NO_EVIDENCE)), "X", {}, {"use_llm": True},
+                              llm_answer=CUT_1, llm_by="claude-cli:sonnet")
+    assert [d["text"] for d in plan["drops"]] == ["teksturnya ringan dan cepat meresap."]
+    assert plan["rejected"] == []
+
+
+def test_a_cut_the_local_model_wants_still_needs_evidence():
+    from autoeditaff import retakes
+
+    for by in ("qwen3.5:9b", "qwen3.5:9b (Claude unavailable: timeout)", None):
+        plan = retakes.plan_rules(_tr(_w(NO_EVIDENCE)), "X", {}, {"use_llm": True},
+                                  llm_answer=CUT_1, llm_by=by)
+        assert plan["drops"] == [] and [r["id"] for r in plan["rejected"]] == [1]
+
+
+def test_trusting_claude_can_be_turned_off():
+    from autoeditaff import retakes
+
+    plan = retakes.plan_rules(_tr(_w(NO_EVIDENCE)), "X", {},
+                              {"use_llm": True, "trust_claude": False},
+                              llm_answer=CUT_1, llm_by="claude-cli:sonnet")
+    assert plan["drops"] == []
+
+
+def test_a_live_answer_from_claude_is_trusted(monkeypatch):
+    from autoeditaff import retakes
+
+    monkeypatch.setattr(retakes, "_chat", lambda *a, **k: ({"drop": CUT_1}, "claude-cli:sonnet"))
+    plan = retakes.plan_rules(_tr(_w(NO_EVIDENCE)), "X", {}, {"use_llm": True})
+    assert [d["id"] for d in plan["drops"]] == [1]
+
+
+def test_over_the_cap_claudes_cuts_fall_back_to_those_with_evidence():
+    # IMG_6421: Claude wanted 30 %+ of the speech; the evidence-backed cuts must still go
+    from autoeditaff import retakes
+
+    spec = (_spec("eh salah ulang ya.", 1.0)
+            + _spec("teksturnya ringan dan cepat meresap banget.", 3.0)
+            + _spec("aku pakai tiap pagi.", 7.0))
+    answer = [{"id": 0, "kind": "blooper", "reason": "r"},
+              {"id": 1, "kind": "repeat", "reason": "r"}]
+    plan = retakes.plan_rules(_tr(_w(spec)), "X", {}, {"use_llm": True},
+                              llm_answer=answer, llm_by="claude-cli:sonnet")
+    assert [d["id"] for d in plan["drops"]] == [0]
+    assert "evidence" in plan["note"]

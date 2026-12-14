@@ -36,7 +36,7 @@ media/                default MEDIA_ROOT (gitignored)
 ## Commands (fill in as phases land)
 
 ```powershell
-# engine (phase 1 done). AI questions go to Claude on your plan (template `ai:`, log in once with `claude`); Ollama qwen3:8b is the fallback; batch product matching needs `ollama pull qwen3.5:9b`
+# engine (phase 1 done). AI questions go to Claude on your plan (template `ai:`, log in once with `claude`); Ollama qwen3.5:9b is the fallback and reads transcripts for batch product matching (`ollama pull qwen3.5:9b`)
 cd engine; uv sync; uv run autoeditaff --help
 uv run autoeditaff batch ..\media\input --products <shopee link> <shopee link>
 uv run autoeditaff run <video> --product "<shopee link or name>"; uv run autoeditaff run --job <id> --from edl
