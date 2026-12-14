@@ -28,7 +28,7 @@ import { matchGuesses } from '@/lib/matchPicks'
 import { fmtNumber, useT } from '@/lib/i18n'
 import { TAG_COMFORT_PX, taglineFitPx } from '@/lib/coverFit'
 import { useMe } from '@/lib/me'
-import { reviewNeighbours } from '@/lib/reviewQueue'
+import { readListOrder, reviewNeighbours } from '@/lib/reviewQueue'
 import { aiNames, stepEngines, stepTool } from '@/lib/stepEngines'
 import { cn } from '@/lib/utils'
 import { useJobs } from '@/pages/Jobs'
@@ -156,7 +156,7 @@ export default function JobDetail() {
         </Button>
       </PageHeader>
       <Page className="grid grid-cols-[minmax(0,1fr)] gap-4 @3xl/main:grid-cols-[minmax(0,360px)_minmax(0,1fr)] @3xl/main:items-start">
-        <JobBar job={job} prev={reviewQ.prev} next={reviewQ.next} left={reviewQ.left} onChangeProduct={canChangeProduct ? () => setChangeOpen(true) : undefined} />
+        <JobBar job={job} prev={reviewQ.prev} next={reviewQ.next} left={reviewQ.left} tab={reviewQ.tab} onChangeProduct={canChangeProduct ? () => setChangeOpen(true) : undefined} />
         {canChangeProduct && (
           <Dialog open={changeOpen} onOpenChange={setChangeOpen}>
             <DialogContent>
@@ -654,17 +654,17 @@ function StepTimings({ id, total }: { id: string; total: number | null }) {
   )
 }
 
-/** One-by-one review: mark the edit ready to upload and go to the next one to review
- *  (oldest first), or skip it for now. */
-/** The edits waiting for review (oldest first) other than `job`, and the next one to open. */
+/** Prev / next for this edit: the Edit list's last picked tab in its on-screen order, or the edits
+ *  waiting for review (oldest first) when the list was not opened in this browser tab. */
 function useReviewQueue(job: Job | undefined) {
   const nav = useNavigate()
   const all = useJobs()
-  const { prev, next, left } = job ? reviewNeighbours(all.data || [], job) : { prev: undefined, next: undefined, left: 0 }
+  const [list] = useState(readListOrder)
+  const { prev, next, left } = job ? reviewNeighbours(all.data || [], job, list) : { prev: undefined, next: undefined, left: 0 }
   const goNext = () => {
     if (next) nav(`/jobs/${next.id}`, { replace: true })
   }
-  return { prev, next, left, goNext }
+  return { prev, next, left, tab: list?.filter, goNext }
 }
 
 function ReviewBar({ job }: { job: Job }) {

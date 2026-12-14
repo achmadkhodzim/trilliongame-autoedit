@@ -22,6 +22,7 @@ import { listRange, LIST_PRESETS, type Range } from '@/lib/dateRange'
 import { useT, type Messages } from '@/lib/i18n'
 import { accountTargets } from '@/lib/jobAccounts'
 import { filterFromUrl, groupByProduct, JOB_FILTERS, jobMatches, jobsQuery, tabCounts, type JobFilter } from '@/lib/jobFilters'
+import { saveListOrder } from '@/lib/reviewQueue'
 import { useMe } from '@/lib/me'
 import { cn } from '@/lib/utils'
 
@@ -123,6 +124,12 @@ export default function Jobs() {
   const active = jobs.filter((j) => j.status === 'running' || j.status === 'queued')
   const shown = jobs.filter((j) => jobMatches(j, f))
   const counts = tabCounts(jobs)
+  // the edit page's prev/next walks this tab's edits in the order the list shows them
+  const groups = grouped && !product ? groupByProduct(shown) : null
+  const orderKey = (groups ? groups.flatMap((g) => g.jobs) : shown).map((j) => j.id).join(',')
+  useEffect(() => {
+    if (!isLoading) saveListOrder({ filter: f, ids: orderKey ? orderKey.split(',') : [] })
+  }, [f, orderKey, isLoading])
   // "Select" mode: pick edits to redo together; only the ones shown count
   const [selecting, setSelecting] = useState(false)
   const [picked, setPicked] = useState<Set<string>>(() => new Set())
@@ -246,9 +253,9 @@ export default function Jobs() {
           </Empty>
         )}
 
-        {grouped && !product ? (
+        {groups ? (
           <div className="grid gap-6">
-            {groupByProduct(shown).map((g) => (
+            {(groups || []).map((g) => (
               <section key={g.id ?? ''} aria-label={g.name || t.jobs.noProduct}>
                 <div className="mb-2 flex items-center gap-2 text-sm">
                   <Package className="size-4 shrink-0 text-muted-foreground" />

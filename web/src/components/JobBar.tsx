@@ -5,6 +5,7 @@ import { StatusBadge } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { jobTitle, PLATFORM_NAMES, type Job, type Platform } from '@/lib/api'
 import { useT } from '@/lib/i18n'
+import type { JobFilter } from '@/lib/jobFilters'
 import { videoStage } from '@/lib/videoStage'
 import { cn } from '@/lib/utils'
 
@@ -13,8 +14,8 @@ const PLATFORM_STYLE: Record<Platform, { on: string; off: string }> = {
   tiktok: { on: 'bg-tiktok border-tiktok text-on-tiktok', off: 'border-tiktok text-tiktok' },
 }
 
-/** The edit page's top row: which video, its product and account, where it stands, where it is posted, and prev/next in the review queue. */
-export function JobBar({ job, prev, next, left, onChangeProduct }: { job: Job; prev?: Job; next?: Job; left: number; onChangeProduct?: () => void }) {
+/** The edit page's top row: which video, its product and account, where it stands, where it is posted, and prev/next through the Edit list's last tab (or the review queue). */
+export function JobBar({ job, prev, next, left, tab, onChangeProduct }: { job: Job; prev?: Job; next?: Job; left: number; tab?: JobFilter; onChangeProduct?: () => void }) {
   const t = useT()
   const nav = useNavigate()
   const stage = videoStage(job)
@@ -83,7 +84,7 @@ export function JobBar({ job, prev, next, left, onChangeProduct }: { job: Job; p
         </div>
       )}
 
-      {left > 0 && <span className="ml-auto text-sm text-muted-foreground">{t.stages.moreToReview(left)}</span>}
+      {left > 0 && <span className="ml-auto text-sm text-muted-foreground">{!tab || tab === 'review' ? t.stages.moreToReview(left) : t.stages.moreInTab(left, t.jobs.filters[tab])}</span>}
     </div>
   )
 }
