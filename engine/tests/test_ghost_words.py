@@ -189,3 +189,62 @@ def test_every_split_in_a_take_is_checked():
                  w("dipakai", 25.3, 26.0), w("lagi", 26.1, 26.3))
     out, _ = drop_echoes(t, Fits("setelah ngalis lalu dipakai lagi"), said)
     assert flat(out) == ["setelah", "ngalis.", "lalu", "dipakai", "lagi"]
+
+
+# IMG_6515 (V0153): "... yang gold. | Hai | dan dapat" and "enggak salah | Hai dan dapat":
+# a greeting over silence in the middle of a take, which Whisper gave 31 % and 59 %
+def test_a_greeting_over_silence_is_a_ghost_however_sure_or_short():
+    t = take(
+        [w("yang", 43.44, 43.58), w("gold.", 43.64, 43.98)],
+        [w("Hai", 43.98, 44.22, 0.31), w("dan", 53.48, 53.72), w("salah", 55.8, 56.0),
+         w("Hai", 56.02, 57.26, 0.59), w("dan", 57.26, 57.4)],
+    )
+    levels = loud((43.4, 43.95), (53.45, 53.75), (55.8, 56.0), (57.2, 57.45), until=60)
+    out, report = drop_ghosts(t, levels, HOP, -35)
+    assert flat(out) == ["yang", "gold.", "dan", "salah", "dan"]
+    assert [r["text"] for r in report] == ["Hai", "Hai"]
+
+
+def test_a_greeting_that_was_said_stays():
+    t = take([w("Hai", 0.5, 0.8, 0.4), w("guys", 0.85, 1.1)])
+    out, _ = drop_ghosts(t, loud((0.5, 1.1), until=3), HOP, -35)
+    assert out == t
+
+
+# IMG_6527 (V0164): "juga. | adalah | Itu adalah deskripsi": a hole heard again as "adalah
+# itu"; the aligner put the found "itu" against the real "Itu", one sound in two words
+def test_a_word_found_in_a_hole_that_doubles_its_neighbour_is_written_once(monkeypatch):
+    from autoeditaff import align, media, transcribe
+
+    said = [w("juga", 11.0, 11.3), w("adalah", 12.3, 12.78), w("itu", 12.8, 12.9, 0.8),
+            w("adalah", 13.5, 13.78), w("deskripsi", 13.8, 14.26)]
+    t0 = take([w("juga.", 11.0, 11.3)],
+              [w("Itu", 13.44, 13.5, 1.0), w("adalah", 13.5, 13.78), w("deskripsi", 13.8, 14.26)])
+
+    class Sound(Fits):
+        def align(self, t):  # the found "itu" lands against the real "Itu"
+            for s in t["segments"]:
+                s["words"] = [{**x, "s": 13.28, "e": 13.42} if x["w"] == "itu" else x
+                              for x in s["words"]]
+            return t
+
+    class Lis:
+        def __init__(self, wav, cfg):
+            pass
+
+        def __call__(self, a, b):
+            return hears(*said)(a, b)
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(transcribe, "transcribe", lambda wav, cfg, product=None: t0)
+    monkeypatch.setattr(transcribe, "Listener", Lis)
+    monkeypatch.setattr(align, "listen", lambda wav: Sound("juga adalah itu adalah deskripsi"))
+    monkeypatch.setattr(media, "audio_levels",
+                        lambda wav: loud((11.0, 11.3), (12.3, 12.9), (13.3, 14.3), until=16))
+    t = transcribe.hear(
+        "a.wav", {"relisten": {"min_word": 1.5, "pad": 1.5, "min_p": 0.5}}, silence_db=-35
+    )
+    assert flat(t) == ["juga.", "adalah", "Itu", "adalah", "deskripsi"]
+    assert [r["text"] for r in t["echoes"]] == ["itu"]

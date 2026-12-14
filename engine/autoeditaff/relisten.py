@@ -243,6 +243,7 @@ def _rebuilt(transcript: dict[str, Any],
 def drop_echoes(transcript: dict[str, Any], sound: Any, listen: Listen, near: float = 0.2,
                 far_score: float = -12.0,
                 said_twice: list[tuple[float, float]] | None = None,
+                only: list[tuple[float, float]] | None = None,
                 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """A word written twice in a row but said once: Whisper works in pieces and often writes
     the last word of one piece again at the start of the next ("banget | banget hasilnya";
@@ -256,8 +257,15 @@ def drop_echoes(transcript: dict[str, Any], sound: Any, listen: Listen, near: fl
     A drawn-out word cut on a seam ("ngaliiis" as "ngalis. | alis", IMG_6534) goes the same
     way: the next word is the end of this one (3+ letters), starts where it stops, the sound
     fits the one word better and Whisper, hearing the spot in one go, writes the whole word
-    and not the piece. The whole word stays and keeps the piece's time."""
+    and not the piece. The whole word stays and keeps the piece's time.
+    `only`: check just the pairs with a word Whisper heard (ws-we, else s-e) in one of these
+    stretches (the holes fill_holes wrote words into)."""
     flat = _flat(transcript)
+
+    def heard_in(x: dict[str, Any]) -> bool:
+        s, e = x.get("ws", x["s"]), x.get("we", x["e"])
+        return any(s < y and e > z for z, y in only or [])
+
     report = []
     i = 0
     while i + 1 < len(flat):
@@ -267,7 +275,8 @@ def drop_echoes(transcript: dict[str, Any], sound: Any, listen: Listen, near: fl
         split = (key != piece and len(piece) >= 3 and key.endswith(piece)
                  and b["s"] - a["e"] < 0.05)
         if (not key or (key != piece and not split) or b["w"].startswith("-")
-                or any(a["e"] > x and b["s"] < y for x, y in said_twice or [])):
+                or any(a["e"] > x and b["s"] < y for x, y in said_twice or [])
+                or (only is not None and not (heard_in(a) or heard_in(b)))):
             continue
         pre = [w for _, w in flat[max(0, i - 4):i - 1]]
         post = [w for _, w in flat[i + 1:i + 4]]
@@ -303,9 +312,11 @@ def drop_echoes(transcript: dict[str, Any], sound: Any, listen: Listen, near: fl
 
 
 # What Whisper writes over music, clicks and breaths in Indonesian: never said in a take
+# a greeting Whisper writes over a pause ("Hai" after a drawn-out "kokooh", IMG_6534;
+# "gold. | Hai | dan dapat", IMG_6515) is stock too: alone, it is no word for the takes
 STOCK = ("terima kasih telah menonton", "terima kasih sudah menonton", "terima kasih",
          "selamat menikmati", "sampai jumpa", "jangan lupa like share dan subscribe",
-         "jangan lupa subscribe")
+         "jangan lupa subscribe", "hai", "halo")
 
 
 def _without_stock(heard: list[dict[str, Any]]) -> list[dict[str, Any]]:

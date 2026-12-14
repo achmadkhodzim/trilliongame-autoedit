@@ -172,6 +172,15 @@ def hear(wav: Path, cfg: dict[str, Any], product: str | None = None,
                 t, filled = relisten.fill_holes(t, lis, levels, 0.05, db)
             if filled or ghosts:
                 t = placed(t, True)
+            # a word found in a hole can double its neighbour once placed ("adalah itu" in a
+            # hole, then "itu | Itu adalah", IMG_6527): the same check, on those words only
+            if filled:
+                t, again = relisten.drop_echoes(
+                    t, sound, lis, said_twice=[(r["s"], r["e"]) for r in heard if r.get("both")],
+                    only=[(r["s"], r["e"]) for r in filled])
+                if again:
+                    t = placed(t, True)
+                    echoes = echoes + again
     finally:
         lis.close()
         if ear is not None:
