@@ -145,7 +145,13 @@ const en = {
     tipOrders: (n: number) => `${n} order${n === 1 ? '' : 's'}`,
 
     pctTitle: 'Per commission %',
-    pctInfo: 'Tap a bar to filter to that percent.',
+    pctInfo: 'Tap a row to filter the page to that percent.',
+    pctMeasure: 'Show by',
+    bands: { bad: '0–5%', warn: '6–12%', ok: '>12%' },
+    colRate: 'Commission',
+    colProducts: 'Products',
+    showAllRates: (n: number) => `+ ${n} more rates · Show all`,
+    showFewerRates: 'Show fewer',
     pctTip: (rate: string) => `Commission ${rate}`,
     pctTipCount: (items: number, stores: number) => `${items} products · ${stores} stores`,
 
@@ -385,7 +391,13 @@ const id: typeof en = {
     tipOrders: (n: number) => `${n} pesanan`,
 
     pctTitle: 'Per persen komisi',
-    pctInfo: 'Ketuk batang untuk filter ke persen itu.',
+    pctInfo: 'Klik satu baris untuk filter halaman ke persen itu.',
+    pctMeasure: 'Tampilkan menurut',
+    bands: { bad: '0–5%', warn: '6–12%', ok: '>12%' },
+    colRate: 'Komisi',
+    colProducts: 'Produk',
+    showAllRates: (n: number) => `+ ${n} persen lainnya · Lihat semua`,
+    showFewerRates: 'Tampilkan lebih sedikit',
     pctTip: (rate: string) => `Komisi ${rate}`,
     pctTipCount: (items: number, stores: number) => `${items} produk · ${stores} toko`,
 

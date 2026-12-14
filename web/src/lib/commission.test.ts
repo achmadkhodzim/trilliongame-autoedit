@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  activeFilterCount, bestDay, busiestHours, dayRange, hourStats, periodDays, shortNum, signedPct, pctTier, dateShape, dayChoice, deltaPct, heatmapFits, helperGap, monthBounds, monthDays, monthCells, monthOfCsv, monthStats, shiftMonth, l2Options, PCT_PRESETS, pctText, ratePct, rateNumber, axisLabelSet, pctParam, parsePctParam, productLink, rpShort, searchProducts, searchStores, sortRows, STATUSES, storeProducts, summaryUrl, targetValue,
+  activeFilterCount, bestDay, busiestHours, pctBands, rankRates, dayRange, hourStats, periodDays, shortNum, signedPct, pctTier, dateShape, dayChoice, deltaPct, heatmapFits, helperGap, monthBounds, monthDays, monthCells, monthOfCsv, monthStats, shiftMonth, l2Options, PCT_PRESETS, pctText, ratePct, rateNumber, axisLabelSet, pctParam, parsePctParam, productLink, rpShort, searchProducts, searchStores, sortRows, STATUSES, storeProducts, summaryUrl, targetValue,
   type ProductRow, type StoreRow,
 } from './commission.ts'
 
@@ -328,4 +328,22 @@ test('busiestHours: highest usual count first, totals break ties, empty hours ne
   s[8] = { ...s[8], typical: 2, total: 6 }
   assert.deepEqual(busiestHours(s, 3), [20, 12, 8])
   assert.deepEqual(busiestHours(s.map((x) => ({ ...x, typical: 0 })), 3), [])
+})
+
+const G = (pct: number, sales: number, commission: number) => ({ pct, sales, commission, items: 1, stores: 1 })
+
+test('pctBands: the three owner bands with their share, by commission or by sales', () => {
+  const groups = [G(5, 1000, 50), G(11, 3000, 330), G(12, 1000, 120), G(17, 2000, 340)]
+  const c = pctBands(groups, 'commission')
+  assert.deepEqual(c.map((b) => [b.tier, b.value]), [['bad', 50], ['warn', 450], ['ok', 340]])
+  assert.equal(Math.round(c[1].share * 1000), Math.round((450 / 840) * 1000))
+  const s = pctBands(groups, 'sales')
+  assert.deepEqual(s.map((b) => b.value), [1000, 4000, 2000])
+  assert.deepEqual(pctBands([], 'sales').map((b) => b.share), [0, 0, 0])
+})
+
+test('rankRates: biggest first, the rate breaks ties, rates with nothing on that measure go last', () => {
+  const groups = [G(0, 5000, 0), G(11, 3000, 330), G(17, 2000, 340), G(9, 1000, 330)]
+  assert.deepEqual(rankRates(groups, 'commission').map((g) => g.pct), [17, 9, 11, 0])
+  assert.deepEqual(rankRates(groups, 'sales').map((g) => g.pct), [0, 11, 17, 9])
 })

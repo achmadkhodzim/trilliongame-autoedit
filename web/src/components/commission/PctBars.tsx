@@ -1,79 +1,84 @@
-import { useEffect, useRef, useState } from 'react'
-import { axisLabelSet, rateNumber, ratePct, rpShort, type PctFilter, type PctGroup } from '@/lib/commission'
+import { useState } from 'react'
+import { PctBadge } from '@/components/PctBadge'
+import { pctBands, pctText, rankRates, ratePct, rpShort, type PctFilter, type PctGroup, type PctMeasure } from '@/lib/commission'
 import { useLang, useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-import { NoData, Tip } from './ChartCard'
+import { CardSwitch, NoData } from './ChartCard'
 
-const H = 180
+const SHOWN = 8
+const BAND_BG = { bad: 'bg-bad', warn: 'bg-warn', ok: 'bg-ok' } as const
 
-/** Sales next to commission for each commission rate, both in Rp on one axis. Tap a pair to filter that %. */
+/** Per commission rate: one bar splitting the money over the owner's three bands, then the rates biggest
+ *  first (commission or sales), each a row with its badge, a bar, the rupiah and its products. Tap a row
+ *  to filter the page to that rate. */
 export function PctBars({ groups, selected, onPick }: { groups: PctGroup[]; selected?: PctFilter; onPick?: (pct: number) => void }) {
   const t = useT().commission
+  const c = t.charts
   const lang = useLang()
-  const [hover, setHover] = useState<number | null>(null)
-  const [width, setWidth] = useState(0)
-  const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const el = box.current
-    if (!el || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth))
-    ro.observe(el)
-    setWidth(el.clientWidth)
-    return () => ro.disconnect()
-  }, [groups.length])
-  const rows = [...groups].sort((a, b) => a.pct - b.pct)
-  const labelled = axisLabelSet(rows, width || undefined)
-  const max = Math.max(0, ...rows.map((g) => Math.max(g.sales, g.commission)))
+  const [measure, setMeasure] = useState<PctMeasure>('commission')
+  const [all, setAll] = useState(false)
+  const rows = rankRates(groups, measure)
+  const bands = pctBands(groups, measure)
+  const max = Math.max(0, ...rows.map((g) => g[measure]))
   if (!rows.length || max === 0) return <NoData text={t.states.emptyChart} />
-  const describe = (g: PctGroup) => `${t.charts.tipSales(rpShort(g.sales, lang))} · ${t.charts.tipCommission(rpShort(g.commission, lang))} · ${t.charts.pctTipCount(g.items, g.stores)}`
-  const h = hover == null ? null : rows[hover]
   const on = (g: PctGroup) => !!selected && selected.min === g.pct && selected.max === g.pct && selected.lt == null
+  const shown = all ? rows : rows.slice(0, SHOWN)
+
   return (
-    <div ref={box} className="grid min-w-0 grid-cols-1 gap-1" role="group" aria-label={t.charts.pctTitle}>
-      <div className="relative mt-3" style={{ height: H }}>
-        <div className="absolute inset-x-0 top-0 border-t border-border" />
-        <div className="absolute inset-x-0 top-1/2 border-t border-border/50" />
-        <span className="absolute -top-2 left-0 bg-card pr-1 text-[11px] tabular-nums text-muted-foreground">{rpShort(max, lang)}</span>
-        <div className="absolute inset-x-0 bottom-0 border-t border-border" />
-        <div className="absolute inset-0 flex items-end gap-[2px]">
-          {rows.map((g, i) => (
+    <div className="grid min-w-0 gap-3" role="group" aria-label={c.pctTitle}>
+      <div className="flex justify-end">
+        <CardSwitch value={measure} onChange={setMeasure} label={c.pctMeasure} items={[['commission', c.metricCommission], ['sales', c.metricSales]]} />
+      </div>
+      <div className="grid gap-1.5">
+        <div className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-muted">
+          {bands.filter((b) => b.share > 0).map((b) => (
+            <span key={b.tier} className={BAND_BG[b.tier]} style={{ width: `${b.share * 100}%` }} />
+          ))}
+        </div>
+        <p className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
+          {bands.map((b) => (
+            <span key={b.tier} className="flex items-center gap-1.5">
+              <i className={cn('size-2 rounded-full', BAND_BG[b.tier])} />
+              {c.bands[b.tier]} <b className="font-semibold text-foreground">{pctText(b.share * 100, lang)}</b>
+              {b.value > 0 && <span>· {rpShort(b.value, lang)}</span>}
+            </span>
+          ))}
+        </p>
+      </div>
+      <div className="grid gap-0.5">
+        <div className="grid grid-cols-[4rem_minmax(0,1fr)_5.5rem_3rem] gap-2.5 px-1.5 text-[11px] text-muted-foreground">
+          <span>{c.colRate}</span>
+          <span />
+          <span className="text-right">{measure === 'commission' ? c.metricCommission : c.metricSales}</span>
+          <span className="text-right">{c.colProducts}</span>
+        </div>
+        <div className={cn('grid', all && 'max-h-80 overflow-y-auto overscroll-contain')}>
+          {shown.map((g) => (
             <button
               key={g.pct}
               type="button"
-              aria-label={`${t.charts.pctTip(ratePct(g.pct, lang))}: ${describe(g)}`}
               aria-pressed={on(g)}
-              onMouseEnter={() => setHover(i)}
-              onMouseLeave={() => setHover(null)}
-              onFocus={() => setHover(i)}
-              onBlur={() => setHover(null)}
               onClick={onPick ? () => onPick(g.pct) : undefined}
-              className={cn('flex h-full min-w-0 flex-1 items-end justify-center gap-[2px] rounded-sm', (hover === i || on(g)) && 'bg-accent/40', on(g) && 'ring-1 ring-primary/60', onPick && 'cursor-pointer')}
+              title={`${c.pctTip(ratePct(g.pct, lang))}: ${c.tipSales(rpShort(g.sales, lang))} · ${c.tipCommission(rpShort(g.commission, lang))} · ${c.pctTipCount(g.items, g.stores)}`}
+              className={cn(
+                'grid grid-cols-[4rem_minmax(0,1fr)_5.5rem_3rem] items-center gap-2.5 rounded-md px-1.5 py-1.5 text-left text-sm hover:bg-foreground/[0.06]',
+                on(g) && 'bg-primary/10 ring-1 ring-primary/50 hover:bg-primary/10',
+              )}
             >
-              {[{ v: g.sales, c: 'var(--chart-sales)' }, { v: g.commission, c: 'var(--chart-shopee)' }].map((b) => (
-                <span key={b.c} className="w-2/5 max-w-3 rounded-t-[4px]" style={{ height: b.v > 0 ? Math.max(2, (b.v / max) * H) : 0, background: b.c }} />
-              ))}
+              <span><PctBadge value={g.pct} /></span>
+              <span className="h-2.5 rounded-full bg-foreground/[0.06]">
+                <span className="block h-full rounded-full bg-primary/70" style={{ width: g[measure] > 0 ? `${Math.max(1.5, (g[measure] / max) * 100)}%` : 0 }} />
+              </span>
+              <span className="text-right tabular-nums">{rpShort(g[measure], lang)}</span>
+              <span className="text-right text-xs text-muted-foreground tabular-nums">{g.items}</span>
             </button>
           ))}
         </div>
-        {h && hover != null && (
-          <Tip i={hover} n={rows.length}>
-            <p className="font-medium">{t.charts.pctTip(ratePct(h.pct, lang))}</p>
-            <p className="text-muted-foreground">{t.charts.tipSales(rpShort(h.sales, lang))}</p>
-            <p className="text-muted-foreground">{t.charts.tipCommission(rpShort(h.commission, lang))}</p>
-            <p className="text-muted-foreground">{t.charts.pctTipCount(h.items, h.stores)}</p>
-          </Tip>
+        {rows.length > SHOWN && (
+          <button type="button" onClick={() => setAll(!all)} className="justify-self-start px-1.5 pt-1 text-xs text-muted-foreground hover:text-foreground">
+            {all ? c.showFewerRates : c.showAllRates(rows.length - SHOWN)}
+          </button>
         )}
-      </div>
-      <div className="flex h-4 gap-[2px] text-[11px] text-muted-foreground">
-        {rows.map((g, i) => (
-          <span key={g.pct} className="relative min-w-0 flex-1">
-            {labelled.has(i) && <span className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap">{rateNumber(g.pct, lang)}</span>}
-          </span>
-        ))}
-      </div>
-      <div className="flex gap-4 text-xs text-muted-foreground">
-        <span className="flex items-center gap-1.5"><i className="size-2.5 rounded-[3px]" style={{ background: 'var(--chart-sales)' }} />{t.charts.metricSales}</span>
-        <span className="flex items-center gap-1.5"><i className="size-2.5 rounded-[3px]" style={{ background: 'var(--chart-shopee)' }} />{t.charts.metricCommission}</span>
       </div>
     </div>
   )

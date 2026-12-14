@@ -532,3 +532,23 @@ export function busiestHours(stats: HourStat[], n: number): number[] {
     .slice(0, n)
     .map((s) => s.hour)
 }
+
+export type PctMeasure = 'commission' | 'sales'
+export interface PctBand {
+  tier: 'bad' | 'warn' | 'ok'
+  value: number
+  share: number // 0..1 of the period's total on that measure
+}
+
+/** The owner's three bands (red under 6%, yellow 6–12%, green above), each with its rupiah and share. */
+export function pctBands(groups: PctGroup[], measure: PctMeasure): PctBand[] {
+  const sum = { bad: 0, warn: 0, ok: 0 }
+  for (const g of groups) sum[pctTier(g.pct)] += g[measure]
+  const total = sum.bad + sum.warn + sum.ok
+  return (['bad', 'warn', 'ok'] as const).map((tier) => ({ tier, value: sum[tier], share: total ? sum[tier] / total : 0 }))
+}
+
+/** Rates biggest first on the measure; equal ones by the lower rate first. */
+export function rankRates(groups: PctGroup[], measure: PctMeasure): PctGroup[] {
+  return [...groups].sort((a, b) => b[measure] - a[measure] || a.pct - b.pct)
+}
