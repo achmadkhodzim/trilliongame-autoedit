@@ -91,6 +91,7 @@ const en = {
     prevYear: 'Previous year',
     nextYear: 'Next year',
     pickEnd: 'Now pick the last day',
+    byMonth: 'By month',
     dataUntil: (when: string) => `Data up to ${when}`,
   },
   daily: {
@@ -347,6 +348,7 @@ const id: typeof en = {
     prevYear: 'Tahun sebelumnya',
     nextYear: 'Tahun berikutnya',
     pickEnd: 'Sekarang pilih hari terakhirnya',
+    byMonth: 'Per bulan',
     dataUntil: (when: string) => `Data sampai ${when}`,
   },
   daily: {

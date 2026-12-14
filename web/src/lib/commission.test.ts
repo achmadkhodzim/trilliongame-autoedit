@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  activeFilterCount, bestDay, busiestHours, pctBands, rankRates, dayRange, hourStats, periodDays, shortNum, signedPct, pctTier, dateShape, dayChoice, deltaPct, heatmapFits, helperGap, monthBounds, monthDays, monthCells, monthOfCsv, monthStats, shiftMonth, l2Options, PCT_PRESETS, pctText, ratePct, rateNumber, axisLabelSet, pctParam, parsePctParam, productLink, rpShort, searchProducts, searchStores, sortRows, STATUSES, storeProducts, summaryUrl, targetValue,
+  activeFilterCount, bestDay, busiestHours, monthSpan, pctBands, rankRates, spanMonth, dayRange, hourStats, periodDays, shortNum, signedPct, pctTier, dateShape, dayChoice, deltaPct, heatmapFits, helperGap, monthBounds, monthDays, monthCells, monthOfCsv, monthStats, shiftMonth, l2Options, PCT_PRESETS, pctText, ratePct, rateNumber, axisLabelSet, pctParam, parsePctParam, productLink, rpShort, searchProducts, searchStores, sortRows, STATUSES, storeProducts, summaryUrl, targetValue,
   type ProductRow, type StoreRow,
 } from './commission.ts'
 
@@ -346,4 +346,18 @@ test('rankRates: biggest first, the rate breaks ties, rates with nothing on that
   const groups = [G(0, 5000, 0), G(11, 3000, 330), G(17, 2000, 340), G(9, 1000, 330)]
   assert.deepEqual(rankRates(groups, 'commission').map((g) => g.pct), [17, 9, 11, 0])
   assert.deepEqual(rankRates(groups, 'sales').map((g) => g.pct), [0, 11, 17, 9])
+})
+
+test('monthSpan: a whole month, cut at the last day in the file; later months give nothing', () => {
+  assert.deepEqual(monthSpan({ year: 2026, month: 10 }, '2026-12-13'), { start: '2026-11-01', end: '2026-11-30' })
+  assert.deepEqual(monthSpan({ year: 2026, month: 11 }, '2026-12-13'), { start: '2026-12-01', end: '2026-12-13' })
+  assert.deepEqual(monthSpan({ year: 2024, month: 1 }, '2026-12-13'), { start: '2024-02-01', end: '2024-02-29' })
+  assert.equal(monthSpan({ year: 2027, month: 0 }, '2026-12-13'), null)
+})
+
+test('spanMonth: which month a span is, if it is exactly one', () => {
+  assert.deepEqual(spanMonth({ start: '2026-11-01', end: '2026-11-30' }, '2026-12-13'), { year: 2026, month: 10 })
+  assert.deepEqual(spanMonth({ start: '2026-12-01', end: '2026-12-13' }, '2026-12-13'), { year: 2026, month: 11 })
+  assert.equal(spanMonth({ start: '2026-11-02', end: '2026-11-30' }, '2026-12-13'), null)
+  assert.equal(spanMonth({ start: '2026-12-01', end: '2026-12-10' }, '2026-12-13'), null)
 })

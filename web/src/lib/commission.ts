@@ -554,3 +554,20 @@ export function pctBands(groups: PctGroup[], measure: PctMeasure): PctBand[] {
 export function rankRates(groups: PctGroup[], measure: PctMeasure): PctGroup[] {
   return [...groups].sort((a, b) => b[measure] - a[measure] || a.pct - b.pct)
 }
+
+const pad2 = (n: number) => String(n).padStart(2, '0')
+
+/** A whole calendar month as a day span, its end cut at the file's last day; null for months after it. */
+export function monthSpan(m: YearMonth, lastDay: string): { start: string; end: string } | null {
+  const start = `${m.year}-${pad2(m.month + 1)}-01`
+  if (start > lastDay) return null
+  const end = `${m.year}-${pad2(m.month + 1)}-${pad2(new Date(m.year, m.month + 1, 0).getDate())}`
+  return { start, end: end < lastDay ? end : lastDay }
+}
+
+/** The month a span covers when it is exactly monthSpan of that month, else null. */
+export function spanMonth(d: { start: string; end: string }, lastDay: string): YearMonth | null {
+  const m = { year: +d.start.slice(0, 4), month: +d.start.slice(5, 7) - 1 }
+  const s = monthSpan(m, lastDay)
+  return s && s.start === d.start && s.end === d.end ? m : null
+}

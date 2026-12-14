@@ -1,7 +1,7 @@
 import { CalendarDays, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react'
 import { useState } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { PERIOD_PRESETS, periodDays, shiftMonth, type Period, type YearMonth } from '@/lib/commission'
+import { monthSpan, PERIOD_PRESETS, periodDays, shiftMonth, spanMonth, type Period, type YearMonth } from '@/lib/commission'
 import { dayKey } from '@/lib/dateRange'
 import { fmtDate, useLang, useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 const dmy = (k: string) => `${k.slice(8, 10)}-${k.slice(5, 7)}-${k.slice(0, 4)}`
 const monthOf = (k: string): YearMonth => ({ year: +k.slice(0, 4), month: +k.slice(5, 7) - 1 })
 
-const NAV = 'flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/8 hover:text-foreground'
+const NAV = 'flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/8 hover:text-foreground disabled:pointer-events-none disabled:opacity-30'
 
 /** The Komisi period, Shopee style: presets on the left, two months side by side (one on phones). The first
  *  tap on a day starts the span, the second ends it; days after the file's last day can't be picked. */
@@ -22,12 +22,19 @@ export function PeriodPicker({ value, onChange, lastDay, firstDay }: { value: Pe
   const [view, setView] = useState<YearMonth>(() => monthOf(days.end)) // the right-hand month
   const [first, setFirst] = useState<string | null>(null) // the first tapped day, waiting for the second
   const [hover, setHover] = useState<string | null>(null)
+  const picked = value.preset === 'custom' ? spanMonth(days, lastDay) : null // the month the period is, if it is one
+  const [mode, setMode] = useState<'day' | 'month'>('day')
+  const [year, setYear] = useState(() => +days.end.slice(0, 4))
 
   const openChange = (o: boolean) => {
     setOpen(o)
     setFirst(null)
     setHover(null)
-    if (o) setView(monthOf(days.end))
+    if (o) {
+      setView(monthOf(days.end))
+      setYear(+days.end.slice(0, 4))
+      setMode(picked ? 'month' : 'day')
+    }
   }
   const choose = (p: Period) => {
     onChange(p)
@@ -104,6 +111,40 @@ export function PeriodPicker({ value, onChange, lastDay, firstDay }: { value: Pe
     )
   }
 
+  const months = (
+    <div className="grid w-64 content-start gap-2">
+      <div className="flex h-8 items-center">
+        <button type="button" className={NAV} aria-label={t.prevYear} onClick={() => setYear(year - 1)}><ChevronsLeft className="size-4" /></button>
+        <p className="flex-1 text-center text-sm font-semibold tabular-nums">{year}</p>
+        <button type="button" className={NAV} aria-label={t.nextYear} disabled={year >= +lastDay.slice(0, 4)} onClick={() => setYear(year + 1)}><ChevronsRight className="size-4" /></button>
+      </div>
+      <div className="grid grid-cols-3 gap-x-2 gap-y-3 pt-1">
+        {Array.from({ length: 12 }, (_, i) => {
+          const span = monthSpan({ year, month: i }, lastDay)
+          const on = !!picked && picked.year === year && picked.month === i
+          const name = fmtDate(new Date(year, i, 1), { month: 'short' }, lang)
+          return (
+            <button
+              key={i}
+              type="button"
+              disabled={!span}
+              aria-pressed={on}
+              aria-label={fmtDate(new Date(year, i, 1), { month: 'long', year: 'numeric' }, lang)}
+              onClick={() => span && choose({ preset: 'custom', ...span })}
+              className={cn(
+                'h-9 rounded-md text-sm',
+                !span ? 'cursor-not-allowed text-muted-foreground/40' : 'hover:bg-primary/20',
+                on && 'bg-primary font-semibold text-primary-foreground hover:bg-primary',
+              )}
+            >
+              {name}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+
   return (
     <Popover open={open} onOpenChange={openChange}>
       <PopoverTrigger asChild>
@@ -126,18 +167,30 @@ export function PeriodPicker({ value, onChange, lastDay, firstDay }: { value: Pe
               type="button"
               aria-pressed={value.preset === p}
               onClick={() => choose({ preset: p })}
-              className={cn('rounded-md px-3 py-1.5 text-left text-sm whitespace-nowrap hover:bg-foreground/8', value.preset === p ? 'bg-primary/15 font-medium text-foreground' : 'text-muted-foreground')}
+              className={cn('rounded-md px-3 py-1.5 text-left text-sm whitespace-nowrap hover:bg-foreground/8', value.preset === p && mode === 'day' ? 'bg-primary/15 font-medium text-foreground' : 'text-muted-foreground')}
             >
               {t.presets[p]}
             </button>
           ))}
+          <button
+            type="button"
+            aria-pressed={mode === 'month'}
+            onClick={() => setMode(mode === 'month' ? 'day' : 'month')}
+            className={cn('rounded-md px-3 py-1.5 text-left text-sm whitespace-nowrap hover:bg-foreground/8 sm:mt-1 sm:border-t sm:pt-2', mode === 'month' || picked ? 'bg-primary/15 font-medium text-foreground' : 'text-muted-foreground')}
+          >
+            {t.byMonth}
+          </button>
         </div>
         <div className="grid gap-2 p-3">
           <p className={cn('border-b pb-2 text-sm tabular-nums', first && 'text-muted-foreground')}>{head}</p>
-          <div className="grid w-64 gap-5 md:w-auto md:grid-cols-[16rem_16rem]">
-            {month(shiftMonth(view, -1), 'left')}
-            {month(view, 'right')}
-          </div>
+          {mode === 'month' ? (
+            months
+          ) : (
+            <div className="grid w-64 gap-5 md:w-auto md:grid-cols-[16rem_16rem]">
+              {month(shiftMonth(view, -1), 'left')}
+              {month(view, 'right')}
+            </div>
+          )}
         </div>
       </PopoverContent>
     </Popover>
