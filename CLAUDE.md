@@ -42,6 +42,7 @@ uv run autoeditaff batch ..\media\input --products <shopee link> <shopee link>
 uv run autoeditaff run <video> --product "<shopee link or name>"; uv run autoeditaff run --job <id> --from edl
 $env:PLAYWRIGHT_BROWSERS_PATH="C:\AIModels\playwright"; uv run playwright install chromium   # once, cover step renders HTML via Chromium
 # voice clean-up (template "voice", render step): DeepFilterNet CLI at C:\AIModels\deepfilternet\deep-filter.exe (v0.5.6 GitHub release; $env:DEEP_FILTER overrides). Missing = original sound kept
+# second ear (transcribe step): MMS-1b + Indonesian adapter (facebook/mms-1b-all, 3.7 GB in HF_HOME, CC-BY-NC 4.0) is asked only about suspect words; missing = level rule only; template relisten.ear: false turns it off
 uv run pytest -q; uv run ruff check autoeditaff tests
 uv run autoeditaff cut-check [--save-baseline]   # replay cut rules vs your hand fixes -> MEDIA_ROOT/cut_check.json
 uv run autoeditaff step social --job <id>   # post captions -> social.json

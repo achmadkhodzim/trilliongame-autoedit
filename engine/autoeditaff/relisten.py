@@ -318,16 +318,23 @@ def _without_stock(heard: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [h for k, h in enumerate(heard) if k not in gone]
 
 
+# a hum has no letters for the second ear to hear, but it was made: "hmm", "em", "eh"
+_HUM = re.compile(r"^(h*m+|e+[hm]*|a+h+|u+h+)$")
+
+
 def drop_ghosts(transcript: dict[str, Any], levels: list[float], hop: float, db: float,
                 max_p: float = 0.3, max_loud: float = 0.15, min_len: float = 0.3,
+                ear: Callable[[float, float], int | None] | None = None,
                 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """Words Whisper made up over silence: (next to) no sound in the word (at most `max_loud`
-    of its levels at or above `db`: a ghost often starts on the last bit of the word before
-    it) and either unsure (p < `max_p`) and `min_len` s or longer (the 1.3 s "Hai" at 5 % that
-    starts a piece after a drawn-out "kokooh", IMG_6534) or a stock phrase (STOCK: a closing
-    "Terima kasih."). The level misses soft speech, so a silent word Whisper is sure of stays,
-    and any word with sound stays, however unsure; so does a short one (a soft "tuh" reads as
-    silence too)."""
+    """Words Whisper made up: suspects are words it is unsure of (p < `max_p`) and that last
+    `min_len` s or longer (the 1.3 s "Hai" at 5 % that starts a piece after a drawn-out
+    "kokooh", IMG_6534), and stock phrases (STOCK: a closing "Terima kasih."). A suspect goes
+    when there is (next to) no sound in it (at most `max_loud` of its levels at or above
+    `db`: a ghost often starts on the last bit of the word before it), or, over noise, when
+    the second `ear` hears no letter in it (letters heard in a-b s, None: cannot tell).
+    The level misses soft speech, so a word Whisper is sure of is never a suspect, nor is a
+    short one (a soft "tuh" reads as silence too); a hum has no letters, so the ear is not
+    asked about one."""
     flat = _flat(transcript)
     n = len(levels)
 
@@ -337,14 +344,20 @@ def drop_ghosts(transcript: dict[str, Any], levels: list[float], hop: float, db:
         span = levels[a:b]
         return bool(span) and sum(v >= db for v in span) <= max_loud * len(span)
 
+    def unheard(a: float, b: float) -> bool:
+        return ear is not None and b - a > 0.08 and ear(a + 0.04, b - 0.04) == 0
+
+    keys = [_norm(x["w"]) for _, x in flat]
     quiet = [silent(x) for _, x in flat]
     gone = {k for k, (_, x) in enumerate(flat)
-            if quiet[k] and x.get("p", 1.0) < max_p and x["e"] - x["s"] >= min_len}
-    keys = [_norm(x["w"]) for _, x in flat]
+            if x.get("p", 1.0) < max_p and x["e"] - x["s"] >= min_len
+            and (quiet[k] or (not _HUM.match(keys[k]) and unheard(x["s"], x["e"])))}
     for phrase in (p.split() for p in STOCK):
         for k in range(len(keys) - len(phrase) + 1):
-            if keys[k:k + len(phrase)] == phrase and all(quiet[k:k + len(phrase)]):
-                gone |= set(range(k, k + len(phrase)))
+            m = len(phrase)
+            if keys[k:k + m] == phrase and not gone >= set(range(k, k + m)) and (
+                    all(quiet[k:k + m]) or unheard(flat[k][1]["s"], flat[k + m - 1][1]["e"])):
+                gone |= set(range(k, k + m))
     if not gone:
         return transcript, []
     report: list[dict[str, Any]] = []

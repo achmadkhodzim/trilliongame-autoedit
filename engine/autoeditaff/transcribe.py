@@ -9,6 +9,7 @@ from typing import Any
 import numpy as np
 
 from . import gpu
+from .ear import Ear
 
 
 def _fmt_srt(t: float) -> str:
@@ -153,6 +154,7 @@ def hear(wav: Path, cfg: dict[str, Any], product: str | None = None,
         return t
 
     lis = Listener(wav, cfg)
+    ear = Ear(wav, cfg) if rc.get("ear", True) else None
     try:
         with gpu.turn():
             t, heard = relisten.relisten(t, lis, rc, levels, 0.05, db, sound.fit)
@@ -161,9 +163,10 @@ def hear(wav: Path, cfg: dict[str, Any], product: str | None = None,
                 t, sound, lis, said_twice=[(r["s"], r["e"]) for r in heard if r.get("both")])
             if echoes:
                 t = placed(t, True)
-            # words made up over silence ("Hai", a closing "Terima kasih.") go
+            # words made up over silence or noise ("Hai", a closing "Terima kasih.") go; over
+            # noise the second ear (MMS) must hear no letter in them
             if levels is not None:
-                t, ghosts = relisten.drop_ghosts(t, levels, 0.05, db)
+                t, ghosts = relisten.drop_ghosts(t, levels, 0.05, db, ear=ear)
             # last: a word dropped above that was said after all comes back here
             if levels is not None:
                 t, filled = relisten.fill_holes(t, lis, levels, 0.05, db)
@@ -171,6 +174,8 @@ def hear(wav: Path, cfg: dict[str, Any], product: str | None = None,
                 t = placed(t, True)
     finally:
         lis.close()
+        if ear is not None:
+            ear.close()
     for what, found in (("heard again", [r["heard"] for r in heard + filled]),
                         ("said once", [r["text"] for r in echoes]),
                         ("never said", [r["text"] for r in ghosts])):
