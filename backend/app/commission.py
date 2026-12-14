@@ -571,6 +571,8 @@ def summarize(lines: list[dict[str, Any]], f: Filters, match: dict[str, dict] | 
             "sales": round(sum(x["sales"] for x in cl)),
             "commission": round(sum(x["commission"] for x in cl)),
             "orders": len({x["order_id"] for x in cl}),
+            "items_sold": sum(x["qty"] for x in cl),
+            "new_buyers": len({x["order_id"] for x in cl if x["buyer"] == "new"}),
         })
     stores = {x["shop_id"]: x["shop_name"] for x in lines}
     l2s: dict[str, set[str]] = {}

@@ -226,3 +226,14 @@ def test_products_and_stores_count_cancelled_orders_not_a_percent():
         want = len({x["order_id"] for x in cancelled if x["shop_id"] == s["shop_id"]})
         assert s["cancelled"] == want and "cancel_rate" not in s
     assert sum(p["cancelled"] for p in out["products"]) >= 1
+
+
+def test_channels_add_up_to_the_tiles():
+    """Each tile has a per-channel breakdown on the page: money and items add up exactly; an order
+    in two channels counts in both, so order counts only add up to at least the tile."""
+    out = _counted(_lines())
+    t = out["tiles"]
+    for k in ("sales", "commission", "items_sold"):
+        assert sum(c[k] for c in out["channels"]) == t[k], k
+    for k in ("orders", "new_buyers"):
+        assert sum(c[k] for c in out["channels"]) >= t[k] >= max(c[k] for c in out["channels"]), k

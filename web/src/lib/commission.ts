@@ -69,6 +69,8 @@ export interface ChannelRow {
   sales: number
   commission: number
   orders: number
+  items_sold?: number // missing from a server older than this page
+  new_buyers?: number
 }
 
 export interface StoreRow {
