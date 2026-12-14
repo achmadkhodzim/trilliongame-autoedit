@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { Calendar } from '@/components/commission/Calendar'
 import { ChartsSection } from '@/components/commission/ChartsSection'
 import { CommissionTables } from '@/components/commission/CommissionTables'
+import { DailyTable } from '@/components/commission/DailyTable'
 import { StorePanel } from '@/components/commission/StorePanel'
 import { csvDate, Tiles } from '@/components/commission/Tiles'
 import { UploadDialog } from '@/components/commission/UploadDialog'
@@ -539,6 +540,7 @@ export default function Commission() {
                       onChannel={(c) => setParam('channel', channel === c ? null : c)}
                       onStore={(id) => setParam('store', sp.get('store') === id ? null : id)}
                     />
+                    {data.series.unit === 'day' && data.series.points.length >= 2 && <DailyTable points={data.series.points} />}
                     <CommissionTables summary={data} />
                   </>
                 )}

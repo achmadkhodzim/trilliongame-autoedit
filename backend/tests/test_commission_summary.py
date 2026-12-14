@@ -237,3 +237,13 @@ def test_channels_add_up_to_the_tiles():
         assert sum(c[k] for c in out["channels"]) == t[k], k
     for k in ("orders", "new_buyers"):
         assert sum(c[k] for c in out["channels"]) >= t[k] >= max(c[k] for c in out["channels"]), k
+
+
+def test_daily_points_carry_sold_and_new_buyers():
+    """The daily table shows every tile per day, so each point carries the tiles' numbers."""
+    out = _counted(_lines())
+    pts = out["series"]["points"]
+    for k in ("orders", "sales", "commission", "items_sold", "new_buyers"):
+        assert all(k in p for p in pts), k
+    assert sum(p["items_sold"] for p in pts) == out["tiles"]["items_sold"]
+    assert sum(p["new_buyers"] for p in pts) >= out["tiles"]["new_buyers"]

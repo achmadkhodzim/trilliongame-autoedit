@@ -432,14 +432,19 @@ def _series(cnt: list[dict[str, Any]],
         keys = [(d0 + timedelta(days=i)).strftime("%Y-%m-%d") for i in range(n + 1)] if d0 else []
         of = lambda x: x["order_time"][:10]  # noqa: E731
         unit = "day"
-    acc = {k: {"key": k, "sales": 0.0, "commission": 0.0, "orders": set()} for k in keys}
+    acc = {k: {"key": k, "sales": 0.0, "commission": 0.0, "orders": set(), "qty": 0, "new": set()}
+           for k in keys}
     for x in cnt:
         a = acc[of(x)]
         a["sales"] += x["sales"]
         a["commission"] += x["commission"]
         a["orders"].add(x["order_id"])
+        a["qty"] += x["qty"]
+        if x["buyer"] == "new":
+            a["new"].add(x["order_id"])
     points = [{"key": k, "sales": round(a["sales"]), "commission": round(a["commission"]),
-               "orders": len(a["orders"])} for k, a in acc.items()]
+               "orders": len(a["orders"]), "items_sold": a["qty"], "new_buyers": len(a["new"])}
+              for k, a in acc.items()]
     heat = None
     if unit == "day":
         cells: dict[tuple[str, int], set[str]] = {}

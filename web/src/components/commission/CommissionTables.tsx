@@ -3,11 +3,12 @@ import { Fragment, useMemo, useState } from 'react'
 import { SortHead } from '@/components/SortHead'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { pctText, rpShort, searchProducts, searchStores, sortRows, storeProducts, type CommissionSummary, type ProductRow, type StoreRow } from '@/lib/commission'
+import { pctText, searchProducts, searchStores, sortRows, storeProducts, type CommissionSummary, type ProductRow, type StoreRow } from '@/lib/commission'
 import { fmtNumber, useLang, useT } from '@/lib/i18n'
 import type { SortDir } from '@/lib/productTable'
 import { cn } from '@/lib/utils'
 import { AppCell, PctCell, ProductName, StoreProductsTable } from './StorePanel'
+import { T_CELL, T_HEAD, T_NUM, T_ROW, T_WRAP } from './tableStyle'
 
 const PAGE = 25
 
@@ -43,7 +44,7 @@ function nextSort<K extends string>(cur: Sort<K>, key: K): Sort<K> {
   return { key, dir: TEXT_COLS.includes(key) ? 'asc' : 'desc' }
 }
 
-const TD = 'px-2 py-2 text-right tabular-nums whitespace-nowrap align-top'
+const TD = T_NUM
 
 /** The Produk / Toko tables at the bottom of the page: search, sortable columns, 25 rows then "show all". */
 export function CommissionTables({ summary }: { summary: CommissionSummary }) {
@@ -72,7 +73,7 @@ export function CommissionTables({ summary }: { summary: CommissionSummary }) {
   }
   const sortP = (k: PKey) => (setPsort((c) => nextSort(c, k)), setAll(false))
   const sortS = (k: SKey) => (setSsort((c) => nextSort(c, k)), setAll(false))
-  const NUM = 'px-1'
+  const NUM = 'pr-3'
 
   return (
     <section className="min-w-0 rounded-xl border bg-card p-3.5">
@@ -96,12 +97,12 @@ export function CommissionTables({ summary }: { summary: CommissionSummary }) {
       </div>
 
       {/* "Show all" scrolls inside the card (headers stay put) instead of stretching the page */}
-      <div className={cn('overflow-x-auto', all && 'max-h-[36rem] overflow-y-auto overscroll-contain rounded-md border [&>table>thead_th]:sticky [&>table>thead_th]:top-0 [&>table>thead_th]:z-[1] [&>table>thead_th]:bg-card')}>
+      <div className={cn(T_WRAP, all && 'max-h-[36rem] overflow-y-auto overscroll-contain [&>table>thead_th]:sticky [&>table>thead_th]:top-0 [&>table>thead_th]:z-[1] [&>table>thead_th]:bg-muted')}>
         {tab === 'products' ? (
           <table className="w-full min-w-[46rem] border-collapse text-sm">
-            <thead>
-              <tr className="border-b text-xs text-muted-foreground">
-                <SortHead k="name" sort={psort} onSort={sortP} label={t.table.colProduct} />
+            <thead className={T_HEAD}>
+              <tr>
+                <SortHead k="name" sort={psort} onSort={sortP} label={t.table.colProduct} className="pl-3" />
                 <SortHead k="pct" sort={psort} onSort={sortP} label={t.table.colPct} numeric className={NUM} />
                 <SortHead k="sold" sort={psort} onSort={sortP} label={t.table.colSold} numeric className={NUM} />
                 <SortHead k="sales" sort={psort} onSort={sortP} label={t.table.colSales} numeric className={NUM} />
@@ -113,12 +114,12 @@ export function CommissionTables({ summary }: { summary: CommissionSummary }) {
             </thead>
             <tbody>
               {prows.slice(0, showCount).map((r) => (
-                <tr key={r.item_id} className="even:bg-foreground/[0.04] hover:bg-foreground/[0.08]">
-                  <td className="px-2 py-2 align-top"><ProductName row={r} withStore /></td>
+                <tr key={r.item_id} className={T_ROW}>
+                  <td className={T_CELL}><ProductName row={r} withStore /></td>
                   <td className={TD}><PctCell row={r} /></td>
-                  <td className={TD}>{fmtNumber(r.sold)}</td>
-                  <td className={TD}>{rpShort(r.sales, lang)}</td>
-                  <td className={TD}>{rpShort(r.commission, lang)}</td>
+                  <td className={TD}>{fmtNumber(r.sold, undefined, lang)}</td>
+                  <td className={TD}>{fmtNumber(r.sales, undefined, lang)}</td>
+                  <td className={TD}>{fmtNumber(r.commission, undefined, lang)}</td>
                   <td className={TD}>{pctText(r.rate, lang)}</td>
                   <td className={TD}>{fmtNumber(r.cancelled)}</td>
                   {matched && <td className={TD}><AppCell row={r} /></td>}
@@ -128,9 +129,9 @@ export function CommissionTables({ summary }: { summary: CommissionSummary }) {
           </table>
         ) : (
           <table className="w-full min-w-[40rem] border-collapse text-sm">
-            <thead>
-              <tr className="border-b text-xs text-muted-foreground">
-                <SortHead k="name" sort={ssort} onSort={sortS} label={t.table.colStore} />
+            <thead className={T_HEAD}>
+              <tr>
+                <SortHead k="name" sort={ssort} onSort={sortS} label={t.table.colStore} className="pl-3" />
                 <SortHead k="type" sort={ssort} onSort={sortS} label={t.table.colType} />
                 <SortHead k="products" sort={ssort} onSort={sortS} label={t.table.colProducts} numeric className={NUM} />
                 <SortHead k="sold" sort={ssort} onSort={sortS} label={t.table.colSold} numeric className={NUM} />
@@ -141,27 +142,27 @@ export function CommissionTables({ summary }: { summary: CommissionSummary }) {
               </tr>
             </thead>
             <tbody>
-              {srows.slice(0, showCount).map((s, i) => {
+              {srows.slice(0, showCount).map((s) => {
                 const on = open.has(s.shop_id)
                 return (
                   <Fragment key={s.shop_id}>
-                    <tr className={cn('hover:bg-foreground/[0.08]', i % 2 === 1 && 'bg-foreground/[0.04]')}>
-                      <td className="px-2 py-2 text-left align-top">
+                    <tr className={T_ROW}>
+                      <td className={cn(T_CELL, 'text-left')}>
                         <button type="button" aria-expanded={on} aria-label={t.table.expand(s.name)} onClick={() => toggle(s.shop_id)} className="flex items-start gap-1 text-left">
                           <ChevronRight className={cn('mt-0.5 size-4 shrink-0 transition-transform', on && 'rotate-90')} />
                           <span className="break-words">{s.name}</span>
                         </button>
                       </td>
-                      <td className="px-2 py-2 text-left align-top text-muted-foreground">{s.type}</td>
+                      <td className={cn(T_CELL, 'text-left text-muted-foreground')}>{s.type}</td>
                       <td className={TD}>{s.products}</td>
-                      <td className={TD}>{fmtNumber(s.sold)}</td>
-                      <td className={TD}>{rpShort(s.sales, lang)}</td>
-                      <td className={TD}>{rpShort(s.commission, lang)}</td>
+                      <td className={TD}>{fmtNumber(s.sold, undefined, lang)}</td>
+                      <td className={TD}>{fmtNumber(s.sales, undefined, lang)}</td>
+                      <td className={TD}>{fmtNumber(s.commission, undefined, lang)}</td>
                       <td className={TD}>{pctText(s.rate, lang)}</td>
                       <td className={TD}>{fmtNumber(s.cancelled)}</td>
                     </tr>
                     {on && (
-                      <tr className="border-y bg-background/40">
+                      <tr className="border-t bg-muted/30">
                         <td colSpan={8} className="px-3 py-2">
                           <StoreProductsTable rows={storeProducts(summary.products, s.shop_id)} matched={matched} />
                         </td>

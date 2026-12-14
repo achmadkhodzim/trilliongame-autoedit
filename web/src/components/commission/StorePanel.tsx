@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ExternalLink } from 'lucide-react'
+
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -9,6 +9,7 @@ import { helperGap, pctTier, ratePct, productLink, rpShort, storeProducts, type 
 import { fmtNumber, useLang, useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { ChartCard } from './ChartCard'
+import { T_CELL, T_HEAD, T_NUM, T_ROW, T_WRAP } from './tableStyle'
 import { PCT_TIER } from '@/components/PctBadge'
 
 const PANEL_ROWS = 8
@@ -51,16 +52,13 @@ export function AppCell({ row }: { row: ProductRow }) {
 /** Name with the Shopee link, and the store under it when asked. */
 export function ProductName({ row, withStore }: { row: ProductRow; withStore?: boolean }) {
   const t = useT().commission.table
+  const sub = withStore ? row.store : row.l2
   return (
     <div className="min-w-0 max-w-[22rem] text-left">
-      <div className="flex items-center gap-1">
-        <span className="truncate" title={row.name}>{row.name}</span>
-        <a href={productLink(row)} target="_blank" rel="noreferrer" aria-label={t.shopeeLink} title={t.shopeeLink} className="shrink-0 text-muted-foreground hover:text-foreground">
-          <ExternalLink className="size-3" />
-        </a>
-      </div>
-      {row.l2 && !withStore && <div className="truncate text-xs text-muted-foreground">{row.l2}</div>}
-      {withStore && <div className="truncate text-xs text-muted-foreground">{row.store}</div>}
+      <a href={productLink(row)} target="_blank" rel="noreferrer" title={`${row.name} · ${t.shopeeLink}`} className="block truncate font-medium text-primary hover:underline">
+        {row.name}
+      </a>
+      <div className="truncate text-xs text-muted-foreground">{[sub, `ID ${row.item_id}`].filter(Boolean).join(' · ')}</div>
     </div>
   )
 }
@@ -80,8 +78,8 @@ export function PctCell({ row }: { row: ProductRow }) {
   )
 }
 
-const TH = 'px-2 py-2 text-right font-medium whitespace-nowrap'
-const TD = 'px-2 py-2 text-right tabular-nums whitespace-nowrap align-top'
+const TH = 'px-3 py-2.5 text-right font-medium whitespace-nowrap'
+const TD = T_NUM
 
 /** One store's products: the panel and the expanded Toko row share it. `limit` cuts the list with a "+ n more" button;
  *  the whole list then scrolls in a box of its own. */
@@ -93,10 +91,10 @@ export function StoreProductsTable({ rows, matched, limit }: { rows: ProductRow[
   const more = rows.length - shown.length
   return (
     // opened in full, the list scrolls inside its own box (header stays put) instead of stretching the page
-    <div className={cn('overflow-x-auto', all && 'max-h-[26rem] overflow-y-auto overscroll-contain rounded-md border')}>
+    <div className={cn(T_WRAP, all && 'max-h-[26rem] overflow-y-auto overscroll-contain')}>
       <table className="w-full min-w-[34rem] border-collapse text-sm">
-        <thead className={cn(all && '[&_th]:sticky [&_th]:top-0 [&_th]:z-[1] [&_th]:bg-card')}>
-          <tr className="border-b text-xs text-muted-foreground">
+        <thead className={cn(T_HEAD, all && '[&_th]:sticky [&_th]:top-0 [&_th]:z-[1] [&_th]:bg-muted')}>
+          <tr>
             <th scope="col" className={cn(TH, 'text-left')}>{t.table.colProduct}</th>
             <th scope="col" className={TH}>{t.table.colPct}</th>
             <th scope="col" className={TH}>{t.table.colSold}</th>
@@ -108,13 +106,13 @@ export function StoreProductsTable({ rows, matched, limit }: { rows: ProductRow[
         </thead>
         <tbody>
           {shown.map((r) => (
-            <tr key={r.item_id} className="even:bg-foreground/[0.04] hover:bg-foreground/[0.08]">
-              <td className="px-2 py-2 align-top"><ProductName row={r} /></td>
+            <tr key={r.item_id} className={T_ROW}>
+              <td className={T_CELL}><ProductName row={r} /></td>
               <td className={TD}><PctCell row={r} /></td>
-              <td className={TD}>{fmtNumber(r.sold)}</td>
-              <td className={TD}>{rpShort(r.sales, lang)}</td>
-              <td className={TD}>{rpShort(r.commission, lang)}</td>
-              <td className={TD}>{fmtNumber(r.cancelled)}</td>
+              <td className={TD}>{fmtNumber(r.sold, undefined, lang)}</td>
+              <td className={TD}>{fmtNumber(r.sales, undefined, lang)}</td>
+              <td className={TD}>{fmtNumber(r.commission, undefined, lang)}</td>
+              <td className={TD}>{fmtNumber(r.cancelled, undefined, lang)}</td>
               {matched && <td className={TD}><AppCell row={r} /></td>}
             </tr>
           ))}
