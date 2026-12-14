@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Camera, CircleAlert, ExternalLink, Link2, Loader2, PackageSearch, Pencil, Trash2 } from 'lucide-react'
+import { ArrowDownUp, ArrowLeft, Camera, CircleAlert, ExternalLink, Link2, Loader2, PackageSearch, Pencil, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -12,13 +12,19 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { ScrollRow } from '@/components/ScrollRow'
-import { useActiveAccount, useProducts } from '@/lib/activeAccount'
-import { api, jobTitle, PLATFORM_NAMES, type Job, type Platform, type PostReport, type Product, type ProductLink } from '@/lib/api'
-import { fmtDate, fmtNumber, useT } from '@/lib/i18n'
+import { Segmented } from '@/components/Segmented'
+import { SortHead } from '@/components/SortHead'
+import { T_CELL, T_HEAD, T_NUM, T_ROW, T_WRAP } from '@/components/commission/tableStyle'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { uploadQuery, useActiveAccount, useProducts } from '@/lib/activeAccount'
+import { api, fmtSec, jobTitle, PLATFORM_NAMES, type Job, type Product, type ProductLink, type UploadVideo } from '@/lib/api'
+import { fmtDate, fmtDateTime, fmtNumber, useT } from '@/lib/i18n'
 import { useCanEditProducts } from '@/lib/me'
 import { count, rangeText, rp, summarize } from '@/lib/productTable'
 import { cn } from '@/lib/utils'
-import { inStage, postedVideos, postStats, STAGE_TABS, stageCounts, videoStage, type StageTab } from '@/lib/videoStage'
+import { inStage, postedVideos, postStats, STAGE_TABS, stageCounts, type StageTab } from '@/lib/videoStage'
+import { readVideoView, sortVideos, VIDEO_SORTS, VIDEO_VIEW_KEY, type VideoSortDir, type VideoSortKey, type VideoView } from '@/lib/productVideos'
+import { postedAt } from '@/lib/uploadSort'
 import { useJobs } from '@/pages/Jobs'
 import { PctBadge } from '@/components/PctBadge'
 
@@ -295,8 +301,20 @@ function Videos({ product, links, linkFilter, onClearLink }: { product: Product;
   const [picked, setPicked] = useState<StageTab | null>(null)
   const [showAll, setShowAll] = useState(false)
   const tab: StageTab = picked ?? (counts.review > 0 ? 'review' : counts.ready > 0 ? 'ready' : 'all')
+  const d = t.products.detail
+  const [active] = useActiveAccount()
+  const uq = uploadQuery(active, 'all') // the Upload page's list: posts, cover text
+  const uploads = useQuery({ queryKey: uq.key, queryFn: () => api.get<{ videos: UploadVideo[] }>(uq.url) })
+  const [sort, setSort] = useState<{ key: VideoSortKey; dir: VideoSortDir }>({ key: 'posted', dir: 'desc' })
+  const [view, setView] = useState<VideoView>(() => readVideoView(localStorage.getItem(VIDEO_VIEW_KEY)))
+  const pickView = (v: VideoView) => (setView(v), localStorage.setItem(VIDEO_VIEW_KEY, v))
   if (isLoading) return <p className="text-sm text-muted-foreground">{t.common.loading}</p>
-  const list = inStage(jobs, tab)
+  const byId = new Map((uploads.data?.videos ?? []).map((v) => [v.id, v]))
+  const rows: VideoRow[] = inStage(jobs, tab).map((j) => {
+    const up = byId.get(j.id)
+    return { id: j.id, job: j, up, created: j.created, video_id: j.video_id ?? null, duration: j.stats?.duration_out ?? null, posted: up ? postedAt(up) : null }
+  })
+  const list = sortVideos(rows, sort.key, sort.dir)
   const shown = showAll ? list : list.slice(0, VIDEOS_SHOWN)
   return (
     <div className="grid gap-3">
@@ -337,12 +355,36 @@ function Videos({ product, links, linkFilter, onClearLink }: { product: Product;
           })}
         </div>
       </ScrollRow>
+      {list.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Select value={sort.key} onValueChange={(k) => setSort({ key: k as VideoSortKey, dir: 'desc' })}>
+            <SelectTrigger className="h-10 w-auto gap-2" aria-label={d.sortVideosBy}>
+              <ArrowDownUp className="size-4 text-muted-foreground" aria-hidden />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {VIDEO_SORTS.map((k) => (
+                <SelectItem key={k} value={k}>{d.videoSort[k]}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Segmented<VideoView>
+            value={view}
+            onChange={pickView}
+            label={d.videoView}
+            className="w-56 max-w-none"
+            options={[{ value: 'cards', label: d.viewCards }, { value: 'table', label: d.viewTable }]}
+          />
+        </div>
+      )}
       {list.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t.products.detail.noJobs}</p>
+        <p className="text-sm text-muted-foreground">{d.noJobs}</p>
+      ) : view === 'table' ? (
+        <VideoTable rows={shown} byJob={byJob} sort={sort} onSort={(k) => setSort((s) => ({ key: k, dir: s.key === k && s.dir === 'desc' ? 'asc' : 'desc' }))} />
       ) : (
         <ul className="flex flex-wrap gap-3">
-          {shown.map((j) => (
-            <VideoTile key={j.id} j={j} links={byJob.get(j.id) ?? []} />
+          {shown.map((r) => (
+            <VideoTile key={r.id} r={r} links={byJob.get(r.id) ?? []} />
           ))}
         </ul>
       )}
@@ -355,36 +397,117 @@ function Videos({ product, links, linkFilter, onClearLink }: { product: Product;
   )
 }
 
-function VideoTile({ j, links }: { j: Job; links: ProductLink[] }) {
+interface VideoRow { id: string; job: Job; up: UploadVideo | undefined; created: number; video_id: string | null; duration: number | null; posted: number | null }
+
+/** Open-the-post buttons, Shopee first. */
+function OpenPosts({ up }: { up: UploadVideo | undefined }) {
   const t = useT()
-  const name = j.video_id ?? jobTitle(j)
-  // posted videos only; the same query as the video page's "posted with", so it is shared
-  const posts = useQuery({
-    queryKey: ['job-posts', j.id],
-    queryFn: () => api.get<Partial<Record<Platform, PostReport>>>(`/api/jobs/${j.id}/posts`),
-    enabled: videoStage(j) === 'posted',
-  })
+  const vids = postedVideos(up?.posts)
+  if (vids.length === 0) return null
   return (
-    <li className="grid w-20 content-start gap-1 md:w-24">
-      <Link to={`/jobs/${j.id}`} className="grid gap-1 rounded-lg hover:text-primary">
-        <Thumb src={jobThumbUrl(j)} className="aspect-[9/16] w-full rounded-md" />
-        <span className="truncate text-xs font-medium">{name}</span>
-        {j.account_name && <span className="truncate text-xs text-muted-foreground">{j.account_name}</span>}
-      </Link>
-      {postedVideos(posts.data).map((v) => (
-        <a key={v.platform} href={v.url} target="_blank" rel="noreferrer" title={t.upload.openVideo(PLATFORM_NAMES[v.platform])} className="flex min-h-9 items-center justify-center gap-1 rounded-md border px-1.5 text-xs font-medium hover:bg-foreground/5 hover:text-primary">
+    <div className={cn('grid gap-1', vids.length > 1 && 'grid-cols-2')}>
+      {vids.map((v) => (
+        <a key={v.platform} href={v.url} target="_blank" rel="noreferrer" title={t.upload.openVideo(PLATFORM_NAMES[v.platform])} className="flex min-h-9 min-w-0 items-center justify-center gap-1 rounded-md border px-1.5 text-xs font-medium hover:bg-foreground/5 hover:text-primary">
           <ExternalLink className="size-3.5 shrink-0" aria-hidden />
           <span className="truncate">{PLATFORM_NAMES[v.platform]}</span>
         </a>
       ))}
-      {links.length > 0 && (
-        <JobLinksPopover jobId={j.id} title={t.products.videoLinks(name)}>
-          <button type="button" aria-label={t.products.videoLinks(name)} className="flex h-7 w-fit items-center gap-1 rounded-md text-xs text-primary hover:underline">
-            <Link2 className="size-3.5 shrink-0" aria-hidden />
-            {t.products.nLinks(links.length)}
-          </button>
-        </JobLinksPopover>
-      )}
+    </div>
+  )
+}
+
+function LinksButton({ jobId, name, n }: { jobId: string; name: string; n: number }) {
+  const t = useT()
+  if (n === 0) return null
+  return (
+    <JobLinksPopover jobId={jobId} title={t.products.videoLinks(name)}>
+      <button type="button" aria-label={t.products.videoLinks(name)} className="flex h-7 w-fit items-center gap-1 rounded-md text-xs whitespace-nowrap text-primary hover:underline">
+        <Link2 className="size-3.5 shrink-0" aria-hidden />
+        {t.products.nLinks(n)}
+      </button>
+    </JobLinksPopover>
+  )
+}
+
+const day = (ts: number) => fmtDate(ts, { day: 'numeric', month: 'short' })
+
+function VideoTile({ r, links }: { r: VideoRow; links: ProductLink[] }) {
+  const t = useT()
+  const d = t.products.detail
+  const j = r.job
+  const name = j.video_id ?? jobTitle(j)
+  const cover = r.up?.cover?.title
+  return (
+    <li className="grid w-28 content-start gap-1 md:w-32">
+      <Link to={`/jobs/${j.id}`} className="grid gap-1 rounded-lg hover:text-primary">
+        <Thumb src={jobThumbUrl(j)} className="aspect-[9/16] w-full rounded-md" />
+        <span className="truncate text-xs font-medium">
+          {name}
+          {r.duration != null && <span className="font-normal text-muted-foreground"> · {fmtSec(r.duration)}</span>}
+        </span>
+      </Link>
+      {j.account_name && <span className="truncate text-xs text-muted-foreground">{j.account_name}</span>}
+      {cover && <span className="line-clamp-2 text-xs" title={cover}>{cover}</span>}
+      {r.posted != null && <span className="truncate text-xs text-muted-foreground" title={fmtDateTime(r.posted)}>{d.uploadedOn(day(r.posted))}</span>}
+      <OpenPosts up={r.up} />
+      <LinksButton jobId={j.id} name={name} n={links.length} />
     </li>
+  )
+}
+
+/** The same videos as rows; the video, length and upload date columns sort. */
+function VideoTable({ rows, byJob, sort, onSort }: { rows: VideoRow[]; byJob: Map<string, ProductLink[]>; sort: { key: VideoSortKey; dir: VideoSortDir }; onSort: (k: VideoSortKey) => void }) {
+  const t = useT()
+  const d = t.products.detail
+  const h = { sort, onSort }
+  return (
+    <div className={cn(T_WRAP, 'relative min-w-0')}>
+      <table className="w-full min-w-[760px] text-sm">
+        <thead className={T_HEAD}>
+          <tr>
+            <SortHead k="video_id" label={d.colVideo} className="pl-3" {...h} />
+            <th scope="col" className="px-3 text-left font-medium">{d.colCover}</th>
+            <SortHead k="duration" label={d.videoSort.duration} numeric {...h} />
+            <th scope="col" className="px-3 text-left font-medium">{d.colPostedOn}</th>
+            <SortHead k="posted" label={d.videoSort.posted} {...h} />
+            <th scope="col" className="px-3 text-left font-medium">{d.colLinks}</th>
+            <th scope="col" className="px-3"><span className="sr-only">{d.openVideo}</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const j = r.job
+            const name = j.video_id ?? jobTitle(j)
+            const cover = r.up?.cover?.title
+            const on = postedVideos(r.up?.posts).map((v) => PLATFORM_NAMES[v.platform])
+            return (
+              <tr key={r.id} className={T_ROW}>
+                <td className={T_CELL}>
+                  <Link to={`/jobs/${j.id}`} className="flex items-center gap-2.5 hover:text-primary">
+                    <Thumb src={jobThumbUrl(j)} className="aspect-[9/16] w-9 shrink-0 rounded" />
+                    <span className="grid min-w-0">
+                      <span className="font-medium">{name}</span>
+                      {j.account_name && <span className="truncate text-xs text-muted-foreground">{j.account_name}</span>}
+                    </span>
+                  </Link>
+                </td>
+                <td className={cn(T_CELL, 'max-w-64')}>
+                  {cover ? <span className="line-clamp-2" title={cover}>{cover}</span> : <span className="text-muted-foreground">–</span>}
+                </td>
+                <td className={T_NUM}>{fmtSec(r.duration)}</td>
+                <td className={cn(T_CELL, 'whitespace-nowrap')}>{on.length ? on.join(' · ') : <span className="text-muted-foreground">–</span>}</td>
+                <td className={cn(T_CELL, 'whitespace-nowrap tabular-nums')}>{r.posted != null ? fmtDateTime(r.posted) : <span className="text-muted-foreground">–</span>}</td>
+                <td className={T_CELL}>
+                  <LinksButton jobId={j.id} name={name} n={(byJob.get(r.id) ?? []).length} />
+                </td>
+                <td className={cn(T_CELL, 'w-36')}>
+                  <OpenPosts up={r.up} />
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
   )
 }
