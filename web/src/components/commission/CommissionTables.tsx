@@ -95,7 +95,8 @@ export function CommissionTables({ summary }: { summary: CommissionSummary }) {
         <span className="ml-auto text-xs text-muted-foreground">{t.table.count(total, tab)}</span>
       </div>
 
-      <div className="overflow-x-auto">
+      {/* "Show all" scrolls inside the card (headers stay put) instead of stretching the page */}
+      <div className={cn('overflow-x-auto', all && 'max-h-[36rem] overflow-y-auto overscroll-contain rounded-md border [&>table>thead_th]:sticky [&>table>thead_th]:top-0 [&>table>thead_th]:z-[1] [&>table>thead_th]:bg-card')}>
         {tab === 'products' ? (
           <table className="w-full min-w-[46rem] border-collapse text-sm">
             <thead>

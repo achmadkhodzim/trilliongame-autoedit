@@ -433,7 +433,7 @@ export function dateShape(a: Date, b: Date): 'day' | 'month' | 'span' {
 
 /** The day x hour heatmap is only readable for 2 to 31 days. */
 export function heatmapFits(days: number): boolean {
-  return days >= 2 && days <= 31
+  return days >= 2
 }
 
 /** The calendar's days: the daily points (the request asks for `unit=day`) that fall in the month. */
@@ -494,4 +494,41 @@ export function signedPct(d: number, lang: Lang): string {
   const s = Math.abs(d).toFixed(2)
   const r = Number(s) === 0 ? '' : d > 0 ? '+' : '-'
   return `${r}${lang === 'id' ? s.replace('.', ',') : s}%`
+}
+
+/** Which days of the period count for the per-hour chart. */
+export type DayGroup = 'all' | 'weekday' | 'weekend'
+export interface HourStat {
+  hour: number
+  typical: number // the median day's orders in this hour (0 when most days have none)
+  total: number
+  peak: { day: string; orders: number } | null // the busiest day in this hour
+  days: number // how many days were counted
+}
+
+/** Orders per hour of a usual day: per hour the median over every counted day (days without orders
+ *  count as 0), so a single promo day shows in the total and the peak but cannot move the bars. */
+export function hourStats(cells: HeatCell[], days: string[], group: DayGroup): HourStat[] {
+  const weekend = (d: string) => [0, 6].includes(new Date(`${d}T00:00:00`).getDay())
+  const counted = days.filter((d) => group === 'all' || (group === 'weekend') === weekend(d))
+  const keep = new Set(counted)
+  const by = new Map<string, number>()
+  for (const c of cells) if (keep.has(c.day)) by.set(`${c.day}|${c.hour}`, c.orders)
+  return Array.from({ length: 24 }, (_, hour) => {
+    const per = counted.map((d) => ({ day: d, orders: by.get(`${d}|${hour}`) ?? 0 }))
+    const sorted = per.map((p) => p.orders).sort((a, b) => a - b)
+    const mid = sorted.length >> 1
+    const typical = !sorted.length ? 0 : sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+    const top = per.reduce<{ day: string; orders: number } | null>((m, p) => (p.orders > (m?.orders ?? 0) ? p : m), null)
+    return { hour, typical, total: sorted.reduce((a, b) => a + b, 0), peak: top, days: counted.length }
+  })
+}
+
+/** The `n` busiest hours: highest usual count first, the total breaks ties; hours usually empty never count. */
+export function busiestHours(stats: HourStat[], n: number): number[] {
+  return stats
+    .filter((s) => s.typical > 0)
+    .sort((a, b) => b.typical - a.typical || b.total - a.total)
+    .slice(0, n)
+    .map((s) => s.hour)
 }

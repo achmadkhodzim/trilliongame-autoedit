@@ -3,7 +3,7 @@ import { heatmapFits, pctText, rpShort, type CommissionSummary, type PctFilter }
 import { fmtNumber, useLang, useT } from '@/lib/i18n'
 import { CardSwitch, ChartCard, NoData } from './ChartCard'
 import { HBars, type HBarRow } from './HBars'
-import { Heatmap } from './Heatmap'
+import { HourBars } from './HourBars'
 import { PctBars } from './PctBars'
 import { MetricSwitch, SeriesBars, type Metric } from './SeriesBars'
 import { Split } from './Split'
@@ -91,6 +91,7 @@ export function ChartsSection({
   const hasDelay = delayRows.some((r) => r.value > 0)
   const tiles = summary.tiles
   const showHeat = !!heatmap && series.unit === 'day' && heatmapFits(series.points.length)
+  const dayKeys = series.points.map((p) => p.key)
   const splitInfo = tiles.sales > 0 ? t.charts.splitInfo(pctText((summary.split.shopee / tiles.sales) * 100, lang), pctText((summary.split.xtra / tiles.sales) * 100, lang)) : undefined
 
   return (
@@ -103,7 +104,7 @@ export function ChartsSection({
           <SeriesBars unit={series.unit} points={series.points} metric={metric} />
           {showHeat && heatmap && (
             <div className="mt-4 border-t pt-3">
-              <Heatmap cells={heatmap} />
+              <HourBars cells={heatmap} days={dayKeys} />
             </div>
           )}
         </ChartCard>

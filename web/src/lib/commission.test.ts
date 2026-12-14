@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  activeFilterCount, bestDay, dayRange, periodDays, shortNum, signedPct, pctTier, dateShape, dayChoice, deltaPct, heatmapFits, helperGap, monthBounds, monthDays, monthCells, monthOfCsv, monthStats, shiftMonth, l2Options, PCT_PRESETS, pctText, ratePct, rateNumber, axisLabelSet, pctParam, parsePctParam, productLink, rpShort, searchProducts, searchStores, sortRows, STATUSES, storeProducts, summaryUrl, targetValue,
+  activeFilterCount, bestDay, busiestHours, dayRange, hourStats, periodDays, shortNum, signedPct, pctTier, dateShape, dayChoice, deltaPct, heatmapFits, helperGap, monthBounds, monthDays, monthCells, monthOfCsv, monthStats, shiftMonth, l2Options, PCT_PRESETS, pctText, ratePct, rateNumber, axisLabelSet, pctParam, parsePctParam, productLink, rpShort, searchProducts, searchStores, sortRows, STATUSES, storeProducts, summaryUrl, targetValue,
   type ProductRow, type StoreRow,
 } from './commission.ts'
 
@@ -216,11 +216,10 @@ test('daySlug: a single day as a custom range choice; dateShape tells day, month
   assert.equal(dateShape(new Date(2026, 10, 28), new Date(2026, 11, 3)), 'span')
 })
 
-test('hasHeatmap: only for 2 to 31 days', () => {
+test('the per-hour chart shows from 2 days on, however long (it keeps 24 bars)', () => {
   assert.equal(heatmapFits(1), false)
   assert.equal(heatmapFits(2), true)
-  assert.equal(heatmapFits(31), true)
-  assert.equal(heatmapFits(32), false)
+  assert.equal(heatmapFits(90), true)
 })
 
 test('monthDays: the daily points of the month, a single active day keeps its own date', () => {
@@ -292,4 +291,41 @@ test('signedPct: change with two decimals and a sign', () => {
   assert.equal(signedPct(-66.1342, 'id'), '-66,13%')
   assert.equal(signedPct(15.97, 'en'), '+15.97%')
   assert.equal(signedPct(0, 'id'), '0,00%')
+})
+
+test('hourStats: the usual day per hour is the median, so one promo day cannot take over', () => {
+  // 12 Dec is a Saturday; the other four days are weekdays
+  const days = ['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12']
+  const cells = [
+    { day: '2026-12-08', hour: 12, orders: 8 },
+    { day: '2026-12-09', hour: 12, orders: 10 },
+    { day: '2026-12-10', hour: 12, orders: 9 },
+    { day: '2026-12-11', hour: 12, orders: 11 },
+    { day: '2026-12-12', hour: 0, orders: 228 },
+  ]
+  const s = hourStats(cells, days, 'all')
+  assert.equal(s.length, 24)
+  assert.equal(s[0].typical, 0) // the promo hour: 0 on four of five days
+  assert.equal(s[0].total, 228)
+  assert.deepEqual(s[0].peak, { day: '2026-12-12', orders: 228 })
+  assert.equal(s[12].typical, 9) // 0, 8, 9, 10, 11
+  assert.equal(s[12].days, 5)
+  assert.equal(s[5].peak, null)
+})
+
+test('hourStats: weekdays and weekends pick their own days; an even count takes the middle two', () => {
+  const days = ['2026-12-11', '2026-12-12', '2026-12-13'] // Fri, Sat, Sun
+  const cells = [{ day: '2026-12-12', hour: 20, orders: 4 }, { day: '2026-12-13', hour: 20, orders: 7 }]
+  assert.equal(hourStats(cells, days, 'weekend')[20].typical, 5.5)
+  assert.equal(hourStats(cells, days, 'weekday')[20].typical, 0)
+  assert.equal(hourStats(cells, days, 'weekday')[20].days, 1)
+})
+
+test('busiestHours: highest usual count first, totals break ties, empty hours never count', () => {
+  const s = Array.from({ length: 24 }, (_, hour) => ({ hour, typical: 0, total: 0, peak: null, days: 3 }))
+  s[12] = { ...s[12], typical: 9, total: 30 }
+  s[20] = { ...s[20], typical: 9, total: 40 }
+  s[8] = { ...s[8], typical: 2, total: 6 }
+  assert.deepEqual(busiestHours(s, 3), [20, 12, 8])
+  assert.deepEqual(busiestHours(s.map((x) => ({ ...x, typical: 0 })), 3), [])
 })
