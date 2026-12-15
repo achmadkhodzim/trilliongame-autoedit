@@ -58,6 +58,8 @@ retakes:                    # remove retakes, false starts, stutters, bloopers
   dangling_look: 3          # 1-2 words before a long pause are dropped only if a content word comes again in the next N clauses
   max_drop_share: 0.30      # past this share Claude reads the kept script back and puts back what it needs
   max_drop_share_hard: 0.5  # never more than this, read back or not (then only cuts with evidence)
+  read_back: true           # Claude reads the whole cut script back: puts back what it needs, names leftovers
+  read_back_max_cut: 4.0    # s; leftovers it may cut in all (more asked = none cut)
   llm:                      # who judges retakes (the rest of the pipeline uses `llm:` below)
     provider: claude-cli    # Claude Code on your Claude plan; log in once: `claude` then /login
     model: sonnet           # beat qwen3:8b and haiku on picking the right take (Dec 2026 test)

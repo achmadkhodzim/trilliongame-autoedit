@@ -492,6 +492,84 @@ def read_back_script(cl: list[dict[str, Any]], drop_ids: set[int], product: str,
     return sorted({int(i) for i in res.get("put_back", []) if int(i) in drop_ids})
 
 
+READ_ALL = """Produk: {product}
+Ini naskah video satu take SETELAH dipotong, per klausa bernomor. Bagian di dalam ⟦n| ...⟧
+dipotong (n = nomor potongan); sisanya disambung jadi video.
+Baca naskah yang tersisa dari awal sampai akhir seperti penonton yang mendengar dan membaca
+teksnya. Naskahnya harus utuh dan masuk akal.
+1. put_back: nomor potongan yang harus dikembalikan karena tanpanya kalimat jadi terputus
+   atau tidak nyambung, atau informasi produk (nama, shade, ukuran, harga, manfaat, cara
+   pakai) atau ajakan beli hilang. Info yang hanya diucapkan di percobaan yang gagal (misalnya
+   nama produk) dikembalikan juga, cukup potongan yang berisi info itu.
+2. cut: sisa yang masih terdengar janggal di bagian yang TIDAK dipotong: kata menggantung
+   dari kalimat yang ditinggalkan, percobaan gagal yang masih tersisa, atau dua versi kalimat
+   yang sama. Sebutkan nomor klausa dan kata-katanya persis seperti tertulis (berurutan).
+Jangan ubah yang sudah wajar, jangan potong ajakan beli. Kata yang sengaja diulang untuk
+penekanan ("botolan botolan", "makin enak makin enak") dan "nah", "tuh", "uh", "hmm" yang
+berdiri sendiri bukan sisa. Kalau naskahnya sudah utuh, jawab daftar kosong.
+
+Naskah:
+{lines}
+"""
+
+
+def _read_back_whole(words: list[dict[str, Any]], cl: list[dict[str, Any]],
+                     plan: dict[str, Any], product: str, llm_cfg: dict[str, Any],
+                     cfg: dict[str, Any]) -> dict[str, Any]:
+    """Claude reads the cut script back: cut runs to put back and leftover words to cut, as
+    word indexes (raises LLMError). Runs never cross a clause; a call to action is never
+    cut, and when the cuts asked for add up to over `read_back_max_cut` s none is made."""
+    idx = cut_words(plan, words)
+    runs: list[list[int]] = []
+    lines = []
+    for c in cl:
+        parts, prev = [], None
+        for i in range(c["w0"], c["w1"] + 1):
+            if i in idx:
+                if prev != "cut":
+                    runs.append([])
+                    parts.append(f"⟦{len(runs)}|")
+                runs[-1].append(i)
+                prev = "cut"
+            else:
+                if prev == "cut":
+                    parts[-1] += "⟧"
+                prev = "kept"
+            parts.append(words[i]["w"])
+        if prev == "cut":
+            parts[-1] += "⟧"
+        lines.append(f"[{c['id']}] " + " ".join(parts))
+    schema = {"type": "object", "properties": {
+        "put_back": {"type": "array", "items": {"type": "integer"}},
+        "cut": {"type": "array", "items": {"type": "object", "properties": {
+            "clause": {"type": "integer"}, "text": {"type": "string"},
+            "reason": {"type": "string"}}, "required": ["clause", "text"]}}},
+        "required": ["put_back", "cut"]}
+    res, who = _chat({**llm_cfg, "think": cfg.get("think", True)}, SYSTEM,
+                     READ_ALL.format(product=product, lines="\n".join(lines)), schema)
+    back = sorted({i for n in res.get("put_back", []) if 1 <= int(n) <= len(runs)
+                   for i in runs[int(n) - 1]})
+    left = idx - set(back)
+    byid = {c["id"]: c for c in cl}
+    cut: set[int] = set()
+    for x in res.get("cut", []):
+        c = byid.get(x.get("clause"))
+        want = [_n(t) for t in str(x.get("text", "")).split() if _n(t)]
+        if c is None or not want:
+            continue
+        here = [i for i in range(c["w0"], c["w1"] + 1) if i not in left and _n(words[i]["w"])]
+        for k in range(len(here) - len(want) + 1):
+            seq = here[k:k + len(want)]
+            if [_n(words[i]["w"]) for i in seq] == want:
+                if not any(_CTA.search(words[i]["w"]) for i in seq):
+                    cut |= set(seq)
+                break
+    if sum(words[i]["e"] - words[i]["s"] for i in cut) > cfg.get("read_back_max_cut", 4.0):
+        cut = set()
+    return {"put_back": back, "cut": sorted(cut), "by": who,
+            "asked": {"put_back": res.get("put_back", []), "cut": res.get("cut", [])}}
+
+
 def plan_retakes(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any],
                  cfg: dict[str, Any], ask: Any = None) -> dict[str, Any]:
     """mode "script": the LLM reads the whole script and decides every cut, the
@@ -535,10 +613,12 @@ def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any]
                cfg: dict[str, Any],
                llm_answer: list[dict[str, Any]] | None = None,
                llm_by: str | None = None,
-               read_back: list[int] | None = None) -> dict[str, Any]:
+               read_back: list[int] | None = None,
+               read_back_all: dict[str, Any] | None = None) -> dict[str, Any]:
     """Clause drops: rule-based (stutters, restarts, ...) plus the LLM's. `llm_answer`: a
     saved answer to replay instead of asking; `llm_by`: who gave it (retakes.json "llm");
-    `read_back`: the clauses a saved read-back put back (retakes.json "read_back")."""
+    `read_back`: the clauses a saved read-back put back (retakes.json "read_back");
+    `read_back_all`: a saved read-back of the whole cut script (retakes.json)."""
     words = all_words(transcript)
     cl = clauses(words, cfg.get("pause", 0.35), cfg.get("max_words", 14))
     st = stutters(words) if cfg.get("stutters", True) else []
@@ -751,21 +831,26 @@ def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any]
                                    late_pause=cfg.get("restart_late_pause", 1.5),
                                    min_content=cfg.get("restart_min_content", 3))
                           if cfg.get("restarts", True) else [])
+    rb = read_back_all
+    if rb is None and llm_answer is None and trusted and cfg.get("read_back", True):
+        # the whole cut script, rules' cuts too, must make sense heard and read (owner,
+        # 2026-12-15): Claude reads it back
+        try:
+            rb = _read_back_whole(words, cl, result, product, llm_cfg, cfg)
+        except LLMError as e:
+            result["note"] = (result.get("note") or "") + f" read-back unavailable: {e}"[:200]
+    if rb is not None:
+        result["read_back_all"] = rb
     return result
 
 
 def cut_intervals(plan: dict[str, Any], transcript: dict[str, Any]) -> list[tuple[float, float]]:
     """Source time ranges to remove. Edges sit halfway into the neighbouring gaps."""
     words = all_words(transcript)
-    idx: set[int] = set(plan.get("word_drops", []))
-    for r in plan.get("restarts", []):
-        idx |= set(range(r["i0"], r["i1"] + 1))
-    for d in plan.get("drops", []):
-        idx |= {i for i, w in enumerate(words) if w["s"] >= d["start"] - 1e-3
-                and w["e"] <= d["end"] + 1e-3}
-    # a repeat drops its earlier copy only when the later copy stays ("lain. | lain dan":
-    # the second "lain" goes with its clause, so the first one must stay)
-    idx |= {s["i"] for s in plan.get("stutters", []) if s["i"] + 1 not in idx}
+    idx = cut_words(plan, words)
+    rb = plan.get("read_back_all") or {}
+    back = set(rb.get("put_back", []))
+    idx = (idx - back) | set(rb.get("cut", []))
     out = []
     for i in sorted(idx):
         s = words[i]["s"]
@@ -777,6 +862,21 @@ def cut_intervals(plan: dict[str, Any], transcript: dict[str, Any]) -> list[tupl
             e = words[i + 1]["s"] if i + 1 in idx else min(words[i + 1]["s"], e + 0.08)
         out.append((round(s, 3), round(e, 3)))
     for r in plan.get("restarts", []):
-        if "until" in r:  # mumbled restart: cut the pause up to the good take as well
+        if "until" in r and not back & set(range(r["i0"], r["i1"] + 1)):
+            # mumbled restart: cut the pause up to the good take as well
             out.append((round(words[r["i1"]]["s"], 3), round(r["until"], 3)))
     return out
+
+
+def cut_words(plan: dict[str, Any], words: list[dict[str, Any]]) -> set[int]:
+    """Indexes of the words the plan cuts (before the read-back)."""
+    idx: set[int] = set(plan.get("word_drops", []))
+    for r in plan.get("restarts", []):
+        idx |= set(range(r["i0"], r["i1"] + 1))
+    for d in plan.get("drops", []):
+        idx |= {i for i, w in enumerate(words) if w["s"] >= d["start"] - 1e-3
+                and w["e"] <= d["end"] + 1e-3}
+    # a repeat drops its earlier copy only when the later copy stays ("lain. | lain dan":
+    # the second "lain" goes with its clause, so the first one must stay)
+    idx |= {s["i"] for s in plan.get("stutters", []) if s["i"] + 1 not in idx}
+    return idx
