@@ -622,3 +622,56 @@ def test_over_the_cap_claudes_cuts_fall_back_to_those_with_evidence():
                               llm_answer=answer, llm_by="claude-cli:sonnet")
     assert [d["id"] for d in plan["drops"]] == [0]
     assert "evidence" in plan["note"]
+
+
+# Over the 30 % cap the kept script must still make sense heard and read (owner,
+# 2026-12-15): Claude reads the script back and puts back what it cannot do without.
+OVER = (_spec("eh salah ulang ya.", 1.0)
+        + _spec("teksturnya ringan dan cepat meresap banget.", 3.0)
+        + _spec("aku pakai tiap pagi sebelum makeup.", 7.0)
+        + _spec("kalian bisa checkout di keranjang kuning.", 11.0))
+OVER_ANSWER = [{"id": 0, "kind": "blooper", "reason": "r"},
+               {"id": 1, "kind": "repeat", "reason": "r"}]
+
+
+def test_over_the_cap_claude_reads_the_script_back(monkeypatch):
+    from autoeditaff import retakes
+
+    asked = []
+
+    def chat(cfg, system, user, schema):
+        asked.append(user)
+        if "put_back" in schema["properties"]:
+            return {"put_back": [1], "reason": "manfaat produk hilang"}, "claude-cli:sonnet"
+        return {"drop": OVER_ANSWER}, "claude-cli:sonnet"
+
+    monkeypatch.setattr(retakes, "_chat", chat)
+    plan = retakes.plan_rules(_tr(_w(OVER)), "X", {}, {"use_llm": True})
+    assert [d["id"] for d in plan["drops"]] == [0]
+    assert plan["read_back"]["put_back"] == [1]
+    assert "[BUANG]" in asked[1] and "teksturnya ringan" in asked[1]
+
+
+def test_a_saved_read_back_is_replayed_without_asking(monkeypatch):
+    from autoeditaff import retakes
+
+    monkeypatch.setattr(retakes, "_chat", lambda *a, **k: (_ for _ in ()).throw(AssertionError))
+    plan = retakes.plan_rules(_tr(_w(OVER)), "X", {}, {"use_llm": True},
+                              llm_answer=OVER_ANSWER, llm_by="claude-cli:sonnet",
+                              read_back=[])
+    assert [d["id"] for d in plan["drops"]] == [0, 1]
+
+
+def test_without_a_read_back_the_cuts_with_evidence_stay(monkeypatch):
+    from autoeditaff import retakes
+    from autoeditaff.llm import LLMError
+
+    def chat(cfg, system, user, schema):
+        if "put_back" in schema["properties"]:
+            raise LLMError("Claude unavailable")
+        return {"drop": OVER_ANSWER}, "claude-cli:sonnet"
+
+    monkeypatch.setattr(retakes, "_chat", chat)
+    plan = retakes.plan_rules(_tr(_w(OVER)), "X", {}, {"use_llm": True})
+    assert [d["id"] for d in plan["drops"]] == [0]
+    assert "read_back" not in plan

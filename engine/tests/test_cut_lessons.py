@@ -147,3 +147,32 @@ def test_a_line_before_salah_that_is_not_tried_again_stays():
         "jangan salah pilih ya. |0.4 Jangan sampai kehabisan",
     ):
         assert cut(line) in ("", "Salah."), line
+
+
+def test_the_retake_prompt_carries_the_lessons_of_2026_12_15():
+    from autoeditaff.retakes import PROMPT
+
+    for lesson in ("paling lengkap dan lancar", '"Aduh" yang diikuti pujian',
+                   "Percobaan pertama yang menggantung", "Nomor shade yang sama disebut dua kali",
+                   '"uh", "hmm"'):
+        assert lesson in PROMPT
+
+
+# IMG_6520 (V0155, redone 2026-12-15): "... untuk suaminya dari sekarang | linknya sudah aku
+# di bawah langsung dari sekarang deh" -- the restart rule took the call to action for a
+# first try because "dari sekarang" came twice (the second "dari" mumbled, p .13)
+CLOSING = [("untuk", 77.94, 78.1, 0.99), ("suaminya", 78.14, 78.48, 1.0),
+           ("dari", 78.56, 78.88, 0.99), ("sekarang", 78.94, 79.5, 1.0),
+           ("linknya", 79.9, 80.06, 0.92), ("sudah", 80.1, 80.24, 0.83),
+           ("aku", 80.24, 80.3, 0.67), ("di", 80.38, 80.44, 0.05), ("bawah", 80.48, 80.72, 1.0),
+           ("langsung", 80.74, 81.0, 0.99), ("dari", 81.12, 81.26, 0.13),
+           ("sekarang", 81.28, 81.58, 1.0), ("deh", 81.62, 81.78, 0.99)]
+
+
+def test_a_call_to_action_the_retry_leaves_out_is_no_first_try():
+    words = [{"w": w, "s": s, "e": e, "p": p} for w, s, e, p in CLOSING]
+    plan = plan_rules({"segments": [{"words": words}]}, "", {}, CFG)
+    gone = set()
+    for r in plan["restarts"]:
+        gone |= set(range(r["i0"], r["i1"] + 1))
+    assert not gone & {4, 8}  # "linknya", "bawah"

@@ -271,6 +271,11 @@ def restarts(words: list[dict[str, Any]], window: int = 10, pause: float = 0.7,
                 break
             if not _goes_on_alike(words, norm, span, i, j, b, m, mumble_p, min_content):
                 continue
+            # a call to action the retry leaves out was a line, not a first try ("... dari
+            # sekarang | linknya sudah aku di bawah langsung dari sekarang deh", IMG_6520)
+            said = {k for k in span if _CTA.search(words[k]["w"])}
+            if any(norm[k] not in norm[j:j + window] for k in said):
+                break
             r: dict[str, Any] = {"i0": i - b, "i1": j - b - 1, "kind": "restart"}
             if j + 2 < len(words) and (
                     _mumbled_retry(words, i, j, m, pause, mumble_p)
@@ -420,8 +425,8 @@ Di bawah ini transkrip video satu take, dipecah per klausa bernomor (detik mulai
 Tugasmu: tentukan klausa mana yang DIBUANG supaya video terdengar lancar tanpa salah ucap.
 
 Buang:
-- retake: kalimat yang diulang karena salah ucap / diulang dari awal. Buang percobaan yang
-  LEBIH AWAL, simpan percobaan TERAKHIR yang lengkap.
+- retake: kalimat yang diulang karena salah ucap / diulang dari awal. Simpan SATU percobaan:
+  yang paling lengkap dan lancar (biasanya yang terakhir), buang yang lain.
 - false_start: kalimat yang terputus / ditinggalkan lalu dimulai ulang.
 - blooper: "eh", "bentar", "salah", "ulang ya", tertawa, kata pengisi.
 - crew: ngomong ke kru / orang di belakang kamera (manggil nama, minta geser, nanya), bukan
@@ -438,8 +443,16 @@ Pelajaran dari koreksi editor (potongan seperti ini dulu salah dan dikembalikan)
 - Ukuran, nomor shade dan harga yang berbeda itu isi baru: "ada yang 25 mili / ada yang 40
   mili", "ini nomor 14", atau angka yang berdiri sendiri saat shade ditunjukkan.
 - Kata penutup lalu kalimat baru bukan pengulangan: "... yang satu ini. Ini linknya ...".
-- "nah", "tuh", "gitu", "ini" yang berdiri sendiri bukan blooper. Buang hanya kalau kalimatnya
-  memang diulang sesudahnya.
+- "nah", "tuh", "gitu", "ini", "uh", "hmm" yang berdiri sendiri bukan blooper. Buang hanya
+  kalau kalimatnya memang diulang sesudahnya.
+- "Aduh" yang diikuti pujian ("Aduh enak banget", "Aduh ini sih mantep banget") itu reaksi,
+  simpan. "Aduh" hanya blooper kalau diikuti salah ucap atau pengulangan.
+- Percobaan pertama yang menggantung lalu kalimat yang sama dimulai lagi lebih lengkap itu
+  false_start walau tanpa "salah": "Nyaman banget dipakai | Nyaman banget semuanya dipakai",
+  "Aku bakal jelasin, | Aku bakal jelasin satu-satu". Buang yang menggantung, simpan yang
+  lengkap. Jangan sampai dua versi kalimat yang sama tersisa di video.
+- Nomor shade yang sama disebut dua kali ("nomor 02 | 02, ini warnanya ...") itu pengulangan:
+  simpan sekali, yang paling jelas.
 - Ajakan beli yang diucapkan lagi dengan kata lain di akhir video itu penegasan, simpan.
 - Sesudah "salah", "eh salah" atau "ulangin", buang juga percobaan tepat sebelumnya.
 
@@ -448,6 +461,35 @@ Petunjuk otomatis (kemungkinan retake, belum pasti): {hints}
 Klausa:
 {lines}
 """
+
+
+READ_BACK = """Produk: {product}
+Di bawah ini transkrip video satu take per klausa. Klausa bertanda [BUANG] akan dipotong;
+sisanya disambung jadi video. Potongannya banyak, jadi bacalah naskah yang tersisa seperti
+penonton yang mendengar dan membaca teksnya.
+
+Kembalikan klausa [BUANG] hanya kalau tanpa klausa itu naskahnya tidak masuk akal: kalimat
+jadi terputus atau tidak nyambung, informasi produk hilang (nama, shade, ukuran, harga,
+manfaat, cara pakai), atau ajakan beli hilang. Jangan kembalikan percobaan salah, blooper
+atau pengulangan yang versi benarnya masih ada di naskah. Kalau naskahnya sudah utuh, jawab
+daftar kosong.
+
+Klausa:
+{lines}
+"""
+
+
+def read_back_script(cl: list[dict[str, Any]], drop_ids: set[int], product: str,
+              llm_cfg: dict[str, Any], cfg: dict[str, Any]) -> list[int]:
+    """Clauses the LLM puts back after reading the script that is left (raises LLMError)."""
+    lines = "\n".join(f"[{c['id']}] {'[BUANG] ' if c['id'] in drop_ids else ''}{c['text']}"
+                      for c in cl)
+    schema = {"type": "object", "properties": {
+        "put_back": {"type": "array", "items": {"type": "integer"}},
+        "reason": {"type": "string"}}, "required": ["put_back"]}
+    res, _ = _chat({**llm_cfg, "think": cfg.get("think", True)}, SYSTEM,
+                   READ_BACK.format(product=product, lines=lines), schema)
+    return sorted({int(i) for i in res.get("put_back", []) if int(i) in drop_ids})
 
 
 def plan_retakes(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any],
@@ -492,9 +534,11 @@ def plan_retakes(transcript: dict[str, Any], product: str, llm_cfg: dict[str, An
 def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any],
                cfg: dict[str, Any],
                llm_answer: list[dict[str, Any]] | None = None,
-               llm_by: str | None = None) -> dict[str, Any]:
+               llm_by: str | None = None,
+               read_back: list[int] | None = None) -> dict[str, Any]:
     """Clause drops: rule-based (stutters, restarts, ...) plus the LLM's. `llm_answer`: a
-    saved answer to replay instead of asking; `llm_by`: who gave it (retakes.json "llm")."""
+    saved answer to replay instead of asking; `llm_by`: who gave it (retakes.json "llm");
+    `read_back`: the clauses a saved read-back put back (retakes.json "read_back")."""
     words = all_words(transcript)
     cl = clauses(words, cfg.get("pause", 0.35), cfg.get("max_words", 14))
     st = stutters(words) if cfg.get("stutters", True) else []
@@ -567,8 +611,23 @@ def plan_rules(transcript: dict[str, Any], product: str, llm_cfg: dict[str, Any]
     def share(ds: list[dict[str, Any]]) -> float:
         return sum(d["end"] - d["start"] for d in ds) / total
 
-    if share(drops) > cap:
+    put_back = read_back
+    if share(drops) > cap and trusted and put_back is None and llm_answer is None:
+        # the script that is left must still make sense heard and read (owner, 2026-12-15)
+        try:
+            put_back = read_back_script(cl, {d["id"] for d in drops}, product, llm_cfg, cfg)
+        except LLMError as e:
+            result["note"] = f"read-back unavailable: {e}"[:200]
+    if share(drops) > cap and trusted and put_back is not None:
         wanted = share(drops)
+        drops = [d for d in drops if d["id"] not in set(put_back)]
+        result["read_back"] = {"put_back": sorted(put_back), "wanted": round(wanted, 3)}
+        result["note"] = (f"LLM wanted to drop {wanted:.0%} of speech; read the script back "
+                          f"and put back {len(put_back)} clause(s)")
+    if share(drops) > (cap if "read_back" not in result
+                       else cfg.get("max_drop_share_hard", 0.5)):
+        wanted = share(drops)
+        result.pop("read_back", None)
         drops = [d for d in drops if d["id"] in evidenced]
         if share(drops) <= cap and trusted:
             result["note"] = (f"LLM wanted to drop {wanted:.0%} of speech; kept only drops "
